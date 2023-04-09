@@ -1,34 +1,21 @@
+mod appmessage;
 mod commands;
 mod database;
+mod httpserver;
 mod systray;
 
-use std::{path::Path, fs};
+use crate::appmessage::AppMessage;
+use tokio::sync::broadcast;
+use tokio::try_join;
 
-use clap::{Command, Subcommand, FromArgMatches};
-use commands::Commands;
+#[tokio::main]
+async fn main() {
+    let (tx, rx) = broadcast::channel::<AppMessage>(16);
+    drop(rx);
 
-fn main() {
-    let cli = Commands::augment_subcommands(Command::new("Version Control"));
-    if let Ok(args) = Commands::from_arg_matches(&cli.get_matches()) {
-        match args {
-            Commands::New { name } => println!("Name: {name}"),
-        }
-    }
-
-    let db = database::init();
-
-    //let systray = systray::new();
-
-    let path = Path::new("SekienAkashita.jpg");
-
-    db.upload(&path);
-    fs::write(Path::new("out.jpg"), db.download(&path)).unwrap();
-
-    // let mut quit = false;
-    // while !quit {
-    //     match systray.rx.recv() {
-    //         Ok(systray::Message::Quit) => quit = true,
-    //         _ => {}
-    //     }
-    // }
+    try_join!(
+        tokio::spawn(database::init(tx.clone())),
+        tokio::spawn(systray::init(tx.clone())),
+        tokio::spawn(httpserver::init(tx.clone()))
+    ).unwrap();
 }

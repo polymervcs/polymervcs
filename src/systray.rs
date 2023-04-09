@@ -1,24 +1,22 @@
-use std::sync::mpsc;
-use std::sync::mpsc::Receiver;
+use crate::appmessage::AppMessage;
+
+use tokio::sync::broadcast::{Sender};
 use tray_item::TrayItem;
 
-pub enum Message {
-    Quit,
-}
-
-pub struct SysTray {
-    pub tray: TrayItem,
-    pub rx: Receiver<Message>,
-}
-
-pub fn new() -> SysTray {
+pub async fn init(tx: Sender<AppMessage>) {    
     let mut tray = TrayItem::new("Version Control", "systray").unwrap();
-    let (tx, rx) = mpsc::channel();
 
-    tray.add_menu_item("Quit", move || tx.send(Message::Quit).unwrap()).unwrap();
-    
-    SysTray {
-        tray: tray,
-        rx: rx
+    let inner_tx = tx.clone();
+    tray.add_menu_item(
+        "Quit", move || { inner_tx.send(AppMessage::Quit).unwrap(); }
+    ).unwrap();
+
+    let mut rx = tx.subscribe();
+    loop {
+        let msg = rx.recv().await.unwrap();
+        match msg {
+            AppMessage::Quit => break,
+            _ => todo!(),
+        }
     }
 }
