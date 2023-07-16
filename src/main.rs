@@ -2,9 +2,12 @@ mod appmessage;
 mod commands;
 mod database;
 mod httpserver;
+mod operations;
 mod systray;
+mod dbfs;
 
 use crate::appmessage::AppMessage;
+
 use tokio::sync::broadcast;
 use tokio::try_join;
 
@@ -15,6 +18,7 @@ async fn main() {
 
     try_join!(
         tokio::spawn(database::init(tx.clone())),
+        tokio::spawn(dbfs::windows::dbfs::init(tx.clone())),
         tokio::spawn(systray::init(tx.clone())),
         tokio::spawn(httpserver::init(tx.clone()))
     ).unwrap();
