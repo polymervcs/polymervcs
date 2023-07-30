@@ -1,6 +1,6 @@
 mod appmessage;
 mod commands;
-mod database;
+mod db;
 mod httpserver;
 mod operations;
 mod systray;
@@ -17,9 +17,9 @@ async fn main() {
     drop(rx);
 
     try_join!(
-        tokio::spawn(database::init(tx.clone())),
-        tokio::spawn(dbfs::windows::dbfs::init(tx.clone())),
-        tokio::spawn(systray::init(tx.clone())),
-        tokio::spawn(httpserver::init(tx.clone()))
+        tokio::spawn(db::database::init(tx.clone())),
+        // tokio::spawn(dbfs::windows::dbfs::init(tx.clone())),
+        // tokio::spawn(systray::init(tx.clone())),
+        // tokio::spawn(httpserver::init(tx.clone()))
     ).unwrap();
 }
