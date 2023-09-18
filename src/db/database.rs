@@ -49,12 +49,12 @@ impl Database {
         }
     }
 
-    pub fn open_tree(&self, name: &str) -> Result<Tree, sled::Error> {
-        self.db.open_tree(&name)
+    pub fn open_tree(db: &Database, name: &str) -> Result<Tree, sled::Error> {
+        db.db.open_tree(&name)
     }  
 
-    pub fn gererate_id(&self) -> u64 {
-        self.db.generate_id().unwrap()
+    pub fn gererate_id(db: &Database) -> u64 {
+        db.db.generate_id().unwrap()
     }
 
     pub fn upload(&self, path: String, bytes: Bytes) -> Result<(), ()> {
@@ -159,16 +159,13 @@ pub async fn init(tx: Sender<AppMessage>) {
 
     let person_table = Table::<Person>::new(&database, "blob_table").await;
 
-    let first_name_index = person_table.new_index::<String>("first_name", |t| &t.first_name).await; 
-    
-    person_table.insert(Person { first_name: "Andrew".to_owned(), last_name: "Macdonald".to_owned() });    
-    person_table.insert(Person { first_name: "Kelvin".to_owned(), last_name: "Put".to_owned() });    
+    let first_name_index = Index::new(&database, &person_table, "first_name", |t| &t.first_name).await; 
 
-    time::sleep(Duration::from_millis(600)).await;
+    Table::insert(&database, &person_table, Person { first_name: "Andrew".to_owned(), last_name: "Macdonald".to_owned() }).await.unwrap();
+    Table::insert(&database, &person_table, Person { first_name: "Kelvin".to_owned(), last_name: "Put".to_owned() }).await.unwrap();
 
-    if let Ok(person) = first_name_index.select("Andrew".to_owned()).await {
-        print!("{:#?}", person);
-    };
+    println!("{:#?}", Index::select(&first_name_index, "Andrew".to_owned()).await);
+    println!("{:#?}", Index::select(&first_name_index, "Kelvin".to_owned()).await);
 
     // let mut rx = tx.subscribe();
     // while let Ok(msg) = rx.recv().await {

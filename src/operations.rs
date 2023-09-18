@@ -8,7 +8,7 @@ pub enum ChangeSetOperationTarget {
 
 pub enum ChangeSetOperation {
     Add,
-    Update{ prevFilePath: String, newFilePath: Option<String>,  },
+    Update{ prev_file_path: String, new_file_path: Option<String>,  },
     Delete,
 }
 

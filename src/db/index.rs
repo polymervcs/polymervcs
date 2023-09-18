@@ -8,8 +8,9 @@ use sled::Tree;
 use tokio::sync::broadcast::Sender;
 use tokio::sync::oneshot;
 
-use super::database::decode;
+use super::database::{decode, Database};
 use super::dbmessage::DbMessage;
+use super::table::Table;
 use super::{table::TableType, result::{DbResult, DbError}, database::encode};
 
 pub trait IndexType: Serialize + DeserializeOwned + Debug + Display{}
@@ -23,14 +24,55 @@ pub struct Index<T: TableType, I: IndexType> {
     pub(crate) phantom_i: PhantomData<I>,
 }
 
-impl<'a, T: TableType, I: IndexType> Index<T, I> {
-    pub async fn select(&self, query: I) -> DbResult<T> where T: Send {
+impl<'a, T: TableType + 'static, I: IndexType> Index<T, I> {
+
+    pub async fn new(db: &Database, table: &Table<'a, T>, name: &'a str, getter: impl Fn(&T) -> &I + Send + Sync + 'static) -> Index<T, I> {
+        
+        let tree = db.db.open_tree(&format!("{}_idx_{}", table.name, name)).unwrap();
+        let index_tree = tree.clone();
+
+        let getter = Arc::new(getter);
+
+        let mut rx = table.sender.clone().subscribe();
+        
+        let inner_getter = getter.clone();
+        tokio::spawn(async move {
+            while let Ok(msg) = rx.recv().await {
+                match msg {
+                    DbMessage::IndexSelect {responder: _, table_key: _}  => {},
+                    DbMessage::Insert { responder, table_key, value, encoded_value: _ } => {
+                        let index = inner_getter(&value);
+                        let index_key = encode(index).unwrap();
+                        println!("Inserting Index: {:?} | {:?}", index_key.as_slice(), table_key.as_slice());
+                        tree.insert(index_key.as_slice(), table_key.as_slice()).unwrap();
+                        tree.flush().unwrap();
+                        responder.send(()).unwrap();
+                    },
+                }
+            }
+        });        
+        
+        Index::<T, I> { 
+            tree: index_tree,
+            sender: table.sender.clone(),
+            getter,
+            phantom_t: PhantomData,
+            phantom_i: PhantomData,
+        }
+    }
+
+    pub async fn select(index: &Index::<T, I>, query: I) -> DbResult<T> where T: Send {
         let key = encode(&query).unwrap();
-        if let Some(id) = self.tree.get(key)? {
+        if let Some(id) = index.tree.get(key)? {
             
+            println!("Select: Found Index: {} | {:?}", query, id);
+
             let (response_tx, response_rx) = oneshot::channel();
           
-            self.sender.send(DbMessage::IndexSelect(Arc::new(AtomicTake::new(response_tx)), id.clone())).unwrap();
+            index.sender.send(DbMessage::IndexSelect{
+                responder: Arc::new(AtomicTake::new(response_tx)),
+                table_key: id.clone()
+            }).unwrap();
             
             match response_rx.await {
                 Ok(option) => match option {

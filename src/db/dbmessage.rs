@@ -2,11 +2,19 @@ use std::sync::Arc;
 
 use atomic_take::AtomicTake;
 use sled::IVec;
-use tokio::sync::oneshot::Sender;
+use tokio::sync::{broadcast, oneshot};
 
 #[derive(Clone, Debug)]
 pub enum DbMessage<T> {
-    Insert{ table_index: Arc<Vec<u8>>, value: Arc<T>, encoded_value: Arc<Vec<u8>>},
+    Insert{
+        responder: broadcast::Sender<()>,
+        table_key: Arc<Vec<u8>>,
+        value: Arc<T>,
+        encoded_value: Arc<Vec<u8>>
+    },
 
-    IndexSelect(Arc<AtomicTake<Sender<Option<IVec>>>>, IVec)
+    IndexSelect{
+        responder: Arc<AtomicTake<oneshot::Sender<Option<IVec>>>>,
+        table_key: IVec
+    }
 }
