@@ -1,7 +1,6 @@
 use std::{fmt::Debug, sync::Arc};
 use std::marker::PhantomData;
 
-use atomic_take::AtomicTake;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use sled::Tree;
@@ -73,7 +72,7 @@ impl <'a, T: TableType + 'static> Table<'a, T>{
        
         while let Ok(_) = insert_receiver.recv().await {
            rec_count += 1; 
-           if (rec_count >= total){ break; }
+           if rec_count >= total { break; }
         };
 
         Ok(clone)

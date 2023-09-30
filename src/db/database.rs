@@ -1,12 +1,10 @@
-use std::time::Duration;
-
 use crate::appmessage::AppMessage;
 
 use bincode::Options;
-use bytes::{Bytes, Buf};
+use bytes::Bytes;
 use serde::{Serialize, Deserialize, de::DeserializeOwned};
-use sled::{Db, Tree, IVec};
-use tokio::{sync::broadcast::Sender, time};
+use sled::{Db, Tree};
+use tokio::sync::broadcast::Sender;
 
 use super::{table::Table, index::Index, result::DbResult};
 

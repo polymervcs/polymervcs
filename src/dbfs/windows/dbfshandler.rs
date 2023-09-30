@@ -1,0 +1,278 @@
+use dokan::FileSystemHandler;
+use tokio::sync::{broadcast::Sender};
+
+use crate::appmessage::AppMessage;
+
+use super::{entry::Entry, entryhandler::EntryHandle};
+
+#[derive(Debug)]
+pub struct DbFsHandler {
+	tx: Sender<AppMessage>,
+}
+
+impl DbFsHandler {
+	pub fn new(tx: Sender<AppMessage>) -> Self {
+		Self {
+			tx: tx
+		}
+	}
+}
+
+impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
+    type Context = EntryHandle;
+
+    fn create_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    security_context: &dokan_sys::DOKAN_IO_SECURITY_CONTEXT,
+		    desired_access: winapi::um::winnt::ACCESS_MASK,
+		    file_attributes: u32,
+		    share_access: u32,
+		    create_disposition: u32,
+		    create_options: u32,
+		    info: &mut dokan::OperationInfo<'c, 'h, Self>,
+	    ) -> dokan::OperationResult<dokan::CreateFileInfo<Self::Context>> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn cleanup(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) {
+	    }
+
+    fn close_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) {
+			let mut stat = context.entry.stat().write().unwrap();
+			if let Some(mtime) = context.mtime_delayed.lock().unwrap().clone() {
+				if mtime > stat.mtime {
+					stat.mtime = mtime;
+				}
+			}
+			if let Some(atime) = context.atime_delayed.lock().unwrap().clone() {
+				if atime > stat.atime {
+					stat.atime = atime;
+				}
+			}
+	    }
+
+    fn read_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    offset: i64,
+		    buffer: &mut [u8],
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<u32> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn write_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    offset: i64,
+		    buffer: &[u8],
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<u32> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn flush_file_buffers(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn get_file_information(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<dokan::FileInfo> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn find_files(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    fill_find_data: impl FnMut(&dokan::FindData) -> dokan::FillDataResult,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn find_files_with_pattern(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    pattern: &widestring::U16CStr,
+		    fill_find_data: impl FnMut(&dokan::FindData) -> dokan::FillDataResult,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn set_file_attributes(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    file_attributes: u32,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn set_file_time(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    creation_time: dokan::FileTimeOperation,
+		    last_access_time: dokan::FileTimeOperation,
+		    last_write_time: dokan::FileTimeOperation,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn delete_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn delete_directory(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn move_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    new_file_name: &widestring::U16CStr,
+		    replace_if_existing: bool,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn set_end_of_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    offset: i64,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn set_allocation_size(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    alloc_size: i64,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn lock_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    offset: i64,
+		    length: i64,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn unlock_file(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    offset: i64,
+		    length: i64,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn get_disk_free_space(
+		    &'h self,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+	    ) -> dokan::OperationResult<dokan::DiskSpaceInfo> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn get_volume_information(
+		    &'h self,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+	    ) -> dokan::OperationResult<dokan::VolumeInfo> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn mounted(
+		    &'h self,
+		    mount_point: &widestring::U16CStr,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn unmounted(&'h self, info: &dokan::OperationInfo<'c, 'h, Self>) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn get_file_security(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    security_information: u32,
+		    security_descriptor: winapi::um::winnt::PSECURITY_DESCRIPTOR,
+		    buffer_length: u32,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<u32> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn set_file_security(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    security_information: u32,
+		    security_descriptor: winapi::um::winnt::PSECURITY_DESCRIPTOR,
+		    buffer_length: u32,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+
+    fn find_streams(
+		    &'h self,
+		    file_name: &widestring::U16CStr,
+		    fill_find_stream_data: impl FnMut(&dokan::FindStreamData) -> dokan::FillDataResult,
+		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    context: &'c Self::Context,
+	    ) -> dokan::OperationResult<()> {
+		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+	    }
+}
