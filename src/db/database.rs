@@ -1,31 +1,13 @@
-use crate::appmessage::AppMessage;
+use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata};
 
 use bincode::Options;
-use bytes::Bytes;
-use serde::{Serialize, Deserialize, de::DeserializeOwned};
-use sled::{Db, Tree};
+use bytes::{Bytes, Buf};
+use fastcdc::v2016::StreamCDC;
+use serde::{Serialize, de::DeserializeOwned};
+use sled::{Db, Tree, Transactional, transaction::ConflictableTransactionError};
 use tokio::sync::broadcast::Sender;
 
-use super::{table::Table, index::Index, result::DbResult};
-
-struct BlobSize {
-    min: u32,
-    average: u32,
-    max: u32
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-struct FileMetadata {
-    name: String,
-
-    data_hashes: Vec<BlobHash>,
-}
-
-#[derive(Serialize, Deserialize, Debug, Clone)]
-struct BlobHash {
-    hash: u64,
-    data_size: u16,
-}
+use super::{table::Table, index::Index, result::DbResult, blobsize::BlobSize, blob::Blob, blobhash::BlobHash};
 
 pub struct Database {
     pub db: Db,
@@ -53,64 +35,13 @@ impl Database {
 
     pub fn gererate_id(db: &Database) -> u64 {
         db.db.generate_id().unwrap()
+    }    
+}
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        self.db.flush().unwrap();
     }
-
-    pub fn upload(&self, path: String, bytes: Bytes) -> Result<(), ()> {
-        
-        // (&self.blobs, &self.files).transaction(move |(blobs, files)| {
-
-        //     let chunker = StreamCDC::new(
-        //         bytes.clone().reader(),
-        //         self.blob_size.min,
-        //         self.blob_size.average,
-        //         self.blob_size.max
-        //     );
-            
-        //     let mut blob_hashes = Vec::new();
-        //     for chunk in chunker.filter_map(|c| c.ok()) {
-
-        //         let start = chunk.offset as usize;
-        //         let end = start + chunk.length as usize;
-
-        //         let data = &bytes[start..end];
-
-        //         let blob_hash = BlobHash {
-        //             hash: chunk.hash,
-        //             data_size: u16::try_from(data.len()).unwrap()
-        //         };
-
-        //         blobs.insert(bincode::serialize(&blob_hash).unwrap(), data)?;
-        //         blob_hashes.push(blob_hash);
-        //     }
-
-        //     let metadata = FileMetadata {
-        //         name: path.clone(),
-        //         data_hashes: blob_hashes,
-        //     };
-
-        //     files.insert(Uuid::new_v4().as_bytes(), bincode::serialize(&metadata).unwrap()).unwrap();
-
-        //     Ok::<(), ConflictableTransactionError<Error>>(())
-        // }).unwrap();
-
-        Ok(())
-    }
-
-    pub fn download<P: AsRef<std::path::Path>>(&self, path: P) { //-> Vec<u8> {
-        // let get = &self.files.first().unwrap().unwrap().1.to_vec();
-        // let metadata = bincode::deserialize::<FileMetadata>(&get).unwrap();
-
-        // let mut file = Vec::new();
-        // for blob_hash in &metadata.data_hashes {
-        //     for blob in self.blobs.get(bincode::serialize(&blob_hash).unwrap()).unwrap().unwrap().to_vec() {
-        //         file.push(blob);
-        //     }
-        // }
-
-        // file
-    }
-
-    
 }
 
 fn get_or_default<K, V>(tree: &Tree, key: &K, default: V) -> DbResult<V> where K: Serialize, V: DeserializeOwned + Serialize + Send{
@@ -140,40 +71,83 @@ pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> DbResult<T> {
         .deserialize(bytes)?)
 }
 
-impl Drop for Database {
-    fn drop(&mut self) {
-        self.db.flush().unwrap();
-    }
-}
+fn add_file(
+    engine: &Database,
+    blob_table: &Table<Blob>,
+    blob_table_blob_hash_index: &Index<Blob, BlobHash>,
+    file_metadata_table: &Table<FileMetadata>,
+    file_metadata_name_index: &Index<FileMetadata, String>,
+    blob_size: &BlobSize,
+    file_name: String,
+    bytes: Bytes)
+    -> Result<(), ()> {
+        (&blob_table.tree, &blob_table_blob_hash_index.tree, &file_metadata_table.tree, &file_metadata_name_index.tree).transaction(move |(blobs_tree, blobs_index_tree, file_metadata_tree, file_metadata_index_tree)| {
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
-struct Person {
-    first_name: String,
-    last_name: String,
+            let chunker = StreamCDC::new(
+                bytes.clone().reader(),
+                blob_size.min,
+                blob_size.average,
+                blob_size.max
+            );
+            
+            let mut blob_hashes = Vec::new();
+            for chunk in chunker.filter_map(|c| c.ok()) {
+
+                let start = chunk.offset as usize;
+                let end = (start + chunk.length) as usize;
+
+                let data = &bytes[start..end];
+
+                let blob = Blob{
+                    blob_hash: BlobHash {
+                        hash: chunk.hash,
+                        data_size: u16::try_from(data.len()).unwrap()
+                    },
+                    bytes: data.to_vec()
+                };
+
+                let id = encode(&engine.db.generate_id().unwrap()).unwrap();
+
+                blobs_tree.insert(id.as_slice(), encode(&blob).unwrap())?;
+                blobs_index_tree.insert(encode(&blob.blob_hash).unwrap(), id.as_slice())?;
+
+                blob_hashes.push(blob.blob_hash);
+            }
+
+            let file_metadata = FileMetadata {
+                name: file_name.clone(),
+                data_hashes: blob_hashes,
+            };
+
+            let id = encode(&engine.db.generate_id().unwrap()).unwrap();
+
+            file_metadata_tree.insert(id.as_slice(), encode(&file_metadata).unwrap())?;
+            file_metadata_index_tree.insert(encode(&file_name).unwrap(), id.as_slice())?;
+
+            Ok::<(), ConflictableTransactionError<sled::Error>>(())
+        }).unwrap();
+
+    Ok(())
 }
 
 pub async fn init(tx: Sender<AppMessage>) {
-    let database = Database::open();
+    let engine = Database::open();
 
-    let person_table = Table::<Person>::new(&database, "blob_table").await;
+    let blob_table = Table::<Blob>::new(&engine, "blob_table").await;
+    let blob_table_blob_hash_index = Index::new(&engine, &blob_table, "blob_table_blob_hash_index", |b| &b.blob_hash).await;
 
-    let first_name_index = Index::new(&database, &person_table, "first_name", |t| &t.first_name).await; 
+    let file_metadata_table = Table::<FileMetadata>::new(&engine, "file_metadata_table").await;
+    let file_metadata_name_index = Index::new(&engine, &file_metadata_table, "file_metadata_name_index", |f| &f.name).await;    
 
-    Table::insert(&database, &person_table, Person { first_name: "Andrew".to_owned(), last_name: "Macdonald".to_owned() }).await.unwrap();
-    Table::insert(&database, &person_table, Person { first_name: "Kelvin".to_owned(), last_name: "Put".to_owned() }).await.unwrap();
-
-    println!("{:#?}", Index::select(&first_name_index, "Andrew".to_owned()).await);
-    println!("{:#?}", Index::select(&first_name_index, "Kelvin".to_owned()).await);
-
-    // let mut rx = tx.subscribe();
-    // while let Ok(msg) = rx.recv().await {
-    //     match msg {
-    //         AppMessage::Upload { responder, path, bytes } => {
-    //             let res = database.upload(path, bytes);
-    //             let _ = responder.take().unwrap().send(res);
-    //         },
-    //         AppMessage::Quit => break,
-    //         _ => todo!(),
-    //     }
-    // }
+    let mut rx = tx.subscribe();
+    while let Ok(msg) = rx.recv().await {
+        match msg {
+            AppMessage::AddFile { responder, path, bytes } => {
+                let res = add_file(&engine, &blob_table, &blob_table_blob_hash_index, &file_metadata_table, &file_metadata_name_index, &engine.blob_size, path, bytes);
+                responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::Quit => break,
+            _ => todo!(),
+        }
+    }
 }

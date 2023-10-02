@@ -9,12 +9,13 @@ use tokio::sync::broadcast::Sender;
 use tokio::sync::oneshot;
 
 use super::database::{decode, Database};
-use super::dbmessage::DbMessage;
 use super::table::Table;
 use super::{table::TableType, result::{DbResult, DbError}, database::encode};
 
 pub trait IndexType: Serialize + DeserializeOwned + Debug + Display{}
 impl<I: Serialize + DeserializeOwned + Debug + Display> IndexType for I {}
+
+use super::dbmessage::DbMessage;
 
 pub struct Index<T: TableType, I: IndexType> {
     pub(crate) tree: Tree,
@@ -35,22 +36,7 @@ impl<'a, T: TableType + 'static, I: IndexType> Index<T, I> {
 
         let mut rx = table.sender.clone().subscribe();
         
-        let inner_getter = getter.clone();
-        tokio::spawn(async move {
-            while let Ok(msg) = rx.recv().await {
-                match msg {
-                    DbMessage::IndexSelect {responder: _, table_key: _}  => {},
-                    DbMessage::Insert { responder, table_key, value, encoded_value: _ } => {
-                        let index = inner_getter(&value);
-                        let index_key = encode(index).unwrap();
-                        println!("Inserting Index: {:?} | {:?}", index_key.as_slice(), table_key.as_slice());
-                        tree.insert(index_key.as_slice(), table_key.as_slice()).unwrap();
-                        tree.flush().unwrap();
-                        responder.send(()).unwrap();
-                    },
-                }
-            }
-        });        
+        let inner_getter = getter.clone();        
         
         Index::<T, I> { 
             tree: index_tree,

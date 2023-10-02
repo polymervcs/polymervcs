@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 #[derive(Clone, Debug)]
 pub enum AppMessage{ 
     Download,
-    Upload {
+    AddFile {
         responder: Arc<AtomicTake<oneshot::Sender<Result<(), ()>>>>,
         path: String,
         bytes: Bytes,

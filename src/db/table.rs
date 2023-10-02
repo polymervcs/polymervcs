@@ -13,7 +13,7 @@ impl<T: Serialize + DeserializeOwned + Clone + Debug + Send + Sync> TableType fo
 
 pub struct Table<'a, T: TableType> {
     pub name: &'a str,
-    tree: Tree,
+    pub tree: Tree,
     pub sender: Sender<DbMessage<T>>,
     phantom: PhantomData<T>
 }
