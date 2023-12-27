@@ -2,8 +2,4 @@ pub mod blob;
 pub mod blobhash;
 pub mod blobsize;
 pub mod database;
-pub mod dbmessage;
 pub mod filemetadata;
-pub mod index;
-pub mod table;
-pub mod result;

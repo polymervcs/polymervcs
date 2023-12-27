@@ -2,7 +2,7 @@ use std::fmt::{Display, self};
 
 use serde::{Serialize, Deserialize};
 
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct BlobHash {
     pub hash: u64,
     pub data_size: u16,
