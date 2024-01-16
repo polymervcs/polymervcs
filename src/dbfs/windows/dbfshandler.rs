@@ -1,9 +1,10 @@
 use dokan::FileSystemHandler;
-use tokio::sync::{broadcast::Sender};
+use tokio::sync::broadcast::Sender;
+use widestring::UCString;
 
 use crate::appmessage::AppMessage;
 
-use super::{entry::Entry, entryhandler::EntryHandle};
+use super::entryhandler::EntryHandle;
 
 #[derive(Debug)]
 pub struct DbFsHandler {
@@ -15,6 +16,23 @@ impl DbFsHandler {
 		Self {
 			tx: tx
 		}
+	}
+
+	pub async fn wait<'a>(tx: Sender<AppMessage>, mount_point: UCString<u16>) -> Result<(), ()> {
+		let mut rx = tx.subscribe();
+		loop {
+			let msg = rx.recv().await.unwrap();
+			match msg {
+				AppMessage::Quit => {
+					let _ = dokan::unmount(mount_point);
+					break;
+				},
+		
+				_ => todo!(),
+			}
+		}
+	
+		Ok(())
 	}
 }
 
