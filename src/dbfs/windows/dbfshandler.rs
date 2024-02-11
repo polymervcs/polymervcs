@@ -1,3 +1,5 @@
+use std::env;
+
 use dokan::FileSystemHandler;
 use tokio::sync::broadcast::Sender;
 use widestring::UCString;
@@ -8,11 +10,11 @@ use super::entryhandler::EntryHandle;
 
 #[derive(Debug)]
 pub struct DbFsHandler {
-	tx: Sender<AppMessage>,
+	tx: Sender<AppMessage>
 }
 
 impl DbFsHandler {
-	pub fn new(tx: Sender<AppMessage>) -> Self {
+	pub fn new(tx: Sender<AppMessage>) -> Self {				
 		Self {
 			tx: tx
 		}
@@ -238,7 +240,14 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		    &'h self,
 		    info: &dokan::OperationInfo<'c, 'h, Self>,
 	    ) -> dokan::OperationResult<dokan::DiskSpaceInfo> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+			let binding = env::current_dir().unwrap();
+			let current_dir = binding.as_path();
+			
+			Ok(dokan::DiskSpaceInfo {
+				byte_count: fs2::total_space(&current_dir).unwrap(),
+				free_byte_count: fs2::free_space(&current_dir).unwrap(),
+				available_byte_count: fs2::available_space(&current_dir).unwrap() 
+			})
 	    }
 
     fn get_volume_information(
@@ -253,11 +262,11 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		    mount_point: &widestring::U16CStr,
 		    info: &dokan::OperationInfo<'c, 'h, Self>,
 	    ) -> dokan::OperationResult<()> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		    Ok(())
 	    }
 
     fn unmounted(&'h self, info: &dokan::OperationInfo<'c, 'h, Self>) -> dokan::OperationResult<()> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+			Ok(())
 	    }
 
     fn get_file_security(
