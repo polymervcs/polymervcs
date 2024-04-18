@@ -9,8 +9,8 @@ pub struct EntryName(U16String);
 
 #[derive(Debug)]
 pub struct FileEntry {
-	stat: RwLock<Stat>,
-	data: RwLock<Vec<u8>>,
+	pub stat: RwLock<Stat>,
+	pub data: RwLock<Vec<u8>>,
 }
 
 impl FileEntry {

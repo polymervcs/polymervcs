@@ -1,11 +1,15 @@
+use std::time::SystemTime;
+
 use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata};
 
 use bytes::{Bytes, Buf};
+use dokan::FileInfo;
 use fastcdc::v2016::StreamCDC;
 use native_db::*;
 use tokio::sync::broadcast::Sender;
+use winapi::um::winnt;
 
-use super::{blobsize::BlobSize, blob::Blob, blobhash::BlobHash};
+use super::{blob::Blob, blobhash::BlobHash, blobsize::BlobSize, filemetadata::FileMetadataKey};
 
 fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {
     let chunker = StreamCDC::new(
@@ -44,10 +48,28 @@ fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes
         id: id,
         name: file_name.clone(),
         blob_hashes: blob_hashes,
+        creation_time: SystemTime::now(),
+        last_access_time: SystemTime::now(),
+        last_write_time: SystemTime::now(),
+        file_size: 1_000_000_u64,
     })?;
 
     write.commit()?;
     Ok(())
+}
+
+fn get_file_info(db: &Database, blob_size: &BlobSize, file_name: String) -> Result<FileInfo, db_type::Error> {
+    let file_metadata = db.r_transaction()?.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
+
+    Ok(FileInfo {
+        attributes: winnt::FILE_ATTRIBUTE_NORMAL,
+        creation_time: file_metadata.creation_time,
+        last_access_time: file_metadata.last_access_time,
+        last_write_time: file_metadata.last_write_time,
+        file_size: file_metadata.file_size,
+        number_of_links: 1,
+        file_index: file_metadata.id,
+    })
 }
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
@@ -73,6 +95,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
         match msg {
             AppMessage::AddFile { responder, path, bytes } => {
                 let res = add_file(&db, &blob_size, path, bytes);
+                responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::GetFileInfo { responder, path } => {
+                let res = get_file_info(&db, &blob_size, path);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::Quit => break,

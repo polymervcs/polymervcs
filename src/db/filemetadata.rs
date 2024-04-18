@@ -1,3 +1,5 @@
+use std::time::SystemTime;
+
 use serde::{Deserialize, Serialize};
 use native_db::*;
 use native_model::{native_model, Model};
@@ -8,6 +10,12 @@ use native_model::{native_model, Model};
 pub struct FileMetadata {
     #[primary_key]
     pub id: u64,
+    #[secondary_key(unique)]
     pub name: String,
     pub blob_hashes: Vec<u64>,
+
+    pub creation_time: SystemTime,
+    pub last_access_time: SystemTime,
+    pub last_write_time: SystemTime,
+    pub file_size: u64,
 }

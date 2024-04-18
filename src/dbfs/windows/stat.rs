@@ -2,7 +2,7 @@ use std::{time::SystemTime, sync::{Arc, Weak}, collections::HashMap};
 
 use tokio::sync::RwLock;
 
-use super::{altstream::AltStream, entry::{DirEntry, EntryName}, security::SecurityDescriptor, attributes::Attributes};
+use super::{entry::{DirEntry, EntryName}, security::SecurityDescriptor, attributes::Attributes};
 
 #[derive(Debug)]
 pub struct Stat {
@@ -14,6 +14,5 @@ pub struct Stat {
 	pub sec_desc: SecurityDescriptor,
 	pub handle_count: u32,
 	pub delete_pending: bool,
-	pub parent: Weak<DirEntry>,
-	pub alt_streams: HashMap<EntryName, Arc<RwLock<AltStream>>>,
+	pub parent: Weak<DirEntry>
 }

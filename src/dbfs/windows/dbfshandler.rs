@@ -1,12 +1,15 @@
-use std::env;
+use std::{env, sync::Arc};
 
-use dokan::FileSystemHandler;
-use tokio::sync::broadcast::Sender;
+use atomic_take::AtomicTake;
+use dokan::{FileInfo, FileSystemHandler};
+use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::UCString;
+
+use winapi::shared::ntstatus::*;
 
 use crate::appmessage::AppMessage;
 
-use super::entryhandler::EntryHandle;
+use super::{entry::Entry, entryhandler::EntryHandle};
 
 #[derive(Debug)]
 pub struct DbFsHandler {
@@ -90,7 +93,18 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		    info: &dokan::OperationInfo<'c, 'h, Self>,
 		    context: &'c Self::Context,
 	    ) -> dokan::OperationResult<u32> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+			let mut do_read = |data: &Vec<_>| {
+				let offset = offset as usize;
+				let len = std::cmp::min(buffer.len(), data.len() - offset);
+				buffer[0..len].copy_from_slice(&data[offset..offset + len]);
+				len as u32
+			};
+			
+			if let Entry::File(file) = &context.entry {
+				Ok(do_read(&file.data.read().unwrap()))
+			} else {
+				Err(STATUS_INVALID_DEVICE_REQUEST)
+			}
 	    }
 
     fn write_file(
@@ -116,10 +130,18 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
     fn get_file_information(
 		    &'h self,
 		    file_name: &widestring::U16CStr,
-		    info: &dokan::OperationInfo<'c, 'h, Self>,
-		    context: &'c Self::Context,
-	    ) -> dokan::OperationResult<dokan::FileInfo> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		    _info: &dokan::OperationInfo<'c, 'h, Self>,
+		    _context: &'c Self::Context,
+	    ) -> dokan::OperationResult<FileInfo> {
+			let (response_tx, response_rx) = oneshot::channel();
+
+			self.tx.send(AppMessage::GetFileInfo {
+				responder: Arc::new(AtomicTake::new(response_tx)),
+				path: file_name.to_string().unwrap()
+			}).unwrap();
+
+			let file_info = response_rx.blocking_recv().unwrap().unwrap();
+			Ok(file_info)
 	    }
 
     fn find_files(

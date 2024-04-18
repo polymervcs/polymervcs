@@ -1,11 +1,10 @@
 use std::{time::SystemTime, sync::{Arc, atomic::AtomicBool, RwLock, Mutex}};
 
-use super::{entry::Entry, altstream::AltStream};
+use super::{entry::Entry};
 
 #[derive(Debug)]
 pub struct EntryHandle {
 	pub entry: Entry,
-	pub alt_stream: RwLock<Option<Arc<RwLock<AltStream>>>>,
 	pub mtime_delayed: Mutex<Option<SystemTime>>,
 	pub atime_delayed: Mutex<Option<SystemTime>>,
 	pub ctime_enabled: AtomicBool,
