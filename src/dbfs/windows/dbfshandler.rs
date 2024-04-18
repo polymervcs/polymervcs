@@ -184,7 +184,16 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		    info: &dokan::OperationInfo<'c, 'h, Self>,
 		    context: &'c Self::Context,
 	    ) -> dokan::OperationResult<()> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+			let (response_tx, response_rx) = oneshot::channel();
+
+			self.tx.send(AppMessage::SetFileTime {
+				responder: Arc::new(AtomicTake::new(response_tx)),
+				path: file_name.to_string().unwrap()
+			}).unwrap();
+
+			response_rx.blocking_recv().unwrap().unwrap();
+
+			Ok(())
 	    }
 
     fn delete_file(

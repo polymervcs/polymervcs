@@ -19,6 +19,10 @@ pub enum AppMessage{
     GetFileInfo {
         responder: Responder<FileInfo>,
         path: String,
-    }, 
+    },
+    SetFileTime {
+        responder: Responder<()>,
+        path: String,
+    },
     Quit
 }
