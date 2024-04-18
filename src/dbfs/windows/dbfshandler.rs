@@ -1,11 +1,11 @@
-use std::{env, sync::Arc};
+use std::{env, path, sync::Arc};
 
 use atomic_take::AtomicTake;
-use dokan::{FileInfo, FileSystemHandler};
+use dokan::{FileInfo, FileSystemHandler, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
-use widestring::UCString;
+use widestring::{U16CString, UCString};
 
-use winapi::shared::ntstatus::*;
+use winapi::{shared::ntstatus::*, um::winnt};
 
 use crate::appmessage::AppMessage;
 
@@ -274,9 +274,19 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 
     fn get_volume_information(
 		    &'h self,
-		    info: &dokan::OperationInfo<'c, 'h, Self>,
+		    _info: &dokan::OperationInfo<'c, 'h, Self>,
 	    ) -> dokan::OperationResult<dokan::VolumeInfo> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		    Ok(VolumeInfo {
+				name: U16CString::from_str("version control dbfs").unwrap(),
+				serial_number: 0,
+				max_component_length: 255,
+				fs_flags: winnt::FILE_CASE_PRESERVED_NAMES
+					| winnt::FILE_CASE_SENSITIVE_SEARCH
+					| winnt::FILE_UNICODE_ON_DISK
+					| winnt::FILE_PERSISTENT_ACLS
+					| winnt::FILE_NAMED_STREAMS,
+				fs_name: U16CString::from_str("NTFS").unwrap(),
+			})
 	    }
 
     fn mounted(
