@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata, dbfs::windows::fileattributes::FileAttributes};
+use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata, db::filedata::FileData, dbfs::windows::fileattributes::FileAttributes};
 
 use bytes::{Bytes, Buf};
 use dokan::FileInfo;
@@ -30,7 +30,7 @@ fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes
 
         let id = db.r_transaction()?.len().primary::<Blob>()?;
         
-        write.insert(Blob{
+        write.insert(Blob {
             id: id,
             blob_hash: BlobHash {
                 hash: chunk.hash,
@@ -43,6 +43,11 @@ fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes
     }
 
     let id = db.r_transaction()?.len().primary::<FileMetadata>()?;
+    write.insert(FileData {
+        id: id,
+        name: file_name.clone(),
+        blob_hashes: blob_hashes,
+    })?;
     write.insert(FileMetadata {
         id: id,
         name: file_name.clone(),
@@ -51,7 +56,6 @@ fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes
         last_access_time: SystemTime::now(),
         last_write_time: SystemTime::now(),
         file_size: 1_000_000_u64,
-        blob_hashes: blob_hashes,
     })?;
 
     write.commit()?;
@@ -75,7 +79,10 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::
 fn set_file_time(db: &Database, file_name: String) -> Result<(), db_type::Error> {
     let rw = db.rw_transaction()?;
     let file_metadata = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
-    rw.update( file_metadata, FileMetadata {last_access_time: SystemTime::now(), ..file_metadata })?;
+    let mut file_metadata_new = file_metadata.clone();
+    file_metadata_new.last_access_time = SystemTime::now();
+
+    rw.update( file_metadata, file_metadata_new)?;
     rw.commit()?;
 
     Ok(())
