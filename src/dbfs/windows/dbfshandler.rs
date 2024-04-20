@@ -245,28 +245,6 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
 	    }
 
-    fn lock_file(
-		    &'h self,
-		    file_name: &widestring::U16CStr,
-		    offset: i64,
-		    length: i64,
-		    info: &dokan::OperationInfo<'c, 'h, Self>,
-		    context: &'c Self::Context,
-	    ) -> dokan::OperationResult<()> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
-	    }
-
-    fn unlock_file(
-		    &'h self,
-		    file_name: &widestring::U16CStr,
-		    offset: i64,
-		    length: i64,
-		    info: &dokan::OperationInfo<'c, 'h, Self>,
-		    context: &'c Self::Context,
-	    ) -> dokan::OperationResult<()> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
-	    }
-
     fn get_disk_free_space(
 		    &'h self,
 		    info: &dokan::OperationInfo<'c, 'h, Self>,
