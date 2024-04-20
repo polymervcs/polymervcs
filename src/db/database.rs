@@ -8,9 +8,9 @@ use fastcdc::v2016::StreamCDC;
 use native_db::*;
 use tokio::sync::broadcast::Sender;
 
-use super::{blob::Blob, blobhash::BlobHash, blobsize::BlobSize, filemetadata::FileMetadataKey};
+use super::{blob::Blob, blobsize::BlobSize, filemetadata::FileMetadataKey};
 
-fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {
+fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {   
     let chunker = StreamCDC::new(
         bytes.clone().reader(),
         blob_size.min,
@@ -22,21 +22,11 @@ fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes
 
     let mut blob_hashes = Vec::new();
     for chunk in chunker.filter_map(|c| c.ok()) {
-
-        let start = chunk.offset as usize;
-        let end = (start + chunk.length) as usize;
-
-        let data = &bytes[start..end];
-
         let id = db.r_transaction()?.len().primary::<Blob>()?;
         
         write.insert(Blob {
-            id: id,
-            blob_hash: BlobHash {
-                hash: chunk.hash,
-                data_size: u16::try_from(data.len()).unwrap()
-            },
-            bytes: data.to_vec()
+            blob_hash: blake3::hash(&chunk.data),
+            bytes: Bytes::from(chunk.data)
         })?;
 
         blob_hashes.push(id);
