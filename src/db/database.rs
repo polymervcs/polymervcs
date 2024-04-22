@@ -1,4 +1,5 @@
-use std::time::SystemTime;
+use core::hash;
+use std::{cmp::min, time::SystemTime};
 
 use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata, db::filedata::FileData, dbfs::windows::fileattributes::FileAttributes};
 
@@ -10,7 +11,7 @@ use tokio::sync::broadcast::Sender;
 
 use super::{blob::Blob, blobsize::BlobSize, filemetadata::FileMetadataKey};
 
-fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {   
+fn commit_add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {   
     let chunker = StreamCDC::new(
         bytes.clone().reader(),
         blob_size.min,
@@ -22,24 +23,23 @@ fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes
 
     let mut blob_hashes = Vec::new();
     for chunk in chunker.filter_map(|c| c.ok()) {
-        let id = db.r_transaction()?.len().primary::<Blob>()?;
-        
+        let blob_hash = blake3::hash(&chunk.data);
         write.insert(Blob {
-            blob_hash: blake3::hash(&chunk.data),
+            blob_hash: blob_hash,
             bytes: Bytes::from(chunk.data)
         })?;
 
-        blob_hashes.push(id);
+        blob_hashes.push(blob_hash);
     }
 
     let id = db.r_transaction()?.len().primary::<FileMetadata>()?;
     write.insert(FileData {
-        id: id,
+        file_data_id: id,
         name: file_name.clone(),
         blob_hashes: blob_hashes,
     })?;
     write.insert(FileMetadata {
-        id: id,
+        file_metadata_id: id,
         name: file_name.clone(),
         file_attributes: FileAttributes::new(0_u32),
         creation_time: SystemTime::now(),
@@ -52,6 +52,28 @@ fn add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes
     Ok(())
 }
 
+fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, db_type::Error> {
+    
+    let r = db.r_transaction()?;
+    let file_metadata = r.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
+    let file_data = r.get().primary::<FileData>(file_metadata.file_metadata_id)?.unwrap();
+
+    let mut running_offset = offset;
+    for hash in file_data.blob_hashes {
+        let blob = r.get().primary::<Blob>(Blob { blob_hash: hash, bytes: Bytes::new(), }.native_db_primary_key())?.unwrap();
+        
+        if running_offset > blob.bytes.len() {
+            running_offset -= blob.bytes.len();
+            continue;
+        }
+
+        let read_length = min(buffer_length, blob.bytes.len() - running_offset);
+        return Ok(blob.bytes.slice(running_offset..running_offset + read_length));
+    }
+
+    Ok(Bytes::new())
+}
+
 fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::Error> {
     let file_metadata = db.r_transaction()?.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
 
@@ -62,7 +84,7 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::
         last_write_time: file_metadata.last_write_time,
         file_size: file_metadata.file_size,
         number_of_links: 1,
-        file_index: file_metadata.id,
+        file_index: file_metadata.file_metadata_id,
     })
 }
 
@@ -99,10 +121,14 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
     let mut rx = tx.subscribe();
     while let Ok(msg) = rx.recv().await {
         match msg {
-            AppMessage::AddFile { responder, path, bytes } => {
-                let res = add_file(&db, &blob_size, path, bytes);
+            AppMessage::CommitAddFile { responder, path, bytes } => {
+                let res = commit_add_file(&db, &blob_size, path, bytes);
                 responder.take().unwrap().send(res).unwrap();
             },
+            AppMessage::ReadFile { responder, path, buffer_length, offset } => {
+                let res = read_file(&db, path, buffer_length, offset);
+                responder.take().unwrap().send(res).unwrap();
+            }           
             AppMessage::GetFileInfo { responder, path } => {
                 let res = get_file_info(&db, path);
                 responder.take().unwrap().send(res).unwrap();

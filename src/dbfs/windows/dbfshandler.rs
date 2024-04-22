@@ -1,6 +1,7 @@
 use std::{env, path, sync::Arc};
 
 use atomic_take::AtomicTake;
+use bytes::BytesMut;
 use dokan::{FileInfo, FileSystemHandler, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
@@ -93,18 +94,19 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		    info: &dokan::OperationInfo<'c, 'h, Self>,
 		    context: &'c Self::Context,
 	    ) -> dokan::OperationResult<u32> {
-			let mut do_read = |data: &Vec<_>| {
-				let offset = offset as usize;
-				let len = std::cmp::min(buffer.len(), data.len() - offset);
-				buffer[0..len].copy_from_slice(&data[offset..offset + len]);
-				len as u32
-			};
+			let offset = offset as usize;
 			
-			if let Entry::File(file) = &context.entry {
-				Ok(do_read(&file.data.read().unwrap()))
-			} else {
-				Err(STATUS_INVALID_DEVICE_REQUEST)
-			}
+			let (response_tx, response_rx) = oneshot::channel();
+			self.tx.send(AppMessage::ReadFile {
+				responder: Arc::new(AtomicTake::new(response_tx)),
+				path: file_name.to_string().unwrap(),
+				buffer_length: buffer.len(),
+				offset: offset
+			}).unwrap();
+
+			let bytes = response_rx.blocking_recv().unwrap().unwrap();
+			buffer[0..bytes.len()].copy_from_slice(&bytes[0..bytes.len()]);
+			Ok(bytes.len() as u32)
 	    }
 
     fn write_file(

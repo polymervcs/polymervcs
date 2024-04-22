@@ -54,7 +54,7 @@ async fn handle_upload(path: String, bytes: Bytes, tx: Sender<AppMessage>) -> Re
 
     let (response_tx, response_rx) = oneshot::channel();
     
-    tx.send(AppMessage::AddFile {
+    tx.send(AppMessage::CommitAddFile {
         responder: Arc::new(AtomicTake::new(response_tx)),
         path,
         bytes

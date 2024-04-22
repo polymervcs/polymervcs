@@ -7,9 +7,9 @@ use native_model::{native_model, Model};
 #[native_db]
 pub struct FileData {
     #[primary_key]
-    pub id: u64,
+    pub file_data_id: u64,
     #[secondary_key(unique)]
     pub name: String,
 
-    pub blob_hashes: Vec<u64>,
+    pub blob_hashes: Vec<blake3::Hash>,
 }

@@ -11,7 +11,7 @@ use crate::dbfs::windows::fileattributes::FileAttributes;
 #[native_db]
 pub struct FileMetadata {
     #[primary_key]
-    pub id: u64,
+    pub file_metadata_id: u64,
     #[secondary_key(unique)]
     pub name: String,
 
