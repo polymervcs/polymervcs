@@ -1,7 +1,7 @@
 use std::{env, path, sync::Arc};
 
 use atomic_take::AtomicTake;
-use bytes::BytesMut;
+use bytes::{Bytes, BytesMut};
 use dokan::{FileInfo, FileSystemHandler, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
@@ -117,7 +117,16 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		    info: &dokan::OperationInfo<'c, 'h, Self>,
 		    context: &'c Self::Context,
 	    ) -> dokan::OperationResult<u32> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		    let (response_tx, response_rx) = oneshot::channel();
+			self.tx.send(AppMessage::WriteFile {
+				responder: Arc::new(AtomicTake::new(response_tx)),
+				path: file_name.to_string().unwrap(),
+				buffer: Bytes::copy_from_slice(buffer),
+				offset: offset as usize
+			}).unwrap();
+
+			let len = response_rx.blocking_recv().unwrap().unwrap();
+			Ok(len as u32)
 	    }
 
     fn flush_file_buffers(

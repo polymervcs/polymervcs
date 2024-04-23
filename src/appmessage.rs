@@ -1,12 +1,10 @@
 use std::sync::Arc;
 
 use atomic_take::AtomicTake;
-use bytes::{Bytes, BytesMut};
+use bytes::Bytes;
 use dokan::FileInfo;
 use native_db::db_type;
 use tokio::sync::oneshot;
-
-use crate::db::blob::Blob;
 
 type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, db_type::Error>>>>;
 
@@ -32,6 +30,12 @@ pub enum AppMessage{
         responder: Responder<Bytes>,
         path: String,
         buffer_length: usize,
+        offset: usize
+    },
+    WriteFile {
+        responder: Responder<usize>,
+        path: String,
+        buffer: Bytes,
         offset: usize
     },
     GetFileInfo {

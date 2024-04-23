@@ -1,15 +1,16 @@
 use core::hash;
-use std::{cmp::min, time::SystemTime};
+use std::{cmp::min, mem::size_of, time::SystemTime};
 
 use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata, db::filedata::FileData, dbfs::windows::fileattributes::FileAttributes};
 
-use bytes::{Bytes, Buf};
+use blake3::OUT_LEN;
+use bytes::{Buf, Bytes, BytesMut};
 use dokan::FileInfo;
 use fastcdc::v2016::StreamCDC;
 use native_db::*;
 use tokio::sync::broadcast::Sender;
 
-use super::{blob::Blob, blobsize::BlobSize, filemetadata::FileMetadataKey};
+use super::{blob::Blob, blobsize::BlobSize, filemetadata::FileMetadataKey, workingfiledata::{self, WorkingFileData}};
 
 fn commit_add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {   
     let chunker = StreamCDC::new(
@@ -74,6 +75,61 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
     Ok(Bytes::new())
 }
 
+fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) -> Result<usize, db_type::Error> {
+    let rw = db.rw_transaction()?;
+    let file_metadata = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
+    let file_data = rw.get().primary::<FileData>(file_metadata.file_metadata_id)?.unwrap();
+
+    let mut running_offset = offset;
+    let mut vec = Vec::with_capacity(size_of::<u64>() + OUT_LEN);
+    for hash in file_data.blob_hashes {
+        vec.clear();
+        vec.extend_from_slice(&file_metadata.file_metadata_id.to_le_bytes());
+        vec.extend_from_slice(hash.as_bytes());
+        let file_id_and_blob_hash = blake3::hash(&vec);
+        
+        let working_key = WorkingFileData { file_id_and_blob_hash: file_id_and_blob_hash, bytes: BytesMut::new() }.native_db_primary_key();
+
+        let current_working_file_data = rw.get().primary::<WorkingFileData>(working_key)?;
+        let bytes_len = if let Some(working) = &current_working_file_data {
+            working.bytes.len()
+        } else if let Some(blob) = rw.get().primary::<Blob>(Blob { blob_hash: hash, bytes: Bytes::new(), }.native_db_primary_key())? {
+            blob.bytes.len()
+        } else {
+            0usize
+        };
+        
+        if running_offset > bytes_len {
+            running_offset -= bytes_len;
+            continue;
+        }
+
+        let mut new_working_file_data = if let Some(current) = &current_working_file_data {
+            current.clone()
+        } else {
+            WorkingFileData { file_id_and_blob_hash: file_id_and_blob_hash, bytes: BytesMut::with_capacity(buffer.len()) }
+        };
+
+        if running_offset + buffer.len() > new_working_file_data.bytes.len() {
+            new_working_file_data.bytes.resize(running_offset + buffer.len(), 0)
+        }
+
+        new_working_file_data.bytes[running_offset..running_offset+buffer.len()].copy_from_slice(&buffer);
+
+        if let Some(current) = current_working_file_data {
+            rw.update(current, new_working_file_data)?;
+        } else {
+            rw.insert(new_working_file_data)?;
+        }
+
+        rw.commit()?;
+        return Ok(buffer.len());
+    }
+
+    rw.commit()?;
+    Ok(0usize)
+}
+
 fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::Error> {
     let file_metadata = db.r_transaction()?.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
 
@@ -128,7 +184,11 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
             AppMessage::ReadFile { responder, path, buffer_length, offset } => {
                 let res = read_file(&db, path, buffer_length, offset);
                 responder.take().unwrap().send(res).unwrap();
-            }           
+            },
+            AppMessage::WriteFile { responder, path, buffer, offset }  => {
+                let res = write_file(&db, path, buffer, offset);
+                responder.take().unwrap().send(res).unwrap();
+            },
             AppMessage::GetFileInfo { responder, path } => {
                 let res = get_file_info(&db, path);
                 responder.take().unwrap().send(res).unwrap();
