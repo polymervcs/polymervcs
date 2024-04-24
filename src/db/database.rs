@@ -130,6 +130,50 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
     Ok(0usize)
 }
 
+fn delete_file(db: &Database, file_name: String) -> Result<bool, db_type::Error> {
+    let rw = db.rw_transaction()?;
+
+    let file_metadata = if let Some(file_metadata) = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name).unwrap() {
+        file_metadata
+    }
+    else {
+        rw.commit()?;
+        return Ok(false);   
+    };
+
+    let file_data = if let Some(file_data) = rw.get().primary::<FileData>(file_metadata.file_metadata_id).unwrap() {
+        file_data
+    }
+    else {
+        rw.commit()?;
+        return Ok(false);   
+    };
+
+    // remove any working file data
+    let mut vec = Vec::with_capacity(size_of::<u64>() + OUT_LEN);
+    for hash in &file_data.blob_hashes {
+        vec.clear();
+        vec.extend_from_slice(&file_metadata.file_metadata_id.to_le_bytes());
+        vec.extend_from_slice(hash.as_bytes());
+        let file_id_and_blob_hash = blake3::hash(&vec);
+    
+        rw.remove(WorkingFileData { file_id_and_blob_hash: file_id_and_blob_hash, bytes: BytesMut::new()})?;
+    }
+
+    if rw.remove(file_metadata).is_err() {
+        rw.commit()?;
+        return Ok(false);   
+    }
+
+    if rw.remove(file_data).is_err() {
+        rw.commit()?;
+        return Ok(false);
+    }
+
+    rw.commit()?;
+    Ok(true)
+}
+
 fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::Error> {
     let file_metadata = db.r_transaction()?.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
 
@@ -161,6 +205,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
     builder.define::<Blob>()?;    
     builder.define::<FileMetadata>()?;
     builder.define::<BlobSize>()?;
+    builder.define::<WorkingFileData>()?;
     
     let db = builder.open("./vcdb")?;        
     let blob_size: BlobSize = match db.r_transaction()?.get().primary(0u64)? {
@@ -189,6 +234,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
                 let res = write_file(&db, path, buffer, offset);
                 responder.take().unwrap().send(res).unwrap();
             },
+            AppMessage::DeleteFile { responder, path } => {
+                let res = delete_file(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            }
             AppMessage::GetFileInfo { responder, path } => {
                 let res = get_file_info(&db, path);
                 responder.take().unwrap().send(res).unwrap();

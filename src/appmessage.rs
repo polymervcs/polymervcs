@@ -38,6 +38,10 @@ pub enum AppMessage{
         buffer: Bytes,
         offset: usize
     },
+    DeleteFile {
+        responder: Responder<bool>,
+        path: String,
+    },
     GetFileInfo {
         responder: Responder<FileInfo>,
         path: String,
