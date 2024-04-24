@@ -131,11 +131,11 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 
     fn flush_file_buffers(
 		    &'h self,
-		    file_name: &widestring::U16CStr,
-		    info: &dokan::OperationInfo<'c, 'h, Self>,
-		    context: &'c Self::Context,
+		    _file_name: &widestring::U16CStr,
+		    _info: &dokan::OperationInfo<'c, 'h, Self>,
+		    _context: &'c Self::Context,
 	    ) -> dokan::OperationResult<()> {
-		    Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		    Ok(())
 	    }
 
     fn get_file_information(
