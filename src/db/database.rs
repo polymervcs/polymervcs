@@ -1,4 +1,4 @@
-use std::{cmp::min, mem::size_of, time::SystemTime};
+use std::{cmp::min, io::Read, mem::size_of, time::SystemTime};
 
 use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata, db::filedata::FileData, dbfs::windows::fileattributes::FileAttributes};
 
@@ -59,16 +59,25 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
     let file_data = r.get().primary::<FileData>(file_metadata.file_metadata_id)?.unwrap();
 
     let mut running_offset = offset;
-    for hash in file_data.blob_hashes {
-        let blob = r.get().primary::<Blob>(Blob { blob_hash: hash, bytes: Bytes::new(), }.native_db_primary_key())?.unwrap();
-        
-        if running_offset > blob.bytes.len() {
-            running_offset -= blob.bytes.len();
+    for blob_hash in file_data.blob_hashes {
+        let file_id_and_blob_hash = WorkingFileData::get_file_id_and_blob_hash(&file_metadata, &blob_hash); 
+
+        let bytes = if let Some(current_working_file_data) = r.get().primary::<WorkingFileData>(WorkingFileData { file_id_and_blob_hash: file_id_and_blob_hash, bytes: BytesMut::new() }.native_db_primary_key())? {
+            current_working_file_data.bytes.freeze()
+        } else if let Some(blob) = r.get().primary::<Blob>(Blob { blob_hash: blob_hash, bytes: Bytes::new(), }.native_db_primary_key())? {
+            blob.bytes
+        } else {
+            return Ok(Bytes::new());
+        };
+
+        if running_offset > bytes.len() {
+            running_offset -= bytes.len();
             continue;
         }
 
-        let read_length = min(buffer_length, blob.bytes.len() - running_offset);
-        return Ok(blob.bytes.slice(running_offset..running_offset + read_length));
+        let read_length = min(buffer_length, bytes.len() - running_offset);
+        let bytes = bytes.slice(running_offset..running_offset + read_length);
+        return Ok(bytes);        
     }
 
     Ok(Bytes::new())
@@ -80,19 +89,13 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
     let file_data = rw.get().primary::<FileData>(file_metadata.file_metadata_id)?.unwrap();
 
     let mut running_offset = offset;
-    let mut vec = Vec::with_capacity(size_of::<u64>() + OUT_LEN);
-    for hash in file_data.blob_hashes {
-        vec.clear();
-        vec.extend_from_slice(&file_metadata.file_metadata_id.to_le_bytes());
-        vec.extend_from_slice(hash.as_bytes());
-        let file_id_and_blob_hash = blake3::hash(&vec);
+    for blob_hash in file_data.blob_hashes {
+        let file_id_and_blob_hash = WorkingFileData::get_file_id_and_blob_hash(&file_metadata, &blob_hash); 
+        let current_working_file_data = rw.get().primary::<WorkingFileData>(WorkingFileData { file_id_and_blob_hash: file_id_and_blob_hash, bytes: BytesMut::new() }.native_db_primary_key())?;
         
-        let working_key = WorkingFileData { file_id_and_blob_hash: file_id_and_blob_hash, bytes: BytesMut::new() }.native_db_primary_key();
-
-        let current_working_file_data = rw.get().primary::<WorkingFileData>(working_key)?;
         let bytes_len = if let Some(working) = &current_working_file_data {
             working.bytes.len()
-        } else if let Some(blob) = rw.get().primary::<Blob>(Blob { blob_hash: hash, bytes: Bytes::new(), }.native_db_primary_key())? {
+        } else if let Some(blob) = rw.get().primary::<Blob>(Blob { blob_hash: blob_hash, bytes: Bytes::new(), }.native_db_primary_key())? {
             blob.bytes.len()
         } else {
             0usize
@@ -149,13 +152,9 @@ fn delete_file(db: &Database, file_name: String) -> Result<bool, db_type::Error>
     };
 
     // remove any working file data
-    let mut vec = Vec::with_capacity(size_of::<u64>() + OUT_LEN);
-    for hash in &file_data.blob_hashes {
-        vec.clear();
-        vec.extend_from_slice(&file_metadata.file_metadata_id.to_le_bytes());
-        vec.extend_from_slice(hash.as_bytes());
-        let file_id_and_blob_hash = blake3::hash(&vec);
     
+    for blob_hash in &file_data.blob_hashes {
+        let file_id_and_blob_hash = WorkingFileData::get_file_id_and_blob_hash(&file_metadata, blob_hash);    
         rw.remove(WorkingFileData { file_id_and_blob_hash: file_id_and_blob_hash, bytes: BytesMut::new()})?;
     }
 
