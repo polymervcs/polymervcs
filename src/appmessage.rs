@@ -42,6 +42,10 @@ pub enum AppMessage{
         responder: Responder<bool>,
         path: String,
     },
+    CloseFile {
+        responder: Responder<()>,
+        path: String,
+    },
     GetFileInfo {
         responder: Responder<FileInfo>,
         path: String,

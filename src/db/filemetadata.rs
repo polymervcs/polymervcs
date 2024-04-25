@@ -16,8 +16,8 @@ pub struct FileMetadata {
     pub name: String,
 
     pub file_attributes: FileAttributes,
-    pub creation_time: SystemTime,
-    pub last_access_time: SystemTime,
-    pub last_write_time: SystemTime,
+    pub creation_time: SystemTime,    //ctime
+    pub last_access_time: SystemTime, //atime
+    pub last_write_time: SystemTime,  //mtime
     pub file_size: u64,
 }

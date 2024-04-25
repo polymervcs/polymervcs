@@ -1,4 +1,3 @@
-use core::hash;
 use std::{cmp::min, mem::size_of, time::SystemTime};
 
 use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata, db::filedata::FileData, dbfs::windows::fileattributes::FileAttributes};
@@ -10,7 +9,7 @@ use fastcdc::v2016::StreamCDC;
 use native_db::*;
 use tokio::sync::broadcast::Sender;
 
-use super::{blob::Blob, blobsize::BlobSize, filemetadata::FileMetadataKey, workingfiledata::{self, WorkingFileData}};
+use super::{blob::Blob, blobsize::BlobSize, filemetadata::FileMetadataKey, workingfiledata::WorkingFileData};
 
 fn commit_add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {   
     let chunker = StreamCDC::new(
@@ -174,6 +173,22 @@ fn delete_file(db: &Database, file_name: String) -> Result<bool, db_type::Error>
     Ok(true)
 }
 
+fn close_file(db: &Database, file_name: String) -> Result<(), db_type::Error> {
+    let rw = db.rw_transaction()?;
+
+    if let Some(file_metadata) = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name).unwrap() {
+        let mut file_metadata_new = file_metadata.clone();
+        let now = SystemTime::now();
+        file_metadata_new.last_access_time = now;
+        file_metadata_new.last_access_time = now;
+
+        rw.update( file_metadata, file_metadata_new)?;
+    }
+        
+    rw.commit()?;
+    Ok(())
+}
+
 fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::Error> {
     let file_metadata = db.r_transaction()?.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
 
@@ -190,13 +205,15 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::
 
 fn set_file_time(db: &Database, file_name: String) -> Result<(), db_type::Error> {
     let rw = db.rw_transaction()?;
-    let file_metadata = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
-    let mut file_metadata_new = file_metadata.clone();
-    file_metadata_new.last_access_time = SystemTime::now();
+    
+    if let Some(file_metadata) = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name).unwrap() {
+        let mut file_metadata_new = file_metadata.clone();
+        file_metadata_new.last_access_time = SystemTime::now();
 
-    rw.update( file_metadata, file_metadata_new)?;
+        rw.update( file_metadata, file_metadata_new)?;
+    };
+
     rw.commit()?;
-
     Ok(())
 }
 
@@ -238,6 +255,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
                 let res = delete_file(&db, path);
                 responder.take().unwrap().send(res).unwrap();
             }
+            AppMessage::CloseFile { responder, path } => { 
+                let res = close_file(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            },
             AppMessage::GetFileInfo { responder, path } => {
                 let res = get_file_info(&db, path);
                 responder.take().unwrap().send(res).unwrap();
