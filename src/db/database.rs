@@ -1,17 +1,23 @@
-use std::{cmp::min, io::Read, mem::size_of, time::SystemTime};
+use std::{cmp::min, time::SystemTime};
 
-use crate::{appmessage::AppMessage, db::filemetadata::FileMetadata, db::filedata::FileData, dbfs::windows::fileattributes::FileAttributes};
+use crate::{
+    appmessage::AppMessage,
+    db::{filedata::FileData, filemetadata::FileMetadata},
+    dbfs::windows::{fileattributes::FileAttributes, securitydescriptor::SecurityDescriptor},
+    vcerror::VCError
+}
 
-use blake3::OUT_LEN;
 use bytes::{Buf, Bytes, BytesMut};
-use dokan::FileInfo;
+use dokan::{CreateFileInfo, FileInfo, IO_SECURITY_CONTEXT};
+use dokan_sys::win32::{FILE_DELETE_ON_CLOSE, FILE_MAXIMUM_DISPOSITION};
 use fastcdc::v2016::StreamCDC;
 use native_db::*;
 use tokio::sync::broadcast::Sender;
+use winapi::{shared::ntstatus::STATUS_INVALID_PARAMETER, um::winnt::ACCESS_MASK};
 
 use super::{blob::Blob, blobsize::BlobSize, filemetadata::FileMetadataKey, workingfiledata::WorkingFileData};
 
-fn commit_add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), db_type::Error> {   
+fn commit_add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes: Bytes) -> Result<(), VCError> {   
     let chunker = StreamCDC::new(
         bytes.clone().reader(),
         blob_size.min,
@@ -52,7 +58,30 @@ fn commit_add_file(db: &Database, blob_size: &BlobSize, file_name: String, bytes
     Ok(())
 }
 
-fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, db_type::Error> {
+fn create_file(
+    db: &Database, 
+    file_name: String, 
+    security_descriptor: SecurityDescriptor, 
+    desired_access: ACCESS_MASK,
+    file_attributes: u32,
+    share_access: u32,
+    create_disposition: u32,
+    create_options: u32,
+) -> Result<dokan::CreateFileInfo<()>, VCError> {
+    if create_disposition > FILE_MAXIMUM_DISPOSITION {
+        return Err(VCError::VFSError(STATUS_INVALID_PARAMETER));
+    }
+    let delete_on_close = create_options & FILE_DELETE_ON_CLOSE > 0;
+    //let path_info = path::split_path(&self.root, file_name)?;
+
+    Ok(CreateFileInfo{
+       context: (),
+        is_dir: false,
+        new_file_created: false,
+    })
+}
+
+fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, VCError> {
     
     let r = db.r_transaction()?;
     let file_metadata = r.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
@@ -83,7 +112,7 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
     Ok(Bytes::new())
 }
 
-fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) -> Result<usize, db_type::Error> {
+fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) -> Result<usize, VCError> {
     let rw = db.rw_transaction()?;
     let file_metadata = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
     let file_data = rw.get().primary::<FileData>(file_metadata.file_metadata_id)?.unwrap();
@@ -132,7 +161,7 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
     Ok(0usize)
 }
 
-fn delete_file(db: &Database, file_name: String) -> Result<bool, db_type::Error> {
+fn delete_file(db: &Database, file_name: String) -> Result<bool, VCError> {
     let rw = db.rw_transaction()?;
 
     let file_metadata = if let Some(file_metadata) = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name).unwrap() {
@@ -172,7 +201,7 @@ fn delete_file(db: &Database, file_name: String) -> Result<bool, db_type::Error>
     Ok(true)
 }
 
-fn close_file(db: &Database, file_name: String) -> Result<(), db_type::Error> {
+fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
     let rw = db.rw_transaction()?;
 
     if let Some(file_metadata) = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name).unwrap() {
@@ -188,7 +217,7 @@ fn close_file(db: &Database, file_name: String) -> Result<(), db_type::Error> {
     Ok(())
 }
 
-fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::Error> {
+fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let file_metadata = db.r_transaction()?.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name)?.unwrap();
 
     Ok(FileInfo {
@@ -202,7 +231,7 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, db_type::
     })
 }
 
-fn set_file_time(db: &Database, file_name: String) -> Result<(), db_type::Error> {
+fn set_file_time(db: &Database, file_name: String) -> Result<(), VCError> {
     let rw = db.rw_transaction()?;
     
     if let Some(file_metadata) = rw.get().secondary::<FileMetadata>(FileMetadataKey::name, file_name).unwrap() {
@@ -216,7 +245,7 @@ fn set_file_time(db: &Database, file_name: String) -> Result<(), db_type::Error>
     Ok(())
 }
 
-pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
+pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.define::<Blob>()?;    
     builder.define::<FileMetadata>()?;
@@ -242,6 +271,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), db_type::Error> {
                 let res = commit_add_file(&db, &blob_size, path, bytes);
                 responder.take().unwrap().send(res).unwrap();
             },
+            AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options } => {
+                let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options);
+                responder.take().unwrap().send(Ok(res)).unwrap();
+            }
             AppMessage::ReadFile { responder, path, buffer_length, offset } => {
                 let res = read_file(&db, path, buffer_length, offset);
                 responder.take().unwrap().send(res).unwrap();

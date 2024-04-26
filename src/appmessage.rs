@@ -2,11 +2,13 @@ use std::sync::Arc;
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::FileInfo;
-use native_db::db_type;
+use dokan::{CreateFileInfo, FileInfo, OperationResult, IO_SECURITY_CONTEXT};
 use tokio::sync::oneshot;
+use winapi::um::winnt::ACCESS_MASK;
 
-type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, db_type::Error>>>>;
+use crate::{dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError};
+
+type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
 #[derive(Clone, Debug)]
 pub enum AppMessage{ 
@@ -26,6 +28,16 @@ pub enum AppMessage{
     },
 
     // Workspace Filesystem
+    Createfile {
+        responder: Responder<Result<dokan::CreateFileInfo<()>, VCError>>,
+        path: String,
+        security_descriptor: SecurityDescriptor,
+		desired_access: ACCESS_MASK,
+		file_attributes: u32,
+		share_access: u32,
+		create_disposition: u32,
+		create_options: u32,
+    },
     ReadFile {
         responder: Responder<Bytes>,
         path: String,

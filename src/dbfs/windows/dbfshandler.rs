@@ -1,4 +1,4 @@
-use std::{env, sync::Arc};
+use std::{env, ptr, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
@@ -6,23 +6,31 @@ use dokan::{FileInfo, FileSystemHandler, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
 
-use winapi::um::winnt;
+use winapi::{shared::ntdef::NTSTATUS, um::{securitybaseapi::CreatePrivateObjectSecurity, winnt}};
 
-use crate::appmessage::AppMessage;
+use crate::{
+	appmessage::AppMessage,
+	//dbfs::windows::securitydescriptor::SecurityDescriptor,
+	vcerror::VCError,
+};
+
+use super::{heapalloc::HeapAlloc, securitydescriptor::SecurityDescriptor};
 
 #[derive(Debug)]
 pub struct DbFsHandler {
-	tx: Sender<AppMessage>
+	tx: Sender<AppMessage>,
+	root_dir_security_descriptor: HeapAlloc<SecurityDescriptor>, 
 }
 
 impl DbFsHandler {
 	pub fn new(tx: Sender<AppMessage>) -> Self {				
 		Self {
-			tx: tx
+			tx: tx,
+			root_dir_security_descriptor: SecurityDescriptor::default().unwrap()
 		}
 	}
 
-	pub async fn wait<'a>(tx: Sender<AppMessage>, mount_point: UCString<u16>) -> Result<(), ()> {
+	pub async fn wait<'a>(tx: Sender<AppMessage>, mount_point: UCString<u16>) -> Result<(), VCError> {
 		let mut rx = tx.subscribe();
 		loop {
 			let msg = rx.recv().await.unwrap();
@@ -52,9 +60,28 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		share_access: u32,
 		create_disposition: u32,
 		create_options: u32,
-		info: &mut dokan::OperationInfo<'c, 'h, Self>,
+		_info: &mut dokan::OperationInfo<'c, 'h, Self>,
 	) -> dokan::OperationResult<dokan::CreateFileInfo<Self::Context>> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+
+		let (response_tx, response_rx) = oneshot::channel();
+		self.tx.send(AppMessage::Createfile {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap(),
+			security_descriptor: SecurityDescriptor::new_from_raw(security_context.AccessState.SecurityDescriptor),
+			desired_access,
+			file_attributes,
+			share_access,
+			create_disposition,
+			create_options
+		}).unwrap();
+
+		match response_rx.blocking_recv().unwrap().unwrap() {
+			Ok(cfi) => Ok(cfi),
+			Err(err) => match err {
+				VCError::VFSError(ntstatus) => Err(ntstatus),
+				_ => todo!(),
+			},
+		} 
 	}
 
     fn close_file(
