@@ -3,7 +3,7 @@ use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 2, version = 1)]
+#[native_model(id = 1, version = 1)]
 #[native_db]
 pub struct BlobSize {
     #[primary_key]

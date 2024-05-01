@@ -2,7 +2,7 @@ use std::{env, ptr, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{FileInfo, FileSystemHandler, VolumeInfo};
+use dokan::{FileInfo, FileSystemHandler, FindData, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
 
@@ -171,11 +171,24 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
     fn find_files(
 		&'h self,
 		file_name: &widestring::U16CStr,
-		fill_find_data: impl FnMut(&dokan::FindData) -> dokan::FillDataResult,
+		mut fill_find_data: impl FnMut(&dokan::FindData) -> dokan::FillDataResult,
 		info: &dokan::OperationInfo<'c, 'h, Self>,
 		context: &'c Self::Context,
 	) -> dokan::OperationResult<()> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::FindFiles {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap()
+		}).unwrap();
+
+		let children = response_rx.blocking_recv().unwrap().unwrap();
+
+		for child in children {
+			fill_find_data(&child);
+		}
+
+		Ok(())
 	}
 
     fn set_file_attributes(

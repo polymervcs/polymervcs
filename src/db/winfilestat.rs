@@ -1,0 +1,14 @@
+use std::time::SystemTime;
+
+use serde::{Deserialize, Serialize};
+
+use crate::dbfs::windows::fileattributes::FileAttributes;
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+pub struct WinFileStat {
+    pub attributes: FileAttributes,
+    pub creation_time: SystemTime,       //ctime
+    pub last_access_time: SystemTime,    //atime
+    pub last_write_time: SystemTime,     //mtime
+}
+

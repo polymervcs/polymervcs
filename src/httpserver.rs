@@ -52,16 +52,18 @@ fn with_channel(tx: Sender<AppMessage>) -> impl Filter<Extract = (Sender<AppMess
 
 async fn handle_upload(path: String, bytes: Bytes, tx: Sender<AppMessage>) -> Result<impl warp::Reply, Infallible>{
 
-    let (response_tx, response_rx) = oneshot::channel();
+    //let (response_tx, response_rx) = oneshot::channel();
     
-    tx.send(AppMessage::CommitAddFile {
-        responder: Arc::new(AtomicTake::new(response_tx)),
-        path,
-        bytes
-    }).unwrap();
+    // tx.send(AppMessage::CommitAddFile {
+    //     responder: Arc::new(AtomicTake::new(response_tx)),
+    //     path,
+    //     bytes
+    // }).unwrap();
 
-    return match response_rx.await {
-        Ok(_) => Ok(StatusCode::OK),
-        Err(_) => Ok(StatusCode::OK),
-    }    
+    // return match response_rx.await {
+    //     Ok(_) => Ok(StatusCode::OK),
+    //     Err(_) => Ok(StatusCode::OK),
+    // }    
+
+    Ok(StatusCode::OK)
 }

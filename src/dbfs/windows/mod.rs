@@ -9,8 +9,6 @@ pub mod heapalloc;
 pub mod securitydescriptor;
 pub mod sid;
 
-mod SecurityDescriptor;
-
 pub fn map_win32_error_to_ntstatus(error: DWORD) -> NTSTATUS {
 	unsafe { DokanNtStatusFromWin32(error) }
 }

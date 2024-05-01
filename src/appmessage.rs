@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{CreateFileInfo, FileInfo, OperationResult, IO_SECURITY_CONTEXT};
+use dokan::{FileInfo, FindData};
 use tokio::sync::oneshot;
 use winapi::um::winnt::ACCESS_MASK;
 
@@ -11,22 +11,7 @@ use crate::{dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCEr
 type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
 #[derive(Clone, Debug)]
-pub enum AppMessage{ 
-    // Version Control
-    CommitAddFile {
-        responder: Responder<()>,
-        path: String,
-        bytes: Bytes,
-    },
-    CommitDeleteFile {
-        responder: Responder<()>,
-        path: String
-    },
-    CommitChangeFile {
-        responder: Responder<()>,
-        path: String
-    },
-
+pub enum AppMessage{
     // Workspace Filesystem
     Createfile {
         responder: Responder<Result<dokan::CreateFileInfo<()>, VCError>>,
@@ -66,7 +51,10 @@ pub enum AppMessage{
         responder: Responder<()>,
         path: String,
     },
-
+    FindFiles {
+        responder: Responder<Vec<FindData>>,
+        path: String,
+    },
     // Server
     Download,
 
