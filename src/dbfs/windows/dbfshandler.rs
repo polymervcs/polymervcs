@@ -186,7 +186,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		let children = response_rx.blocking_recv().unwrap().unwrap();
 
 		for child in children {
-			fill_find_data(&child);
+			let _ = fill_find_data(&child);
 		}
 
 		Ok(())
@@ -196,10 +196,19 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		&'h self,
 		file_name: &widestring::U16CStr,
 		file_attributes: u32,
-		info: &dokan::OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
+		_info: &dokan::OperationInfo<'c, 'h, Self>,
+		_context: &'c Self::Context,
 	) -> dokan::OperationResult<()> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::SetFileAttributes {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap(),
+			file_attributes
+		}).unwrap();
+
+		let file_info = response_rx.blocking_recv().unwrap().unwrap();
+		Ok(file_info)
 	}
 
     fn set_file_time(

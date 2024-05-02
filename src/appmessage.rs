@@ -48,6 +48,11 @@ pub enum AppMessage{
         responder: Responder<FileInfo>,
         path: String,
     },
+    SetFileAttributes {
+        responder: Responder<()>,
+        path: String,
+        file_attributes: u32,
+    },
     SetFileTime {
         responder: Responder<()>,
         path: String,

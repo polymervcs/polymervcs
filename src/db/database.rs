@@ -393,6 +393,21 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> 
     return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
 }
 
+fn set_file_attributes(db: &Database, file_name: String, file_attributes: u32) -> Result<(), VCError> {
+    let r = db.rw_transaction()?;
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+
+        let mut win_file_new = win_file.clone();
+        win_file_new.0.stat.attributes = FileAttributes::new(file_attributes);
+
+        let rw = db.rw_transaction()?;
+        rw.update( win_file, win_file_new)?;
+        rw.commit()?;
+    }
+    
+    Ok(())
+}
+
 fn set_file_time(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.rw_transaction()?;
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
@@ -510,6 +525,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             },
             AppMessage::GetFileInfo { responder, path } => {
                 let res = get_file_info(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::SetFileAttributes { responder, path, file_attributes } => {
+                let res = set_file_attributes(&db, path, file_attributes);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::SetFileTime { responder, path } => {
