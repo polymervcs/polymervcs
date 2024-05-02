@@ -62,7 +62,6 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		create_options: u32,
 		info: &mut dokan::OperationInfo<'c, 'h, Self>,
 	) -> dokan::OperationResult<dokan::CreateFileInfo<Self::Context>> {
-		let sec  = security_context.AccessState.SecurityDescriptor;
 		let (response_tx, response_rx) = oneshot::channel();
 		self.tx.send(AppMessage::Createfile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
