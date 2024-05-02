@@ -1,4 +1,4 @@
-use std::{env, ptr, sync::Arc};
+use std::{env, os::windows::io::{AsHandle, AsRawHandle}, ptr, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
@@ -6,7 +6,7 @@ use dokan::{FileInfo, FileSystemHandler, FindData, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
 
-use winapi::{shared::ntdef::NTSTATUS, um::{securitybaseapi::CreatePrivateObjectSecurity, winnt}};
+use winapi::{shared::ntdef::{self, NTSTATUS}, um::{securitybaseapi::CreatePrivateObjectSecurity, winnt}};
 
 use crate::{
 	appmessage::AppMessage,
@@ -14,7 +14,7 @@ use crate::{
 	vcerror::VCError,
 };
 
-use super::{heapalloc::HeapAlloc, securitydescriptor::SecurityDescriptor};
+use super::{heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor};
 
 #[derive(Debug)]
 pub struct DbFsHandler {
@@ -26,7 +26,7 @@ impl DbFsHandler {
 	pub fn new(tx: Sender<AppMessage>) -> Self {				
 		Self {
 			tx: tx,
-			root_dir_security_descriptor: SecurityDescriptor::default().unwrap()
+			root_dir_security_descriptor: SecurityDescriptor::default()
 		}
 	}
 
@@ -60,9 +60,9 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		share_access: u32,
 		create_disposition: u32,
 		create_options: u32,
-		_info: &mut dokan::OperationInfo<'c, 'h, Self>,
+		info: &mut dokan::OperationInfo<'c, 'h, Self>,
 	) -> dokan::OperationResult<dokan::CreateFileInfo<Self::Context>> {
-
+		let sec  = security_context.AccessState.SecurityDescriptor;
 		let (response_tx, response_rx) = oneshot::channel();
 		self.tx.send(AppMessage::Createfile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
@@ -72,7 +72,9 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			file_attributes,
 			share_access,
 			create_disposition,
-			create_options
+			create_options,
+			requester_token: RequesterToken::from(info.requester_token()),
+			
 		}).unwrap();
 
 		match response_rx.blocking_recv().unwrap().unwrap() {

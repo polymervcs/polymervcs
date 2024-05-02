@@ -8,7 +8,6 @@ mod dbfs;
 mod vcerror;
 
 use crate::appmessage::AppMessage;
-use crate::vcerror::VCError;
 
 use dbfs::windows::dbfshandler::DbFsHandler;
 use dokan::{MountOptions, MountFlags, FileSystemMounter};

@@ -4,7 +4,7 @@ use std::fmt;
 use std::hash::Hash;
 use std::io;
 use std::ops::{Deref, DerefMut};
-use std::ptr::{null_mut, NonNull};
+use std::ptr::NonNull;
 
 use winapi::um::heapapi;
 use winapi::um::minwinbase::{LMEM_FIXED, LMEM_ZEROINIT};

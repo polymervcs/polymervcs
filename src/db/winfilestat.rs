@@ -6,9 +6,10 @@ use crate::dbfs::windows::fileattributes::FileAttributes;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct WinFileStat {
-    pub attributes: FileAttributes,
+    pub attributes: FileAttributes,      //attr
     pub creation_time: SystemTime,       //ctime
     pub last_access_time: SystemTime,    //atime
     pub last_write_time: SystemTime,     //mtime
+    pub security_descriptor: String,
 }
 

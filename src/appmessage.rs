@@ -1,12 +1,12 @@
-use std::sync::Arc;
+use std::{os::windows::io::{BorrowedHandle, OwnedHandle, RawHandle}, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
 use dokan::{FileInfo, FindData};
 use tokio::sync::oneshot;
-use winapi::um::winnt::ACCESS_MASK;
+use winapi::{shared::ntdef, um::winnt::ACCESS_MASK};
 
-use crate::{dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError};
+use crate::{dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
@@ -22,6 +22,7 @@ pub enum AppMessage{
 		share_access: u32,
 		create_disposition: u32,
 		create_options: u32,
+        requester_token: RequesterToken,
     },
     ReadFile {
         responder: Responder<Bytes>,

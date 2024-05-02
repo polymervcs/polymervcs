@@ -1,20 +1,20 @@
 use std::{cmp::min, time::SystemTime};
 
 use crate::{
-    appmessage::AppMessage, dbfs::windows::{fileattributes::FileAttributes, securitydescriptor::SecurityDescriptor}, vcerror::VCError
+    appmessage::AppMessage, dbfs::windows::{attributes::Attributes, fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::{self, SecurityDescriptor}}, vcerror::VCError
 };
 
 use bytes::{Bytes, BytesMut};
-use dokan::{CreateFileInfo, FileInfo, FindData};
+use dokan::{CreateFileInfo, FileInfo, FindData, OperationResult};
 use dokan_sys::win32::*;
 use native_db::*;
 use tokio::sync::broadcast::Sender;
 use uuid::Uuid;
 use widestring::U16CString;
-use winapi::{shared::ntstatus::*, um::winnt::ACCESS_MASK};
+use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
 use super::{
-    blob::Blob, blobsize::BlobSize, committed::*, winfile::{WinFile, WinFileEntry}, winfilehierarchy::WinFileHierarchy, winfilestat::WinFileStat, working::*
+    blob::Blob, blobsize::BlobSize, committed::*, winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilehierarchy::WinFileHierarchy, winfilestat::WinFileStat, working::*
 };
 
 fn create_file(
@@ -26,6 +26,7 @@ fn create_file(
     share_access: u32,
     create_disposition: u32,
     create_options: u32,
+    requester_token: RequesterToken
 ) -> Result<dokan::CreateFileInfo<()>, VCError> {
     if create_disposition > FILE_MAXIMUM_DISPOSITION {
         return Err(VCError::VFSError(STATUS_INVALID_PARAMETER));
@@ -33,40 +34,55 @@ fn create_file(
     let delete_on_close = create_options & FILE_DELETE_ON_CLOSE > 0;
     
     if let Some((parent, name)) = create_file_split_path(&file_name) {
-        // let r = db.r_transaction()?;
+        let r = db.r_transaction()?;
 
-        // let dir = match r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, parent)? {
-        //     Some(working_win_file) => working_win_file.0,
-        //     None => return Err(VCError::VFSError(STATUS_INVALID_PARAMETER)),
-        // }; 
+        let parent_dir = match r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, &parent[..])? {
+            Some(working_win_file) => working_win_file.0,
+            None => return Err(VCError::VFSError(STATUS_INVALID_PARAMETER)),
+        }; 
 
-        // if let WinFileEntry::File(_) = dir.entry {
-        //     return Err(VCError::VFSError(STATUS_FILE_IS_A_DIRECTORY));
-        // }
+        if let WinFileEntry::File(_) = parent_dir.entry {
+            return Err(VCError::VFSError(STATUS_FILE_IS_A_DIRECTORY));
+        }
 
-        // let rw = db.rw_transaction()?;
-        // // add new file
-        // let win_file_id = r.len().primary::<WorkingWinFile>()? as u32; //TODO: turn into uuid
-        // let now = SystemTime::now();
-        // let win_file_id = Uuid::now_v7();
-        // rw.insert(WorkingWinFile(WinFile::<BytesMut>{ 
-        //     name: name.to_string(),
-        //     win_file_id,
-        //     stat: WinFileStat {
-        //         attributes: FileAttributes::new(file_attributes),
-        //         creation_time: now,
-        //         last_access_time: now,
-        //         last_write_time: now,
-        //     },
-        //     entry: WinFileEntry::File(BytesMut::new()),
-        // }))?;
-        // // add new file hierarchy
-        // rw.insert(WorkingWinFileHierarchy(WinFileHierarchy {
-        //     win_file_id,
-        //     hierarchy: parent,
-        // }))?;
+        if let Some(existing_child) = r.get().primary::<WorkingWinFileHierarchy>(parent_dir.win_file_id.as_u128())? {
+            let existing_child = existing_child.0;
 
-        // rw.commit()?;
+        } else {
+            //TODO: add pending delete?
+
+            // if create_options & FILE_DIRECTORY_FILE > 0 {
+            //     match create_disposition {
+            //         FILE_CREATE | FILE_OPEN_IF => create_file_create_new(
+            //             &db,
+            //             &name,
+            //             file_attributes,
+            //             delete_on_close,
+            //             &parent_dir.win_file_id
+            //             &security_descriptor,
+            //             token.as_raw_handle(),
+            //             true,
+            //         ),
+            //         FILE_OPEN => Err(VCError::VFSError(STATUS_OBJECT_NAME_NOT_FOUND)),
+            //         _ => Err(VCError::VFSError(STATUS_INVALID_PARAMETER)),
+            //     }
+            // } else {
+            //     if create_disposition == FILE_OPEN || create_disposition == FILE_OVERWRITE {
+            //         Err(VCError::VFSError(STATUS_OBJECT_NAME_NOT_FOUND))
+            //     } else {
+            //         create_file_create_new(
+            //             &name,
+            //             file_attributes | winnt::FILE_ATTRIBUTE_ARCHIVE,
+            //             delete_on_close,
+            //             security_context.AccessState.SecurityDescriptor,
+            //             token.as_raw_handle(),
+            //             &parent,
+            //             &mut children,
+            //             false,
+            //         )
+            //     }
+            // }
+        }
     
         Ok(CreateFileInfo{
             context: (),
@@ -79,7 +95,12 @@ fn create_file(
             if create_options & FILE_NON_DIRECTORY_FILE > 0 {
                 Err(VCError::VFSError(STATUS_FILE_IS_A_DIRECTORY))
             } else {
-                Err(VCError::VFSError(STATUS_INVALID_PARAMETER))
+                // "create" the root dir
+                Ok(CreateFileInfo {
+                    context: (),
+                    is_dir: true,
+                    new_file_created: false,
+                })
             }
         } else {
             Err(VCError::VFSError(STATUS_INVALID_PARAMETER))
@@ -104,6 +125,55 @@ fn create_file_split_path<'a>(file_name: &'a String) -> Option<(String, &str)> {
     let hierarchy = hierarchy.split("\\").collect();
     
     Some((hierarchy, name))
+}
+
+fn create_file_create_new(
+    db: &Database,
+    name: &str,
+    attributes: u32,
+    delete_on_close: bool,
+    parent_security_descriptor: SecurityDescriptor,
+    creator_security_descriptor: SecurityDescriptor,
+    token: RequesterToken,
+    is_dir: bool
+) -> Result<dokan::CreateFileInfo<()>, VCError> {
+    if attributes & winnt::FILE_ATTRIBUTE_READONLY > 0 && delete_on_close {
+        return Err(VCError::VFSError(STATUS_CANNOT_DELETE));
+    }
+
+    let security_descriptor = SecurityDescriptor::new_inherited(
+        &parent_security_descriptor,
+        &creator_security_descriptor,
+        &token,
+        is_dir
+    )?.to_str();
+
+    let now = SystemTime::now();
+
+    let rw = db.rw_transaction()?;
+
+    rw.insert(WorkingWinFile(WinFile {
+        win_file_id: Uuid::now_v7(),
+        name: name.to_owned(),
+        stat: WinFileStat {
+            attributes: FileAttributes::new(attributes),
+            creation_time: now,
+            last_access_time: now,
+            last_write_time: now,
+            security_descriptor,
+        },
+        entry: match is_dir {
+            true => WinFileEntry::Directory(WinFileDirectory{}),
+            false => WinFileEntry::File(BytesMut::new()),
+        }
+    }))?;
+    rw.commit()?;
+
+    Ok(CreateFileInfo{
+        context: (),
+        is_dir,
+        new_file_created: true,
+    })
 }
 
 fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, VCError> {
@@ -364,15 +434,15 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
         write.insert(WorkingWinFileHierarchy(WinFileHierarchy {
             win_file_id,
             hierarchy: "".to_owned(),
-        }));         
+        }))?;         
         write.commit()?;
     }
 
     let mut rx = tx.subscribe();
     while let Ok(msg) = rx.recv().await {
         match msg {
-            AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options } => {
-                let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options);
+            AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {
+                let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token);
                 responder.take().unwrap().send(Ok(res)).unwrap();
             }
             AppMessage::ReadFile { responder, path, buffer_length, offset } => {
