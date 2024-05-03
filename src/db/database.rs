@@ -331,7 +331,7 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
 
 fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    let mut win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
         win_file
     } else {
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
@@ -345,7 +345,8 @@ fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<()
     };
 
     bytes.resize(size as usize, 0u8);
-    
+    win_file.0.stat.last_access_time = SystemTime::now();
+
     let rw = db.rw_transaction()?;
     rw.update(win_fine_old, WorkingWinFile(WinFile {
         win_file_id: win_file.0.win_file_id,
