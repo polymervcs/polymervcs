@@ -309,7 +309,22 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		_info: &dokan::OperationInfo<'c, 'h, Self>,
 		_context: &'c Self::Context,
 	) -> dokan::OperationResult<()> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::SetEndOfFile {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap(),
+			offset
+		}).unwrap();
+
+		return match response_rx.blocking_recv().unwrap() {
+			Ok(_) => Ok(()),
+			Err(err) => if let VCError::VFSError(num) = err {
+				Err(num as NTSTATUS)
+			} else {
+				Ok(())
+			}
+		}
 	}
 
     fn set_allocation_size(

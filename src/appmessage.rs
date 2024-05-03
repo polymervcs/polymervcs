@@ -36,6 +36,11 @@ pub enum AppMessage{
         buffer: Bytes,
         offset: usize
     },
+    SetEndOfFile {
+        responder: Responder<()>,
+        path: String,
+        offset: i64,
+    },
     SetAllocationSize {
         responder: Responder<()>,
         path: String,
