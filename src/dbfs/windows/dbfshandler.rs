@@ -396,11 +396,27 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		&'h self,
 		file_name: &widestring::U16CStr,
 		security_information: u32,
-		security_descriptor: winapi::um::winnt::PSECURITY_DESCRIPTOR,
-		buffer_length: u32,
-		info: &dokan::OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
+		security_descriptor: winnt::PSECURITY_DESCRIPTOR,
+		_buffer_length: u32,
+		_info: &dokan::OperationInfo<'c, 'h, Self>,
+		_context: &'c Self::Context,
 	) -> dokan::OperationResult<()> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::SetFileSecurity {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap(),
+			security_information,
+			security_descriptor: SecurityDescriptor::new_from_raw(security_descriptor),
+		}).unwrap();
+
+		return match response_rx.blocking_recv().unwrap() {
+			Ok(_) => Ok(()),
+			Err(err) => if let VCError::VFSError(num) = err {
+				Err(num as NTSTATUS)
+			} else {
+				Ok(())
+			}
+		}
 	}
 }

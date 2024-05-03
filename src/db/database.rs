@@ -534,6 +534,24 @@ fn get_file_security(db: &Database, file_name: String) -> Result<HeapAlloc<Secur
     Ok(security_descriptor)
 }
 
+fn set_file_security(db: &Database, file_name: String, _security_information: u32, security_descriptor: SecurityDescriptor,) -> Result<(), VCError> {
+    let r = db.r_transaction()?;
+    
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+        win_file
+    } else {
+        return Err(VCError::VFSError(STATUS_FILE_INVALID));
+    };
+
+    let mut new_win_file = win_file.clone();
+    new_win_file.0.stat.security_descriptor = security_descriptor.to_str();
+
+    let rw = db.rw_transaction()?;
+    rw.update(win_file, new_win_file)?;
+    rw.commit()?;    
+    Ok(())
+}
+
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.define::<Blob>()?;    
@@ -616,6 +634,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             },
             AppMessage::GetFileSecurity { responder, path } => {
                 let res = get_file_security(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::SetFileSecurity { responder, path, security_information, security_descriptor } => {
+                let res = set_file_security(&db, path, security_information, security_descriptor);
                 responder.take().unwrap().send(res).unwrap();
             }
             AppMessage::Quit => break,

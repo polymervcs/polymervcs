@@ -1,10 +1,10 @@
-use std::{os::windows::io::{BorrowedHandle, OwnedHandle, RawHandle}, sync::Arc};
+use std::sync::Arc;
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{FileInfo, FindData, FindStreamData};
+use dokan::{FileInfo, FindData, FindStreamData, OperationResult};
 use tokio::sync::oneshot;
-use winapi::{shared::ntdef, um::winnt::ACCESS_MASK};
+use winapi::um::winnt::{self, ACCESS_MASK};
 
 use crate::{dbfs::windows::{heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
@@ -72,6 +72,12 @@ pub enum AppMessage{
     GetFileSecurity {
         responder: Responder<HeapAlloc<SecurityDescriptor>>,
         path: String,
+    },
+    SetFileSecurity {
+        responder: Responder<()>,
+        path: String,
+        security_information: u32,
+		security_descriptor: SecurityDescriptor,
     },
     // Server
     Download,
