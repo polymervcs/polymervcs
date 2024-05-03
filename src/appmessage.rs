@@ -40,6 +40,10 @@ pub enum AppMessage{
         responder: Responder<bool>,
         path: String,
     },
+    DeleteDirectory {
+        responder: Responder<()>,
+        path: String,
+    },
     CloseFile {
         responder: Responder<()>,
         path: String,

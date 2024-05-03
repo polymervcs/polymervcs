@@ -296,8 +296,8 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
     // committed file exists, working file does not
     } else if let Some(win_file) = rw.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key, &file_name[..])? {
         let blob_hashes = match win_file.0.entry {
-            super::winfile::WinFileEntry::File(blob_hashes) => blob_hashes,
-            super::winfile::WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+            WinFileEntry::File(blob_hashes) => blob_hashes,
+            WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
         };   
 
         let mut bytes = BytesMut::new();
@@ -343,6 +343,40 @@ fn delete_file(db: &Database, file_name: String) -> Result<bool, VCError> {
     }
     
     Ok(false)
+}
+
+fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
+    let r = db.r_transaction()?;
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+        if let WinFileEntry::File(_) = &win_file.0.entry {
+            return Err(VCError::VFSError(STATUS_DIRECTORY_NOT_EMPTY));
+        }
+        
+        if &win_file.0.name == "" {
+            // Root directory can't be deleted.
+            return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
+        }
+
+        let win_file_hierarchy = r.get().primary::<WorkingWinFileHierarchy>(win_file.0.win_file_id.as_u128())?.unwrap();
+
+        let no_children = r.scan().secondary::<WorkingWinFileHierarchy>(WorkingWinFileHierarchyKey::get_secondary_key)?
+            .start_with(win_file_hierarchy.0.hierarchy.clone())
+            .filter(|w| &w.0.hierarchy.len() != &win_file_hierarchy.0.hierarchy.len())
+            .peekable()
+            .peek()
+            .is_none();
+
+        if !no_children {
+            return Err(VCError::VFSError(STATUS_DIRECTORY_NOT_EMPTY));
+        }
+
+        let rw = db.rw_transaction()?;
+        rw.remove(win_file)?;
+        rw.remove(win_file_hierarchy)?;
+        rw.commit()?;
+    } 
+
+    Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST))
 }
 
 fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
@@ -518,7 +552,11 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             AppMessage::DeleteFile { responder, path } => {
                 let res = delete_file(&db, path);
                 responder.take().unwrap().send(res).unwrap();
-            }
+            },
+            AppMessage::DeleteDirectory { responder, path } => {
+                let res = delete_directory(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            },
             AppMessage::CloseFile { responder, path } => { 
                 let res = close_file(&db, path);
                 responder.take().unwrap().send(res).unwrap();
