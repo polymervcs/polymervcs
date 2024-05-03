@@ -544,6 +544,7 @@ fn set_file_security(db: &Database, file_name: String, _security_information: u3
     };
 
     let mut new_win_file = win_file.clone();
+    new_win_file.0.stat.last_access_time = SystemTime::now();
     new_win_file.0.stat.security_descriptor = security_descriptor.to_str();
 
     let rw = db.rw_transaction()?;
