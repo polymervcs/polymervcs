@@ -256,7 +256,16 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		_info: &dokan::OperationInfo<'c, 'h, Self>,
 		_context: &'c Self::Context,
 	) -> dokan::OperationResult<()> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::DeleteDirectory {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap()
+		}).unwrap();
+
+		response_rx.blocking_recv().unwrap().unwrap();
+
+		Ok(())
 	}
 
     fn move_file(
