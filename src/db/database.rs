@@ -329,6 +329,35 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
     return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
 }
 
+fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
+    let r = db.r_transaction()?;
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+        win_file
+    } else {
+        return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
+    };
+
+    let win_fine_old = win_file.clone();
+
+    let mut bytes = match win_file.0.entry {
+        WinFileEntry::File(bytes) => bytes,
+        WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+    };
+
+    bytes.resize(size as usize, 0u8);
+    
+    let rw = db.rw_transaction()?;
+    rw.update(win_fine_old, WorkingWinFile(WinFile {
+        win_file_id: win_file.0.win_file_id,
+        name: win_file.0.name,
+        stat: win_file.0.stat,
+        entry: WinFileEntry::File(bytes),
+    }))?;
+    rw.commit()?;   
+
+    Ok(())    
+}
+
 fn delete_file(db: &Database, file_name: String) -> Result<bool, VCError> {
     let r = db.r_transaction()?;
 
@@ -599,6 +628,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             },
             AppMessage::WriteFile { responder, path, buffer, offset }  => {
                 let res = write_file(&db, path, buffer, offset);
+                responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::SetAllocationSize { responder, path, size } => {
+                let res = set_allocation_size(&db, path, size);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::DeleteFile { responder, path } => {

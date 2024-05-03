@@ -36,6 +36,11 @@ pub enum AppMessage{
         buffer: Bytes,
         offset: usize
     },
+    SetAllocationSize {
+        responder: Responder<()>,
+        path: String,
+        size: i64,
+    },
     DeleteFile {
         responder: Responder<bool>,
         path: String,
