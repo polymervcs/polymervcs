@@ -2,7 +2,7 @@ use std::{os::windows::io::{BorrowedHandle, OwnedHandle, RawHandle}, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{FileInfo, FindData};
+use dokan::{FileInfo, FindData, FindStreamData};
 use tokio::sync::oneshot;
 use winapi::{shared::ntdef, um::winnt::ACCESS_MASK};
 
@@ -63,6 +63,10 @@ pub enum AppMessage{
     },
     FindFiles {
         responder: Responder<Vec<FindData>>,
+        path: String,
+    },
+    FindStreams {
+        responder: Responder<Vec<FindStreamData>>,
         path: String,
     },
     // Server

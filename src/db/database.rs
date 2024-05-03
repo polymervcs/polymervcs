@@ -5,13 +5,13 @@ use crate::{
 };
 
 use bytes::{Bytes, BytesMut};
-use dokan::{CreateFileInfo, FileInfo, FindData, OperationResult};
+use dokan::{CreateFileInfo, FileInfo, FindData, FindStreamData, OperationResult};
 use dokan_sys::win32::*;
 use native_db::*;
 use tokio::sync::broadcast::Sender;
 use uuid::Uuid;
 use widestring::U16CString;
-use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
+use winapi::{shared::{ntstatus::*, rpcndr::byte}, um::winnt::{self, ACCESS_MASK}};
 
 use super::{
     blob::Blob, blobsize::BlobSize, committed::*, winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilehierarchy::WinFileHierarchy, winfilestat::WinFileStat, working::*
@@ -501,6 +501,26 @@ fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError
     Ok(find_data)
 }
 
+fn find_streams(db: &Database, file_name: String) -> Result<Vec<FindStreamData>, VCError> {
+    let r = db.r_transaction()?;
+    let mut find_stream_data = Vec::new();
+
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+        win_file
+    } else {
+        return Ok(find_stream_data);
+    };
+
+    if let WinFileEntry::File(bytes) = win_file.0.entry {
+        find_stream_data.push(FindStreamData {
+            size: bytes.len() as i64,
+            name: U16CString::from_str("::$DATA").unwrap(),
+        });
+    };
+
+    Ok(find_stream_data)
+}
+
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.define::<Blob>()?;    
@@ -575,6 +595,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             },
             AppMessage::FindFiles { responder, path } => {
                 let res = find_files(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::FindStreams { responder, path } => {
+                let res = find_streams(&db, path);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::Quit => break,
