@@ -521,6 +521,19 @@ fn find_streams(db: &Database, file_name: String) -> Result<Vec<FindStreamData>,
     Ok(find_stream_data)
 }
 
+fn get_file_security(db: &Database, file_name: String) -> Result<HeapAlloc<SecurityDescriptor>, VCError> {
+    let r = db.r_transaction()?;
+    
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+        win_file
+    } else {
+        return Err(VCError::VFSError(STATUS_FILE_INVALID));
+    };
+
+    let security_descriptor = SecurityDescriptor::new_from_str(win_file.0.stat.security_descriptor);
+    Ok(security_descriptor)
+}
+
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.define::<Blob>()?;    
@@ -601,6 +614,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
                 let res = find_streams(&db, path);
                 responder.take().unwrap().send(res).unwrap();
             },
+            AppMessage::GetFileSecurity { responder, path } => {
+                let res = get_file_security(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            }
             AppMessage::Quit => break,
             _ => { },
         }

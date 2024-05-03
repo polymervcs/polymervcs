@@ -14,7 +14,7 @@ use crate::{
 	vcerror::VCError,
 };
 
-use super::{heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor};
+use super::{heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::{self, SecurityDescriptor}};
 
 #[derive(Debug)]
 pub struct DbFsHandler {
@@ -374,10 +374,22 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		security_information: u32,
 		security_descriptor: winapi::um::winnt::PSECURITY_DESCRIPTOR,
 		buffer_length: u32,
-		info: &dokan::OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
+		_info: &dokan::OperationInfo<'c, 'h, Self>,
+		_context: &'c Self::Context,
 	) -> dokan::OperationResult<u32> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::GetFileSecurity {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap()
+		}).unwrap();
+
+		let file_security_descriptor = response_rx.blocking_recv().unwrap().unwrap();
+		
+		let len = file_security_descriptor.copy_to_buffer(security_information, security_descriptor, buffer_length);
+		drop(file_security_descriptor);
+
+		len
 	}
 
     fn set_file_security(

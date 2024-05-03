@@ -75,9 +75,7 @@ impl SecurityDescriptor {
 	}
 
 	pub fn new_from_raw(ptr: *mut c_void) -> Self {
-		unsafe { 
-			Self { ptr: NonNull::new(ptr as *mut _).unwrap(), }
-		}        
+		Self { ptr: NonNull::new(ptr as *mut _).unwrap(), }       
     }
 
 	pub fn new_inherited(
@@ -154,6 +152,36 @@ impl SecurityDescriptor {
 			LocalFree(buf_ptr as *mut _);
 
 			string
+		}
+	}
+
+	pub fn copy_to_buffer(
+		&self,
+		sec_info: winnt::SECURITY_INFORMATION,
+		sec_desc: winnt::PSECURITY_DESCRIPTOR,
+		sec_desc_len: u32,
+	) -> OperationResult<u32> {
+		unsafe {
+			
+			let ptr = self.as_ptr() as *mut _;
+			
+			let len = securitybaseapi::GetSecurityDescriptorLength(ptr);
+			if len > sec_desc_len {
+				return Ok(len);
+			}
+
+			let mut ret_len = 0;
+			win32_ensure(
+				securitybaseapi::GetPrivateObjectSecurity(
+					ptr,
+					sec_info,
+					sec_desc,
+					sec_desc_len,
+					&mut ret_len,
+				) == minwindef::TRUE,
+			)?;
+
+			Ok(len)
 		}
 	}
 

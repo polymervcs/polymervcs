@@ -14,7 +14,7 @@ impl Sid {
     pub fn create_well_known_sid(sid_type: winnt::WELL_KNOWN_SID_TYPE) -> OperationResult<HeapAlloc<Sid>> {
         unsafe {
             let mut sid_len = get_sid_length_required(8) as u32;
-            let new_sid: HeapAlloc<Sid> = unsafe { HeapAlloc::try_allocate(true, sid_len as usize).unwrap() };
+            let new_sid: HeapAlloc<Sid> = HeapAlloc::try_allocate(true, sid_len as usize).unwrap();
         
             win32_ensure(
                 winapi::um::securitybaseapi::CreateWellKnownSid(

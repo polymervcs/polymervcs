@@ -15,9 +15,7 @@ impl RequesterToken {
     }
 
     pub fn as_ptr(&self) -> *mut c_void {
-		unsafe {
-			self.ptr.as_raw_handle()
-		}        
+		self.ptr.as_raw_handle()       
     }
 }
 
