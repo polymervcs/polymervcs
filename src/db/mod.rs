@@ -1,6 +1,6 @@
 pub mod blob;
 pub mod blobsize;
-pub mod committed;
+//pub mod committed;
 pub mod database;
 pub mod winfile;
 pub mod winfileclosuretable;

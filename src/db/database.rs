@@ -14,7 +14,7 @@ use widestring::U16CString;
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
 use super::{
-    blob::Blob, blobsize::BlobSize, committed::*, winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, working::*
+    blob::Blob, blobsize::BlobSize, winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, working::*
 };
 
 fn create_file(
@@ -223,28 +223,28 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
         let bytes = bytes.slice(offset..offset + buffer_length);
         return Ok(bytes);
 
-    } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let blob_hashes = match win_file.0.entry {
-            super::winfile::WinFileEntry::File(blob_hashes) => blob_hashes,
-            super::winfile::WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
-        };   
+    // } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
+    //     let blob_hashes = match win_file.0.entry {
+    //         super::winfile::WinFileEntry::File(blob_hashes) => blob_hashes,
+    //         super::winfile::WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+    //     };   
         
-        let mut running_offset = offset;
-        for blob_hash in &blob_hashes {
-            let bytes = match r.get().primary::<Blob>(Blob { blob_hash: *blob_hash, bytes: Bytes::new(), }.native_db_primary_key())? {
-                Some(blob) => blob.bytes,
-                None => return Ok(Bytes::new()),
-            };
+    //     let mut running_offset = offset;
+    //     for blob_hash in &blob_hashes {
+    //         let bytes = match r.get().primary::<Blob>(Blob { blob_hash: *blob_hash, bytes: Bytes::new(), }.native_db_primary_key())? {
+    //             Some(blob) => blob.bytes,
+    //             None => return Ok(Bytes::new()),
+    //         };
 
-            if running_offset > bytes.len() {
-                running_offset -= bytes.len();
-                continue;
-            }
+    //         if running_offset > bytes.len() {
+    //             running_offset -= bytes.len();
+    //             continue;
+    //         }
 
-            let read_length = min(buffer_length, bytes.len() - running_offset);
-            let bytes = bytes.slice(running_offset..running_offset + read_length);
-            return Ok(bytes);        
-        }
+    //         let read_length = min(buffer_length, bytes.len() - running_offset);
+    //         let bytes = bytes.slice(running_offset..running_offset + read_length);
+    //         return Ok(bytes);        
+    //     }
 
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     } 
@@ -471,27 +471,29 @@ fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
 fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let r = db.r_transaction()?;
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let win_file = win_file.0;
         return Ok(FileInfo {
-            attributes: win_file.stat.attributes.get_output(false),
-            creation_time: win_file.stat.creation_time,
-            last_access_time: win_file.stat.last_access_time,
-            last_write_time: win_file.stat.last_write_time,
-            file_size: 1_000u64, //win_file.stat.file_size,
+            attributes: win_file.0.stat.attributes.get_output(false),
+            creation_time: win_file.0.stat.creation_time,
+            last_access_time: win_file.0.stat.last_access_time,
+            last_write_time: win_file.0.stat.last_write_time,
+            file_size: match win_file.0.entry {
+                WinFileEntry::File(bytes) => bytes.len() as u64,
+                WinFileEntry::Directory(_) => 0,
+            },
             number_of_links: 1,
             file_index: 0u64 //win_file.stat.file_metadata_id,
         });
-    } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let win_file = win_file.0;
-        return Ok(FileInfo {
-            attributes: win_file.stat.attributes.get_output(false),
-            creation_time: win_file.stat.creation_time,
-            last_access_time: win_file.stat.last_access_time,
-            last_write_time: win_file.stat.last_write_time,
-            file_size: 1_000u64, //win_file.stat.file_size,
-            number_of_links: 1,
-            file_index: 0u64 //win_file.stat.file_metadata_id,
-        });
+    // } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
+    //     let win_file = win_file.0;
+    //     return Ok(FileInfo {
+    //         attributes: win_file.stat.attributes.get_output(false),
+    //         creation_time: win_file.stat.creation_time,
+    //         last_access_time: win_file.stat.last_access_time,
+    //         last_write_time: win_file.stat.last_write_time,
+    //         file_size: 1_000u64, //win_file.stat.file_size,
+    //         number_of_links: 1,
+    //         file_index: 0u64 //win_file.stat.file_metadata_id,
+    //     });
     }
 
     // neither commited nor working file exists
@@ -620,7 +622,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.define::<Blob>()?;    
     builder.define::<BlobSize>()?;
-    builder.define::<CommitedWinFile>()?;
+    //builder.define::<CommitedWinFile>()?;
     builder.define::<WorkingWinFile>()?;
     
     let db = builder.open("./vcdb")?;        
