@@ -1,20 +1,20 @@
 use std::{cmp::min, time::SystemTime};
 
 use crate::{
-    appmessage::AppMessage, dbfs::windows::{attributes::Attributes, fileattributes::FileAttributes, heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::{self, SecurityDescriptor}}, vcerror::VCError
+    appmessage::AppMessage, dbfs::windows::{fileattributes::FileAttributes, heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError
 };
 
 use bytes::{Bytes, BytesMut};
-use dokan::{CreateFileInfo, FileInfo, FindData, FindStreamData, OperationResult};
+use dokan::{CreateFileInfo, FileInfo, FindData, FindStreamData};
 use dokan_sys::win32::*;
-use native_db::*;
+use native_db::{transaction::RwTransaction, *};
 use tokio::sync::broadcast::Sender;
 use uuid::Uuid;
 use widestring::U16CString;
-use winapi::{shared::{ntstatus::*, rpcndr::byte}, um::winnt::{self, ACCESS_MASK}};
+use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
 use super::{
-    blob::Blob, blobsize::BlobSize, committed::*, winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilehierarchy::WinFileHierarchy, winfilestat::WinFileStat, working::*
+    blob::Blob, blobsize::BlobSize, committed::*, winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, working::*
 };
 
 fn create_file(
@@ -33,15 +33,15 @@ fn create_file(
     }
     let delete_on_close = create_options & FILE_DELETE_ON_CLOSE > 0;
     
-    if let Some((full, parent, name)) = create_file_split_path(&file_name) {
+    if let Some((full, parent, name)) = split_path(&file_name) {
         let r = db.r_transaction()?;
 
         let parent_win_file = r.get()
-            .secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, parent)?
+            .secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_hierarchy, parent)?
             .unwrap()
             .0;
 
-        let existing_child =  r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, full)?;
+        let existing_child =  r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, full)?;
         let existing_child_win_file = match &existing_child {
             Some(existing_child) => r.get().primary::<WorkingWinFile>(existing_child.0.win_file_id.as_u128())?,
             None => None,
@@ -116,6 +116,7 @@ fn create_file(
                 FILE_CREATE | FILE_OPEN_IF => create_file_create_new(
                     db,
                     name,
+                    parent,
                     file_attributes,
                     delete_on_close,
                     SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor),
@@ -132,12 +133,13 @@ fn create_file(
             create_file_create_new(
                 db,
                 name,
+                parent,
                 file_attributes,
                 delete_on_close,
                 SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor),
                 security_descriptor,
                 requester_token,
-                true,
+                false,
             )
         }   
     } else {
@@ -158,25 +160,10 @@ fn create_file(
     }
 }
 
-fn create_file_split_path<'a>(file_name: &'a String) -> Option<(&str, &str, &str)> {
-    
-    // remove drive letter prefix
-    let full = match file_name.split_once('\\') {
-        Some((_drive, full)) => full,
-        None => "",
-    };
-
-    let (parent, name) = match full.rsplit_once('\\') {
-        Some((parent, name)) => (parent, name),
-        None => return None,
-    };
-
-    Some((full, parent, name))
-}
-
 fn create_file_create_new(
     db: &Database,
     name: &str,
+    hierarchy: &str,
     attributes: u32,
     delete_on_close: bool,
     parent_security_descriptor: HeapAlloc<SecurityDescriptor>,
@@ -195,13 +182,15 @@ fn create_file_create_new(
         is_dir
     )?.to_str();
 
+    let win_file_id = Uuid::now_v7();
     let now = SystemTime::now();
 
     let rw = db.rw_transaction()?;
 
     rw.insert(WorkingWinFile(WinFile {
-        win_file_id: Uuid::now_v7(),
-        name: name.to_owned(),
+        win_file_id,
+        name: name.to_string(),
+        hierarchy: hierarchy.to_string(),
         stat: WinFileStat {
             attributes: FileAttributes::new(attributes),
             creation_time: now,
@@ -212,7 +201,7 @@ fn create_file_create_new(
         entry: match is_dir {
             true => WinFileEntry::Directory(WinFileDirectory{}),
             false => WinFileEntry::File(BytesMut::new()),
-        }
+        },
     }))?;
     rw.commit()?;
 
@@ -226,7 +215,7 @@ fn create_file_create_new(
 fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, VCError> {
     let r = db.r_transaction()?;
 
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, &file_name[..])? {
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         let bytes = match win_file.0.entry {
             super::winfile::WinFileEntry::File(bytes) => bytes.freeze(),
             super::winfile::WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
@@ -234,7 +223,7 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
         let bytes = bytes.slice(offset..offset + buffer_length);
         return Ok(bytes);
 
-    } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key, &file_name[..])? {
+    } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
         let blob_hashes = match win_file.0.entry {
             super::winfile::WinFileEntry::File(blob_hashes) => blob_hashes,
             super::winfile::WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
@@ -264,14 +253,12 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
 }
 
 fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) -> Result<usize, VCError> {
-    let rw = db.rw_transaction()?;
-    
+    let r = db.r_transaction()?;
     // working file already exists
-    if let Some(win_file) = rw.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, &file_name[..])? {
-        
-        let win_fine_old = win_file.clone();
+    if let Some(mut win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
+        let win_file_old = win_file.clone();
 
-        let entry = win_file.0.entry;
+        let entry = win_file.0.entry.clone();
         let mut bytes = match entry {
             WinFileEntry::File(bytes) => bytes,
             WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
@@ -283,43 +270,11 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
 
         bytes[offset..offset+buffer.len()].copy_from_slice(&buffer);
 
-        rw.update(win_fine_old, WorkingWinFile(WinFile {
-            win_file_id: win_file.0.win_file_id,
-            name: win_file.0.name,
-            stat: win_file.0.stat,
-            entry: WinFileEntry::File(bytes),
-        }))?;
-        rw.commit()?;
+        win_file.0.entry = WinFileEntry::File(bytes);
+        win_file.0.stat.last_write_time = SystemTime::now();
 
-        return Ok(buffer.len());
-
-    // committed file exists, working file does not
-    } else if let Some(win_file) = rw.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key, &file_name[..])? {
-        let blob_hashes = match win_file.0.entry {
-            WinFileEntry::File(blob_hashes) => blob_hashes,
-            WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
-        };   
-
-        let mut bytes = BytesMut::new();
-
-        for blob_hash in &blob_hashes {
-            let blob = rw.get().primary::<Blob>(Blob { blob_hash: *blob_hash, bytes: Bytes::new(), }.native_db_primary_key())?.unwrap();
-            bytes.reserve(blob.bytes.len());
-            bytes.copy_from_slice(&blob.bytes);
-        }
-
-        if offset + buffer.len() > bytes.len() {
-            bytes.resize(offset + buffer.len(), 0)
-        }
-
-        bytes[offset..offset+buffer.len()].copy_from_slice(&buffer);
-
-        rw.insert( WorkingWinFile(WinFile {
-            win_file_id: win_file.0.win_file_id,
-            name: win_file.0.name,
-            stat: win_file.0.stat,
-            entry: WinFileEntry::File(bytes),
-        }))?;
+        let rw = db.rw_transaction()?;
+        rw.update(win_file_old, win_file)?;
         rw.commit()?;
 
         return Ok(buffer.len());
@@ -331,30 +286,27 @@ fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) ->
 
 fn set_end_of_file(db: &Database, file_name: String, offset: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    let mut win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    let mut win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         win_file
     } else {
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
     };
+    let win_file_old = win_file.clone();
 
-    let win_fine_old = win_file.clone();
-
-    let mut bytes = match win_file.0.entry {
+    let mut bytes = match win_file.0.entry.clone() {
         WinFileEntry::File(bytes) => bytes,
         WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
     };
 
     let new_len = (bytes.len() as i64) + offset;
     bytes.resize(new_len as usize, 0u8);
+    
+    win_file.0.entry = WinFileEntry::File(bytes);
     win_file.0.stat.last_access_time = SystemTime::now();
+    win_file.0.stat.last_write_time = SystemTime::now();
 
     let rw = db.rw_transaction()?;
-    rw.update(win_fine_old, WorkingWinFile(WinFile {
-        win_file_id: win_file.0.win_file_id,
-        name: win_file.0.name,
-        stat: win_file.0.stat,
-        entry: WinFileEntry::File(bytes),
-    }))?;
+    rw.update(win_file_old, win_file)?;
     rw.commit()?;   
 
     Ok(())   
@@ -362,7 +314,7 @@ fn set_end_of_file(db: &Database, file_name: String, offset: i64) -> Result<(), 
 
 fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    let mut win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    let mut win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         win_file
     } else {
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
@@ -376,15 +328,13 @@ fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<()
     };
 
     bytes.resize(size as usize, 0u8);
+
+    win_file.0.entry = WinFileEntry::File(bytes);
     win_file.0.stat.last_access_time = SystemTime::now();
+    win_file.0.stat.last_write_time = SystemTime::now();
 
     let rw = db.rw_transaction()?;
-    rw.update(win_fine_old, WorkingWinFile(WinFile {
-        win_file_id: win_file.0.win_file_id,
-        name: win_file.0.name,
-        stat: win_file.0.stat,
-        entry: WinFileEntry::File(bytes),
-    }))?;
+    rw.update(win_fine_old, win_file)?;
     rw.commit()?;   
 
     Ok(())
@@ -393,22 +343,20 @@ fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<()
 fn delete_file(db: &Database, file_name: String) -> Result<bool, VCError> {
     let r = db.r_transaction()?;
 
-    // remove any working file data
-    // TODO: remove child/parent links
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         let rw = db.rw_transaction()?;
         rw.remove(win_file)?;
         rw.commit()?;
         
-        return Ok(true);
+        Ok(true)
+    } else {
+        Ok(false)
     }
-    
-    Ok(false)
 }
 
 fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         if let WinFileEntry::File(_) = &win_file.0.entry {
             return Err(VCError::VFSError(STATUS_DIRECTORY_NOT_EMPTY));
         }
@@ -418,11 +366,10 @@ fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
             return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
         }
 
-        let win_file_hierarchy = r.get().primary::<WorkingWinFileHierarchy>(win_file.0.win_file_id.as_u128())?.unwrap();
-
-        let no_children = r.scan().secondary::<WorkingWinFileHierarchy>(WorkingWinFileHierarchyKey::get_secondary_key)?
-            .start_with(win_file_hierarchy.0.hierarchy.clone())
-            .filter(|w| &w.0.hierarchy.len() != &win_file_hierarchy.0.hierarchy.len())
+        let hierarchy = win_file.0.hierarchy.clone();
+        let no_children = r.scan().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_hierarchy)?
+            .start_with(&hierarchy[..])
+            .filter(|w| w.0.hierarchy.len() != hierarchy.len())
             .peekable()
             .peek()
             .is_none();
@@ -433,17 +380,80 @@ fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
 
         let rw = db.rw_transaction()?;
         rw.remove(win_file)?;
-        rw.remove(win_file_hierarchy)?;
         rw.commit()?;
+
+        return Ok(());
     } 
 
     Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST))
 }
 
+fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
+    let r = db.rw_transaction()?;
+
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
+        win_file
+    } else {
+        return Err(VCError::VFSError(STATUS_FILE_INVALID));
+    };
+
+    let (full, hierarchy, name) = match split_path(&file_name) {
+        Some(t) => t,
+        None => { return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) }
+    }; 
+
+    let (full_new, hierarchy_new, name_new) = match split_path(&new_file_name) {
+        Some(t) => t,
+        None => { return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) }
+    }; 
+
+    // check if dest exists
+    if let Some(existing_win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &full_new[..])? {
+        if !replace_if_existing {
+            return Err(VCError::VFSError(STATUS_OBJECT_NAME_COLLISION));
+        }
+        
+        if &existing_win_file.0.stat.attributes.value & winnt::FILE_ATTRIBUTE_READONLY > 0 {
+            return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
+        }
+
+        // can't move or rename a file to an already existing directory and vice versa
+        match (&win_file.0.entry, &existing_win_file.0.entry) {
+            (WinFileEntry::Directory(_), WinFileEntry::File(_)) => return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)),
+            (WinFileEntry::Directory(_), WinFileEntry::Directory(_)) => return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)),
+            _ => ()
+        }
+    }    
+
+    // move dir and all children
+    let rw = db.rw_transaction()?;
+    if let WinFileEntry::Directory(_) = win_file.0.entry {
+        let children = r.scan().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_hierarchy)?
+            .start_with(&hierarchy[..])
+            .collect::<Vec<_>>();
+
+        for child in children {
+            move_child(&rw, child, hierarchy, hierarchy_new)?
+        }
+    // move file
+    } else {
+        move_child(&rw, win_file, hierarchy, hierarchy_new)?
+    }
+    rw.commit()?;
+
+    Ok(())
+}
+
+fn move_child(rw: &RwTransaction, child: WorkingWinFile, hierarchy: &str, hierarchy_new: &str) -> Result<(), VCError> {
+    let mut new_child = child.clone();
+    new_child.0.hierarchy = new_child.0.hierarchy.replacen(hierarchy, hierarchy_new, 1);
+    Ok(rw.update(child, new_child)?)
+}
+
 fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.rw_transaction()?;
 
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
 
         let mut win_file_new = win_file.clone();
         let now = SystemTime::now();
@@ -460,7 +470,7 @@ fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
 
 fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let r = db.r_transaction()?;
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, &file_name[..])? {
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         let win_file = win_file.0;
         return Ok(FileInfo {
             attributes: win_file.stat.attributes.get_output(false),
@@ -471,7 +481,7 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> 
             number_of_links: 1,
             file_index: 0u64 //win_file.stat.file_metadata_id,
         });
-    } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key, &file_name[..])? {
+    } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
         let win_file = win_file.0;
         return Ok(FileInfo {
             attributes: win_file.stat.attributes.get_output(false),
@@ -490,7 +500,7 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> 
 
 fn set_file_attributes(db: &Database, file_name: String, file_attributes: u32) -> Result<(), VCError> {
     let r = db.rw_transaction()?;
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
 
         let mut win_file_new = win_file.clone();
         win_file_new.0.stat.attributes = FileAttributes::new(file_attributes);
@@ -505,7 +515,7 @@ fn set_file_attributes(db: &Database, file_name: String, file_attributes: u32) -
 
 fn set_file_time(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.rw_transaction()?;
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
 
         let mut win_file_new = win_file.clone();
         let now = SystemTime::now();
@@ -523,27 +533,19 @@ fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError
     let r = db.r_transaction()?;
     let mut find_data = Vec::new();
 
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         win_file
     } else {
         return Ok(find_data);
     };
 
-    let win_file_hierarchy = if let Some(win_file_hierarchy) = r.get().primary::<WorkingWinFileHierarchy>(win_file.0.win_file_id.as_u128())? {
-        win_file_hierarchy.0
-    } else {
-        return Ok(find_data);
-    };    
-
-    let win_file_hierarchy_len = &win_file_hierarchy.hierarchy.len();
-    let children = r.scan().secondary::<WorkingWinFileHierarchy>(WorkingWinFileHierarchyKey::get_secondary_key)?
-            .start_with(win_file_hierarchy.hierarchy)
+    let win_file_hierarchy_len = &win_file.0.hierarchy.len();
+    let children = r.scan().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_hierarchy)?
+            .start_with(win_file.0.hierarchy)
             .filter(|w| &w.0.hierarchy.len() != win_file_hierarchy_len)
             .collect::<Vec<_>>();    
 
     for child in children {
-        let child = child.0;
-        let child = r.get().primary::<WorkingWinFile>(child.win_file_id.as_u128())?.unwrap();
         let (is_directory, file_size) = match child.0.entry {
             WinFileEntry::File(bytes) => (false, bytes.len() as u64),
             WinFileEntry::Directory(_) => (true, 0u64),
@@ -566,7 +568,7 @@ fn find_streams(db: &Database, file_name: String) -> Result<Vec<FindStreamData>,
     let r = db.r_transaction()?;
     let mut find_stream_data = Vec::new();
 
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         win_file
     } else {
         return Ok(find_stream_data);
@@ -585,7 +587,7 @@ fn find_streams(db: &Database, file_name: String) -> Result<Vec<FindStreamData>,
 fn get_file_security(db: &Database, file_name: String) -> Result<HeapAlloc<SecurityDescriptor>, VCError> {
     let r = db.r_transaction()?;
     
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         win_file
     } else {
         return Err(VCError::VFSError(STATUS_FILE_INVALID));
@@ -598,7 +600,7 @@ fn get_file_security(db: &Database, file_name: String) -> Result<HeapAlloc<Secur
 fn set_file_security(db: &Database, file_name: String, _security_information: u32, security_descriptor: SecurityDescriptor,) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key, file_name)? {
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         win_file
     } else {
         return Err(VCError::VFSError(STATUS_FILE_INVALID));
@@ -620,8 +622,6 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     builder.define::<BlobSize>()?;
     builder.define::<CommitedWinFile>()?;
     builder.define::<WorkingWinFile>()?;
-    builder.define::<CommittedWinFileHierarchy>()?;
-    builder.define::<WorkingWinFileHierarchy>()?;
     
     let db = builder.open("./vcdb")?;        
     if let None = db.r_transaction()?.get().primary::<BlobSize>(0u64)? {
@@ -633,17 +633,6 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     if let None = db.r_transaction()?.get().primary::<WorkingWinFile>(WorkingWinFile::root_win_file_id().as_u128())? {
         let write = db.rw_transaction()?;
         write.insert(WorkingWinFile::root())?;
-        write.commit()?;
-    }
-
-    if let None = db.r_transaction()?.get().primary::<WorkingWinFileHierarchy>(WorkingWinFile::root_win_file_id().as_u128())? {
-        let win_file_id = WorkingWinFile::root_win_file_id();
-        
-        let write = db.rw_transaction()?;
-        write.insert(WorkingWinFileHierarchy(WinFileHierarchy {
-            win_file_id,
-            hierarchy: "".to_owned(),
-        }))?;         
         write.commit()?;
     }
 
@@ -676,6 +665,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             },
             AppMessage::DeleteDirectory { responder, path } => {
                 let res = delete_directory(&db, path);
+                responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::MoveFile { responder, file_name, new_file_name, replace_if_existing } => {
+                let res: Result<(), VCError> = move_file(&db, file_name, new_file_name, replace_if_existing);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::CloseFile { responder, path } => { 
@@ -716,4 +709,20 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     }
 
     Ok(())
+}
+
+fn split_path<'a>(file_name: &'a String) -> Option<(&str, &str, &str)> {
+    
+    // remove drive letter prefix
+    let full = match file_name.split_once('\\') {
+        Some((_drive, full)) => full,
+        None => "",
+    };
+
+    let (parent, name) = match full.rsplit_once('\\') {
+        Some((parent, name)) => (parent, name),
+        None => return None,
+    };
+
+    Some((full, parent, name))
 }

@@ -54,6 +54,12 @@ pub enum AppMessage{
         responder: Responder<()>,
         path: String,
     },
+    MoveFile {
+        responder: Responder<()>,
+        file_name: String,
+		new_file_name: String,
+		replace_if_existing: bool,
+    },
     CloseFile {
         responder: Responder<()>,
         path: String,

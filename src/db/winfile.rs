@@ -7,6 +7,7 @@ use super::winfilestat::WinFileStat;
 pub struct WinFile<T> {
     pub win_file_id: Uuid,
     pub name: String,
+    pub hierarchy: String,
 
     pub stat: WinFileStat,
     pub entry: WinFileEntry<T>,

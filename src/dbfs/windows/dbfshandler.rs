@@ -299,7 +299,23 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		_info: &dokan::OperationInfo<'c, 'h, Self>,
 		_context: &'c Self::Context,
 	) -> dokan::OperationResult<()> {
-		Err(winapi::shared::ntstatus::STATUS_NOT_IMPLEMENTED)
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::MoveFile {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			file_name: file_name.to_string().unwrap(),
+			new_file_name: new_file_name.to_string().unwrap(),
+			replace_if_existing,
+		}).unwrap();
+
+		return match response_rx.blocking_recv().unwrap() {
+			Ok(_) => Ok(()),
+			Err(err) => if let VCError::VFSError(num) = err {
+				Err(num as NTSTATUS)
+			} else {
+				Ok(())
+			}
+		}
 	}
 
     fn set_end_of_file(
@@ -449,4 +465,6 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			}
 		}
 	}
+
+	
 }

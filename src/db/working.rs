@@ -8,11 +8,16 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::dbfs::windows::securitydescriptor::SecurityDescriptor;
 
-use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfileclosuretable::WinFileClosureTable, winfilehierarchy::WinFileHierarchy, winfilestat::WinFileStat};
+use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 3, version = 1)]
-#[native_db(primary_key(get_primary_key), secondary_key(get_secondary_key))]
+#[native_db(
+    primary_key(get_primary_key),
+    secondary_key(get_secondary_key_name),
+    secondary_key(get_secondary_key_hierarchy),
+    secondary_key(get_secondary_key_full, unique),
+)]
 pub struct WorkingWinFile(pub WinFile<BytesMut>);
 
 impl WorkingWinFile {
@@ -20,8 +25,16 @@ impl WorkingWinFile {
         self.0.win_file_id.as_u128()
     }
 
-    pub fn get_secondary_key(&self) -> &String {
+    pub fn get_secondary_key_name(&self) -> &String {
         &self.0.name
+    }
+
+    pub fn get_secondary_key_hierarchy(&self) -> &String {
+        &self.0.hierarchy
+    }
+
+    pub fn get_secondary_key_full(&self) -> String {
+        format!("{}\\{}", self.0.hierarchy, self.0.name)
     }
 
     pub fn root_win_file_id() -> Uuid {
@@ -32,6 +45,7 @@ impl WorkingWinFile {
         Self(WinFile::<BytesMut>{
             win_file_id: WorkingWinFile::root_win_file_id(),
             name: "".to_owned(),
+            hierarchy: "".to_owned(),
             stat: WinFileStat {
                 creation_time: SystemTime::now(),
                 last_access_time: SystemTime::now(),
@@ -41,23 +55,5 @@ impl WorkingWinFile {
             },
             entry: WinFileEntry::Directory(WinFileDirectory{})
         })
-    }
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 6, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key),
-)]
-pub struct WorkingWinFileHierarchy(pub WinFileHierarchy);
-
-impl WorkingWinFileHierarchy {
-    pub fn get_primary_key(&self) -> u128 {
-        self.0.win_file_id.as_u128()
-    }
-
-    pub fn get_secondary_key(&self) -> &String {
-        &self.0.hierarchy
     }
 }

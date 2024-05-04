@@ -5,5 +5,4 @@ pub mod database;
 pub mod winfile;
 pub mod winfileclosuretable;
 pub mod winfilestat;
-pub mod winfilehierarchy;
 pub mod working;
