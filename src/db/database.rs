@@ -625,7 +625,16 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     //builder.define::<CommitedWinFile>()?;
     builder.define::<WorkingWinFile>()?;
     
-    let db = builder.open("./vcdb")?;        
+    let db_path = "./vcdb";
+
+    let db = match builder.open(&db_path) {
+        Ok(db) => db,
+        Err(_) => match builder.create(&db_path) {
+            Ok(db) => db,
+            Err(err) => return Err(VCError::DatabaseError(err)),
+        }
+    };   
+         
     if let None = db.r_transaction()?.get().primary::<BlobSize>(0u64)? {
         let write = db.rw_transaction()?;
         write.insert(BlobSize { id: 0, min: 128, average: 512, max: 2048 })?;
@@ -706,7 +715,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
                 responder.take().unwrap().send(res).unwrap();
             }
             AppMessage::Quit => break,
-            _ => { },
+            _ => continue,
         }
     }
 
