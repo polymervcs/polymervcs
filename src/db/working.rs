@@ -11,7 +11,7 @@ use crate::dbfs::windows::securitydescriptor::SecurityDescriptor;
 use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 3, version = 1)]
+#[native_model(id = 2, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_name),
@@ -38,7 +38,7 @@ impl WorkingWinFile {
     }
 
     pub fn root_win_file_id() -> Uuid {
-        Uuid::new_v7(Timestamp::from_unix(NoContext, 0, 0))
+        Uuid::from_u128(0u128)
     }
 
     pub fn root() -> Self {
