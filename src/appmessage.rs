@@ -6,7 +6,7 @@ use dokan::{FileInfo, FindData, FindStreamData, OperationResult};
 use tokio::sync::oneshot;
 use winapi::um::winnt::{self, ACCESS_MASK};
 
-use crate::{dbfs::windows::{heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
@@ -86,7 +86,7 @@ pub enum AppMessage{
         path: String,
     },
     GetFileSecurity {
-        responder: Responder<HeapAlloc<SecurityDescriptor>>,
+        responder: Responder<SecurityDescriptor>,
         path: String,
     },
     SetFileSecurity {

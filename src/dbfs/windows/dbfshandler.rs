@@ -2,11 +2,11 @@ use std::{env, os::windows::io::{AsHandle, AsRawHandle}, ptr, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{FileInfo, FileSystemHandler, FindData, VolumeInfo};
+use dokan::{FileInfo, FileSystemHandler, FindData, OperationInfo, OperationResult, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
 
-use winapi::{shared::ntdef::{self, NTSTATUS}, um::{securitybaseapi::CreatePrivateObjectSecurity, winnt}};
+use winapi::{shared::{ntdef::{self, NTSTATUS}, ntstatus::STATUS_INVALID_DEVICE_STATE}, um::{securitybaseapi::CreatePrivateObjectSecurity, winnt}};
 
 use crate::{
 	appmessage::AppMessage,
@@ -14,37 +14,20 @@ use crate::{
 	vcerror::VCError,
 };
 
-use super::{heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::{self, SecurityDescriptor}};
+use super::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor};
 
 #[derive(Debug)]
 pub struct DbFsHandler {
 	tx: Sender<AppMessage>,
-	root_dir_security_descriptor: HeapAlloc<SecurityDescriptor>, 
+	root_security_desc: SecurityDescriptor,
 }
 
 impl DbFsHandler {
-	pub fn new(tx: Sender<AppMessage>) -> Self {				
-		Self {
-			tx: tx,
-			root_dir_security_descriptor: SecurityDescriptor::default()
-		}
-	}
-
-	pub async fn wait<'a>(tx: Sender<AppMessage>, mount_point: UCString<u16>) -> Result<(), VCError> {
-		let mut rx = tx.subscribe();
-		loop {
-			let msg = rx.recv().await.unwrap();
-			match msg {
-				AppMessage::Quit => {
-					let _ = dokan::unmount(mount_point);
-					break;
-				},
-		
-				_ => todo!(),
-			}
-		}
-	
-		Ok(())
+	pub fn new(tx: Sender<AppMessage>) -> Result<Self, VCError> {						
+		Ok(Self {
+			tx,
+			root_security_desc: SecurityDescriptor::default()?,
+		})
 	}
 }
 
@@ -63,6 +46,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		info: &mut dokan::OperationInfo<'c, 'h, Self>,
 	) -> dokan::OperationResult<dokan::CreateFileInfo<Self::Context>> {
 		let (response_tx, response_rx) = oneshot::channel();
+		
 		self.tx.send(AppMessage::Createfile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
@@ -73,16 +57,24 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			create_disposition,
 			create_options,
 			requester_token: RequesterToken::from(info.requester_token()),
-			
 		}).unwrap();
 
-		match response_rx.blocking_recv().unwrap().unwrap() {
-			Ok(cfi) => Ok(cfi),
-			Err(err) => match err {
-				VCError::VFSError(ntstatus) => Err(ntstatus),
-				_ => todo!(),
+		match response_rx.blocking_recv() {
+			Ok(res) => match res {
+				Ok(res) => match res {
+						Ok(cfi) => Ok(cfi),
+						Err(err) => match err {
+							VCError::VFSError(ntstatus) => Err(ntstatus),
+							_ => Err(STATUS_INVALID_DEVICE_STATE),
+						},
+					},
+				Err(err) => Err(STATUS_INVALID_DEVICE_STATE),
 			},
-		} 
+			Err(err) =>{
+				println!("{err}");
+				Err(STATUS_INVALID_DEVICE_STATE)
+			},
+		}
 	}
 
     fn close_file(
@@ -435,7 +427,14 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		let len = file_security_descriptor.copy_to_buffer(security_information, security_descriptor, buffer_length);
 		drop(file_security_descriptor);
 
-		len
+		return match len {
+			Ok(len) => Ok(len),
+			Err(err) => if let VCError::VFSError(num) = err {
+				Err(num as NTSTATUS)
+			} else {
+				Ok(0)
+			}
+		}
 	}
 
     fn set_file_security(

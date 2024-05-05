@@ -1,7 +1,7 @@
 use std::{cmp::min, time::SystemTime};
 
 use crate::{
-    appmessage::AppMessage, dbfs::windows::{fileattributes::FileAttributes, heapalloc::HeapAlloc, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError
+    appmessage::AppMessage, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError
 };
 
 use bytes::{Bytes, BytesMut};
@@ -119,7 +119,7 @@ fn create_file(
                     parent,
                     file_attributes,
                     delete_on_close,
-                    SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor),
+                    SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor)?,
                     security_descriptor,
                     requester_token,
                     true,
@@ -136,7 +136,7 @@ fn create_file(
                 parent,
                 file_attributes,
                 delete_on_close,
-                SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor),
+                SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor)?,
                 security_descriptor,
                 requester_token,
                 false,
@@ -166,7 +166,7 @@ fn create_file_create_new(
     hierarchy: &str,
     attributes: u32,
     delete_on_close: bool,
-    parent_security_descriptor: HeapAlloc<SecurityDescriptor>,
+    parent_security_descriptor: SecurityDescriptor,
     creator_security_descriptor: SecurityDescriptor,
     token: RequesterToken,
     is_dir: bool
@@ -586,7 +586,7 @@ fn find_streams(db: &Database, file_name: String) -> Result<Vec<FindStreamData>,
     Ok(find_stream_data)
 }
 
-fn get_file_security(db: &Database, file_name: String) -> Result<HeapAlloc<SecurityDescriptor>, VCError> {
+fn get_file_security(db: &Database, file_name: String) -> Result<SecurityDescriptor, VCError> {
     let r = db.r_transaction()?;
     
     let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
@@ -595,8 +595,7 @@ fn get_file_security(db: &Database, file_name: String) -> Result<HeapAlloc<Secur
         return Err(VCError::VFSError(STATUS_FILE_INVALID));
     };
 
-    let security_descriptor = SecurityDescriptor::new_from_str(win_file.0.stat.security_descriptor);
-    Ok(security_descriptor)
+    SecurityDescriptor::new_from_str(win_file.0.stat.security_descriptor)
 }
 
 fn set_file_security(db: &Database, file_name: String, _security_information: u32, security_descriptor: SecurityDescriptor,) -> Result<(), VCError> {
