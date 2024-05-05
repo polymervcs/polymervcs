@@ -1,8 +1,8 @@
-use std::{env, os::windows::io::{AsHandle, AsRawHandle}, ptr, sync::Arc};
+use std::{env, fs, os::windows::io::{AsHandle, AsRawHandle}, ptr, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{FileInfo, FileSystemHandler, FindData, OperationInfo, OperationResult, VolumeInfo};
+use dokan::{FileInfo, FileSystemHandler, FileSystemMounter, FindData, MountFlags, MountOptions, OperationInfo, OperationResult, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
 
@@ -28,6 +28,50 @@ impl DbFsHandler {
 			tx,
 			root_security_desc: SecurityDescriptor::default()?,
 		})
+	}
+
+	pub fn init(tx: Sender<AppMessage>, mount_point: &str) {
+		fs::remove_dir_all(mount_point);
+		fs::create_dir(mount_point);
+		let mount_point = U16CString::from_str(mount_point).unwrap();
+		let mount_options = MountOptions {
+			single_thread: false,
+			flags: MountFlags::DEBUG | MountFlags::STDERR,
+			..Default::default()
+		};
+	
+		let handler = DbFsHandler::new(tx.clone()).unwrap();
+	
+		dokan::init();
+		
+		let mut mounter = FileSystemMounter::new(&handler, &mount_point, &mount_options);
+		let dbfs = match mounter.mount() {
+			Ok(dbfs) => dbfs,
+			Err(err) => {
+				print!("{}", err);
+				return 
+			},
+		}; 
+
+		drop(dbfs);
+		dokan::shutdown();
+	}
+
+	pub async fn unmount(tx: Sender<AppMessage>, mount_point: &str) -> Result<(), VCError> {
+		let mut rx = tx.subscribe();
+		while let Ok(msg) = rx.recv().await {
+			match msg {
+				AppMessage::Quit => {
+					break;
+				},
+				_ => (),
+			}
+		}
+
+		let mount_point = U16CString::from_str(mount_point).unwrap();
+		dokan::unmount(mount_point);
+
+		Ok(())
 	}
 }
 
@@ -61,14 +105,11 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 
 		match response_rx.blocking_recv() {
 			Ok(res) => match res {
-				Ok(res) => match res {
-						Ok(cfi) => Ok(cfi),
-						Err(err) => match err {
-							VCError::VFSError(ntstatus) => Err(ntstatus),
-							_ => Err(STATUS_INVALID_DEVICE_STATE),
-						},
-					},
-				Err(err) => Err(STATUS_INVALID_DEVICE_STATE),
+				Ok(cfi) => Ok(cfi),
+				Err(err) => match err {
+					VCError::VFSError(ntstatus) => Err(ntstatus),
+					_ => Err(STATUS_INVALID_DEVICE_STATE),
+				},
 			},
 			Err(err) =>{
 				println!("{err}");

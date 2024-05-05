@@ -14,7 +14,7 @@ type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 pub enum AppMessage{
     // Workspace Filesystem
     Createfile {
-        responder: Responder<Result<dokan::CreateFileInfo<()>, VCError>>,
+        responder: Responder<dokan::CreateFileInfo<()>>,
         path: String,
         security_descriptor: SecurityDescriptor,
 		desired_access: ACCESS_MASK,

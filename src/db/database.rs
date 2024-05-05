@@ -651,7 +651,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
         match msg {
             AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {
                 let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token);
-                responder.take().unwrap().send(Ok(res)).unwrap();
+                responder.take().unwrap().send(res).unwrap();
             }
             AppMessage::ReadFile { responder, path, buffer_length, offset } => {
                 let res = read_file(&db, path, buffer_length, offset);
