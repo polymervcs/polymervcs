@@ -16,7 +16,7 @@ pub async fn init(tx: Sender<AppMessage>) {
         let msg = rx.recv().await.unwrap();
         match msg {
             AppMessage::Quit => break,
-            _ => todo!(),
+            _ => continue,
         }
     }
 }

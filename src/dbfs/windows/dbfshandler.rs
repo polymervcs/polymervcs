@@ -29,50 +29,6 @@ impl DbFsHandler {
 			root_security_desc: SecurityDescriptor::default()?,
 		})
 	}
-
-	pub fn init(tx: Sender<AppMessage>, mount_point: &str) {
-		fs::remove_dir_all(mount_point);
-		fs::create_dir(mount_point);
-		let mount_point = U16CString::from_str(mount_point).unwrap();
-		let mount_options = MountOptions {
-			single_thread: false,
-			flags: MountFlags::DEBUG | MountFlags::STDERR,
-			..Default::default()
-		};
-	
-		let handler = DbFsHandler::new(tx.clone()).unwrap();
-	
-		dokan::init();
-		
-		let mut mounter = FileSystemMounter::new(&handler, &mount_point, &mount_options);
-		let dbfs = match mounter.mount() {
-			Ok(dbfs) => dbfs,
-			Err(err) => {
-				print!("{}", err);
-				return 
-			},
-		}; 
-
-		drop(dbfs);
-		dokan::shutdown();
-	}
-
-	pub async fn unmount(tx: Sender<AppMessage>, mount_point: &str) -> Result<(), VCError> {
-		let mut rx = tx.subscribe();
-		while let Ok(msg) = rx.recv().await {
-			match msg {
-				AppMessage::Quit => {
-					break;
-				},
-				_ => (),
-			}
-		}
-
-		let mount_point = U16CString::from_str(mount_point).unwrap();
-		dokan::unmount(mount_point);
-
-		Ok(())
-	}
 }
 
 impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
