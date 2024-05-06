@@ -481,7 +481,7 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> 
                 WinFileEntry::Directory(_) => 0,
             },
             number_of_links: 1,
-            file_index: 0u64 //win_file.stat.file_metadata_id,
+            file_index: win_file.0.win_file_id.to_u128_le() as u64,
         });
     // } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
     //     let win_file = win_file.0;
