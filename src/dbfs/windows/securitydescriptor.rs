@@ -1,5 +1,5 @@
 use core::slice;
-use std::{ffi::OsString, mem, os::windows::ffi::OsStringExt, pin::Pin, ptr::{self, null_mut}};
+use std::{ffi::OsString, mem, os::windows::{ffi::OsStringExt, io::AsRawHandle}, pin::Pin, ptr::{self, null_mut}};
 
 use bitflags::bitflags;
 use dokan::map_win32_error_to_ntstatus;

@@ -1,4 +1,4 @@
-use std::{env, fs, os::windows::io::{AsHandle, AsRawHandle}, ptr, sync::Arc};
+use std::{borrow::Borrow, env, fs, os::windows::io::{AsHandle, AsRawHandle}, ptr, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
@@ -45,6 +45,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		create_options: u32,
 		info: &mut dokan::OperationInfo<'c, 'h, Self>,
 	) -> dokan::OperationResult<dokan::CreateFileInfo<Self::Context>> {
+		
 		let (response_tx, response_rx) = oneshot::channel();
 		
 		self.tx.send(AppMessage::Createfile {
@@ -56,7 +57,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			share_access,
 			create_disposition,
 			create_options,
-			requester_token: RequesterToken::from(info.requester_token()),
+			requester_token: RequesterToken::from(info.requester_token().unwrap()),
 		}).unwrap();
 
 		match response_rx.blocking_recv() {
