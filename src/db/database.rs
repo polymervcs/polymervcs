@@ -471,15 +471,18 @@ fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
 fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let r = db.r_transaction()?;
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
+        
+        let (is_directory, file_size) = match win_file.0.entry {
+            WinFileEntry::File(bytes) =>(false, bytes.len() as u64),
+            WinFileEntry::Directory(_) => (true, 0),
+        };
+        
         return Ok(FileInfo {
-            attributes: win_file.0.stat.attributes.get_output(false),
+            attributes: win_file.0.stat.attributes.get_output(is_directory),
             creation_time: win_file.0.stat.creation_time,
             last_access_time: win_file.0.stat.last_access_time,
             last_write_time: win_file.0.stat.last_write_time,
-            file_size: match win_file.0.entry {
-                WinFileEntry::File(bytes) => bytes.len() as u64,
-                WinFileEntry::Directory(_) => 0,
-            },
+            file_size,
             number_of_links: 1,
             file_index: win_file.0.win_file_id.to_u128_le() as u64,
         });
