@@ -451,7 +451,7 @@ fn move_child(rw: &RwTransaction, child: WorkingWinFile, hierarchy: &str, hierar
 }
 
 fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
-    let r = db.rw_transaction()?;
+    let r = db.r_transaction()?;
 
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
 
