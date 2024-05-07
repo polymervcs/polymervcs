@@ -40,8 +40,7 @@ pub fn init_dokan_and_block(tx: Sender<AppMessage>, mount_point: &str) {
         single_thread: false,
         flags: MountFlags::DEBUG | 
             MountFlags::STDERR |
-            MountFlags::DISPATCH_DRIVER_LOGS |
-            MountFlags::MOUNT_MANAGER,
+            MountFlags::DISPATCH_DRIVER_LOGS,
         ..Default::default()
     };
 

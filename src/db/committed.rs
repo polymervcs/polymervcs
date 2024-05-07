@@ -28,6 +28,6 @@ impl CommitedWinFile {
     }
 
     pub fn get_secondary_key_full(&self) -> String {
-        format!("{}\\{}", self.0.hierarchy, self.0.name)
+        format!("{}{}", self.0.hierarchy, self.0.name)
     }
 }

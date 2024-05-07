@@ -33,13 +33,14 @@ fn create_file(
     }
     let delete_on_close = create_options & FILE_DELETE_ON_CLOSE > 0;
     
-    if let Some((full, parent, name)) = split_path(&file_name) {
+    let full = file_name.clone();
+    if let Some((parent, name)) = split_path(&file_name) {
         let r = db.r_transaction()?;
 
-        let parent_win_file = r.get()
-            .secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_hierarchy, parent)?
-            .unwrap()
-            .0;
+        let parent_win_file = match r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, parent)? {
+            Some(parent_win_file) => parent_win_file.0,
+            None => return Err(VCError::VFSError(STATUS_ACCESS_DENIED)),
+        };
 
         let existing_child =  r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, full)?;
         let existing_child_win_file = match &existing_child {
@@ -397,12 +398,14 @@ fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if
         return Err(VCError::VFSError(STATUS_FILE_INVALID));
     };
 
-    let (full, hierarchy, name) = match split_path(&file_name) {
+    let full = file_name.clone();
+    let (hierarchy, name) = match split_path(&file_name) {
         Some(t) => t,
         None => { return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) }
     }; 
 
-    let (full_new, hierarchy_new, name_new) = match split_path(&new_file_name) {
+    let full_new = new_file_name.clone();
+    let (hierarchy_new, name_new) = match split_path(&new_file_name) {
         Some(t) => t,
         None => { return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) }
     }; 
@@ -724,18 +727,12 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     Ok(())
 }
 
-fn split_path<'a>(file_name: &'a String) -> Option<(&str, &str, &str)> {
+fn split_path<'a>(file_name: &'a String) -> Option<(&str, &str)> {
     
-    // remove drive letter prefix
-    let full = match file_name.split_once('\\') {
-        Some((_drive, full)) => full,
-        None => "",
-    };
-
-    let (parent, name) = match full.rsplit_once('\\') {
-        Some((parent, name)) => (parent, name),
+    let index = match file_name.rfind('\\') {
+        Some(index) => index,
         None => return None,
     };
 
-    Some((full, parent, name))
+    Some(file_name.split_at(index + 1))
 }

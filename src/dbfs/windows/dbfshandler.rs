@@ -65,11 +65,14 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 				Ok(cfi) => Ok(cfi),
 				Err(err) => match err {
 					VCError::VFSError(ntstatus) => Err(ntstatus),
-					_ => Err(STATUS_INVALID_DEVICE_STATE),
+					VCError::DatabaseError(db) => {
+						eprintln!("{db}");
+						Err(STATUS_INVALID_DEVICE_STATE)
+					} 
 				},
 			},
 			Err(err) =>{
-				println!("{err}");
+				eprintln!("{err}");
 				Err(STATUS_INVALID_DEVICE_STATE)
 			},
 		}
