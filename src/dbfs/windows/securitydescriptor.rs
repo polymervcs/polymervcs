@@ -42,6 +42,7 @@ impl Drop for PrivateObjectSecurity {
 #[derive(Debug, Clone)]
 pub struct SecurityDescriptor {
 	desc_ptr: winnt::PSECURITY_DESCRIPTOR,
+	pub created_from_external_ptr: bool,
 }
 
 impl SecurityDescriptor {
@@ -107,7 +108,7 @@ impl SecurityDescriptor {
 				) == minwindef::TRUE,
 			)?;
 
-			let res = Self { desc_ptr: buf };
+			let res = Self { desc_ptr: buf, created_from_external_ptr: false };
 			win32_ensure(res.is_valid())?;
 
 			Ok(res)
@@ -115,7 +116,7 @@ impl SecurityDescriptor {
 	}
 
 	pub fn new_from_raw(ptr: *mut c_void) -> Self {
-		Self { desc_ptr: ptr }       
+		Self { desc_ptr: ptr, created_from_external_ptr: true, }       
     }
 
 	pub fn new_inherited(
@@ -152,7 +153,7 @@ impl SecurityDescriptor {
 			win32_ensure(!buf.is_null())?;
 
 			ptr::copy_nonoverlapping(priv_desc.value as *const u8, buf as *mut _, len);
-			Ok(Self { desc_ptr: buf })
+			Ok(Self { desc_ptr: buf, created_from_external_ptr: parent.created_from_external_ptr })
 		}	
 	}
 
@@ -182,7 +183,7 @@ impl SecurityDescriptor {
 			)?;
 
 			Ok(Self {
-				desc_ptr: sd_ptr
+				desc_ptr: sd_ptr, created_from_external_ptr: false,
 			})		
 		}		
 	}
@@ -242,7 +243,9 @@ impl SecurityDescriptor {
 impl Drop for SecurityDescriptor {
 	fn drop(&mut self) {
 		unsafe {
-			heapapi::HeapFree(heapapi::GetProcessHeap(), 0, self.desc_ptr);
+			if !self.created_from_external_ptr {
+				heapapi::HeapFree(heapapi::GetProcessHeap(), 0, self.desc_ptr);
+			}
 		}
 	}
 }
