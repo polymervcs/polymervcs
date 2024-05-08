@@ -85,6 +85,22 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		}
 	}
 
+	fn cleanup(
+		&'h self,
+		file_name: &widestring::U16CStr,
+		info: &OperationInfo<'c, 'h, Self>,
+		_context: &'c Self::Context,
+	) {
+		let (response_tx, response_rx) = oneshot::channel();
+		self.tx.send(AppMessage::Cleanup {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap(),
+			delete: info.delete_on_close(),
+		}).unwrap();
+
+		response_rx.blocking_recv().unwrap().unwrap();
+	}
+
     fn close_file(
 		&'h self,
 		file_name: &widestring::U16CStr,

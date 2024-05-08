@@ -24,6 +24,11 @@ pub enum AppMessage{
 		create_options: u32,
         requester_token: RequesterToken,
     },
+    Cleanup {
+        responder: Responder<()>,
+        path: String,
+        delete: bool,
+    },
     ReadFile {
         responder: Responder<Bytes>,
         path: String,

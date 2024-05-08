@@ -214,6 +214,21 @@ fn create_file_create_new(
     })
 }
 
+fn cleanup(db: &Database, file_name: String, delete: bool) -> Result<(), VCError> {
+    if !delete {
+        return Ok(())
+    }
+    
+    let r = db.r_transaction()?;
+    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
+        let rw = db.rw_transaction()?;
+        rw.remove(win_file)?;
+        rw.commit()?;
+    }
+
+    Ok(())
+}
+
 fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, VCError> {
     let r = db.r_transaction()?;
 
@@ -459,18 +474,18 @@ fn move_child(rw: &RwTransaction, child: WorkingWinFile, hierarchy: &str, hierar
 
 fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
-        let rw = db.rw_transaction()?;
-        if win_file.0.stat.pending_delete {
-            rw.remove(win_file)?;
-        } else {
-            let mut win_file_new = win_file.clone();
-            let now = SystemTime::now();
-            win_file_new.0.stat.last_access_time = now;
-            win_file_new.0.stat.last_write_time = now;
-            rw.update( win_file, win_file_new)?;
+        if &win_file.0.name == "\\" && &win_file.0.hierarchy == "" {
+            return Ok(())
         }        
+        
+        let mut win_file_new = win_file.clone();
+        let now = SystemTime::now();
+        win_file_new.0.stat.last_access_time = now;
+        win_file_new.0.stat.last_write_time = now;
+
+        let rw = db.rw_transaction()?;
+        rw.update( win_file, win_file_new)?;     
         rw.commit()?;
     }
     
@@ -663,7 +678,11 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {
                 let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token);
                 responder.take().unwrap().send(res).unwrap();
-            }
+            },
+            AppMessage::Cleanup { responder, path, delete } => {
+                let res = cleanup(&db, path, delete);
+                responder.take().unwrap().send(res).unwrap();
+            },
             AppMessage::ReadFile { responder, path, buffer_length, offset } => {
                 let res = read_file(&db, path, buffer_length, offset);
                 responder.take().unwrap().send(res).unwrap();
