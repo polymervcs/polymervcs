@@ -55,7 +55,8 @@ impl WorkingWinFile {
                 last_access_time: SystemTime::now(),
                 last_write_time: SystemTime::now(),
                 attributes: crate::dbfs::windows::fileattributes::FileAttributes { value: 0u32 },
-                security_descriptor: security_descriptor.to_str()
+                security_descriptor: security_descriptor.to_str(),
+                pending_delete: false
             },
             entry: WinFileEntry::Directory(WinFileDirectory{})
         })

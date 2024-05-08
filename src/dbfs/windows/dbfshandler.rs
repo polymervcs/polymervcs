@@ -192,30 +192,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		Ok(())
 	}
 
-	fn find_streams(
-		&'h self,
-		file_name: &widestring::U16CStr,
-		mut fill_find_stream_data: impl FnMut(&dokan::FindStreamData) -> dokan::FillDataResult,
-		_info: &dokan::OperationInfo<'c, 'h, Self>,
-		_context: &'c Self::Context,
-	) -> dokan::OperationResult<()> {
-		let (response_tx, response_rx) = oneshot::channel();
-
-		self.tx.send(AppMessage::FindStreams {
-			responder: Arc::new(AtomicTake::new(response_tx)),
-			path: file_name.to_string().unwrap()
-		}).unwrap();
-
-		let children = response_rx.blocking_recv().unwrap().unwrap();
-
-		for child in children {
-			let _ = fill_find_stream_data(&child);
-		}
-
-		Ok(())
-	}
-
-    fn set_file_attributes(
+	fn set_file_attributes(
 		&'h self,
 		file_name: &widestring::U16CStr,
 		file_attributes: u32,
@@ -234,7 +211,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		Ok(file_info)
 	}
 
-    fn set_file_time(
+	fn set_file_time(
 		&'h self,
 		file_name: &widestring::U16CStr,
 		_creation_time: dokan::FileTimeOperation,
@@ -473,5 +450,26 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		}
 	}
 
-	
+	fn find_streams(
+		&'h self,
+		file_name: &widestring::U16CStr,
+		mut fill_find_stream_data: impl FnMut(&dokan::FindStreamData) -> dokan::FillDataResult,
+		_info: &dokan::OperationInfo<'c, 'h, Self>,
+		_context: &'c Self::Context,
+	) -> dokan::OperationResult<()> {
+		let (response_tx, response_rx) = oneshot::channel();
+
+		self.tx.send(AppMessage::FindStreams {
+			responder: Arc::new(AtomicTake::new(response_tx)),
+			path: file_name.to_string().unwrap()
+		}).unwrap();
+
+		let children = response_rx.blocking_recv().unwrap().unwrap();
+
+		for child in children {
+			let _ = fill_find_stream_data(&child);
+		}
+
+		Ok(())
+	}	
 }

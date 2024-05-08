@@ -198,6 +198,7 @@ fn create_file_create_new(
             last_access_time: now,
             last_write_time: now,
             security_descriptor,
+            pending_delete: delete_on_close,
         },
         entry: match is_dir {
             true => WinFileEntry::Directory(WinFileDirectory{}),
@@ -345,8 +346,11 @@ fn delete_file(db: &Database, file_name: String) -> Result<bool, VCError> {
     let r = db.r_transaction()?;
 
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
+        let mut win_file_new = win_file.clone();
+        win_file_new.0.stat.pending_delete = true;
+
         let rw = db.rw_transaction()?;
-        rw.remove(win_file)?;
+        rw.update(win_file, win_file_new)?;
         rw.commit()?;
         
         Ok(true)
@@ -457,14 +461,16 @@ fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
-
-        let mut win_file_new = win_file.clone();
-        let now = SystemTime::now();
-        win_file_new.0.stat.last_access_time = now;
-        win_file_new.0.stat.last_write_time = now;
-
         let rw = db.rw_transaction()?;
-        rw.update( win_file, win_file_new)?;
+        if win_file.0.stat.pending_delete {
+            rw.remove(win_file)?;
+        } else {
+            let mut win_file_new = win_file.clone();
+            let now = SystemTime::now();
+            win_file_new.0.stat.last_access_time = now;
+            win_file_new.0.stat.last_write_time = now;
+            rw.update( win_file, win_file_new)?;
+        }        
         rw.commit()?;
     }
     

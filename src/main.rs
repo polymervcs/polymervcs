@@ -38,8 +38,7 @@ pub fn init_dokan_and_block(tx: Sender<AppMessage>, mount_point: &str) {
     let mount_point = U16CString::from_str(mount_point).unwrap();
     let mount_options = MountOptions {
         single_thread: false,
-        flags: MountFlags::DEBUG | 
-            MountFlags::STDERR,
+        flags: MountFlags::DEBUG | MountFlags::STDERR | MountFlags::MOUNT_MANAGER,
         ..Default::default()
     };
 

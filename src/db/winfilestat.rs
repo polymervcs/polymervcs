@@ -11,5 +11,6 @@ pub struct WinFileStat {
     pub last_access_time: SystemTime,    //atime
     pub last_write_time: SystemTime,     //mtime
     pub security_descriptor: String,
+    pub pending_delete: bool,
 }
 
