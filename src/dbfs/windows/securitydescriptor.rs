@@ -1,10 +1,10 @@
 use core::slice;
-use std::{ffi::OsString, mem, os::windows::{ffi::OsStringExt, io::AsRawHandle}, pin::Pin, ptr::{self, null_mut}};
+use std::{ffi::OsString, mem, os::windows::ffi::OsStringExt, pin::Pin, ptr::{self, null_mut}};
 
 use bitflags::bitflags;
 use dokan::map_win32_error_to_ntstatus;
 use winapi::{
-	ctypes::c_void, shared::{minwindef, ntstatus::STATUS_INVALID_PARAMETER, sddl::{ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1}, winerror}, um::{errhandlingapi::GetLastError, heapapi::{self}, securitybaseapi, winbase::LocalFree, winnt::{self, *}}
+	ctypes::c_void, shared::{minwindef::{self}, ntstatus::STATUS_INVALID_PARAMETER, sddl::{ConvertSecurityDescriptorToStringSecurityDescriptorW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1}, winerror}, um::{errhandlingapi::GetLastError, heapapi, securitybaseapi, winbase::LocalFree, winnt::{self, *}}
 };
 use std::os::windows::ffi::OsStrExt;
 
@@ -100,10 +100,17 @@ impl SecurityDescriptor {
 			win32_ensure(!buf.is_null())?;
 
 			win32_ensure(
-				securitybaseapi::MakeSelfRelativeSD(abs_desc_ptr, buf, &mut len) == minwindef::TRUE,
+				securitybaseapi::MakeSelfRelativeSD(
+					abs_desc_ptr,
+					buf, 
+					&mut len
+				) == minwindef::TRUE,
 			)?;
 
-			Ok(Self { desc_ptr: buf })
+			let res = Self { desc_ptr: buf };
+			win32_ensure(res.is_valid())?;
+
+			Ok(res)
 		}
 	}
 
@@ -112,26 +119,27 @@ impl SecurityDescriptor {
     }
 
 	pub fn new_inherited(
-		parent: &SecurityDescriptor,
-		creator: &SecurityDescriptor,
-		token: &RequesterToken,
+		parent: SecurityDescriptor,
+		creator: SecurityDescriptor,
+		token: RequesterToken,
 		is_dir: bool
 	) -> Result<Self, VCError> {
 		unsafe {
-			if !creator.is_null() && creator.is_valid() {
+			if !creator.is_null() && !creator.is_valid() {
 				return Err(VCError::VFSError(STATUS_INVALID_PARAMETER));
 			}
 
 			let mut priv_desc = ptr::null_mut();
+
 			win32_ensure(
 				securitybaseapi::CreatePrivateObjectSecurity(
 					parent.desc_ptr,
 					creator.desc_ptr,
 					&mut priv_desc,
 					is_dir as minwindef::BOOL,
-					token.as_ptr(),
+					token.as_raw_handle(),
 					&FILE_GENERIC_MAPPING as *const _ as *mut _,
-				) == minwindef::TRUE,
+				) == minwindef::TRUE
 			)?;
 
 			let priv_desc = PrivateObjectSecurity::from_raw(priv_desc);
@@ -164,16 +172,18 @@ impl SecurityDescriptor {
 		let mut sd_ptr = null_mut();
 
 		unsafe {
-			ConvertStringSecurityDescriptorToSecurityDescriptorW(
-				buffer.as_ptr(),
-				SDDL_REVISION_1.into(),
-				&mut sd_ptr,
-				null_mut(),
-			);
+			win32_ensure(
+				ConvertStringSecurityDescriptorToSecurityDescriptorW(
+					buffer.as_ptr(),
+					SDDL_REVISION_1.into(),
+					&mut sd_ptr,
+					null_mut(),
+				) == minwindef::TRUE
+			)?;
 
 			Ok(Self {
 				desc_ptr: sd_ptr
-			})
+			})		
 		}		
 	}
 
@@ -225,6 +235,14 @@ impl SecurityDescriptor {
 			)?;
 
 			Ok(len)
+		}
+	}
+}
+
+impl Drop for SecurityDescriptor {
+	fn drop(&mut self) {
+		unsafe {
+			heapapi::HeapFree(heapapi::GetProcessHeap(), 0, self.desc_ptr);
 		}
 	}
 }

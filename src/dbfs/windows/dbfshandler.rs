@@ -46,25 +46,32 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		info: &mut dokan::OperationInfo<'c, 'h, Self>,
 	) -> dokan::OperationResult<dokan::CreateFileInfo<Self::Context>> {
 		
+		let path = file_name.to_string().unwrap();
+		let security_descriptor = SecurityDescriptor::new_from_raw(security_context.AccessState.SecurityDescriptor);
+		let requester_token = RequesterToken::from(info.requester_token().unwrap());
+
 		let (response_tx, response_rx) = oneshot::channel();
 		
 		self.tx.send(AppMessage::Createfile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
-			path: file_name.to_string().unwrap(),
-			security_descriptor: SecurityDescriptor::new_from_raw(security_context.AccessState.SecurityDescriptor),
+			path,
+			security_descriptor,
 			desired_access,
 			file_attributes,
 			share_access,
 			create_disposition,
 			create_options,
-			requester_token: RequesterToken::from(info.requester_token().unwrap()),
+			requester_token,
 		}).unwrap();
 
 		match response_rx.blocking_recv() {
 			Ok(res) => match res {
 				Ok(cfi) => Ok(cfi),
 				Err(err) => match err {
-					VCError::VFSError(ntstatus) => Err(ntstatus),
+					VCError::VFSError(ntstatus) => {
+						eprintln!("{ntstatus}");
+						Err(ntstatus)
+					},
 					VCError::DatabaseError(db) => {
 						eprintln!("{db}");
 						Err(STATUS_INVALID_DEVICE_STATE)

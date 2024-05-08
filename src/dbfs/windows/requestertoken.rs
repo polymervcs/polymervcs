@@ -1,26 +1,26 @@
-use std::{ffi::c_void, os::windows::io::{AsRawHandle, OwnedHandle}};
+use std::os::windows::io::{AsRawHandle, OwnedHandle, RawHandle};
+
+use winapi::shared::ntdef::HANDLE;
 
 #[derive(Debug)]
 pub struct RequesterToken{
-    ptr: *mut c_void,
+    handle: OwnedHandle,
 }
 
 impl RequesterToken {   
     pub fn from(handle: OwnedHandle) -> Self {
-        Self { ptr: handle.as_raw_handle() }
+        Self { handle }
     }
 
-    pub fn as_ptr(&self) -> *mut c_void {
-        self.ptr
+    pub fn as_raw_handle(&self) -> RawHandle {
+        self.handle.as_raw_handle()
     }
 }
 
 impl Clone for RequesterToken {
     fn clone(&self) -> Self {
-        unsafe {
-            Self {
-                ptr: self.ptr,
-            }
+        Self {
+            handle: OwnedHandle::try_clone(&self.handle).unwrap(),
         }
     }
 }

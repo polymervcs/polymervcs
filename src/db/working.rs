@@ -43,6 +43,9 @@ impl WorkingWinFile {
     }
 
     pub fn root() -> Self {
+
+        let security_descriptor = SecurityDescriptor::default().unwrap();
+
         Self(WinFile::<BytesMut>{
             win_file_id: WorkingWinFile::root_win_file_id(),
             name: "".to_owned(),
@@ -52,7 +55,7 @@ impl WorkingWinFile {
                 last_access_time: SystemTime::now(),
                 last_write_time: SystemTime::now(),
                 attributes: crate::dbfs::windows::fileattributes::FileAttributes { value: 0u32 },
-                security_descriptor: SecurityDescriptor::default().unwrap().to_str()
+                security_descriptor: security_descriptor.to_str()
             },
             entry: WinFileEntry::Directory(WinFileDirectory{})
         })

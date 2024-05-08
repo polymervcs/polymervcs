@@ -177,9 +177,9 @@ fn create_file_create_new(
     }
 
     let security_descriptor = SecurityDescriptor::new_inherited(
-        &parent_security_descriptor,
-        &creator_security_descriptor,
-        &token,
+        parent_security_descriptor,
+        creator_security_descriptor,
+        token,
         is_dir
     )?.to_str();
 
