@@ -237,7 +237,10 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
             super::winfile::WinFileEntry::File(bytes) => bytes.freeze(),
             super::winfile::WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
         };        
-        let bytes = bytes.slice(offset..offset + buffer_length);
+
+        let len = min(bytes.len(), buffer_length - offset);
+
+        let bytes = bytes.slice(offset..offset + len);
         return Ok(bytes);
 
     // } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
@@ -263,7 +266,7 @@ fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usi
     //         return Ok(bytes);        
     //     }
 
-        return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
+    //     return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     } 
     
     return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
