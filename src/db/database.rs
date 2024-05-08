@@ -390,7 +390,7 @@ fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
 }
 
 fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
-    let r = db.rw_transaction()?;
+    let r = db.r_transaction()?;
 
     let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         win_file
@@ -507,7 +507,7 @@ fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> 
 }
 
 fn set_file_attributes(db: &Database, file_name: String, file_attributes: u32) -> Result<(), VCError> {
-    let r = db.rw_transaction()?;
+    let r = db.r_transaction()?;
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
 
         let mut win_file_new = win_file.clone();
@@ -522,7 +522,7 @@ fn set_file_attributes(db: &Database, file_name: String, file_attributes: u32) -
 }
 
 fn set_file_time(db: &Database, file_name: String) -> Result<(), VCError> {
-    let r = db.rw_transaction()?;
+    let r = db.r_transaction()?;
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
 
         let mut win_file_new = win_file.clone();
@@ -641,15 +641,15 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     };   
          
     if let None = db.r_transaction()?.get().primary::<BlobSize>(0u64)? {
-        let write = db.rw_transaction()?;
-        write.insert(BlobSize { id: 0, min: 128, average: 512, max: 2048 })?;
-        write.commit()?;
+        let rw: RwTransaction = db.rw_transaction()?;
+        rw.insert(BlobSize { id: 0, min: 128, average: 512, max: 2048 })?;
+        rw.commit()?;
     };
 
     if let None = db.r_transaction()?.get().primary::<WorkingWinFile>(WorkingWinFile::root_win_file_id().as_u128())? {
-        let write = db.rw_transaction()?;
-        write.insert(WorkingWinFile::root())?;
-        write.commit()?;
+        let rw = db.rw_transaction()?;
+        rw.insert(WorkingWinFile::root())?;
+        rw.commit()?;
     }
 
     let mut rx = tx.subscribe();
