@@ -39,8 +39,7 @@ pub fn init_dokan_and_block(tx: Sender<AppMessage>, mount_point: &str) {
     let mount_options = MountOptions {
         single_thread: false,
         flags: MountFlags::DEBUG | 
-            MountFlags::STDERR |
-            MountFlags::DISPATCH_DRIVER_LOGS,
+            MountFlags::STDERR,
         ..Default::default()
     };
 

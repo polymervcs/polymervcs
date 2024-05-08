@@ -48,8 +48,8 @@ impl WorkingWinFile {
 
         Self(WinFile::<BytesMut>{
             win_file_id: WorkingWinFile::root_win_file_id(),
-            name: "".to_owned(),
-            hierarchy: "\\".to_owned(),
+            name: "\\".to_owned(),
+            hierarchy: "".to_owned(),
             stat: WinFileStat {
                 creation_time: SystemTime::now(),
                 last_access_time: SystemTime::now(),

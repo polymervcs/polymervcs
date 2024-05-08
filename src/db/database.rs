@@ -541,16 +541,15 @@ fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError
     let r = db.r_transaction()?;
     let mut find_data = Vec::new();
 
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
+    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         win_file
     } else {
         return Ok(find_data);
     };
 
-    let win_file_hierarchy_len = &win_file.0.hierarchy.len();
     let children = r.scan().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_hierarchy)?
             .start_with(win_file.0.hierarchy)
-            .filter(|w| &w.0.hierarchy.len() != win_file_hierarchy_len)
+            .filter(|w| w.0.hierarchy == file_name)
             .collect::<Vec<_>>();    
 
     for child in children {
