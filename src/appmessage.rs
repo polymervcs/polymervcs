@@ -12,6 +12,9 @@ type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
 #[derive(Clone, Debug)]
 pub enum AppMessage{
+    // Version Control
+    Commit,
+
     // Workspace Filesystem
     Createfile {
         responder: Responder<dokan::CreateFileInfo<()>>,
@@ -84,10 +87,6 @@ pub enum AppMessage{
     },
     FindFiles {
         responder: Responder<Vec<FindData>>,
-        path: String,
-    },
-    FindStreams {
-        responder: Responder<Vec<FindStreamData>>,
         path: String,
     },
     GetFileSecurity {

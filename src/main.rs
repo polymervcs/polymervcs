@@ -1,10 +1,11 @@
 mod appmessage;
 mod commands;
 mod db;
+mod dbfs;
 mod httpserver;
 mod operations;
 mod systray;
-mod dbfs;
+mod vc;
 mod vcerror;
 
 use std::fs;
