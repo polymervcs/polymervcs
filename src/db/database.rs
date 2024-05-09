@@ -7,9 +7,7 @@ use native_db::{transaction::RwTransaction, *};
 use tokio::sync::broadcast::Sender;
 
 use super::{
-    blob::Blob, blobsize::BlobSize, 
-    op::{cleanup::cleanup, closefile::close_file, createfile::create_file, deletedirectory::delete_directory, deletefile::delete_file, findfiles::find_files, getfileinfo::get_file_info, getfilesecurity::get_file_security, movefile::move_file, readfile::read_file, setallocationsize::set_allocation_size, setendoffile::set_end_of_file, setfileattributes::set_file_attributes, setfilesecurity::set_file_security, setfiletime::set_file_time, writefile::write_file},
-    working::*
+    blob::Blob, blobsize::BlobSize, windows::*, working::*
 };
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
@@ -49,7 +47,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::Cleanup { responder, path, delete } => {
-                let res = cleanup(&db, path, delete);
+                let res = clean_up(&db, path, delete);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::ReadFile { responder, path, buffer_length, offset } => {

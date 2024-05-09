@@ -6,7 +6,7 @@ use winapi::shared::ntstatus::STATUS_INVALID_DEVICE_REQUEST;
 
 use crate::{db::{winfile, working::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
-pub (crate) fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, VCError> {
+pub fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, VCError> {
     let r = db.r_transaction()?;
 
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {

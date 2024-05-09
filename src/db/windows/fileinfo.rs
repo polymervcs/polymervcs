@@ -2,7 +2,6 @@ use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
-
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub struct FileInfo {
     attributes: u32, //winnt::FILE_ATTRIBUTE_NORMAL

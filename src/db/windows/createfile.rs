@@ -11,7 +11,7 @@ use native_db::*;
 use uuid::Uuid;
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-pub (crate) fn create_file(
+pub fn create_file(
     db: &Database, 
     file_name: String, 
     security_descriptor: SecurityDescriptor, 

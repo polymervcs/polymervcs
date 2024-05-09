@@ -4,7 +4,7 @@ use winapi::shared::ntstatus::STATUS_ACCESS_DENIED;
 
 use crate::{db::{winfile::WinFileEntry, working::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
-pub(crate) fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
+pub fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let r = db.r_transaction()?;
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         

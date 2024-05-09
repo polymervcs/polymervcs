@@ -3,7 +3,7 @@ use winapi::{shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_FILE_INVALID, STATU
 
 use crate::{db::{split_path, winfile::WinFileEntry, working::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
-pub(crate) fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
+pub fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
     let full = file_name.clone();
     let (hierarchy, name) = match split_path(&file_name) {
         Some(t) => t,

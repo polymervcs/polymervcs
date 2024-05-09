@@ -6,7 +6,8 @@ use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::dbfs::windows::securitydescriptor::SecurityDescriptor;
+
+use crate::dbfs::windows::{fileattributes::FileAttributes, securitydescriptor::SecurityDescriptor};
 
 use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat};
 
@@ -54,7 +55,7 @@ impl WorkingWinFile {
                 creation_time: SystemTime::now(),
                 last_access_time: SystemTime::now(),
                 last_write_time: SystemTime::now(),
-                attributes: crate::dbfs::windows::fileattributes::FileAttributes { value: 0u32 },
+                attributes: FileAttributes { value: 0u32 },
                 security_descriptor: security_descriptor.to_str(),
                 pending_delete: false
             },

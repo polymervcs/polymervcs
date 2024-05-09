@@ -3,7 +3,7 @@ use winapi::shared::ntstatus::STATUS_FILE_INVALID;
 
 use crate::{db::working::{WorkingWinFile, WorkingWinFileKey}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError};
 
-pub(crate) fn get_file_security(db: &Database, file_name: String) -> Result<SecurityDescriptor, VCError> {
+pub fn get_file_security(db: &Database, file_name: String) -> Result<SecurityDescriptor, VCError> {
     let r = db.r_transaction()?;
     
     let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {

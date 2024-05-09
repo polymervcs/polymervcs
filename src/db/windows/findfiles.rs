@@ -4,7 +4,7 @@ use widestring::U16CString;
 
 use crate::{db::{winfile::WinFileEntry, working::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
-pub(crate) fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError> {
+pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError> {
     let r = db.r_transaction()?;
     let mut find_data = Vec::new();
 

@@ -5,30 +5,30 @@ use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUE
 
 use crate::{db::{winfile::WinFileEntry, working::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
-pub(crate) fn set_end_of_file(db: &Database, file_name: String, offset: i64) -> Result<(), VCError> {
+pub fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     let mut win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         win_file
     } else {
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
     };
-    let win_file_old = win_file.clone();
 
-    let mut bytes = match win_file.0.entry.clone() {
+    let win_fine_old = win_file.clone();
+
+    let mut bytes = match win_file.0.entry {
         WinFileEntry::File(bytes) => bytes,
         WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
     };
 
-    let new_len = (bytes.len() as i64) + offset;
-    bytes.resize(new_len as usize, 0u8);
-    
+    bytes.resize(size as usize, 0u8);
+
     win_file.0.entry = WinFileEntry::File(bytes);
     win_file.0.stat.last_access_time = SystemTime::now();
     win_file.0.stat.last_write_time = SystemTime::now();
 
     let rw = db.rw_transaction()?;
-    rw.update(win_file_old, win_file)?;
+    rw.update(win_fine_old, win_file)?;
     rw.commit()?;   
 
-    Ok(())   
+    Ok(())
 }

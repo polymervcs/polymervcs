@@ -3,7 +3,7 @@ use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_DIRECTORY_NOT_EMPTY,
 
 use crate::{db::{winfile::WinFileEntry, working::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
-pub(crate) fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
+pub fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
         if let WinFileEntry::File(_) = &win_file.0.entry {
