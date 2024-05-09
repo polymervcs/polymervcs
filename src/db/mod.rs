@@ -1,12 +1,7 @@
-pub mod blob;
-pub mod blobsize;
-pub mod committed;
 pub mod database;
-pub mod winfile;
-pub mod winfilestat;
-pub mod working;
 
 pub mod windows;
+pub mod vc;
 
 fn split_path<'a>(file_name: &'a String) -> Option<(&str, &str)> {
     

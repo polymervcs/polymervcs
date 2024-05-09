@@ -1,7 +1,7 @@
 use native_db::Database;
 use winapi::shared::ntstatus::STATUS_FILE_INVALID;
 
-use crate::{db::working::{WorkingWinFile, WorkingWinFileKey}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError};
+use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 pub fn get_file_security(db: &Database, file_name: String) -> Result<SecurityDescriptor, VCError> {
     let r = db.r_transaction()?;

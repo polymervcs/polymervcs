@@ -1,6 +1,6 @@
 use native_db::Database;
 
-use crate::{db::working::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
 
 pub fn clean_up(db: &Database, file_name: String, delete: bool) -> Result<(), VCError> {
     if !delete {

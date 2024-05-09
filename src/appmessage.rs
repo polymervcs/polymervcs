@@ -8,6 +8,7 @@ use winapi::um::winnt::{self, ACCESS_MASK};
 
 use crate::{dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
+
 type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
 #[derive(Clone, Debug)]

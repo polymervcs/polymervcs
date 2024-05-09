@@ -1,7 +1,7 @@
 use native_db::{transaction::RwTransaction, Database};
 use winapi::{shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_FILE_INVALID, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_INVALID}, um::winnt::FILE_ATTRIBUTE_READONLY};
 
-use crate::{db::{split_path, winfile::WinFileEntry, working::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
+use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 pub fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
     let full = file_name.clone();

@@ -11,7 +11,6 @@ mod vcerror;
 use std::fs;
 
 use appmessage::AppMessage;
-use db::database;
 use dbfs::windows::dbfshandler::DbFsHandler;
 use dokan::{FileSystemMounter, MountFlags, MountOptions};
 use tokio::sync::broadcast::{self, Sender};
@@ -26,7 +25,7 @@ fn main(){
 
     let (tx, _rx) = broadcast::channel::<AppMessage>(16);
 
-    rt.spawn(database::init(tx.clone()));
+    rt.spawn(db::database::init(tx.clone()));
     rt.spawn(systray::init(tx.clone()));
     rt.spawn(unmount(tx.clone(), &mount_point));
 

@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use native_db::Database;
 
-use crate::{db::working::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
 
 pub fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;

@@ -1,15 +1,13 @@
 use std::time::SystemTime;
 
-use crate::{
-    db::{split_path, winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, working::{WorkingWinFile, WorkingWinFileKey}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError
-};
-
 use bytes::BytesMut;
 use dokan::CreateFileInfo;
 use dokan_sys::win32::*;
 use native_db::*;
 use uuid::Uuid;
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
+
+use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 pub fn create_file(
     db: &Database, 

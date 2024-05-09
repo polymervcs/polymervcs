@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use native_db::Database;
 
-use crate::{db::working::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 pub fn set_file_time(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;

@@ -6,9 +6,7 @@ use crate::{
 use native_db::{transaction::RwTransaction, *};
 use tokio::sync::broadcast::Sender;
 
-use super::{
-    blob::Blob, blobsize::BlobSize, windows::*, working::*
-};
+use super::{vc::{blob::Blob, blobsize::BlobSize, workingwinfile::WorkingWinFile}, windows::*};
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
