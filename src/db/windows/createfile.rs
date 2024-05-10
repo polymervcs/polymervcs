@@ -1,13 +1,16 @@
 use std::time::SystemTime;
 
 use bytes::BytesMut;
+use chrono::Utc;
 use dokan::CreateFileInfo;
 use dokan_sys::win32::*;
 use native_db::*;
 use uuid::Uuid;
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::{split_path, vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+
+use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat};
 
 pub fn create_file(
     db: &Database, 
@@ -36,7 +39,7 @@ pub fn create_file(
 
         let existing_child =  r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, full)?;
         let existing_child_win_file = match &existing_child {
-            Some(existing_child) => r.get().primary::<WorkingWinFile>(existing_child.0.win_file_id.as_u128())?,
+            Some(existing_child) => r.get().primary::<WorkingWinFile>(existing_child.0.win_file_id.0.as_u128())?,
             None => None,
         };
 
@@ -73,7 +76,7 @@ pub fn create_file(
 
                             // reset an already created file
                             let mut new_child = existing_child.clone();
-                            new_child.0.stat.last_access_time = SystemTime::now();
+                            new_child.0.stat.last_access_time = Utc::now();
                             new_child.0.entry = WinFileEntry::File(BytesMut::new());
 
                             let rw = db.rw_transaction()?;
@@ -175,8 +178,8 @@ fn create_file_create_new(
         is_dir
     )?.to_str();
 
-    let win_file_id = Uuid::now_v7();
-    let now = SystemTime::now();
+    let creation_time = Utc::now();
+    let win_file_id = WinFileId::new(creation_time);
 
     let rw = db.rw_transaction()?;
 
@@ -186,9 +189,9 @@ fn create_file_create_new(
         hierarchy: hierarchy.to_string(),
         stat: WinFileStat {
             attributes: FileAttributes::new(attributes),
-            creation_time: now,
-            last_access_time: now,
-            last_write_time: now,
+            creation_time: creation_time,
+            last_access_time: creation_time,
+            last_write_time: creation_time,
             security_descriptor,
             pending_delete: delete_on_close,
         },

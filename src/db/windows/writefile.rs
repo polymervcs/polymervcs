@@ -1,10 +1,11 @@
-use std::time::SystemTime;
-
 use bytes::Bytes;
+use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST};
 
-use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+
+use super::winfile::WinFileEntry;
 
 pub fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) -> Result<usize, VCError> {
     let r = db.r_transaction()?;
@@ -25,7 +26,7 @@ pub fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize
         bytes[offset..offset+buffer.len()].copy_from_slice(&buffer);
 
         win_file.0.entry = WinFileEntry::File(bytes);
-        win_file.0.stat.last_write_time = SystemTime::now();
+        win_file.0.stat.last_write_time = Utc::now();
 
         let rw = db.rw_transaction()?;
         rw.update(win_file_old, win_file)?;

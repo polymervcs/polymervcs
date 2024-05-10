@@ -1,6 +1,6 @@
 use native_db::Database;
 
-use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, dbfs::windows::fileattributes::FileAttributes, vcerror::VCError};
 
 pub fn set_file_attributes(db: &Database, file_name: String, file_attributes: u32) -> Result<(), VCError> {
     let r = db.r_transaction()?;

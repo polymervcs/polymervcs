@@ -1,12 +1,13 @@
 mod appmessage;
 mod commands;
+mod database;
+mod httpserver;
+mod systray;
+mod vcerror;
+
 mod db;
 mod dbfs;
-mod httpserver;
-mod operations;
-mod systray;
 mod vc;
-mod vcerror;
 
 use std::fs;
 
@@ -25,7 +26,7 @@ fn main(){
 
     let (tx, _rx) = broadcast::channel::<AppMessage>(16);
 
-    rt.spawn(db::database::init(tx.clone()));
+    rt.spawn(database::init(tx.clone()));
     rt.spawn(systray::init(tx.clone()));
     rt.spawn(unmount(tx.clone(), &mount_point));
 

@@ -1,19 +1,21 @@
 use crate::{
     appmessage::AppMessage,
+    db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, committedwinfile::CommitedWinFile, op::commit::commit, workingwinfile::WorkingWinFile, workspace::Workspace}, windows::*},
     vcerror::VCError
 };
 
 use native_db::{transaction::RwTransaction, *};
 use tokio::sync::broadcast::Sender;
 
-use super::{vc::{blob::Blob, blobsize::BlobSize, workingwinfile::WorkingWinFile}, windows::*};
-
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.define::<Blob>()?;    
     builder.define::<BlobSize>()?;
-    //builder.define::<CommitedWinFile>()?;
+    builder.define::<Branch>()?;
+    builder.define::<Changeset>()?;
+    builder.define::<CommitedWinFile>()?;
     builder.define::<WorkingWinFile>()?;
+    builder.define::<Workspace>()?;
     
     let db_path = "./vcdb";
 
@@ -25,13 +27,13 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
         }
     };   
          
-    if let None = db.r_transaction()?.get().primary::<BlobSize>(0u64)? {
+    if let None = db.r_transaction()?.get().primary::<BlobSize>(BlobSize::key())? {
         let rw: RwTransaction = db.rw_transaction()?;
-        rw.insert(BlobSize { id: 0, min: 128, average: 512, max: 2048 })?;
+        rw.insert(BlobSize { min: 128, average: 512, max: 2048 })?;
         rw.commit()?;
     };
 
-    if let None = db.r_transaction()?.get().primary::<WorkingWinFile>(WorkingWinFile::root_win_file_id().as_u128())? {
+    if let None = db.r_transaction()?.get().primary::<WorkingWinFile>(WorkingWinFile::root_win_file_id().0.as_u128())? {
         let rw = db.rw_transaction()?;
         rw.insert(WorkingWinFile::root())?;
         rw.commit()?;
@@ -40,6 +42,11 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut rx = tx.subscribe();
     while let Ok(msg) = rx.recv().await {
         match msg {
+            AppMessage::Commit { responder } => {
+                let blob_size = db.r_transaction()?.get().primary::<BlobSize>(BlobSize::key())?.unwrap();
+                let res = commit(&db, blob_size);
+                responder.take().unwrap().send(res).unwrap();
+            },
             AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {
                 let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token);
                 responder.take().unwrap().send(res).unwrap();

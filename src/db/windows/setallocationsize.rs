@@ -1,9 +1,12 @@
 use std::time::SystemTime;
 
+use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST};
 
-use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+
+use super::winfile::WinFileEntry;
 
 pub fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
@@ -22,9 +25,10 @@ pub fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Resul
 
     bytes.resize(size as usize, 0u8);
 
+    let now = Utc::now();
     win_file.0.entry = WinFileEntry::File(bytes);
-    win_file.0.stat.last_access_time = SystemTime::now();
-    win_file.0.stat.last_write_time = SystemTime::now();
+    win_file.0.stat.last_access_time = now;
+    win_file.0.stat.last_write_time = now;
 
     let rw = db.rw_transaction()?;
     rw.update(win_fine_old, win_file)?;

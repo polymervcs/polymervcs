@@ -1,5 +1,3 @@
-pub mod database;
-
 pub mod windows;
 pub mod vc;
 

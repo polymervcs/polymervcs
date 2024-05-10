@@ -4,12 +4,19 @@ use serde::{Serialize, Deserialize};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 1, version = 1)]
-#[native_db]
+#[native_db(primary_key(get_primary_key))]
 pub struct BlobSize {
-    #[primary_key]
-    pub id: u64,
-
     pub min: u32,
     pub average: u32,
     pub max: u32
+}
+
+impl BlobSize {
+    pub fn key() -> u8 {
+        0
+    }
+    
+    fn get_primary_key(&self) -> u8 {
+        BlobSize::key()
+    }
 }

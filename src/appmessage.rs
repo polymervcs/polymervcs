@@ -9,12 +9,14 @@ use winapi::um::winnt::{self, ACCESS_MASK};
 use crate::{dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 
-type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
+pub type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
 #[derive(Clone, Debug)]
 pub enum AppMessage{
     // Version Control
-    Commit,
+    Commit {
+        responder: Responder<()>,
+    },
 
     // Workspace Filesystem
     Createfile {

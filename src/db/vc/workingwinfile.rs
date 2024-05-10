@@ -1,17 +1,16 @@
 use std::time::SystemTime;
 
 use bytes::BytesMut;
+use chrono::Utc;
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 use uuid::Uuid;
 
-use crate::dbfs::windows::{fileattributes::FileAttributes, securitydescriptor::SecurityDescriptor};
-
-use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat};
+use crate::{db::windows::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat}, dbfs::windows::{fileattributes::FileAttributes, securitydescriptor::SecurityDescriptor}};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 2, version = 1)]
+#[native_model(id = 5, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_name),
@@ -22,7 +21,7 @@ pub struct WorkingWinFile(pub WinFile<BytesMut>);
 
 impl WorkingWinFile {
     pub fn get_primary_key(&self) -> u128 {
-        self.0.win_file_id.as_u128()
+        self.0.win_file_id.0.as_u128()
     }
 
     pub fn get_secondary_key_name(&self) -> &String {
@@ -38,22 +37,23 @@ impl WorkingWinFile {
         full        
     }
 
-    pub fn root_win_file_id() -> Uuid {
-        Uuid::from_u128(0u128)
+    pub fn root_win_file_id() -> WinFileId {
+        WinFileId(Uuid::from_u128(0u128))
     }
 
     pub fn root() -> Self {
 
         let security_descriptor = SecurityDescriptor::default().unwrap();
+        let now = Utc::now();
 
         Self(WinFile::<BytesMut>{
             win_file_id: WorkingWinFile::root_win_file_id(),
             name: "\\".to_owned(),
             hierarchy: "".to_owned(),
             stat: WinFileStat {
-                creation_time: SystemTime::now(),
-                last_access_time: SystemTime::now(),
-                last_write_time: SystemTime::now(),
+                creation_time: now,
+                last_access_time: now,
+                last_write_time: now,
                 attributes: FileAttributes { value: 0u32 },
                 security_descriptor: security_descriptor.to_str(),
                 pending_delete: false

@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use crate::appmessage::AppMessage;
 
-use tokio::sync::broadcast::{Sender};
+use atomic_take::AtomicTake;
+use tokio::sync::{broadcast::Sender, oneshot};
 use tray_item::TrayItem;
 
 pub async fn init(tx: Sender<AppMessage>) {    
@@ -8,7 +11,24 @@ pub async fn init(tx: Sender<AppMessage>) {
 
     let inner_tx = tx.clone();
     tray.add_menu_item(
-        "Quit", move || { inner_tx.send(AppMessage::Quit).unwrap(); }
+        "Quit", move || {  inner_tx.send(AppMessage::Quit).unwrap(); }
+    ).unwrap();
+
+    let inner_tx = tx.clone();
+    tray.add_menu_item(
+        "Commit", move || { 
+            let (response_tx, response_rx) = oneshot::channel();
+            inner_tx.send(AppMessage::Commit {
+                responder: Arc::new(AtomicTake::new(response_tx)),
+            }).unwrap();
+
+            match response_rx.blocking_recv().unwrap() {
+                Ok(_) => (),
+                Err(err) => {
+                    eprintln!("{}", err);
+                },
+            }
+        }
     ).unwrap();
 
     let mut rx = tx.subscribe();

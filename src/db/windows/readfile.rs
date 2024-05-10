@@ -4,7 +4,9 @@ use bytes::Bytes;
 use native_db::Database;
 use winapi::shared::ntstatus::STATUS_INVALID_DEVICE_REQUEST;
 
-use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+
+use super::winfile::WinFileEntry;
 
 pub fn read_file(db: &Database, file_name: String, buffer_length: usize, offset: usize) -> Result<Bytes, VCError> {
     let r = db.r_transaction()?;

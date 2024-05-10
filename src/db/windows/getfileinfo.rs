@@ -2,7 +2,9 @@ use dokan::FileInfo;
 use native_db::Database;
 use winapi::shared::ntstatus::STATUS_ACCESS_DENIED;
 
-use crate::{db::{split_path, vc::{winfile::{WinFile, WinFileDirectory, WinFileEntry}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+
+use super::winfile::WinFileEntry;
 
 pub fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let r = db.r_transaction()?;
@@ -12,15 +14,18 @@ pub fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCErr
             WinFileEntry::File(bytes) =>(false, bytes.len() as u64),
             WinFileEntry::Directory(_) => (true, 0),
         };
+
+        let stat = win_file.0.stat;
+        let file_index = win_file.0.win_file_id.0.to_u128_le() as u64;
         
         return Ok(FileInfo {
-            attributes: win_file.0.stat.attributes.get_output(is_directory),
-            creation_time: win_file.0.stat.creation_time,
-            last_access_time: win_file.0.stat.last_access_time,
-            last_write_time: win_file.0.stat.last_write_time,
+            attributes: stat.attributes.get_output(is_directory),
+            creation_time: stat.creation_time.into(),
+            last_access_time: stat.last_access_time.into(),
+            last_write_time: stat.last_write_time.into(),
             file_size,
             number_of_links: 1,
-            file_index: win_file.0.win_file_id.to_u128_le() as u64,
+            file_index,
         });
     // } else if let Some(win_file) = r.get().secondary::<CommitedWinFile>(CommitedWinFileKey::get_secondary_key_full, &file_name[..])? {
     //     let win_file = win_file.0;

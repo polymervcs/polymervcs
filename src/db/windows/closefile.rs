@@ -1,5 +1,4 @@
-use std::time::SystemTime;
-
+use chrono::Utc;
 use native_db::Database;
 
 use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
@@ -12,7 +11,7 @@ pub fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
         }        
         
         let mut win_file_new = win_file.clone();
-        let now = SystemTime::now();
+        let now = Utc::now();
         win_file_new.0.stat.last_access_time = now;
         win_file_new.0.stat.last_write_time = now;
 
