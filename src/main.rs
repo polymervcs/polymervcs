@@ -26,7 +26,7 @@ fn main(){
 
     let (tx, _rx) = broadcast::channel::<AppMessage>(16);
 
-    rt.spawn(database::init(tx.clone()));
+    rt.spawn(start_db(tx.clone()));
     rt.spawn(systray::init(tx.clone()));
     rt.spawn(unmount(tx.clone(), &mount_point));
 
@@ -79,4 +79,21 @@ async fn unmount(tx: Sender<AppMessage>, mount_point: &str) {
             _ => (),
         }
     }
+}
+
+async fn start_db(tx: Sender<AppMessage>,) {
+    match database::init(tx).await {
+        Ok(_) => (),
+        Err(err) => match err {
+            vcerror::VCError::CommitError(err) => {
+                eprint!("{}", err);
+            },
+            vcerror::VCError::DatabaseError(err) => {
+                eprint!("{}", err);
+            },
+            vcerror::VCError::VFSError(err) => {
+                eprint!("{}", err);
+            },
+        }
+    };
 }

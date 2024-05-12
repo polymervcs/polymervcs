@@ -17,7 +17,7 @@ pub fn read_file(db: &Database, file_name: String, buffer_length: usize, offset:
             WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
         };        
 
-        let len = min(bytes.len(), buffer_length - offset);
+        let len = min(buffer_length, bytes.len() - offset);
 
         let bytes = bytes.slice(offset..offset + len);
         return Ok(bytes);
