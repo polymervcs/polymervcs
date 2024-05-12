@@ -3,7 +3,7 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Database;
 
-use crate::{db::{vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommitedWinFile, workingwinfile::WorkingWinFile, workspace::Workspace}, windows::winfile::{WinFile, WinFileDirectory, WinFileEntry}}, vc::commitops::CommitOp, vcerror::VCError};
+use crate::{db::{vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommitedWinFile, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::winfile::{WinFile, WinFileDirectory, WinFileEntry}}, vc::commitops::CommitOp, vcerror::VCError};
 
 pub fn commit(db: &Database, blob_size: BlobSize) -> Result<(), VCError> {
     let r = db.r_transaction()?;

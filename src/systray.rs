@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::appmessage::AppMessage;
+use crate::{appmessage::AppMessage, vcerror::VCError};
 
 use atomic_take::AtomicTake;
 use tokio::sync::{broadcast::Sender, oneshot};
@@ -24,10 +24,18 @@ pub async fn init(tx: Sender<AppMessage>) {
 
             match response_rx.blocking_recv().unwrap() {
                 Ok(_) => (),
-                Err(err) => {
-                    eprintln!("{}", err);
-                },
-            }
+                Err(err) => match err {
+                    VCError::CommitError(err) => {
+                        eprint!("{}", err);
+                    },
+                    VCError::DatabaseError(err) => {
+                        eprint!("{}", err);
+                    },
+                    VCError::VFSError(err) => {
+                        eprint!("{}", err);
+                    },
+                }
+            };
         }
     ).unwrap();
 

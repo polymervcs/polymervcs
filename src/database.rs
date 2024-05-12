@@ -1,8 +1,8 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, committedwinfile::CommitedWinFile, op::commit::commit, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, commit::Commit, committedwinfile::CommitedWinFile, op::commit::commit, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
 };
 
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use native_db::{transaction::RwTransaction, *};
 use tokio::sync::broadcast::Sender;
 
@@ -12,6 +12,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     builder.define::<BlobSize>()?;
     builder.define::<Branch>()?;
     builder.define::<Changeset>()?;
+    builder.define::<Commit>()?;
     builder.define::<CommitedWinFile>()?;
     builder.define::<WorkingWinFile>()?;
     builder.define::<Workspace>()?;
@@ -126,7 +127,7 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
         let working_win_file_root = WorkingWinFile::new_root(now);
         
         let workspace = Workspace {
-            workspace_id: WorkspaceId::new(now),
+            workspace_id: WorkspaceId::new(Utc.timestamp_opt(0, 0).unwrap()),
             name: "Workspace 0".to_owned(),
             win_file_root_id: working_win_file_root.0.win_file_id,
             active_branch_id: Some(main_branch.branch_id.clone()),
