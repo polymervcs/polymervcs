@@ -18,7 +18,7 @@ pub struct CommitedWinFile(pub WinFile<Vec<BlobId>>);
 
 impl CommitedWinFile {
     pub fn get_primary_key(&self) -> u128 {
-        self.0.win_file_id.0.as_u128()
+        self.0.win_file_id.as_key()
     }
 
     pub fn get_secondary_key_name(&self) -> &String {

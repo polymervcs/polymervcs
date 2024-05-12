@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::{vc::{blob::{Blob, BlobId}, committedwinfile::CommitedWinFile}, windows::winfile::WinFileId};
+use crate::db::{vc::blob::BlobId, windows::winfile::WinFileId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 pub enum CommitOp {

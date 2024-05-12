@@ -1,11 +1,8 @@
-use std::time::SystemTime;
-
 use bytes::BytesMut;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
-use uuid::Uuid;
 
 use crate::{db::windows::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat}, dbfs::windows::{fileattributes::FileAttributes, securitydescriptor::SecurityDescriptor}};
 
@@ -21,7 +18,7 @@ pub struct WorkingWinFile(pub WinFile<BytesMut>);
 
 impl WorkingWinFile {
     pub fn get_primary_key(&self) -> u128 {
-        self.0.win_file_id.0.as_u128()
+        self.0.win_file_id.as_key()
     }
 
     pub fn get_secondary_key_name(&self) -> &String {
@@ -33,27 +30,20 @@ impl WorkingWinFile {
     }
 
     pub fn get_secondary_key_full(&self) -> String {
-        let full = format!("{}{}", self.0.hierarchy, self.0.name);
-        full        
+        format!("{}{}", self.0.hierarchy, self.0.name)
     }
 
-    pub fn root_win_file_id() -> WinFileId {
-        WinFileId(Uuid::from_u128(0u128))
-    }
-
-    pub fn root() -> Self {
-
+    pub fn new_root(time: DateTime<Utc>) -> Self {
         let security_descriptor = SecurityDescriptor::default().unwrap();
-        let now = Utc::now();
 
         Self(WinFile::<BytesMut>{
-            win_file_id: WorkingWinFile::root_win_file_id(),
+            win_file_id: WinFileId::new(time),
             name: "\\".to_owned(),
             hierarchy: "".to_owned(),
             stat: WinFileStat {
-                creation_time: now,
-                last_access_time: now,
-                last_write_time: now,
+                creation_time: time,
+                last_access_time: time,
+                last_write_time: time,
                 attributes: FileAttributes { value: 0u32 },
                 security_descriptor: security_descriptor.to_str(),
                 pending_delete: false

@@ -10,6 +10,10 @@ impl BlobId {
     pub fn new(input: &[u8]) -> Self {
         BlobId(blake3::hash(input))
     }
+
+    pub fn as_key(&self) -> &[u8] {
+        self.0.as_bytes().as_slice()
+    }
 }
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Debug)]
@@ -22,6 +26,6 @@ pub struct Blob {
 
 impl Blob {
     pub fn get_primary_key(&self) -> &[u8] {
-        self.blob_id.0.as_bytes().as_slice()
+        self.blob_id.as_key()
     }    
 }

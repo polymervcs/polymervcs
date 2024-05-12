@@ -14,9 +14,8 @@ pub fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize
         let win_file_old = win_file.clone();
 
         let entry = win_file.0.entry.clone();
-        let mut bytes = match entry {
-            WinFileEntry::File(bytes) => bytes,
-            WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+        let WinFileEntry::File(mut bytes) = entry else {
+            return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
         };        
 
         if offset + buffer.len() > bytes.len() {

@@ -6,9 +6,7 @@ use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, dbfs::w
 pub fn get_file_security(db: &Database, file_name: String) -> Result<SecurityDescriptor, VCError> {
     let r = db.r_transaction()?;
     
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
-        win_file
-    } else {
+    let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
         return Err(VCError::VFSError(STATUS_FILE_INVALID));
     };
 

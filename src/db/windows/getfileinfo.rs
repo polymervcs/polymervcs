@@ -8,6 +8,7 @@ use super::winfile::WinFileEntry;
 
 pub fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let r = db.r_transaction()?;
+    
     if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         
         let (is_directory, file_size) = match win_file.0.entry {

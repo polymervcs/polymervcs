@@ -1,12 +1,26 @@
+use chrono::{DateTime, Utc};
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
-use uuid::Uuid;
+use uuid::{NoContext, Timestamp, Uuid};
+
+use crate::db::windows::winfile::WinFileId;
 
 use super::{branch::BranchId, changeset::ChangesetId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct WorkspaceId(Uuid);
+
+impl WorkspaceId {
+    pub fn new(time: DateTime<Utc>) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
+        WorkspaceId(Uuid::new_v7(timestamp))
+    }
+
+    pub fn as_key(&self) -> u128 {
+        self.0.as_u128()
+    }
+}
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 6, version = 1)]
@@ -17,13 +31,14 @@ pub struct WorkspaceId(Uuid);
 pub struct Workspace {
     pub workspace_id: WorkspaceId,
     pub name: String,
-    pub active_branch_id: BranchId,
+    pub win_file_root_id: WinFileId, 
+    pub active_branch_id: Option<BranchId>,
     pub previous_changeset_id: Option<ChangesetId>,
 }
 
 impl Workspace {
     pub fn get_primary_key(&self) -> u128 {
-        self.workspace_id.0.as_u128()
+        self.workspace_id.as_key()
     }
 
     pub fn get_secondary_key_name(&self) -> &String {

@@ -10,9 +10,7 @@ pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCE
     let r = db.r_transaction()?;
     let mut find_data = Vec::new();
 
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
-        win_file
-    } else {
+    let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? else {
         return Ok(find_data);
     };
 

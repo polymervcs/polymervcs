@@ -8,15 +8,15 @@ use crate::{db::{vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, 
 pub fn commit(db: &Database, blob_size: BlobSize) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    let workspace = if let Some(workspace) = r.get().primary::<Workspace>(0u128)? {
-        workspace
-    } else {
+    let Some(workspace) = r.get().primary::<Workspace>(0u128)? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
-    let branch = if let Some(branch) = r.get().primary::<Branch>(workspace.active_branch_id.0.as_u128())? {
-        branch
-    } else {
+    let Some(active_branch_id) = workspace.active_branch_id else {
+        return Err(VCError::CommitError("Active branch does not exist".to_owned()));
+    };      
+
+    let Some(_branch) = r.get().primary::<Branch>(active_branch_id.as_key())? else {
         return Err(VCError::CommitError("Active branch does not exist".to_owned()));
     };
 
@@ -50,22 +50,23 @@ pub fn commit(db: &Database, blob_size: BlobSize) -> Result<(), VCError> {
 
     let creation_time = Utc::now();
 
-    let rw = db.rw_transaction()?;
-    rw.insert(Commit {
-        commit_id: CommitId::new(creation_time),
-        branch_id: branch.branch_id,
-        ops: get_commit_ops(&to_be_commited_files, &to_be_commited_blobs),
-        creation_time,
-    })?;
-    for file in to_be_commited_files {
-        rw.insert(file)?;
-    }
-    for blob in to_be_commited_blobs {
-        rw.insert(blob)?;
-    }
-    for working in to_be_removed_working_files {
-        rw.remove(working)?;
-    }
+    let rw = db.rw_transaction()?;{
+        rw.insert(Commit {
+            commit_id: CommitId::new(creation_time),
+            branch_id: active_branch_id,
+            ops: get_commit_ops(&to_be_commited_files, &to_be_commited_blobs),
+            creation_time,
+        })?;
+        for file in to_be_commited_files {
+            rw.insert(file)?;
+        }
+        for blob in to_be_commited_blobs {
+            rw.insert(blob)?;
+        }
+        for working in to_be_removed_working_files {
+            rw.remove(working)?;
+        }
+    }   
     rw.commit()?;
 
     Ok(())

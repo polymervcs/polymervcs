@@ -1,9 +1,8 @@
 use crate::{
-    appmessage::AppMessage,
-    db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, committedwinfile::CommitedWinFile, op::commit::commit, workingwinfile::WorkingWinFile, workspace::Workspace}, windows::*},
-    vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, committedwinfile::CommitedWinFile, op::commit::commit, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
 };
 
+use chrono::Utc;
 use native_db::{transaction::RwTransaction, *};
 use tokio::sync::broadcast::Sender;
 
@@ -26,18 +25,9 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             Err(err) => return Err(VCError::DatabaseError(err)),
         }
     };   
-         
-    if let None = db.r_transaction()?.get().primary::<BlobSize>(BlobSize::key())? {
-        let rw: RwTransaction = db.rw_transaction()?;
-        rw.insert(BlobSize { min: 128, average: 512, max: 2048 })?;
-        rw.commit()?;
-    };
-
-    if let None = db.r_transaction()?.get().primary::<WorkingWinFile>(WorkingWinFile::root_win_file_id().0.as_u128())? {
-        let rw = db.rw_transaction()?;
-        rw.insert(WorkingWinFile::root())?;
-        rw.commit()?;
-    }
+    
+    // TODO: Don't automatically create any defaults, use cmd/gui/web/whatever tools
+    create_defaults(&db)?;
 
     let mut rx = tx.subscribe();
     while let Ok(msg) = rx.recv().await {
@@ -115,6 +105,40 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             _ => continue,
         }
     }
+
+    Ok(())
+}
+
+
+fn create_defaults(db: &Database) -> Result<(), VCError> {
+    let r = db.r_transaction()?;
+    let now = Utc::now();
+
+    if let None = r.get().primary::<BlobSize>(BlobSize::key())? {
+        let rw: RwTransaction = db.rw_transaction()?;
+        rw.insert(BlobSize { min: 128, average: 512, max: 2048 })?;
+        rw.commit()?;
+    };
+
+    if let None = r.get().primary::<Workspace>(0u128)? {
+        let main_branch = Branch::new(now, None, "Main".to_owned());
+
+        let working_win_file_root = WorkingWinFile::new_root(now);
+        
+        let workspace = Workspace {
+            workspace_id: WorkspaceId::new(now),
+            name: "Workspace 0".to_owned(),
+            win_file_root_id: working_win_file_root.0.win_file_id,
+            active_branch_id: Some(main_branch.branch_id.clone()),
+            previous_changeset_id: None,
+        };
+        
+        let rw = db.rw_transaction()?;
+        rw.insert(working_win_file_root)?;
+        rw.insert(main_branch)?;
+        rw.insert(workspace.clone())?;
+        rw.commit()?;
+    };
 
     Ok(())
 }

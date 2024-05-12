@@ -12,6 +12,10 @@ impl BranchId {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         BranchId(Uuid::new_v7(timestamp))
     }
+
+    pub fn as_key(&self) -> u128 {
+        self.0.as_u128()
+    }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
@@ -19,11 +23,22 @@ impl BranchId {
 #[native_db(primary_key(get_primary_key))]
 pub struct Branch {
     pub branch_id: BranchId,
+    pub parent_id: Option<BranchId>,
+    pub name: String,
     pub creation_time: DateTime<Utc>
 }
 
 impl Branch {
     pub fn get_primary_key(&self) -> u128 {
-        self.branch_id.0.as_u128()
+        self.branch_id.as_key()
+    }
+
+    pub fn new(time: DateTime<Utc>, parent_id: Option<BranchId>, name: String) -> Self {
+        Self {
+            branch_id: BranchId::new(time),
+            parent_id,
+            name,
+            creation_time: time,
+        }
     }
 }

@@ -1,5 +1,3 @@
-use std::time::SystemTime;
-
 use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST};
@@ -10,17 +8,14 @@ use super::winfile::WinFileEntry;
 
 pub fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    let mut win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
-        win_file
-    } else {
+    let Some(mut win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
     };
 
     let win_fine_old = win_file.clone();
 
-    let mut bytes = match win_file.0.entry {
-        WinFileEntry::File(bytes) => bytes,
-        WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+    let WinFileEntry::File(mut bytes) = win_file.0.entry else {
+        return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     };
 
     bytes.resize(size as usize, 0u8);

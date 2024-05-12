@@ -1,11 +1,8 @@
-use std::time::SystemTime;
-
 use bytes::BytesMut;
 use chrono::Utc;
 use dokan::CreateFileInfo;
 use dokan_sys::win32::*;
 use native_db::*;
-use uuid::Uuid;
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
 use crate::{db::{split_path, vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};

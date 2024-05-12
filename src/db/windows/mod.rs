@@ -1,4 +1,3 @@
-pub mod fileinfo;
 pub mod winfile;
 pub mod winfilestat;
 

@@ -5,16 +5,16 @@ use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror
 pub fn delete_file(db: &Database, file_name: String) -> Result<bool, VCError> {
     let r = db.r_transaction()?;
 
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
-        let mut win_file_new = win_file.clone();
-        win_file_new.0.stat.pending_delete = true;
+    let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
+        return Ok(false);
+    };
 
-        let rw = db.rw_transaction()?;
-        rw.update(win_file, win_file_new)?;
-        rw.commit()?;
-        
-        Ok(true)
-    } else {
-        Ok(false)
-    }
+    let mut win_file_new = win_file.clone();
+    win_file_new.0.stat.pending_delete = true;
+
+    let rw = db.rw_transaction()?;
+    rw.update(win_file, win_file_new)?;
+    rw.commit()?;
+    
+    Ok(true)
 }

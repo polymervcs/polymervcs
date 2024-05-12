@@ -7,23 +7,20 @@ use super::winfile::WinFileEntry;
 
 pub fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
     let full = file_name.clone();
-    let (hierarchy, name) = match split_path(&file_name) {
-        Some(t) => t,
-        None => { return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) }
-    }; 
+
+    let Some((hierarchy, name)) = split_path(&file_name) else {
+        return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID));
+    };
     
     let r = db.r_transaction()?;
 
-    let win_file = if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &full[..])? {
-        win_file
-    } else {
+    let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &full[..])? else {
         return Err(VCError::VFSError(STATUS_FILE_INVALID));
     };    
 
     let full_new = new_file_name.clone();
-    let (hierarchy_new, name_new) = match split_path(&new_file_name) {
-        Some(t) => t,
-        None => { return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) }
+    let Some((hierarchy_new, name_new)) = split_path(&new_file_name) else {
+        return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) 
     }; 
 
     // check if dest exists
