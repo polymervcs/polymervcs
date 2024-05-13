@@ -2,32 +2,40 @@ use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST};
 
-use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+use crate::{db::vc::{iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
-use super::winfile::WinFileEntry;
+use super::{winfile::{WinFile, WinFileEntry}, winfilestat::WinFileStat};
 
 pub fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    let Some(mut win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
+    let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
     };
 
-    let win_fine_old = win_file.clone();
+    match &working.win_file().entry {
+        WinFileEntry::File(bytes) => {
+            let mut bytes = bytes.clone();
+            bytes.resize(size as usize, 0u8);
 
-    let WinFileEntry::File(mut bytes) = win_file.0.entry else {
-        return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
-    };
+            let mut stat = working.win_file().stat.clone();
+            let now = Utc::now();
+            stat.last_access_time = now;
+            stat.last_write_time = now;
 
-    bytes.resize(size as usize, 0u8);
+            let working_new = WorkingWinFile::new(WinFile {
+                win_file_id: working.win_file().win_file_id,
+                name: working.win_file().name.clone(),
+                hierarchy: working.win_file().hierarchy.clone(),
+                stat,
+                entry: WinFileEntry::File(bytes),
+            });
 
-    let now = Utc::now();
-    win_file.0.entry = WinFileEntry::File(bytes);
-    win_file.0.stat.last_access_time = now;
-    win_file.0.stat.last_write_time = now;
+            let rw = db.rw_transaction()?;
+            rw.update(working, working_new)?;
+            rw.commit()?;   
 
-    let rw = db.rw_transaction()?;
-    rw.update(win_fine_old, win_file)?;
-    rw.commit()?;   
-
-    Ok(())
+            Ok(())
+        },
+        WinFileEntry::Directory(_) => Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+    }    
 }

@@ -167,7 +167,7 @@ impl SecurityDescriptor {
 		}		
 	}
 
-	pub fn new_from_str(str: String) -> Result<Self, VCError>{
+	pub fn new_from_str(str: &str) -> Result<Self, VCError>{
 		let mut buffer: Vec<u16> = OsString::from(str).as_os_str().encode_wide().collect();
 		buffer.push(0);
 		let mut sd_ptr = null_mut();

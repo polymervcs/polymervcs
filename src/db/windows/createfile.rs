@@ -2,12 +2,17 @@ use bytes::BytesMut;
 use chrono::Utc;
 use dokan::CreateFileInfo;
 use dokan_sys::win32::*;
-use native_db::*;
+use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transaction::RTransaction, *};
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-use crate::{db::{split_path, vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::{split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat};
+
+enum ReadResult {
+    Supercede,
+    CreateFileInfo(CreateFileInfo<()>),
+}
 
 pub fn create_file(
     db: &Database, 
@@ -29,90 +34,48 @@ pub fn create_file(
     if let Some((parent, name)) = split_path(&file_name) {
         let r = db.r_transaction()?;
 
-        let parent_win_file = match r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, parent)? {
-            Some(parent_win_file) => parent_win_file.0,
-            None => return Err(VCError::VFSError(STATUS_ACCESS_DENIED)),
+        let parent_security_descriptor = if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, parent)? {
+            working.win_file().stat.security_descriptor.clone()
+        } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, parent)? {
+            committed.win_file().stat.security_descriptor.clone()
+        } else {
+            return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
         };
 
-        let existing_child =  r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, full)?;
-        let existing_child_win_file = match &existing_child {
-            Some(existing_child) => r.get().primary::<WorkingWinFile>(existing_child.0.win_file_id.0.as_u128())?,
-            None => None,
-        };
+        if let (Some(existing_child), Some(_)) = get_existing_child::<WorkingWinFile, _>(&r, &full[..], WorkingWinFileKey::get_secondary_key_full)? {
+            match read_existing_child::<WorkingWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, &existing_child.win_file().stat.attributes)? {
+                ReadResult::Supercede => {
+                    let mut new_child = existing_child.clone();
+                    new_child.win_file_mut().stat.last_access_time = Utc::now();
+                    new_child.win_file_mut().entry = WinFileEntry::File(BytesMut::new());
 
-        if let (Some(existing_child), Some(existing_child_win_file)) = (existing_child, existing_child_win_file) {
-            let attrs = existing_child.0.stat.attributes;
-            let is_readonly = attrs.value & winnt::FILE_ATTRIBUTE_READONLY > 0;
-            let is_hidden_system =
-                attrs.value & winnt::FILE_ATTRIBUTE_HIDDEN > 0 
-                && attrs.value & winnt::FILE_ATTRIBUTE_SYSTEM > 0
-                && !(
-                    file_attributes & winnt::FILE_ATTRIBUTE_HIDDEN > 0
-                    && file_attributes & winnt::FILE_ATTRIBUTE_SYSTEM > 0
-                );
-            if is_readonly && (desired_access & winnt::FILE_WRITE_DATA > 0 || desired_access & winnt::FILE_APPEND_DATA > 0)
-            {
-                return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
-            }
-            if is_readonly && delete_on_close {
-                return Err(VCError::VFSError(STATUS_CANNOT_DELETE));
-            }
-            
-            // do not support alt ntfs streams (for now?)
-            
-            return match existing_child.0.entry {
-                WinFileEntry::File(_) => {
-                    if create_options & FILE_DIRECTORY_FILE > 0 {
-                        return Err(VCError::VFSError(STATUS_NOT_A_DIRECTORY));
-                    }
-                    match create_disposition {
-                        FILE_SUPERSEDE | FILE_OVERWRITE | FILE_OVERWRITE_IF => {
-                            if create_disposition != FILE_SUPERSEDE && is_readonly || is_hidden_system {
-                                return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
-                            }
-
-                            // reset an already created file
-                            let mut new_child = existing_child.clone();
-                            new_child.0.stat.last_access_time = Utc::now();
-                            new_child.0.entry = WinFileEntry::File(BytesMut::new());
-
-                            let rw = db.rw_transaction()?;
-                            rw.update(existing_child, new_child)?;
-                            rw.commit()?;
-                        }
-                        FILE_CREATE => return Err(VCError::VFSError(STATUS_OBJECT_NAME_COLLISION)),
-                        _ => (),
-                    }
-                    Ok(CreateFileInfo {
-                        context: (),
-                        is_dir: false,
-                        new_file_created: false,
-                    })
+                    let rw = db.rw_transaction()?;
+                    rw.update(existing_child, new_child)?;
+                    rw.commit()?;
                 },
-                WinFileEntry::Directory(_) => {
-                    if create_options & FILE_NON_DIRECTORY_FILE > 0 {
-                        return Err(VCError::VFSError(STATUS_FILE_IS_A_DIRECTORY))
-                    }
-                    return match create_disposition {
-                        FILE_OPEN | FILE_OPEN_IF => Ok(CreateFileInfo {
-                            context: (),
-                            is_dir: true,
-                            new_file_created: false,
-                        }),
-                        FILE_CREATE => Err(VCError::VFSError(STATUS_OBJECT_NAME_COLLISION)),
-                        _ => Err(VCError::VFSError(STATUS_INVALID_PARAMETER)),
-                    };
-                }
-            };
-        } else if create_options & FILE_DIRECTORY_FILE > 0 {
+                ReadResult::CreateFileInfo(cfi) => return Ok(cfi),
+            }
+        } 
+        
+        if let (Some(existing_child), Some(_)) = get_existing_child::<CommittedWinFile, _>(&r, &full[..], CommittedWinFileKey::get_secondary_key_full)? {
+            match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, &existing_child.win_file().stat.attributes)? {
+                ReadResult::Supercede => {
+                    // Create a new blank working file
+                    todo!()
+                },
+                ReadResult::CreateFileInfo(cfi) => return Ok(cfi),
+            }
+        }
+
+        if create_options & FILE_DIRECTORY_FILE > 0 {
             match create_disposition {
-                FILE_CREATE | FILE_OPEN_IF => create_file_create_new(
+                FILE_CREATE | FILE_OPEN_IF => create_new(
                     db,
                     name,
                     parent,
                     file_attributes,
                     delete_on_close,
-                    SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor)?,
+                    SecurityDescriptor::new_from_str(&parent_security_descriptor[..])?,
                     security_descriptor,
                     requester_token,
                     true,
@@ -123,13 +86,13 @@ pub fn create_file(
         } else if create_disposition == FILE_OPEN || create_disposition == FILE_OVERWRITE {
             Err(VCError::VFSError(STATUS_OBJECT_NAME_NOT_FOUND))
         } else {
-            create_file_create_new(
+            create_new(
                 db,
                 name,
                 parent,
                 file_attributes,
                 delete_on_close,
-                SecurityDescriptor::new_from_str(parent_win_file.stat.security_descriptor)?,
+                SecurityDescriptor::new_from_str(&parent_security_descriptor[..])?,
                 security_descriptor,
                 requester_token,
                 false,
@@ -153,7 +116,7 @@ pub fn create_file(
     }
 }
 
-fn create_file_create_new(
+fn create_new(
     db: &Database,
     name: &str,
     hierarchy: &str,
@@ -180,7 +143,7 @@ fn create_file_create_new(
 
     let rw = db.rw_transaction()?;
 
-    rw.insert(WorkingWinFile(WinFile {
+    rw.insert(WorkingWinFile::new(WinFile {
         win_file_id,
         name: name.to_string(),
         hierarchy: hierarchy.to_string(),
@@ -196,7 +159,7 @@ fn create_file_create_new(
             true => WinFileEntry::Directory(WinFileDirectory{}),
             false => WinFileEntry::File(BytesMut::new()),
         },
-    }))?;
+    }));
     rw.commit()?;
 
     Ok(CreateFileInfo{
@@ -204,4 +167,79 @@ fn create_file_create_new(
         is_dir,
         new_file_created: true,
     })
+}
+
+fn get_existing_child<T: Input, U: KeyDefinition<DatabaseSecondaryKeyOptions>>(r: &RTransaction, full: &str, keydef: U) -> Result<(Option<T>, Option<T>), VCError>{
+    let existing_child =  r.get().secondary::<T>(keydef, full)?;
+    let existing_child_win_file = match &existing_child {
+        Some(existing_child) => r.get().primary::<T>(  existing_child.native_db_primary_key())?,
+        None => None,
+    };
+
+    Ok((existing_child, existing_child_win_file))
+}
+
+fn read_existing_child<T: Input + Clone, U>(
+    desired_access: ACCESS_MASK,
+    file_attributes: u32,
+    create_disposition: u32,
+    create_options: u32,
+    delete_on_close: bool,
+    entry: &WinFileEntry<U>,
+    attrs: &FileAttributes,
+) -> Result<ReadResult, VCError>{
+    let is_readonly = attrs.value & winnt::FILE_ATTRIBUTE_READONLY > 0;
+    let is_hidden_system =
+        attrs.value & winnt::FILE_ATTRIBUTE_HIDDEN > 0 
+        && attrs.value & winnt::FILE_ATTRIBUTE_SYSTEM > 0
+        && !(
+            file_attributes & winnt::FILE_ATTRIBUTE_HIDDEN > 0
+            && file_attributes & winnt::FILE_ATTRIBUTE_SYSTEM > 0
+        );
+    if is_readonly && (desired_access & winnt::FILE_WRITE_DATA > 0 || desired_access & winnt::FILE_APPEND_DATA > 0) {
+        return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
+    }
+    if is_readonly && delete_on_close {
+        return Err(VCError::VFSError(STATUS_CANNOT_DELETE));
+    }
+    
+    // do not support alt ntfs streams (for now?)
+    
+    return match entry {
+        WinFileEntry::File(_) => {
+            if create_options & FILE_DIRECTORY_FILE > 0 {
+                return Err(VCError::VFSError(STATUS_NOT_A_DIRECTORY));
+            }
+            match create_disposition {
+                FILE_SUPERSEDE | FILE_OVERWRITE | FILE_OVERWRITE_IF => {
+                    if create_disposition != FILE_SUPERSEDE && is_readonly || is_hidden_system {
+                        return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
+                    }
+
+                    return Ok(ReadResult::Supercede);
+                }
+                FILE_CREATE => return Err(VCError::VFSError(STATUS_OBJECT_NAME_COLLISION)),
+                _ => (),
+            }
+            Ok(ReadResult::CreateFileInfo(CreateFileInfo {
+                context: (),
+                is_dir: false,
+                new_file_created: false,
+            }))
+        },
+        WinFileEntry::Directory(_) => {
+            if create_options & FILE_NON_DIRECTORY_FILE > 0 {
+                return Err(VCError::VFSError(STATUS_FILE_IS_A_DIRECTORY))
+            }
+            return match create_disposition {
+                FILE_OPEN | FILE_OPEN_IF => Ok(ReadResult::CreateFileInfo(CreateFileInfo {
+                    context: (),
+                    is_dir: true,
+                    new_file_created: false,
+                })),
+                FILE_CREATE => Err(VCError::VFSError(STATUS_OBJECT_NAME_COLLISION)),
+                _ => Err(VCError::VFSError(STATUS_INVALID_PARAMETER)),
+            };
+        }
+    };
 }

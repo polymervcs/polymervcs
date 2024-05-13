@@ -14,7 +14,7 @@ use crate::{
 	vcerror::VCError,
 };
 
-use super::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor};
+use super::{readfilebuffer::ReadFileBuffer, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor};
 
 #[derive(Debug)]
 pub struct DbFsHandler {
@@ -130,13 +130,12 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		self.tx.send(AppMessage::ReadFile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
-			buffer_length: buffer.len(),
+			read_file_bufffer: ReadFileBuffer::new(buffer.as_mut_ptr(), buffer.len()),
 			offset: offset
 		}).unwrap();
 
 		let bytes = response_rx.blocking_recv().unwrap().unwrap();
-		buffer[0..bytes.len()].copy_from_slice(&bytes[0..bytes.len()]);
-		Ok(bytes.len() as u32)
+		Ok(bytes as u32)
 	}
 
     fn write_file(

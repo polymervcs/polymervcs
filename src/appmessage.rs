@@ -6,7 +6,7 @@ use dokan::{FileInfo, FindData, FindStreamData, OperationResult};
 use tokio::sync::oneshot;
 use winapi::um::winnt::{self, ACCESS_MASK};
 
-use crate::{dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{dbfs::windows::{readfilebuffer::ReadFileBuffer, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 
 pub type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
@@ -36,9 +36,9 @@ pub enum AppMessage{
         delete: bool,
     },
     ReadFile {
-        responder: Responder<Bytes>,
+        responder: Responder<usize>,
         path: String,
-        buffer_length: usize,
+        read_file_bufffer: ReadFileBuffer,
         offset: usize
     },
     WriteFile {

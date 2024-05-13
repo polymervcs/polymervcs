@@ -1,22 +1,36 @@
 use chrono::Utc;
 use native_db::Database;
 
-use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, vcerror::VCError};
+use crate::{db::vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
 pub fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    if let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
-        if &win_file.0.name == "\\" && &win_file.0.hierarchy == "" {
+    if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
+        if &working.win_file().name == "\\" && &working.win_file().hierarchy == "" {
             return Ok(())
         }        
         
-        let mut win_file_new = win_file.clone();
+        let mut working_new = working.clone();
         let now = Utc::now();
-        win_file_new.0.stat.last_access_time = now;
-        win_file_new.0.stat.last_write_time = now;
+        working_new.win_file_mut().stat.last_access_time = now;
+        working_new.win_file_mut().stat.last_write_time = now;
 
         let rw = db.rw_transaction()?;
-        rw.update( win_file, win_file_new)?;     
+        rw.update( working, working_new)?;     
+        rw.commit()?;
+    }
+    else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
+        if &committed.win_file().name == "\\" && &committed.win_file().hierarchy == "" {
+            return Ok(())
+        }        
+        
+        let mut committed_new = committed.clone();
+        let now = Utc::now();
+        committed_new.win_file_mut().stat.last_access_time = now;
+        committed_new.win_file_mut().stat.last_write_time = now;
+
+        let rw = db.rw_transaction()?;
+        rw.update( committed, committed_new)?;     
         rw.commit()?;
     }
     

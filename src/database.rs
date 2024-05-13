@@ -1,5 +1,5 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, commit::Commit, committedwinfile::CommitedWinFile, op::commit::commit, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, commit::Commit, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, op::commit::commit, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
 };
 
 use chrono::{TimeZone, Utc};
@@ -13,7 +13,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     builder.define::<Branch>()?;
     builder.define::<Changeset>()?;
     builder.define::<Commit>()?;
-    builder.define::<CommitedWinFile>()?;
+    builder.define::<CommittedWinFile>()?;
     builder.define::<WorkingWinFile>()?;
     builder.define::<Workspace>()?;
     
@@ -46,8 +46,8 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
                 let res = clean_up(&db, path, delete);
                 responder.take().unwrap().send(res).unwrap();
             },
-            AppMessage::ReadFile { responder, path, buffer_length, offset } => {
-                let res = read_file(&db, path, buffer_length, offset);
+            AppMessage::ReadFile { responder, path, read_file_bufffer, offset } => {
+                let res = read_file(&db, path, read_file_bufffer, offset);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::WriteFile { responder, path, buffer, offset }  => {
@@ -124,18 +124,18 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
     if let None = r.get().primary::<Workspace>(0u128)? {
         let main_branch = Branch::new(now, None, "Main".to_owned());
 
-        let working_win_file_root = WorkingWinFile::new_root(now);
+        let working = WorkingWinFile::new_root(now);
         
         let workspace = Workspace {
             workspace_id: WorkspaceId::new(Utc.timestamp_opt(0, 0).unwrap()),
             name: "Workspace 0".to_owned(),
-            win_file_root_id: working_win_file_root.0.win_file_id,
+            win_file_root_id: working.win_file().win_file_id,
             active_branch_id: Some(main_branch.branch_id.clone()),
             previous_changeset_id: None,
         };
         
         let rw = db.rw_transaction()?;
-        rw.insert(working_win_file_root)?;
+        rw.insert(working)?;
         rw.insert(main_branch)?;
         rw.insert(workspace.clone())?;
         rw.commit()?;
