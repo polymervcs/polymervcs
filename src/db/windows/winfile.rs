@@ -2,6 +2,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
+use crate::vcerror::VCError;
+
 use super::winfilestat::WinFileStat;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]

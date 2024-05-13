@@ -159,7 +159,7 @@ fn create_new(
             true => WinFileEntry::Directory(WinFileDirectory{}),
             false => WinFileEntry::File(BytesMut::new()),
         },
-    }));
+    }))?;
     rw.commit()?;
 
     Ok(CreateFileInfo{

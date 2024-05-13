@@ -1,6 +1,6 @@
 use bytes::BytesMut;
 use chrono::{DateTime, Utc};
-use native_db::*;
+use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 
@@ -31,6 +31,13 @@ impl IsWinFile<BytesMut> for WorkingWinFile {
 
     fn win_file_mut(&mut self) -> &mut WinFile<BytesMut> {
         &mut self.win_file
+    }
+    
+    fn win_file_size(&self, _: &RTransaction) -> Result<(bool, usize), crate::vcerror::VCError> {
+        match &self.win_file.entry {
+            WinFileEntry::File(bytes) => Ok((false, bytes.len())),
+            WinFileEntry::Directory(_) => Ok((true, 0)),
+        }
     }
 }
 

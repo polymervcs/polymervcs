@@ -1,7 +1,7 @@
 use native_db::{transaction::RwTransaction, Database};
 use winapi::{shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_FILE_INVALID, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_INVALID}, um::winnt::FILE_ATTRIBUTE_READONLY};
 
-use crate::{db::{split_path, vc::{iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, vcerror::VCError};
+use crate::{db::{children, split_path, vc::{iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, vcerror::VCError};
 
 use super::winfile::WinFileEntry;
 
@@ -43,13 +43,8 @@ pub fn move_file(db: &Database, file_name: String, new_file_name: String, replac
 
     // move dir and all children
     let rw = db.rw_transaction()?;
-    if let WinFileEntry::Directory(_) = &working.win_file().entry {
-        let children = r.scan().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_hierarchy)?
-            .start_with(&working.win_file().hierarchy[..])
-            .filter(|w| w.win_file().hierarchy == &name[..])
-            .collect::<Vec<_>>();
-        
-        for child in children {
+    if let WinFileEntry::Directory(_) = &working.win_file().entry {        
+        for child in children(&r, &working, WorkingWinFileKey::get_secondary_key_hierarchy, &file_name[..])? {
             move_win_file(&rw, child, name_new, hierarchy, hierarchy_new)?
         }
     } 
