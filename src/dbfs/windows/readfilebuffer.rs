@@ -21,7 +21,7 @@ impl ReadFileBuffer {
       let len = min(self.len(), src.remaining() - offset);
       let src_slice = &src.chunk()[offset..offset + len];
       unsafe {
-        ptr::copy_nonoverlapping(src_slice.as_ptr(), self.ptr, self.len());
+        ptr::copy_nonoverlapping(src_slice.as_ptr(), self.ptr, len);
       }
 
       len
