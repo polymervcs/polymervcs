@@ -8,6 +8,8 @@ use tokio::sync::broadcast::Sender;
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
+    builder.set_cache_size(256 * 1024 * 1024);
+    
     builder.define::<Blob>()?;    
     builder.define::<BlobSize>()?;
     builder.define::<Branch>()?;
