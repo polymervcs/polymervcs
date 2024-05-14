@@ -58,12 +58,21 @@ pub fn create_file(
         } 
         
         if let (Some(existing_child), Some(_)) = get_existing_child::<CommittedWinFile, _>(&r, &full[..], CommittedWinFileKey::get_secondary_key_full)? {
-            match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, existing_child.win_file().stat.attributes)? {
+            return match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, existing_child.win_file().stat.attributes)? {
                 ReadResult::Supercede => {
-                    // Create a new blank working file
-                    todo!()
+                    create_new(
+                        db,
+                        name,
+                        parent,
+                        file_attributes,
+                        delete_on_close,
+                        SecurityDescriptor::new_from_str(&parent_security_descriptor[..])?,
+                        security_descriptor,
+                        requester_token,
+                        false,
+                    )
                 },
-                ReadResult::CreateFileInfo(cfi) => return Ok(cfi),
+                ReadResult::CreateFileInfo(cfi) => Ok(cfi),
             }
         }
 
