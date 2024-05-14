@@ -2,7 +2,7 @@ use std::{borrow::Borrow, env, fs, os::windows::io::{AsHandle, AsRawHandle}, ptr
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{FileInfo, FileSystemHandler, FileSystemMounter, FindData, MountFlags, MountOptions, OperationInfo, OperationResult, VolumeInfo};
+use dokan::{CreateFileInfo, FileInfo, FileSystemHandler, FileSystemMounter, FindData, MountFlags, MountOptions, OperationInfo, OperationResult, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
 use widestring::{U16CString, UCString};
 
@@ -72,15 +72,20 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 						eprintln!("{ntstatus}");
 						Err(ntstatus)
 					},
-					_ => {
-						eprintln!("{}", err);
-						Err(STATUS_INVALID_DEVICE_STATE)
-					}
+					_ => Ok(CreateFileInfo {
+						context: (),
+						is_dir: false,
+						new_file_created: false,
+					}),					
 				},
 			},
 			Err(err) =>{
 				eprintln!("{err}");
-				Err(STATUS_INVALID_DEVICE_STATE)
+				Ok(CreateFileInfo {
+					context: (),
+					is_dir: false,
+					new_file_created: false,
+				})
 			},
 		}
 	}
