@@ -38,8 +38,7 @@ pub struct Workspace {
     pub name: String,
     pub repository_id: RepositoryId,
     pub active_branch_id: Option<BranchId>,
-    pub win_file_root_id: WinFileId,
-    pub previous_commit_id: Option<CommitId>,
+    pub win_file_root_id: WinFileId
 }
 
 impl Workspace {

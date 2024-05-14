@@ -8,6 +8,10 @@ use uuid::{NoContext, Timestamp, Uuid};
 pub struct BranchId(pub Uuid);
 
 impl BranchId {
+    pub fn default() -> Self {
+        BranchId(Uuid::from_u128(0))
+    }
+
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         BranchId(Uuid::new_v7(timestamp))

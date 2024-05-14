@@ -1,5 +1,5 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, commit::Commit, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, op::commit::commit, repository::{self, Repository, RepositoryId}, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, op::commit::commit, relationships::{branchcommit::BranchCommit, repositorybranch::{RepositoryBranch, RepositoryBranchId}}, repository::{self, Repository, RepositoryId}, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
 };
 
 use chrono::Utc;
@@ -17,6 +17,9 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     builder.define::<Repository>()?;
     builder.define::<WorkingWinFile>()?;
     builder.define::<Workspace>()?;
+
+    builder.define::<BranchCommit>()?;
+    builder.define::<RepositoryBranch>()?;
     
     let db_path = "./vcdb";
 
@@ -115,21 +118,34 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
     let now = Utc::now();
 
     if let None = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default().as_key())? {
-        let repository = Repository {
+        let rw = db.rw_transaction()?;
+        rw.insert(Repository {
             repository_id: RepositoryId::default(),
             name: "Repository".to_owned(),
             creation_time: now,
             blob_size: BlobSize { min: 128, average: 512, max: 2048 },
-        };
-
-        let rw = db.rw_transaction()?;
-        rw.insert(repository)?;
+        })?;
         rw.commit()?;
     };
 
-    if let None = db.r_transaction()?.get().primary::<Workspace>(0u128)? {
-        let main_branch = Branch::new(now, None, "Main".to_owned());
+    if let None = db.r_transaction()?.get().primary::<Branch>(BranchId::default().as_key())? {
+        let rw = db.rw_transaction()?;
+        rw.insert(Branch::new(now, None, "Main".to_owned()))?;
+        rw.commit()?;
+    }
 
+    if let None = db.r_transaction()?.get().primary::<RepositoryBranch>(RepositoryBranchId::default().as_key())? {
+        let rw = db.rw_transaction()?;
+        rw.insert(RepositoryBranch {
+            repository_branch_id: RepositoryBranchId::default(),
+            repository_id: RepositoryId::default(),
+            branch_id: BranchId::default(),
+        })?;
+        rw.commit()?;
+    }
+
+    if let None = db.r_transaction()?.get().primary::<Workspace>(0u128)? {
+        
         let working = WorkingWinFile::new_root(now);
         
         let workspace = Workspace {
@@ -137,13 +153,11 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
             name: "Workspace".to_owned(),
             repository_id: RepositoryId::default(),
             win_file_root_id: working.win_file().win_file_id,
-            active_branch_id: Some(main_branch.branch_id.clone()),
-            previous_commit_id: None,
+            active_branch_id: Some(BranchId::default()),
         };
         
         let rw = db.rw_transaction()?;
         rw.insert(working)?;
-        rw.insert(main_branch)?;
         rw.insert(workspace.clone())?;
         rw.commit()?;
     };

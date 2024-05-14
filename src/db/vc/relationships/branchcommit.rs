@@ -21,8 +21,12 @@ impl BranchCommitId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 0, version = 1)]
-#[native_db(primary_key(get_primary_key))]
+#[native_model(id = 7, version = 1)]
+#[native_db(
+    primary_key(get_primary_key),
+    secondary_key(get_secondary_key_branch_id),
+    secondary_key(get_secondary_key_commit_id, unique),
+)]
 pub struct BranchCommit {
     pub branch_commit_id: BranchCommitId,
     pub branch_id: BranchId,
@@ -33,4 +37,12 @@ impl BranchCommit {
     pub fn get_primary_key(&self) -> u128 {
         self.branch_commit_id.as_key()
     }   
+
+    pub fn get_secondary_key_branch_id(&self) -> u128 {
+        self.branch_id.as_key()
+    } 
+
+    pub fn get_secondary_key_commit_id(&self) -> u128 {
+        self.commit_id.as_key()
+    } 
 }
