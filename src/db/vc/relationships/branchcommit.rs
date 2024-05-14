@@ -4,13 +4,15 @@ use native_model::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-pub struct ChangesetId(pub Uuid);
+use crate::db::vc::{branch::BranchId, commit::CommitId};
 
-impl ChangesetId {
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
+pub struct BranchCommitId(pub Uuid);
+
+impl BranchCommitId {
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
-        ChangesetId(Uuid::new_v7(timestamp))
+        BranchCommitId(Uuid::new_v7(timestamp))
     }
 
     pub fn as_key(&self) -> u128 {
@@ -19,15 +21,16 @@ impl ChangesetId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 3, version = 1)]
+#[native_model(id = 0, version = 1)]
 #[native_db(primary_key(get_primary_key))]
-pub struct Changeset {
-    pub changeset_id: ChangesetId,
-    pub creation_time: DateTime<Utc>
+pub struct BranchCommit {
+    pub branch_commit_id: BranchCommitId,
+    pub branch_id: BranchId,
+    pub commit_id: CommitId,
 }
 
-impl Changeset {
+impl BranchCommit {
     pub fn get_primary_key(&self) -> u128 {
-        self.changeset_id.as_key()
-    }
+        self.branch_commit_id.as_key()
+    }   
 }

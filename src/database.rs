@@ -1,21 +1,20 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, changeset::Changeset, commit::Commit, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, op::commit::commit, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::Branch, commit::Commit, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, op::commit::commit, repository::{self, Repository, RepositoryId}, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
 };
 
-use chrono::{TimeZone, Utc};
-use native_db::{transaction::RwTransaction, *};
+use chrono::Utc;
+use native_db::{Database, DatabaseBuilder};
 use tokio::sync::broadcast::Sender;
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.set_cache_size(256 * 1024 * 1024);
     
-    builder.define::<Blob>()?;    
-    builder.define::<BlobSize>()?;
+    builder.define::<Blob>()?;
     builder.define::<Branch>()?;
-    builder.define::<Changeset>()?;
     builder.define::<Commit>()?;
     builder.define::<CommittedWinFile>()?;
+    builder.define::<Repository>()?;
     builder.define::<WorkingWinFile>()?;
     builder.define::<Workspace>()?;
     
@@ -36,8 +35,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     while let Ok(msg) = rx.recv().await {
         match msg {
             AppMessage::Commit { responder } => {
-                let blob_size = db.r_transaction()?.get().primary::<BlobSize>(BlobSize::key())?.unwrap();
-                let res = commit(&db, blob_size);
+                let res = commit(&db);
                 responder.take().unwrap().send(res).unwrap();
             },
             AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {
@@ -114,26 +112,33 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
 
 
 fn create_defaults(db: &Database) -> Result<(), VCError> {
-    let r = db.r_transaction()?;
     let now = Utc::now();
 
-    if let None = r.get().primary::<BlobSize>(BlobSize::key())? {
-        let rw: RwTransaction = db.rw_transaction()?;
-        rw.insert(BlobSize { min: 128, average: 512, max: 2048 })?;
+    if let None = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default().as_key())? {
+        let repository = Repository {
+            repository_id: RepositoryId::default(),
+            name: "Repository".to_owned(),
+            creation_time: now,
+            blob_size: BlobSize { min: 128, average: 512, max: 2048 },
+        };
+
+        let rw = db.rw_transaction()?;
+        rw.insert(repository)?;
         rw.commit()?;
     };
 
-    if let None = r.get().primary::<Workspace>(0u128)? {
+    if let None = db.r_transaction()?.get().primary::<Workspace>(0u128)? {
         let main_branch = Branch::new(now, None, "Main".to_owned());
 
         let working = WorkingWinFile::new_root(now);
         
         let workspace = Workspace {
-            workspace_id: WorkspaceId::new(Utc.timestamp_opt(0, 0).unwrap()),
-            name: "Workspace 0".to_owned(),
+            workspace_id: WorkspaceId::default(),
+            name: "Workspace".to_owned(),
+            repository_id: RepositoryId::default(),
             win_file_root_id: working.win_file().win_file_id,
             active_branch_id: Some(main_branch.branch_id.clone()),
-            previous_changeset_id: None,
+            previous_commit_id: None,
         };
         
         let rw = db.rw_transaction()?;

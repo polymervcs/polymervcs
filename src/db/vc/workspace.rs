@@ -6,12 +6,16 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::db::windows::winfile::WinFileId;
 
-use super::{branch::BranchId, changeset::ChangesetId};
+use super::{branch::BranchId, commit::CommitId, repository::RepositoryId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct WorkspaceId(Uuid);
 
 impl WorkspaceId {
+    pub fn default() -> Self {
+        WorkspaceId(Uuid::from_u128(0u128))
+    }
+
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         WorkspaceId(Uuid::new_v7(timestamp))
@@ -24,7 +28,7 @@ impl WorkspaceId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 7, version = 1)]
+#[native_model(id = 6, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_name),
@@ -32,9 +36,10 @@ impl WorkspaceId {
 pub struct Workspace {
     pub workspace_id: WorkspaceId,
     pub name: String,
-    pub win_file_root_id: WinFileId, 
+    pub repository_id: RepositoryId,
     pub active_branch_id: Option<BranchId>,
-    pub previous_changeset_id: Option<ChangesetId>,
+    pub win_file_root_id: WinFileId,
+    pub previous_commit_id: Option<CommitId>,
 }
 
 impl Workspace {

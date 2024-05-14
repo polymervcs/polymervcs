@@ -2,7 +2,7 @@ use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transacti
 
 use crate::vcerror::VCError;
 
-use self::{vc::iswinfile::IsWinFile, windows::winfile::WinFileEntry};
+use self::vc::iswinfile::IsWinFile;
 
 pub mod windows;
 pub mod vc;

@@ -8,7 +8,7 @@ use crate::{db::windows::winfile::{WinFile, WinFileEntry}, vcerror::VCError};
 use super::{blob::{Blob, BlobId}, iswinfile::IsWinFile};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 5, version = 1)]
+#[native_model(id = 3, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_name),

@@ -3,10 +3,12 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Database;
 
-use crate::{db::{vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::winfile::{WinFile, WinFileDirectory, WinFileEntry}}, vc::commitops::CommitOp, vcerror::VCError};
+use crate::{db::{vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, relationships::branchcommit::{BranchCommit, BranchCommitId}, repository::{Repository, RepositoryId}, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::winfile::{WinFile, WinFileDirectory, WinFileEntry}}, vc::commitops::CommitOp, vcerror::VCError};
 
-pub fn commit(db: &Database, blob_size: BlobSize) -> Result<(), VCError> {
+pub fn commit(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
+
+    let blob_size = r.get().primary::<Repository>(RepositoryId::default().as_key())?.unwrap().blob_size;
 
     let Some(workspace) = r.get().primary::<Workspace>(0u128)? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
@@ -21,12 +23,12 @@ pub fn commit(db: &Database, blob_size: BlobSize) -> Result<(), VCError> {
     };
 
     let mut to_be_commited_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
-    let mut to_be_removed_working_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
+    let mut to_be_cleaned_up_working_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
     let mut to_be_commited_blobs = Vec::<Blob>::new();
     
     for working in r.scan().primary::<WorkingWinFile>()?.all() {          
         let win_file = working.win_file();        
-        to_be_removed_working_files.push(working.clone());
+        to_be_cleaned_up_working_files.push(working.clone());
         to_be_commited_files.push(CommittedWinFile::new(WinFile { 
             win_file_id: win_file.win_file_id, 
             name: win_file.name.clone(), 
@@ -50,11 +52,16 @@ pub fn commit(db: &Database, blob_size: BlobSize) -> Result<(), VCError> {
     }
 
     let creation_time = Utc::now();
+    let commit_id = CommitId::new(creation_time);
 
     let rw = db.rw_transaction()?;{
-        rw.insert(Commit {
-            commit_id: CommitId::new(creation_time),
+        rw.insert(BranchCommit {
+            branch_commit_id: BranchCommitId::new(creation_time),
             branch_id: active_branch_id,
+            commit_id: commit_id,
+        })?;
+        rw.insert(Commit {
+            commit_id: commit_id,
             ops: get_commit_ops(&to_be_commited_files, &to_be_commited_blobs),
             creation_time,
         })?;
@@ -64,7 +71,9 @@ pub fn commit(db: &Database, blob_size: BlobSize) -> Result<(), VCError> {
         for blob in to_be_commited_blobs {
             rw.insert(blob)?;
         }
-        for working in to_be_removed_working_files {
+
+        
+        for working in to_be_cleaned_up_working_files {
             rw.remove(working)?;
         }
     }   

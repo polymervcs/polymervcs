@@ -19,7 +19,7 @@ impl BranchId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 2, version = 1)]
+#[native_model(id = 1, version = 1)]
 #[native_db(primary_key(get_primary_key))]
 pub struct Branch {
     pub branch_id: BranchId,

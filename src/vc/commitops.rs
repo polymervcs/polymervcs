@@ -14,7 +14,7 @@ pub enum CommitOp {
 
     },
     Delete {
-
+        file_id: WinFileId, 
     },
     Move {
 
