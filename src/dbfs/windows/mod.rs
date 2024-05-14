@@ -6,7 +6,6 @@ use crate::vcerror::VCError;
 pub mod acl;
 pub mod attributes;
 pub mod dbfshandler;
-pub mod fileattributes;
 pub mod readfilebuffer;
 pub mod securitydescriptor;
 pub mod sid;

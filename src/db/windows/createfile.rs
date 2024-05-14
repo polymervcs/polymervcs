@@ -5,7 +5,7 @@ use dokan_sys::win32::*;
 use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transaction::RTransaction, *};
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-use crate::{db::{split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{fileattributes::FileAttributes, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::{split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat};
 
@@ -43,7 +43,7 @@ pub fn create_file(
         };
 
         if let (Some(existing_child), Some(_)) = get_existing_child::<WorkingWinFile, _>(&r, &full[..], WorkingWinFileKey::get_secondary_key_full)? {
-            match read_existing_child::<WorkingWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, &existing_child.win_file().stat.attributes)? {
+            match read_existing_child::<WorkingWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, existing_child.win_file().stat.attributes)? {
                 ReadResult::Supercede => {
                     let mut new_child = existing_child.clone();
                     new_child.win_file_mut().stat.last_access_time = Utc::now();
@@ -58,7 +58,7 @@ pub fn create_file(
         } 
         
         if let (Some(existing_child), Some(_)) = get_existing_child::<CommittedWinFile, _>(&r, &full[..], CommittedWinFileKey::get_secondary_key_full)? {
-            match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, &existing_child.win_file().stat.attributes)? {
+            match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, existing_child.win_file().stat.attributes)? {
                 ReadResult::Supercede => {
                     // Create a new blank working file
                     todo!()
@@ -148,7 +148,7 @@ fn create_new(
         name: name.to_string(),
         hierarchy: hierarchy.to_string(),
         stat: WinFileStat {
-            attributes: FileAttributes::new(attributes),
+            attributes,
             creation_time: creation_time,
             last_access_time: creation_time,
             last_write_time: creation_time,
@@ -186,12 +186,12 @@ fn read_existing_child<T: Input + Clone, U>(
     create_options: u32,
     delete_on_close: bool,
     entry: &WinFileEntry<U>,
-    attrs: &FileAttributes,
+    attrs: u32,
 ) -> Result<ReadResult, VCError>{
-    let is_readonly = attrs.value & winnt::FILE_ATTRIBUTE_READONLY > 0;
+    let is_readonly = attrs & winnt::FILE_ATTRIBUTE_READONLY > 0;
     let is_hidden_system =
-        attrs.value & winnt::FILE_ATTRIBUTE_HIDDEN > 0 
-        && attrs.value & winnt::FILE_ATTRIBUTE_SYSTEM > 0
+        attrs & winnt::FILE_ATTRIBUTE_HIDDEN > 0 
+        && attrs & winnt::FILE_ATTRIBUTE_SYSTEM > 0
         && !(
             file_attributes & winnt::FILE_ATTRIBUTE_HIDDEN > 0
             && file_attributes & winnt::FILE_ATTRIBUTE_SYSTEM > 0

@@ -18,7 +18,7 @@ pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCE
             };
 
             find_data.push(FindData {
-                attributes: child.win_file().stat.attributes.get_output(is_directory),
+                attributes: child.win_file().stat.attributes,
                 creation_time: child.win_file().stat.creation_time.into(),
                 last_access_time: child.win_file().stat.last_access_time.into(),
                 last_write_time: child.win_file().stat.last_write_time.into(),
@@ -34,7 +34,7 @@ pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCE
             };
 
             find_data.push(FindData {
-                attributes: child.win_file().stat.attributes.get_output(is_directory),
+                attributes: child.win_file().stat.attributes,
                 creation_time: child.win_file().stat.creation_time.into(),
                 last_access_time: child.win_file().stat.last_access_time.into(),
                 last_write_time: child.win_file().stat.last_write_time.into(),

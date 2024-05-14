@@ -4,7 +4,7 @@ use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 
-use crate::{db::windows::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat}, dbfs::windows::{fileattributes::FileAttributes, securitydescriptor::SecurityDescriptor}};
+use crate::{db::windows::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat}, dbfs::windows::securitydescriptor::SecurityDescriptor};
 
 use super::iswinfile::IsWinFile;
 
@@ -70,7 +70,7 @@ impl WorkingWinFile {
                     creation_time: time,
                     last_access_time: time,
                     last_write_time: time,
-                    attributes: FileAttributes { value: 0u32 },
+                    attributes: 0u32,
                     security_descriptor: security_descriptor.to_str(),
                     pending_delete: false
                 },

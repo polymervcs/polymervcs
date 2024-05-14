@@ -23,7 +23,7 @@ fn file_info<T: Input + IsWinFile<U>, U>(r: &RTransaction, file: T) -> Result<Fi
     let stat = &file.win_file().stat;
     
     return Ok(FileInfo {
-        attributes: stat.attributes.get_output(is_directory),
+        attributes: stat.attributes,
         creation_time: stat.creation_time.into(),
         last_access_time: stat.last_access_time.into(),
         last_write_time: stat.last_write_time.into(),

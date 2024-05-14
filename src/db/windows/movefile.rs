@@ -29,7 +29,7 @@ pub fn move_file(db: &Database, file_name: String, new_file_name: String, replac
             return Err(VCError::VFSError(STATUS_OBJECT_NAME_COLLISION));
         }
         
-        if &existing_win_file.win_file().stat.attributes.value & FILE_ATTRIBUTE_READONLY > 0 {
+        if &existing_win_file.win_file().stat.attributes & FILE_ATTRIBUTE_READONLY > 0 {
             return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
         }
 
