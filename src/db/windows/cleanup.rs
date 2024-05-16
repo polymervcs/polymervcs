@@ -8,14 +8,14 @@ pub fn clean_up(db: &Database, file_name: String, delete: bool) -> Result<(), VC
     if !delete { return Ok(()) }
     
     let r = db.r_transaction()?;
-    if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
+    if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         let mut working_new = working.clone();
-        working_new.entry = WorkingWinFileEntry(WorkingType::Delete, working.entry.1);
+        working_new.entry.0 = WorkingType::Delete;
         
         let rw = db.rw_transaction()?;
         rw.update(working, working_new);
         rw.commit()?;
-    } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, file_name)? {
+    } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
         let now = Utc::now();
         let entry = match committed.entry {
             WinFileEntry::File(_) => WinFileEntry::File(BytesMut::new()),

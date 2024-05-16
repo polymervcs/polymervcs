@@ -60,7 +60,7 @@ impl WinFile for CommittedWinFile {
     }
     
     fn size(&self, r: &transaction::RTransaction) -> Result<usize, VCError> {
-        match self.entry { // FIXME: directory sizes
+        match &self.entry { // FIXME: directory sizes
             WinFileEntry::File(blob_ids) => {
                 let mut size = 0usize;
                 for blob_id in blob_ids {

@@ -33,7 +33,7 @@ fn move_win_file(r: &RTransaction, rw: &RwTransaction, now: DateTime<Utc>, file_
         }
         (working_src, false)
     } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &full[..])? {
-        (to_working(&committed, WorkingType::Move, now, r)?, true)
+        (to_working(&committed, WorkingType::Move, r)?, true)
     } else {
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     };
@@ -49,7 +49,7 @@ fn move_win_file(r: &RTransaction, rw: &RwTransaction, now: DateTime<Utc>, file_
     if let WinFileEntry::Directory = &working_src.entry.1 {
         let children = children(r, &working_src, WorkingWinFileKey::get_secondary_key_hierarchy, &file_name[..])?; 
         for child in children {
-            move_win_file(r, rw, now, full + "\\" + &child.name, full_new + "\\" + &child.name, replace_if_existing)?
+            move_win_file(r, rw, now, format!("{}\\{}", &full, &child.name), format!("{}\\{}", &full_new, &child.name), replace_if_existing)?
         }
     }
     

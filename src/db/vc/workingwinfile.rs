@@ -72,8 +72,8 @@ impl WinFile for WorkingWinFile {
         &self.stat
     }
     
-    fn size(&self, r: &transaction::RTransaction) -> Result<usize, VCError> {
-        match (self.entry.0, self.entry.1) { // FIXME: directory sizes
+    fn size(&self, _: &transaction::RTransaction) -> Result<usize, VCError> {
+        match (&self.entry.0, &self.entry.1) { // FIXME: directory sizes
             (WorkingType::Add, WinFileEntry::File(bytes)) => Ok(bytes.len()),
             (WorkingType::Add, WinFileEntry::Directory) => Ok(0usize),
             (WorkingType::Change, WinFileEntry::File(bytes)) => Ok(bytes.len()),
