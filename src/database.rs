@@ -1,5 +1,5 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, op::commit::commit, relationships::{branchcommit::BranchCommit, repositorybranch::{RepositoryBranch, RepositoryBranchId}}, repository::{Repository, RepositoryId}, winfile::WinFileId, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, op::commit::commit, relationships::{branchcommits::{BranchCommits, BranchCommitsId}, commitwinfiles::CommitWinFiles, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, repository::{Repository, RepositoryId}, winfile::WinFileId, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, vcerror::VCError
 };
 
 use chrono::Utc;
@@ -18,8 +18,9 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     builder.define::<WorkingWinFile>()?;
     builder.define::<Workspace>()?;
 
-    builder.define::<BranchCommit>()?;
-    builder.define::<RepositoryBranch>()?;
+    builder.define::<BranchCommits>()?;
+    builder.define::<CommitWinFiles>()?;
+    builder.define::<RepositoryBranches>()?;
     
     let db_path = "./vcdb";
 
@@ -134,10 +135,10 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
         rw.commit()?;
     }
 
-    if let None = db.r_transaction()?.get().primary::<RepositoryBranch>(RepositoryBranchId::default().as_key())? {
+    if let None = db.r_transaction()?.get().primary::<RepositoryBranches>(RepositoryBranchesId::default().as_key())? {
         let rw = db.rw_transaction()?;
-        rw.insert(RepositoryBranch {
-            repository_branch_id: RepositoryBranchId::default(),
+        rw.insert(RepositoryBranches {
+            repository_branches_id: RepositoryBranchesId::default(),
             repository_id: RepositoryId::default(),
             branch_id: BranchId::default(),
         })?;

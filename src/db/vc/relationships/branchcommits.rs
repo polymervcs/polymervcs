@@ -7,12 +7,12 @@ use uuid::{NoContext, Timestamp, Uuid};
 use crate::db::vc::{branch::BranchId, commit::CommitId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
-pub struct BranchCommitId(pub Uuid);
+pub struct BranchCommitsId(pub Uuid);
 
-impl BranchCommitId {
+impl BranchCommitsId {
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
-        BranchCommitId(Uuid::new_v7(timestamp))
+        BranchCommitsId(Uuid::new_v7(timestamp))
     }
 
     pub fn as_key(&self) -> u128 {
@@ -27,15 +27,15 @@ impl BranchCommitId {
     secondary_key(get_secondary_key_branch_id),
     secondary_key(get_secondary_key_commit_id, unique),
 )]
-pub struct BranchCommit {
-    pub branch_commit_id: BranchCommitId,
+pub struct BranchCommits {
+    pub branch_commits_id: BranchCommitsId,
     pub branch_id: BranchId,
     pub commit_id: CommitId,
 }
 
-impl BranchCommit {
+impl BranchCommits {
     pub fn get_primary_key(&self) -> u128 {
-        self.branch_commit_id.as_key()
+        self.branch_commits_id.as_key()
     }   
 
     pub fn get_secondary_key_branch_id(&self) -> u128 {

@@ -3,7 +3,7 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Database;
 
-use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, relationships::branchcommit::{BranchCommit, BranchCommitId}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::WorkingWinFile, workspace::Workspace}, vc::commitops::CommitOp, vcerror::VCError};
+use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, relationships::{branchcommits::{BranchCommits, BranchCommitsId}, commitwinfiles::{CommitWinFiles, CommitWinFilesId}}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::WorkingWinFile, workspace::Workspace}, vc::commitops::CommitOp, vcerror::VCError};
 
 pub fn commit(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
@@ -20,7 +20,7 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
 
     let Some(_branch) = r.get().primary::<Branch>(active_branch_id.as_key())? else {
         return Err(VCError::CommitError("Active branch does not exist".to_owned()));
-    };
+    };    
 
     let mut to_be_commited_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
     let mut to_be_cleaned_up_working_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
@@ -50,22 +50,34 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
         });
     }
 
+    let mut previously_committed = r.scan().primary::<CommittedWinFile>()?.all().map(|c| c.win_file_id).collect::<Vec<_>>();
+    for committed in &to_be_commited_files {
+        previously_committed.push(committed.win_file_id);
+    }
+
     let creation_time = Utc::now();
     let commit_id = CommitId::new(creation_time);
-
+    
     let rw = db.rw_transaction()?;{
-        rw.insert(BranchCommit {
-            branch_commit_id: BranchCommitId::new(creation_time),
+        rw.insert(BranchCommits {
+            branch_commits_id: BranchCommitsId::new(creation_time),
             branch_id: active_branch_id,
             commit_id: commit_id,
         })?;
         rw.insert(Commit {
             commit_id: commit_id,
-            ops: get_commit_ops(&to_be_commited_files, &to_be_commited_blobs),
+            //ops: get_commit_ops(&to_be_commited_files),
             creation_time,
         })?;
         for file in to_be_commited_files {
             rw.insert(file)?;
+        }
+        for win_file_id in previously_committed {
+            rw.insert(CommitWinFiles {
+                commit_win_file_id: CommitWinFilesId::new(creation_time),
+                commit_id,
+                win_file_id,
+            })?;
         }
         for blob in to_be_commited_blobs {
             rw.insert(blob)?;
@@ -85,27 +97,22 @@ fn to_blobs(bytes: &BytesMut, blob_size: &BlobSize) -> Vec<Blob> {
     let mut blobs = vec![];
 
     for result in StreamCDC::new(&bytes[..], blob_size.min, blob_size.average, blob_size.max) {
-        let chunk = result.unwrap();
-
+        let chunk = &result.unwrap().data[..];
         blobs.push(Blob {
-            blob_id: BlobId::new(&chunk.data[..]),
-            bytes: Bytes::copy_from_slice(&chunk.data[..]),
+            blob_id: BlobId::new(chunk),
+            bytes: Bytes::copy_from_slice(chunk),
         });
     }
 
     blobs
 }
 
-fn get_commit_ops(to_be_commited_files: &Vec<CommittedWinFile>, to_be_commited_blobs: &Vec<Blob>) -> Vec<CommitOp> {
-    let mut ops = Vec::new();
+// fn get_commit_ops(to_be_commited_files: &Vec<CommittedWinFile>) -> Vec<CommitOp> {
+//     let mut ops = Vec::new();
 
-    for file in to_be_commited_files {
-        ops.push(CommitOp::AddFile { file_id: file.win_file_id })
-    }
+//     for file in to_be_commited_files {
+//         ops.push(CommitOp::AddFile { file_id: file.win_file_id })
+//     }  
 
-    for blob in to_be_commited_blobs {
-        ops.push(CommitOp::AddBlob { blob_id: blob.blob_id });
-    }    
-
-    ops
-}
+//     ops
+// }

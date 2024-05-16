@@ -7,9 +7,6 @@ pub enum CommitOp {
     AddFile {
         file_id: WinFileId,
     },
-    AddBlob {
-        blob_id: BlobId,
-    },
     Change {
 
     },
