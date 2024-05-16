@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use native_db::transaction::RTransaction;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -21,20 +22,15 @@ impl WinFileId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-pub struct WinFile<T> {
-    pub win_file_id: WinFileId,
-    pub name: String,
-    pub hierarchy: String,
-
-    pub stat: WinFileStat,
-    pub entry: WinFileEntry<T>,
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub enum WinFileEntry<T> {
 	File(T),
-    Directory(WinFileDirectory),
+    Directory,
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-pub struct WinFileDirectory { }
+pub trait WinFile {
+    fn win_file_id(&self) -> &WinFileId;
+    fn name(&self) -> &str;
+    fn hierarchy(&self) -> &str;
+    fn stat(&self) -> &WinFileStat;
+    fn size(&self, r: &RTransaction) -> Result<usize, VCError>;
+}

@@ -4,8 +4,9 @@ pub mod branch;
 pub mod commit;
 pub mod committedwinfile;
 pub mod filedata;
-pub mod iswinfile;
 pub mod repository;
+pub mod winfile;
+pub mod winfilestat;
 pub mod workingwinfile;
 pub mod workspace;
 

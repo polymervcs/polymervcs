@@ -8,6 +8,5 @@ pub struct WinFileStat {
     pub last_access_time: DateTime<Utc>, //atime
     pub last_write_time: DateTime<Utc>,  //mtime
     pub security_descriptor: String,
-    pub pending_delete: bool,
 }
 

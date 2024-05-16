@@ -1,26 +1,24 @@
-use bytes::{Bytes, BytesMut};
 use native_db::Database;
 use winapi::shared::ntstatus::STATUS_INVALID_DEVICE_REQUEST;
 
-use crate::{db::vc::{blob::Blob, committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, dbfs::windows::readfilebuffer::ReadFileBuffer, vcerror::VCError};
-
-use super::winfile::WinFileEntry;
+use crate::{db::vc::{blob::Blob, committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, dbfs::windows::readfilebuffer::ReadFileBuffer, vcerror::VCError};
 
 pub fn read_file(db: &Database, file_name: String, read_file_bufffer: ReadFileBuffer, offset: usize) -> Result<usize, VCError> {
     let r = db.r_transaction()?;
 
     if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let bytes = match &working.win_file().entry {
+        let bytes = match &working.entry.1 {
             WinFileEntry::File(bytes) => bytes,
-            WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+            WinFileEntry::Directory => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
         };        
 
         return Ok(read_file_bufffer.fill(bytes, offset));
-
-    } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let blob_hashes = match &committed.win_file().entry {
-            super::winfile::WinFileEntry::File(blob_hashes) => blob_hashes,
-            super::winfile::WinFileEntry::Directory(_) => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
+    } 
+    
+    if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
+        let blob_hashes = match &committed.entry {
+            WinFileEntry::File(blob_hashes) => blob_hashes,
+            WinFileEntry::Directory => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
         };   
         
         let mut running_offset = offset;
@@ -41,5 +39,5 @@ pub fn read_file(db: &Database, file_name: String, read_file_bufffer: ReadFileBu
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     } 
     
-    return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
+    Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST))
 }

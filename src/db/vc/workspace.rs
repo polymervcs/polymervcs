@@ -4,9 +4,7 @@ use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::windows::winfile::WinFileId;
-
-use super::{branch::BranchId, commit::CommitId, repository::RepositoryId};
+use super::{branch::BranchId, repository::RepositoryId, winfile::WinFileId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct WorkspaceId(Uuid);

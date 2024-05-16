@@ -1,20 +1,17 @@
 use native_db::Database;
 
-use crate::{db::vc::{iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
+use crate::{db::vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
 pub fn delete_file(db: &Database, file_name: String) -> Result<bool, VCError> {
     let r = db.r_transaction()?;
 
-    let Some(win_file) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
-        return Ok(false);
+    let can_delete = if let Some(_) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? {
+        true
+    } else if let Some(_) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, file_name)? {
+        true
+    } else {
+        false
     };
-
-    let mut win_file_new = win_file.clone();
-    win_file_new.win_file_mut().stat.pending_delete = true;
-
-    let rw = db.rw_transaction()?;
-    rw.update(win_file, win_file_new)?;
-    rw.commit()?;
     
-    Ok(true)
+    Ok(can_delete)
 }

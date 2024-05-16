@@ -1,11 +1,11 @@
-use native_db::{transaction::RTransaction, *};
+use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 use winapi::shared::ntstatus::STATUS_INVALID_DEVICE_STATE;
 
-use crate::{db::windows::winfile::{WinFile, WinFileEntry}, vcerror::VCError};
+use crate::vcerror::VCError;
 
-use super::{blob::{Blob, BlobId}, iswinfile::IsWinFile};
+use super::{blob::{Blob, BlobId}, winfile::{WinFile, WinFileEntry, WinFileId}, winfilestat::WinFileStat};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 3, version = 1)]
@@ -16,24 +16,51 @@ use super::{blob::{Blob, BlobId}, iswinfile::IsWinFile};
     secondary_key(get_secondary_key_full, unique),
 )]
 pub struct CommittedWinFile {
-    win_file: WinFile<Vec<BlobId>>,
+    pub win_file_id: WinFileId,
+    pub name: String,
+    pub hierarchy: String,
+
+    pub stat: WinFileStat,
+    pub entry: WinFileEntry<Vec<BlobId>>,
 }
 
-impl IsWinFile<Vec<BlobId>> for CommittedWinFile {
-    fn new(win_file: WinFile<Vec<BlobId>>) -> Self {
-        Self{ win_file }
+impl CommittedWinFile {
+    pub fn get_primary_key(&self) -> u128 {
+        self.win_file_id.as_key()
     }
 
-    fn win_file(&self) -> &WinFile<Vec<BlobId>> {
-        &self.win_file
+    pub fn get_secondary_key_name(&self) -> &String {
+        &self.name
     }
 
-    fn win_file_mut(&mut self) -> &mut WinFile<Vec<BlobId>> {
-        &mut self.win_file
+    pub fn get_secondary_key_hierarchy(&self) -> &String {
+        &self.hierarchy
+    }
+
+    pub fn get_secondary_key_full(&self) -> String {
+        format!("{}{}", self.hierarchy, self.name)
+    }
+}
+
+impl WinFile for CommittedWinFile {
+    fn name(&self) -> &str {
+        &self.name
+    }
+
+    fn hierarchy(&self) -> &str {
+        &self.hierarchy
     }
     
-    fn win_file_size(&self, r: &RTransaction) -> Result<(bool, usize), crate::vcerror::VCError> {
-        match &self.win_file.entry {
+    fn win_file_id(&self) -> &WinFileId {
+        &self.win_file_id
+    }
+    
+    fn stat(&self) -> &WinFileStat {
+        &self.stat
+    }
+    
+    fn size(&self, r: &transaction::RTransaction) -> Result<usize, VCError> {
+        match self.entry { // FIXME: directory sizes
             WinFileEntry::File(blob_ids) => {
                 let mut size = 0usize;
                 for blob_id in blob_ids {
@@ -42,28 +69,9 @@ impl IsWinFile<Vec<BlobId>> for CommittedWinFile {
                     };
                     size = size + blob.bytes.len();
                 }
-
-                Ok((false, size))
+                Ok(size)
             },
-            WinFileEntry::Directory(_) => Ok((true, 0)),
+            WinFileEntry::Directory => Ok(0usize),
         }
-    }
-}
-
-impl CommittedWinFile {
-    pub fn get_primary_key(&self) -> u128 {
-        self.win_file().win_file_id.as_key()
-    }
-
-    pub fn get_secondary_key_name(&self) -> &String {
-        &self.win_file().name
-    }
-
-    pub fn get_secondary_key_hierarchy(&self) -> &String {
-        &self.win_file().hierarchy
-    }
-
-    pub fn get_secondary_key_full(&self) -> String {
-        format!("{}{}", self.win_file().hierarchy, self.win_file().name)
     }
 }

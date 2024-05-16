@@ -1,12 +1,24 @@
 use bytes::BytesMut;
 use chrono::{DateTime, Utc};
-use native_db::{transaction::RTransaction, *};
+use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 
-use crate::{db::windows::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat}, dbfs::windows::securitydescriptor::SecurityDescriptor};
+use crate::vcerror::VCError;
 
-use super::iswinfile::IsWinFile;
+use super::{committedwinfile::CommittedWinFile, winfile::{WinFile, WinFileEntry, WinFileId}, winfilestat::WinFileStat};
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
+pub enum WorkingType {
+    Add,
+    Change,
+    MoveAndChange,
+    Move,
+    Delete,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+pub struct WorkingWinFileEntry(pub WorkingType, pub WinFileEntry<BytesMut>);
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 5, version = 1)]
@@ -17,65 +29,61 @@ use super::iswinfile::IsWinFile;
     secondary_key(get_secondary_key_full, unique),
 )]
 pub struct WorkingWinFile {
-    win_file: WinFile<BytesMut>,
-}
+    pub win_file_id: WinFileId,
+    pub name: String,
+    pub hierarchy: String,
 
-impl IsWinFile<BytesMut> for WorkingWinFile {
-    fn new(win_file: WinFile<BytesMut>) -> Self {
-        Self { win_file }
-    }
-
-    fn win_file(&self) -> &WinFile<BytesMut> {
-        &self.win_file
-    }
-
-    fn win_file_mut(&mut self) -> &mut WinFile<BytesMut> {
-        &mut self.win_file
-    }
-    
-    fn win_file_size(&self, _: &RTransaction) -> Result<(bool, usize), crate::vcerror::VCError> {
-        match &self.win_file.entry {
-            WinFileEntry::File(bytes) => Ok((false, bytes.len())),
-            WinFileEntry::Directory(_) => Ok((true, 0)),
-        }
-    }
+    pub stat: WinFileStat,
+    pub entry: WorkingWinFileEntry,
 }
 
 impl WorkingWinFile {
     pub fn get_primary_key(&self) -> u128 {
-        self.win_file().win_file_id.as_key()
+        self.win_file_id.as_key()
     }
 
     pub fn get_secondary_key_name(&self) -> &String {
-        &self.win_file().name
+        &self.name
     }
 
     pub fn get_secondary_key_hierarchy(&self) -> &String {
-        &self.win_file().hierarchy
+        &self.hierarchy
     }
 
     pub fn get_secondary_key_full(&self) -> String {
-        format!("{}{}", self.win_file().hierarchy, self.win_file().name)
+        format!("{}{}", self.hierarchy, self.name)
+    }
+}
+
+impl WinFile for WorkingWinFile {
+    fn name(&self) -> &str {
+        &self.name
     }
 
-    pub fn new_root(time: DateTime<Utc>) -> Self {
-        let security_descriptor = SecurityDescriptor::default().unwrap();
-
-        Self {
-            win_file: WinFile::<BytesMut>{
-                win_file_id: WinFileId::new(time),
-                name: "\\".to_owned(),
-                hierarchy: "".to_owned(),
-                stat: WinFileStat {
-                    creation_time: time,
-                    last_access_time: time,
-                    last_write_time: time,
-                    attributes: 0u32,
-                    security_descriptor: security_descriptor.to_str(),
-                    pending_delete: false
-                },
-                entry: WinFileEntry::Directory(WinFileDirectory{})
-            }
+    fn hierarchy(&self) -> &str {
+        &self.hierarchy
+    }
+    
+    fn win_file_id(&self) -> &WinFileId {
+        &self.win_file_id
+    }
+    
+    fn stat(&self) -> &WinFileStat {
+        &self.stat
+    }
+    
+    fn size(&self, r: &transaction::RTransaction) -> Result<usize, VCError> {
+        match (self.entry.0, self.entry.1) { // FIXME: directory sizes
+            (WorkingType::Add, WinFileEntry::File(bytes)) => Ok(bytes.len()),
+            (WorkingType::Add, WinFileEntry::Directory) => Ok(0usize),
+            (WorkingType::Change, WinFileEntry::File(bytes)) => Ok(bytes.len()),
+            (WorkingType::Change, WinFileEntry::Directory) => Ok(0usize),
+            (WorkingType::MoveAndChange, WinFileEntry::File(bytes)) => Ok(bytes.len()),
+            (WorkingType::MoveAndChange, WinFileEntry::Directory) => Ok(0usize),
+            (WorkingType::Move, WinFileEntry::File(bytes)) => Ok(bytes.len()),
+            (WorkingType::Move, WinFileEntry::Directory) => Ok(0usize),
+            (WorkingType::Delete, WinFileEntry::File(bytes)) => Ok(bytes.len()),
+            (WorkingType::Delete, WinFileEntry::Directory) => Ok(0usize),
         }
     }
 }

@@ -1,5 +1,5 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, op::commit::commit, relationships::{branchcommit::BranchCommit, repositorybranch::{RepositoryBranch, RepositoryBranchId}}, repository::{self, Repository, RepositoryId}, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{self, Workspace, WorkspaceId}}, windows::*}, main, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, op::commit::commit, relationships::{branchcommit::BranchCommit, repositorybranch::{RepositoryBranch, RepositoryBranchId}}, repository::{Repository, RepositoryId}, winfile::WinFileId, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, vcerror::VCError
 };
 
 use chrono::Utc;
@@ -144,20 +144,16 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
         rw.commit()?;
     }
 
-    if let None = db.r_transaction()?.get().primary::<Workspace>(0u128)? {
-        
-        let working = WorkingWinFile::new_root(now);
-        
+    if let None = db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default().as_key())? {        
         let workspace = Workspace {
             workspace_id: WorkspaceId::default(),
             name: "Workspace".to_owned(),
             repository_id: RepositoryId::default(),
-            win_file_root_id: working.win_file().win_file_id,
+            win_file_root_id: WinFileId::new(Utc::now()),
             active_branch_id: Some(BranchId::default()),
         };
         
         let rw = db.rw_transaction()?;
-        rw.insert(working)?;
         rw.insert(workspace.clone())?;
         rw.commit()?;
     };

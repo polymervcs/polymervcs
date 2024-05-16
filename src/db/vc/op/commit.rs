@@ -3,7 +3,7 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Database;
 
-use crate::{db::{vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, iswinfile::IsWinFile, relationships::branchcommit::{BranchCommit, BranchCommitId}, repository::{Repository, RepositoryId}, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::winfile::{WinFile, WinFileDirectory, WinFileEntry}}, vc::commitops::CommitOp, vcerror::VCError};
+use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, relationships::branchcommit::{BranchCommit, BranchCommitId}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::WorkingWinFile, workspace::Workspace}, vc::commitops::CommitOp, vcerror::VCError};
 
 pub fn commit(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
@@ -26,15 +26,14 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
     let mut to_be_cleaned_up_working_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
     let mut to_be_commited_blobs = Vec::<Blob>::new();
     
-    for working in r.scan().primary::<WorkingWinFile>()?.all() {          
-        let win_file = working.win_file();        
+    for working in r.scan().primary::<WorkingWinFile>()?.all() {
         to_be_cleaned_up_working_files.push(working.clone());
-        to_be_commited_files.push(CommittedWinFile::new(WinFile { 
-            win_file_id: win_file.win_file_id, 
-            name: win_file.name.clone(), 
-            hierarchy: win_file.hierarchy.clone(), 
-            stat: win_file.stat.clone(), 
-            entry: match &win_file.entry {
+        to_be_commited_files.push(CommittedWinFile { 
+            win_file_id: working.win_file_id, 
+            name: working.name.clone(), 
+            hierarchy: working.hierarchy.clone(), 
+            stat: working.stat.clone(), 
+            entry: match &working.entry.1 {
                 WinFileEntry::File(bytes) => {
                     let mut file_hashes = Vec::new();
                     for blob in to_blobs(bytes, &blob_size) {
@@ -46,9 +45,9 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
                     }
                     WinFileEntry::File(file_hashes)
                 },
-                WinFileEntry::Directory(_) => WinFileEntry::Directory(WinFileDirectory {}),
+                WinFileEntry::Directory => WinFileEntry::Directory,
             } 
-        }));
+        });
     }
 
     let creation_time = Utc::now();
@@ -101,7 +100,7 @@ fn get_commit_ops(to_be_commited_files: &Vec<CommittedWinFile>, to_be_commited_b
     let mut ops = Vec::new();
 
     for file in to_be_commited_files {
-        ops.push(CommitOp::AddFile { file_id: file.win_file().win_file_id })
+        ops.push(CommitOp::AddFile { file_id: file.win_file_id })
     }
 
     for blob in to_be_commited_blobs {

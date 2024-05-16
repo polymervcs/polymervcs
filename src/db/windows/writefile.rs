@@ -3,29 +3,24 @@ use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST};
 
-use crate::{db::vc::{iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
-
-use super::winfile::WinFileEntry;
+use crate::{db::vc::{winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
 pub fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize) -> Result<usize, VCError> {
     let r = db.r_transaction()?;
     // working file already exists
-    if let Some(mut working_new) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let working = working_new.clone();
+    if let Some(mut working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
+        let mut working_new = working.clone();
 
-        let entry = working_new.win_file().entry.clone();
-        let WinFileEntry::File(mut bytes) = entry else {
+        let WinFileEntry::File(mut bytes) = working_new.entry.1 else {
             return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
         };        
+
+        working_new.stat.last_write_time = Utc::now();
 
         if offset + buffer.len() > bytes.len() {
             bytes.resize(offset + buffer.len(), 0)
         }
-
-        bytes[offset..offset+buffer.len()].copy_from_slice(&buffer);
-
-        working_new.win_file_mut().entry = WinFileEntry::File(bytes);
-        working_new.win_file_mut().stat.last_write_time = Utc::now();
+        bytes[offset..offset+buffer.len()].copy_from_slice(&buffer);        
 
         let rw = db.rw_transaction()?;
         rw.update(working, working_new)?;

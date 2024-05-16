@@ -5,9 +5,7 @@ use dokan_sys::win32::*;
 use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transaction::RTransaction, *};
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-use crate::{db::{split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
-
-use super::{winfile::{WinFile, WinFileDirectory, WinFileEntry, WinFileId}, winfilestat::WinFileStat};
+use crate::{db::{split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 enum ReadResult {
     Supercede,
@@ -35,19 +33,19 @@ pub fn create_file(
         let r = db.r_transaction()?;
 
         let parent_security_descriptor = if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, parent)? {
-            working.win_file().stat.security_descriptor.clone()
+            working.stat.security_descriptor.clone()
         } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, parent)? {
-            committed.win_file().stat.security_descriptor.clone()
+            committed.stat.security_descriptor.clone()
         } else {
             return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
         };
 
         if let (Some(existing_child), Some(_)) = get_existing_child::<WorkingWinFile, _>(&r, &full[..], WorkingWinFileKey::get_secondary_key_full)? {
-            match read_existing_child::<WorkingWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, existing_child.win_file().stat.attributes)? {
+            match read_existing_child::<WorkingWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.entry.1, existing_child.stat.attributes)? {
                 ReadResult::Supercede => {
                     let mut new_child = existing_child.clone();
-                    new_child.win_file_mut().stat.last_access_time = Utc::now();
-                    new_child.win_file_mut().entry = WinFileEntry::File(BytesMut::new());
+                    new_child.stat.last_access_time = Utc::now();
+                    new_child.entry.1 = WinFileEntry::File(BytesMut::new());
 
                     let rw = db.rw_transaction()?;
                     rw.update(existing_child, new_child)?;
@@ -58,7 +56,7 @@ pub fn create_file(
         } 
         
         if let (Some(existing_child), Some(_)) = get_existing_child::<CommittedWinFile, _>(&r, &full[..], CommittedWinFileKey::get_secondary_key_full)? {
-            return match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.win_file().entry, existing_child.win_file().stat.attributes)? {
+            return match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.entry, existing_child.stat.attributes)? {
                 ReadResult::Supercede => {
                     create_new(
                         db,
@@ -152,7 +150,7 @@ fn create_new(
 
     let rw = db.rw_transaction()?;
 
-    rw.insert(WorkingWinFile::new(WinFile {
+    rw.insert(WorkingWinFile {
         win_file_id,
         name: name.to_string(),
         hierarchy: hierarchy.to_string(),
@@ -162,13 +160,12 @@ fn create_new(
             last_access_time: creation_time,
             last_write_time: creation_time,
             security_descriptor,
-            pending_delete: delete_on_close,
         },
         entry: match is_dir {
-            true => WinFileEntry::Directory(WinFileDirectory{}),
-            false => WinFileEntry::File(BytesMut::new()),
+            true => WorkingWinFileEntry(WorkingType::Add, WinFileEntry::Directory),
+            false => WorkingWinFileEntry(WorkingType::Add,WinFileEntry::File(BytesMut::new())),
         },
-    }))?;
+    })?;
     rw.commit()?;
 
     Ok(CreateFileInfo{
@@ -236,7 +233,7 @@ fn read_existing_child<T: Input + Clone, U>(
                 new_file_created: false,
             }))
         },
-        WinFileEntry::Directory(_) => {
+        WinFileEntry::Directory => {
             if create_options & FILE_NON_DIRECTORY_FILE > 0 {
                 return Err(VCError::VFSError(STATUS_FILE_IS_A_DIRECTORY))
             }

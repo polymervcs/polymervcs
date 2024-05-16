@@ -2,9 +2,7 @@ use dokan::FindData;
 use native_db::Database;
 use widestring::U16CString;
 
-use crate::{db::{children, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, vcerror::VCError};
-
-use super::winfile::WinFileEntry;
+use crate::{db::{children, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::WinFileEntry, winfilestat::WinFileStat, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileKey}}}, vcerror::VCError};
 
 pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError> {
     let r = db.r_transaction()?;
@@ -12,37 +10,30 @@ pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCE
 
     if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
         for child in children(&r, &working, WorkingWinFileKey::get_secondary_key_hierarchy, &file_name[..])? {
-            let (is_directory, file_size) = match &child.win_file().entry {
-                WinFileEntry::File(bytes) => (false, bytes.len() as u64),
-                WinFileEntry::Directory(_) => (true, 0u64),
+            match &&child.entry.1 {
+                WinFileEntry::File(bytes) => push(&mut find_data, &working.stat, bytes.len() as u64, &working.name),
+                WinFileEntry::Directory => push(&mut find_data, &working.stat, 0u64, &working.name), //FIXME
             };
-
-            find_data.push(FindData {
-                attributes: child.win_file().stat.attributes,
-                creation_time: child.win_file().stat.creation_time.into(),
-                last_access_time: child.win_file().stat.last_access_time.into(),
-                last_write_time: child.win_file().stat.last_write_time.into(),
-                file_size: file_size,
-                file_name: U16CString::from_str(&child.win_file().name).unwrap(),
-            });
         }
     } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
         for child in children(&r, &committed, CommittedWinFileKey::get_secondary_key_hierarchy, &file_name[..])?  {
-            let (is_directory, file_size) = match &child.win_file().entry {
-                WinFileEntry::File(bytes) => (false, bytes.len() as u64),
-                WinFileEntry::Directory(_) => (true, 0u64),
+            match &child.entry {
+                WinFileEntry::File(bytes) => push(&mut find_data, &committed.stat, bytes.len() as u64, &committed.name),
+                WinFileEntry::Directory => push(&mut find_data, &committed.stat, 0u64, &committed.name), //FIXME
             };
-
-            find_data.push(FindData {
-                attributes: child.win_file().stat.attributes,
-                creation_time: child.win_file().stat.creation_time.into(),
-                last_access_time: child.win_file().stat.last_access_time.into(),
-                last_write_time: child.win_file().stat.last_write_time.into(),
-                file_size: file_size,
-                file_name: U16CString::from_str(&child.win_file().name).unwrap(),
-            });
         }
     }
     
     Ok(find_data)
+}
+
+fn push(find_data: &mut Vec<FindData>, stat: &WinFileStat, file_size: u64, name: &str) {
+    find_data.push(FindData {
+        attributes: stat.attributes,
+        creation_time: stat.creation_time.into(),
+        last_access_time: stat.last_access_time.into(),
+        last_write_time: stat.last_write_time.into(),
+        file_size,
+        file_name: U16CString::from_str(name).unwrap(),
+    });
 }

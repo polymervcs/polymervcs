@@ -2,7 +2,7 @@ use dokan::FileInfo;
 use native_db::{transaction::RTransaction, Database, Input};
 use winapi::shared::ntstatus::STATUS_ACCESS_DENIED;
 
-use crate::{db::vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, iswinfile::IsWinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
+use crate::{db::vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::WinFile, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
 
 pub fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCError> {
     let r = db.r_transaction()?;
@@ -17,10 +17,10 @@ pub fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCErr
     return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
 }
 
-fn file_info<T: Input + IsWinFile<U>, U>(r: &RTransaction, file: T) -> Result<FileInfo, VCError> {
-    let (is_directory, file_size) = file.win_file_size(&r)?;
-    let file_index = file.win_file().win_file_id.as_key() as u64;
-    let stat = &file.win_file().stat;
+fn file_info<T: Input + WinFile>(r: &RTransaction, file: T) -> Result<FileInfo, VCError> {
+    let file_size = file.size(r)?;
+    let file_index = file.win_file_id().as_key() as u64;
+    let stat = &file.stat();
     
     return Ok(FileInfo {
         attributes: stat.attributes,
