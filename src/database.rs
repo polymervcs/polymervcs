@@ -1,5 +1,5 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, op::commit::commit, relationships::{branchcommits::{BranchCommits, BranchCommitsId}, commitwinfiles::CommitWinFiles, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, repository::{Repository, RepositoryId}, winfile::WinFileId, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::commitwinfiles::CommitWinFiles, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::WinFileId, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, vcerror::VCError
 };
 
 use chrono::Utc;
@@ -151,7 +151,8 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
             name: "Workspace".to_owned(),
             repository_id: RepositoryId::default(),
             win_file_root_id: WinFileId::new(Utc::now()),
-            active_branch_id: Some(BranchId::default()),
+            working_branch_id: Some(BranchId::default()),
+            working_commit_id: None,
         };
         
         let rw = db.rw_transaction()?;
