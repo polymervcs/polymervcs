@@ -1,9 +1,11 @@
+use std::collections::HashSet;
+
 use bytes::{Bytes, BytesMut};
 use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Database;
 
-use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, relationships::{branchcommits::{BranchCommits, BranchCommitsId}, commitwinfiles::{CommitWinFiles, CommitWinFilesId}}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::WorkingWinFile, workspace::Workspace}, vcerror::VCError};
+use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::{CommittedWinFile, CommittedWinFileKey}, relationships::{branchcommits::{BranchCommits, BranchCommitsId}, commitwinfiles::{CommitWinFiles, CommitWinFilesId, CommitWinFilesKey}}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::{WorkingType, WorkingWinFile}, workspace::Workspace}, vcerror::VCError};
 
 pub fn commit(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
@@ -14,45 +16,51 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
-    let Some(active_branch_id) = workspace.active_branch_id else {
+    let Some(working_branch_id) = workspace.working_branch_id else {
         return Err(VCError::CommitError("Active branch does not exist".to_owned()));
     };      
 
-    let Some(_branch) = r.get().primary::<Branch>(active_branch_id.as_key())? else {
+    let Some(_branch) = r.get().primary::<Branch>(working_branch_id.as_key())? else {
         return Err(VCError::CommitError("Active branch does not exist".to_owned()));
     };    
 
-    let mut to_be_commited_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
-    let mut to_be_cleaned_up_working_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
-    let mut to_be_commited_blobs = Vec::<Blob>::new();
-    
-    for working in r.scan().primary::<WorkingWinFile>()?.all() {
-        to_be_cleaned_up_working_files.push(working.clone());
-        to_be_commited_files.push(CommittedWinFile { 
-            win_file_id: working.win_file_id, 
-            name: working.name.clone(), 
-            hierarchy: working.hierarchy.clone(), 
-            stat: working.stat.clone(), 
-            entry: match &working.entry.1 {
-                WinFileEntry::File(bytes) => {
-                    let mut file_hashes = Vec::new();
-                    for blob in to_blobs(bytes, &blob_size) {
-                        file_hashes.push(blob.blob_id);
-                        
-                        if r.get().primary::<Blob>(blob.get_primary_key())?.is_none() {
-                            to_be_commited_blobs.push(blob);
-                        }                
-                    }
-                    WinFileEntry::File(file_hashes)
-                },
-                WinFileEntry::Directory => WinFileEntry::Directory,
-            } 
-        });
+    // Add all previously commited win files
+    let mut committed = HashSet::new();
+    if let Some(working_commit_id) = workspace.working_commit_id {
+        committed.extend(r.scan().secondary::<CommitWinFiles>(CommitWinFilesKey::get_secondary_key_commit_id)?
+            .start_with(working_commit_id.as_key())
+            .map(|w| w.win_file_id)
+        );
     }
 
-    let mut previously_committed = r.scan().primary::<CommittedWinFile>()?.all().map(|c| c.win_file_id).collect::<Vec<_>>();
-    for committed in &to_be_commited_files {
-        previously_committed.push(committed.win_file_id);
+    let mut new_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
+    let mut new_blobs = Vec::<Blob>::new();
+    
+    for working in r.scan().primary::<WorkingWinFile>()?.all() {
+        if let WorkingType::Delete = &working.entry.0 {
+            committed.remove(&working.win_file_id);
+        } else {
+            new_files.push(CommittedWinFile { 
+                win_file_id: working.win_file_id, 
+                name: working.name.clone(), 
+                hierarchy: working.hierarchy.clone(), 
+                stat: working.stat.clone(), 
+                entry: match &working.entry.1 {
+                    WinFileEntry::File(bytes) => {
+                        let mut file_hashes = Vec::new();
+                        for blob in to_blobs(bytes, &blob_size) {
+                            file_hashes.push(blob.blob_id);
+                            
+                            if r.get().primary::<Blob>(blob.get_primary_key())?.is_none() {
+                                new_blobs.push(blob);
+                            }                
+                        }
+                        WinFileEntry::File(file_hashes)
+                    },
+                    WinFileEntry::Directory => WinFileEntry::Directory,
+                } 
+            });
+        }        
     }
 
     let creation_time = Utc::now();
@@ -61,7 +69,7 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
     let rw = db.rw_transaction()?;{
         rw.insert(BranchCommits {
             branch_commits_id: BranchCommitsId::new(creation_time),
-            branch_id: active_branch_id,
+            branch_id: working_branch_id,
             commit_id: commit_id,
         })?;
         rw.insert(Commit {
@@ -69,22 +77,22 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
             //ops: get_commit_ops(&to_be_commited_files),
             creation_time,
         })?;
-        for file in to_be_commited_files {
+        for file in new_files {
             rw.insert(file)?;
         }
-        for win_file_id in previously_committed {
+        for win_file_id in committed {
             rw.insert(CommitWinFiles {
                 commit_win_file_id: CommitWinFilesId::new(creation_time),
                 commit_id,
                 win_file_id,
             })?;
         }
-        for blob in to_be_commited_blobs {
+        for blob in new_blobs {
             rw.insert(blob)?;
         }
 
         
-        for working in to_be_cleaned_up_working_files {
+        for working in r.scan().primary::<WorkingWinFile>()?.all() {
             rw.remove(working)?;
         }
     }   

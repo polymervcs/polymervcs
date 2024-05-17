@@ -4,7 +4,7 @@ use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use super::{branch::BranchId, repository::RepositoryId, winfile::WinFileId};
+use super::{branch::BranchId, commit::CommitId, repository::RepositoryId, winfile::WinFileId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct WorkspaceId(Uuid);
@@ -35,7 +35,8 @@ pub struct Workspace {
     pub workspace_id: WorkspaceId,
     pub name: String,
     pub repository_id: RepositoryId,
-    pub active_branch_id: Option<BranchId>,
+    pub working_branch_id: Option<BranchId>,
+    pub working_commit_id: Option<CommitId>,
     pub win_file_root_id: WinFileId
 }
 

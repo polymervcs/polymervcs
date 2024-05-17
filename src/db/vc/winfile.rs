@@ -7,7 +7,7 @@ use crate::vcerror::VCError;
 
 use super::winfilestat::WinFileStat;
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
+#[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct WinFileId(pub Uuid);
 
 impl WinFileId {
