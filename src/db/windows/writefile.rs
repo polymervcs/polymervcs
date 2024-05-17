@@ -38,7 +38,7 @@ pub fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize
                 Ok(buffer.len())
             },
             WinFileEntry::Directory => Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
-        };
+        }?;
     }
 
     // neither commited nor working file exists

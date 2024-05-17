@@ -1,14 +1,8 @@
-use std::collections::HashSet;
-
 use chrono::prelude::*;
 use native_db::*;
 use native_model::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
-
-use crate::vc::commitops::CommitOp;
-
-use super::{branch::BranchId, winfile::WinFileId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct CommitId(pub Uuid);

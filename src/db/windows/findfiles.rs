@@ -2,7 +2,7 @@ use dokan::FindData;
 use native_db::Database;
 use widestring::U16CString;
 
-use crate::{db::{children, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::WinFileEntry, winfilestat::WinFileStat, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileKey}}}, vcerror::VCError};
+use crate::{db::{children, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::WinFileEntry, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}}, vcerror::VCError};
 
 pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError> {
     let r = db.r_transaction()?;

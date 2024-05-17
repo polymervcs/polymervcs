@@ -17,7 +17,7 @@ pub fn move_file(db: &Database, file_name: String, new_file_name: String, replac
 
 fn move_win_file(r: &RTransaction, rw: &RwTransaction, now: DateTime<Utc>, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
     let full = file_name.clone();
-    let Some((hierarchy, name)) = split_path(&file_name) else {
+    let Some((hierarchy, _name)) = split_path(&file_name) else {
         return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID));
     };
     

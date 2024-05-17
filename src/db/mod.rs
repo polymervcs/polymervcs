@@ -1,5 +1,4 @@
 use bytes::{BufMut, BytesMut};
-use chrono::{DateTime, Utc};
 use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transaction::RTransaction, Input};
 
 use crate::vcerror::VCError;

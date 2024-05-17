@@ -13,7 +13,7 @@ pub fn clean_up(db: &Database, file_name: String, delete: bool) -> Result<(), VC
         working_new.entry.0 = WorkingType::Delete;
         
         let rw = db.rw_transaction()?;
-        rw.update(working, working_new);
+        rw.update(working, working_new)?;
         rw.commit()?;
     } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
         let now = Utc::now();

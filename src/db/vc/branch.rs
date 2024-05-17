@@ -4,7 +4,7 @@ use native_model::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use super::commit::{Commit, CommitId};
+use super::commit::CommitId;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct BranchId(pub Uuid);
