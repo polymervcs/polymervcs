@@ -25,8 +25,7 @@ pub fn clean_up(db: &Database, file_name: String, delete: bool) -> Result<(), VC
         let rw = db.rw_transaction()?;
         rw.insert(WorkingWinFile {
             win_file_id: WinFileId::new(now),
-            name: committed.name,
-            hierarchy: committed.hierarchy,
+            full: file_name.clone(),
             stat: committed.stat,
             entry: WorkingWinFileEntry(WorkingType::Delete, entry),
         })?;

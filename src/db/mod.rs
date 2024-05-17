@@ -52,8 +52,7 @@ pub fn to_bytes(r: &RTransaction, blob_ids: &Vec<BlobId>) -> Result<BytesMut, VC
 pub fn to_working(committed: &CommittedWinFile, working_type: WorkingType, r: &RTransaction) -> Result<WorkingWinFile, VCError> {
     Ok(WorkingWinFile {
         win_file_id: committed.win_file_id,
-        name: committed.name.clone(),
-        hierarchy: committed.hierarchy.clone(),
+        full: committed.full.clone(),
         stat: committed.stat.clone(),
         entry: match &committed.entry {
             WinFileEntry::File(blob_ids) => WorkingWinFileEntry(working_type, WinFileEntry::File(to_bytes(r, &blob_ids)?)),

@@ -60,8 +60,7 @@ pub fn create_file(
                 ReadResult::Supercede => {
                     create_new(
                         db,
-                        name,
-                        parent,
+                        &full,
                         file_attributes,
                         delete_on_close,
                         SecurityDescriptor::new_from_str(&parent_security_descriptor[..])?,
@@ -78,8 +77,7 @@ pub fn create_file(
             match create_disposition {
                 FILE_CREATE | FILE_OPEN_IF => create_new(
                     db,
-                    name,
-                    parent,
+                    &full,
                     file_attributes,
                     delete_on_close,
                     SecurityDescriptor::new_from_str(&parent_security_descriptor[..])?,
@@ -95,8 +93,7 @@ pub fn create_file(
         } else {
             create_new(
                 db,
-                name,
-                parent,
+                &full,
                 file_attributes,
                 delete_on_close,
                 SecurityDescriptor::new_from_str(&parent_security_descriptor[..])?,
@@ -125,8 +122,7 @@ pub fn create_file(
 
 fn create_new(
     db: &Database,
-    name: &str,
-    hierarchy: &str,
+    file_name: &str,
     attributes: u32,
     delete_on_close: bool,
     parent_security_descriptor: SecurityDescriptor,
@@ -152,8 +148,7 @@ fn create_new(
 
     rw.insert(WorkingWinFile {
         win_file_id,
-        name: name.to_string(),
-        hierarchy: hierarchy.to_string(),
+        full: file_name.to_owned(),
         stat: WinFileStat {
             attributes,
             creation_time: creation_time,

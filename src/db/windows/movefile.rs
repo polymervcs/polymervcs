@@ -54,8 +54,7 @@ fn move_win_file(r: &RTransaction, rw: &RwTransaction, now: DateTime<Utc>, file_
     }
     
     let mut working_dest = working_src.clone();
-    working_dest.name = name_new.to_owned();
-    working_dest.hierarchy = working_src.hierarchy.replacen(hierarchy, hierarchy_new, 1);
+    working_dest.full = full_new.clone();
 
     if from_committed {
         rw.insert( working_dest)?;

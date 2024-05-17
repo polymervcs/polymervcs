@@ -23,8 +23,7 @@ pub fn set_end_of_file(db: &Database, file_name: String, offset: i64) -> Result<
 
             let working_new = WorkingWinFile {
                 win_file_id: working.win_file_id,
-                name: working.name.clone(),
-                hierarchy: working.hierarchy.clone(),
+                full: working.full.clone(),
                 stat,
                 entry: WorkingWinFileEntry(working.entry.0, WinFileEntry::File(bytes)),
             };

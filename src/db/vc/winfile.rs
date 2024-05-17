@@ -29,8 +29,6 @@ pub enum WinFileEntry<T> {
 
 pub trait WinFile {
     fn win_file_id(&self) -> &WinFileId;
-    fn name(&self) -> &str;
-    fn hierarchy(&self) -> &str;
     fn stat(&self) -> &WinFileStat;
     fn size(&self, r: &RTransaction) -> Result<usize, VCError>;
 }

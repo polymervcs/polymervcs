@@ -22,8 +22,7 @@ pub fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Resul
 
             let working_new = WorkingWinFile {
                 win_file_id: working.win_file_id,
-                name: working.name.clone(),
-                hierarchy: working.hierarchy.clone(),
+                full: working.full.clone(),
                 stat,
                 entry: WorkingWinFileEntry(working.entry.0, WinFileEntry::File(bytes)),
             };

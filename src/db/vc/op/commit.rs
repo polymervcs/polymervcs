@@ -42,8 +42,7 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
         } else {
             new_files.push(CommittedWinFile { 
                 win_file_id: working.win_file_id, 
-                name: working.name.clone(), 
-                hierarchy: working.hierarchy.clone(), 
+                full: working.full.clone(), 
                 stat: working.stat.clone(), 
                 entry: match &working.entry.1 {
                     WinFileEntry::File(bytes) => {
