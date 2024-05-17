@@ -46,13 +46,4 @@ impl Branch {
     pub fn get_secondary_key_creation_time(&self) -> String {
         self.creation_time.to_rfc3339()
     }
-
-    pub fn new(time: DateTime<Utc>, parent_commit_id: Option<CommitId>, name: String) -> Self {
-        Self {
-            branch_id: BranchId::new(time),
-            parent_commit_id,
-            name,
-            creation_time: time,
-        }
-    }
 }

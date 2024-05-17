@@ -26,6 +26,7 @@ pub fn clean_up(db: &Database, file_name: String, delete: bool) -> Result<(), VC
         rw.insert(WorkingWinFile {
             win_file_id: WinFileId::new(now),
             full: file_name.clone(),
+            parent: committed.parent,
             stat: committed.stat,
             entry: WorkingWinFileEntry(WorkingType::Delete, entry),
         })?;

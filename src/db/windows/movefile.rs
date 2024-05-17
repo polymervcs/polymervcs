@@ -79,8 +79,6 @@ fn can_move<T, U>(stat: &WinFileStat, entry_src: &WinFileEntry<T>, entry_dst: &W
     match (entry_src, entry_dst) {
         (WinFileEntry::File(_), WinFileEntry::Directory) => return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)),
         (WinFileEntry::Directory, WinFileEntry::File(_)) => return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)),
-        _ => ()
-    }
-
-    Ok(())
+        _ => Ok(())
+    }    
 }

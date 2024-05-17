@@ -26,6 +26,7 @@ pub fn write_file(db: &Database, file_name: String, buffer: Bytes, offset: usize
                 let working_new = WorkingWinFile {
                     win_file_id: working.win_file_id,
                     full: working.full.clone(),
+                    parent: working.parent.clone(),
                     stat,
                     entry: WorkingWinFileEntry(working.entry.0, WinFileEntry::File(bytes)),
                 };

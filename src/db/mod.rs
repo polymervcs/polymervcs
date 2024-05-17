@@ -8,7 +8,7 @@ use self::vc::{blob::{Blob, BlobId}, committedwinfile::CommittedWinFile, winfile
 pub mod windows;
 pub mod vc;
 
-pub fn split_path<'a>(file_name: &'a String) -> Option<(&str, &str)> {
+pub fn split_path(file_name: &str) -> Option<(&str, &str)> {
     
     let index = match file_name.rfind('\\') {
         Some(index) => index,

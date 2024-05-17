@@ -24,10 +24,13 @@ pub struct WorkingWinFileEntry(pub WorkingType, pub WinFileEntry<BytesMut>);
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_full, unique),
+    secondary_key(get_secondary_key_parent, unique),
 )]
 pub struct WorkingWinFile {
     pub win_file_id: WinFileId,
     pub full: String,
+
+    pub parent: WinFileId,
 
     pub stat: WinFileStat,
     pub entry: WorkingWinFileEntry,
@@ -40,6 +43,10 @@ impl WorkingWinFile {
 
     pub fn get_secondary_key_full(&self) -> String {
         self.full
+    }
+
+    pub fn get_secondary_key_parent(&self) -> u128 {
+        self.parent.as_key()
     }
 }
 

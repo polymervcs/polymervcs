@@ -131,7 +131,12 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
 
     if let None = db.r_transaction()?.get().primary::<Branch>(BranchId::default().as_key())? {
         let rw = db.rw_transaction()?;
-        rw.insert(Branch::new(now, None, "Main".to_owned()))?;
+        rw.insert(Branch {
+            branch_id: BranchId::default(),
+            parent_commit_id: None,
+            name: "Main".to_owned(),
+            creation_time: now,
+        })?;
         rw.commit()?;
     }
 
@@ -150,7 +155,7 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
             workspace_id: WorkspaceId::default(),
             name: "Workspace".to_owned(),
             repository_id: RepositoryId::default(),
-            win_file_root_id: WinFileId::new(Utc::now()),
+            root_win_file_id: WinFileId::new(Utc::now()),
             working_branch_id: Some(BranchId::default()),
             working_commit_id: None,
         };

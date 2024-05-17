@@ -17,6 +17,8 @@ pub struct CommittedWinFile {
     pub win_file_id: WinFileId,
     pub full: String,
 
+    pub parent: WinFileId,
+
     pub stat: WinFileStat,
     pub entry: WinFileEntry<Vec<BlobId>>,
 }
