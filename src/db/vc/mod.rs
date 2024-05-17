@@ -10,5 +10,6 @@ pub mod winfilestat;
 pub mod workingwinfile;
 pub mod workspace;
 
+pub mod manytomany;
+pub mod onetomany;
 pub mod op;
-pub mod relationships;
