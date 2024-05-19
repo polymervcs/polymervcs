@@ -1,10 +1,11 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::commitwinfiles::CommitWinFiles, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::WinFileId, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError
 };
 
 use chrono::Utc;
 use native_db::{Database, DatabaseBuilder};
 use tokio::sync::broadcast::Sender;
+use winapi::um::winnt::FILE_ATTRIBUTE_DIRECTORY;
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
@@ -19,7 +20,6 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     builder.define::<Workspace>()?;
 
     builder.define::<BranchCommits>()?;
-    builder.define::<CommitWinFiles>()?;
     builder.define::<RepositoryBranches>()?;
     
     let db_path = "./vcdb";
@@ -151,17 +151,41 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
     }
 
     if let None = db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default().as_key())? {        
+        
+        let win_file_id = WinFileId::new(Utc::now());
+
+        let root = WorkingWinFile {
+            win_file_id,
+            full: "\\".to_owned(),
+            stat: WinFileStat {
+                attributes: FILE_ATTRIBUTE_DIRECTORY,
+                creation_time: now,
+                last_access_time: now,
+                last_write_time: now,
+                security_descriptor: SecurityDescriptor::default()
+            },
+            entry: WinFileEntry::Directory,
+        };
+
+        let root_ancestry = WorkingAncestries {
+            working_ancestries_id: WorkingAncestriesId::new(now),
+            parent_win_file_id: None,
+            win_file_id,
+        };
+        
         let workspace = Workspace {
             workspace_id: WorkspaceId::default(),
             name: "Workspace".to_owned(),
             repository_id: RepositoryId::default(),
-            root_win_file_id: WinFileId::new(Utc::now()),
+            root_win_file_id: win_file_id,
             working_branch_id: Some(BranchId::default()),
             working_commit_id: None,
         };
         
         let rw = db.rw_transaction()?;
-        rw.insert(workspace.clone())?;
+        rw.insert(root)?;
+        rw.insert(root_ancestry)?;
+        rw.insert(workspace)?;
         rw.commit()?;
     };
 

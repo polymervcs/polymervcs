@@ -1,11 +1,11 @@
 use bytes::BytesMut;
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use dokan::CreateFileInfo;
 use dokan_sys::win32::*;
-use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transaction::{RTransaction, RwTransaction}, *};
+use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transaction::RTransaction, Database};
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-use crate::{db::{split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}, workspace::{Workspace, WorkspaceId}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::{split_path, update_working_ancestry, vc::{commit::Commit, committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}, workspace::{Workspace, WorkspaceId}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 enum ReadResult {
     Supercede,
@@ -40,7 +40,7 @@ pub fn create_file(
             return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
         };
 
-        if let (Some(existing_child), Some(_)) = get_existing_child::<WorkingWinFile, _>(&r, &full[..], WorkingWinFileKey::get_secondary_key_full)? {
+        if let (Some(existing_child), Some(_)) = get_working(&r, &full[..])? {
             match read_existing_child::<WorkingWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.entry.1, existing_child.stat.attributes)? {
                 ReadResult::Supercede => {
                     let mut new_child = existing_child.clone();
@@ -101,7 +101,7 @@ pub fn create_file(
                 requester_token,
                 false,
             )
-        }   
+        }
     } else {
         if create_disposition == FILE_OPEN || create_disposition == FILE_OPEN_IF {
             if create_options & FILE_NON_DIRECTORY_FILE > 0 {
@@ -148,7 +148,6 @@ fn create_new(
     rw.insert(WorkingWinFile {
         win_file_id: WinFileId::new(creation_time),
         full: file_name.to_owned(),
-        parent,
         stat: WinFileStat {
             attributes,
             creation_time: creation_time,
@@ -157,8 +156,8 @@ fn create_new(
             security_descriptor,
         },
         entry: match is_dir {
-            true => WorkingWinFileEntry(WorkingType::Add, WinFileEntry::Directory),
-            false => WorkingWinFileEntry(WorkingType::Add,WinFileEntry::File(BytesMut::new())),
+            true => WorkingWinFileEntry(WinFileEntry::Directory),
+            false => WorkingWinFileEntry(WinFileEntry::File(BytesMut::new())),
         },
     })?;
     rw.commit()?;
@@ -179,6 +178,27 @@ fn get_existing_child<T: Input, U: KeyDefinition<DatabaseSecondaryKeyOptions>>(r
 
     Ok((existing_child, existing_child_win_file))
 }
+
+fn get_working(r: &RTransaction, full: &str) -> Result<Option<WorkingWinFile>, VCError> {
+    r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, full)?;
+}
+
+fn get_committed(r: &RTransaction, full: &str) -> Result<Option<WorkingWinFile>, VCError> {
+    let workspace = r.get().primary::<Workspace>(WorkspaceId::default().as_key())?.unwrap();
+    let Some(working_commit_id) = workspace.working_commit_id else {
+        return Ok(None)
+    };
+
+    let Some(working_commit) = r.get().primary::<Commit>(working_commit_id)? else {
+        return Ok(None)
+    };
+    
+    let root_win_file = r.get().primary::<CommittedWinFile>(working_commit.root_win_file_id)?.unwrap() else {
+        return Ok(None)
+    };
+
+    r.scan().primary::<Ancestries>(AncestriesKey::)
+} 
 
 fn read_existing_child<T: Input + Clone, U>(
     desired_access: ACCESS_MASK,
@@ -243,31 +263,4 @@ fn read_existing_child<T: Input + Clone, U>(
             };
         }
     };
-}
-
-fn update_working_ancestry(rw: &RwTransaction, file_name: &str, attributes: u32, security_descriptor: String, now: DateTime<Utc>) -> Result<WinFileId, VCError> {
-    let full = file_name.clone();
-    if let Some((parent, _)) = split_path(file_name) {
-        
-        if let Some(working) = rw.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, parent)? {
-            return Ok(working.win_file_id);
-        }
-
-        let parent = update_working_ancestry(rw, parent, attributes, security_descriptor, now)?;
-        rw.insert(WorkingWinFile {
-            win_file_id: WinFileId::new(now),
-            full: full.to_owned(),
-            parent,
-            stat: WinFileStat {
-                attributes,
-                creation_time: now,
-                last_access_time: now,
-                last_write_time: now,
-                security_descriptor,
-            },
-            entry: WorkingWinFileEntry(WorkingType::Change, WinFileEntry::Directory)
-        })?;
-    }
-
-    Err(VCError::VFSError(STATUS_ACCESS_DENIED))
 }

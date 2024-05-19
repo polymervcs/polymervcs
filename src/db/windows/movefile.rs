@@ -33,7 +33,7 @@ fn move_win_file(r: &RTransaction, rw: &RwTransaction, now: DateTime<Utc>, file_
         }
         (working_src, false)
     } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &full[..])? {
-        (to_working(&committed, WorkingType::Move, r)?, true)
+        (to_working(&committed, r, now)?, true)
     } else {
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     };

@@ -20,8 +20,7 @@ impl WorkspaceId {
     }
 
     pub fn as_key(&self) -> u128 {
-        //self.0.as_u128()
-        0u128
+        self.0.as_u128()
     }
 }
 

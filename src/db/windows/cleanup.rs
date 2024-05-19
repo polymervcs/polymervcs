@@ -1,37 +1,33 @@
-use bytes::BytesMut;
-use chrono::Utc;
-use native_db::Database;
+use chrono::{DateTime, Utc};
+use native_db::{transaction::RwTransaction, Database};
 
-use crate::{db::vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::{WinFileEntry, WinFileId}, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}}, vcerror::VCError};
+use crate::{db::{get_committed_from_file_name, get_working_from_file_name, vc::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, winfile::WinFileEntry, workingwinfile::WorkingWinFile}}, vcerror::VCError};
 
 pub fn clean_up(db: &Database, file_name: String, delete: bool) -> Result<(), VCError> {
     if !delete { return Ok(()) }
-    
-    let r = db.r_transaction()?;
-    if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let mut working_new = working.clone();
-        working_new.entry.0 = WorkingType::Delete;
-        
-        let rw = db.rw_transaction()?;
-        rw.update(working, working_new)?;
-        rw.commit()?;
-    } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let now = Utc::now();
-        let entry = match committed.entry {
-            WinFileEntry::File(_) => WinFileEntry::File(BytesMut::new()),
-            WinFileEntry::Directory => WinFileEntry::Directory,
-        };
 
-        let rw = db.rw_transaction()?;
-        rw.insert(WorkingWinFile {
-            win_file_id: WinFileId::new(now),
-            full: file_name.clone(),
-            parent: committed.parent,
-            stat: committed.stat,
-            entry: WorkingWinFileEntry(WorkingType::Delete, entry),
-        })?;
-        rw.commit()?;
+    let now = Utc::now();
+    let rw = db.rw_transaction()?;
+    if let Some((working, working_ancestry)) = get_working_from_file_name(db, &file_name[..])? {
+        update_working_ancestry(&rw, &working, &working_ancestry, now)?;
+    } else if let Some((committed, ancestry)) = get_committed_from_file_name(db, &file_name[..])? {
+        
     }
+    rw.commit()?;
 
     Ok(())
+}
+
+fn update_working_ancestry(rw: &RwTransaction, working: &WorkingWinFile, working_ancestry: &WorkingAncestries, now: DateTime<Utc>) -> Result<(), VCError> {
+    match &working.entry.0 {
+        WinFileEntry::File(_) => {
+            rw.remove(working_ancestry)?;
+            rw.remove(working)?;
+            Ok(())
+        },
+        WinFileEntry::Directory => {
+
+            Ok(())
+        },
+    }    
 }

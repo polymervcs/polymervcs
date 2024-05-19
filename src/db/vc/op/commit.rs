@@ -3,7 +3,7 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Database;
 
-use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, manytomany::commitwinfiles::{CommitWinFiles, CommitWinFilesId, CommitWinFilesKey}, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::{WorkingType, WorkingWinFile}, workspace::{self, Workspace, WorkspaceId}}, vcerror::VCError};
+use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, manytomany::{ancestries::Ancestries, workingancestries::WorkingAncestries}, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
 pub fn commit(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
@@ -28,35 +28,41 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
 
 
     let mut new_files = Vec::with_capacity(r.len().primary::<WorkingWinFile>()? as usize);
+    let mut new_ancestries = Vec::with_capacity(r.len().primary::<WorkingAncestries>()? as usize);
     let mut new_blobs = Vec::<Blob>::new();
     
-    for working in r.scan().primary::<WorkingWinFile>()?.all() {
-        if &working.entry.0 != &WorkingType::Delete {
-            new_files.push(CommittedWinFile { 
-                win_file_id: working.win_file_id, 
-                full: working.full.clone(),
-                parent: working.parent.clone(),
-                stat: working.stat.clone(), 
-                entry: match &working.entry.1 {
-                    WinFileEntry::File(bytes) => {
-                        let mut file_hashes = Vec::new();
-                        for blob in to_blobs(bytes, &blob_size) {
-                            file_hashes.push(blob.blob_id);
-                            
-                            if r.get().primary::<Blob>(blob.get_primary_key())?.is_none() {
-                                new_blobs.push(blob);
-                            }                
-                        }
-                        WinFileEntry::File(file_hashes)
-                    },
-                    WinFileEntry::Directory => WinFileEntry::Directory,
-                },
-            });            
-        }        
-    }
-
     let creation_time = Utc::now();
     let commit_id = CommitId::new(creation_time);
+
+    for working in r.scan().primary::<WorkingWinFile>()?.all() {
+        new_files.push(CommittedWinFile { 
+            win_file_id: working.win_file_id, 
+            full: working.full.clone(),
+            stat: working.stat.clone(), 
+            entry: match &working.entry.1 {
+                WinFileEntry::File(bytes) => {
+                    let mut file_hashes = Vec::new();
+                    for blob in to_blobs(bytes, &blob_size) {
+                        file_hashes.push(blob.blob_id);
+                        
+                        if r.get().primary::<Blob>(blob.get_primary_key())?.is_none() {
+                            new_blobs.push(blob);
+                        }                
+                    }
+                    WinFileEntry::File(file_hashes)
+                },
+                WinFileEntry::Directory => WinFileEntry::Directory,
+            },
+        });     
+    }
+
+    for working in r.scan().primary::<WorkingAncestries>()?.All() {
+        new_ancestries.push(Ancestries {
+            parent_child_win_file_id: working.parent_child_win_file_id,
+            parent_win_file_id: working.parent_win_file_id,
+            child_win_file_id: working.child_win_file_id,            
+        }); 
+    }
     
     let rw = db.rw_transaction()?;{
         rw.insert(Commit {
@@ -69,9 +75,11 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
             branch_id: working_branch_id,
             commit_id,
         })?;
-        
         for file in new_files {
             rw.insert(file)?;
+        }
+        for ancestry in new_ancestries {
+            rw.insert(ancestry)?;
         }
         for blob in new_blobs {
             rw.insert(blob)?;
