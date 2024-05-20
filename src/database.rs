@@ -136,7 +136,7 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
         rw.commit()?;
     };
 
-    if let None = db.r_transaction()?.get().primary::<Branch>(BranchId::default().as_key())? {
+    if let None = db.r_transaction()?.get().primary::<Branch>(BranchId::default().0)? {
         let rw = db.rw_transaction()?;
         rw.insert(Branch {
             branch_id: BranchId::default(),
