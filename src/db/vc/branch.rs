@@ -18,10 +18,6 @@ impl BranchId {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         BranchId(Uuid::new_v7(timestamp))
     }
-
-    pub fn as_key(&self) -> u128 {
-        self.0.as_u128()
-    }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
@@ -39,8 +35,8 @@ pub struct Branch {
 }
 
 impl Branch {
-    pub fn get_primary_key(&self) -> u128 {
-        self.branch_id.as_key()
+    pub fn get_primary_key(&self) -> Uuid {
+        self.branch_id.0
     }
 
     pub fn get_secondary_key_creation_time(&self) -> DateTime<Utc> {

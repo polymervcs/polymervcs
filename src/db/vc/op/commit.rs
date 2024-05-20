@@ -22,7 +22,7 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
         return Err(VCError::CommitError("Working Branch ID does not exist".to_owned()));
     };      
 
-    let Some(_branch) = r.get().primary::<Branch>(working_branch_id.as_key())? else {
+    let Some(_branch) = r.get().primary::<Branch>(working_branch_id.0)? else {
         return Err(VCError::CommitError("Working Branch does not exist".to_owned()));
     };
 

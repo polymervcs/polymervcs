@@ -14,10 +14,6 @@ impl WorkingAncestriesId {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         WorkingAncestriesId(Uuid::new_v7(timestamp))
     }
-
-    pub fn as_key(&self) -> u128 {
-        self.0.as_u128()
-    }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
@@ -36,8 +32,8 @@ pub struct WorkingAncestries {
 }
 
 impl WorkingAncestries {
-    pub fn get_primary_key(&self) -> u128 {
-        self.working_ancestries_id.as_key()
+    pub fn get_primary_key(&self) -> Uuid {
+        self.working_ancestries_id.0
     }
 
     pub fn get_secondary_key_parent_win_file_id(&self) -> Uuid {
