@@ -34,8 +34,8 @@ fn main(){
 }
 
 pub fn init_dokan_and_block(tx: Sender<AppMessage>, mount_point: &str) {    
-    fs::remove_dir_all(mount_point);
-    fs::create_dir(mount_point);
+    let _ = fs::remove_dir_all(mount_point);
+    let _ = fs::create_dir(mount_point);
     let mount_point = U16CString::from_str(mount_point).unwrap();
     let mount_options = MountOptions {
         single_thread: false,

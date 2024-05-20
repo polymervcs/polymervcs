@@ -4,7 +4,6 @@ use winapi::um::errhandlingapi::GetLastError;
 use crate::vcerror::VCError;
 
 pub mod acl;
-pub mod attributes;
 pub mod dbfshandler;
 pub mod readfilebuffer;
 pub mod securitydescriptor;

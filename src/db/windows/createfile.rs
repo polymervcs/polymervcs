@@ -5,7 +5,7 @@ use dokan_sys::win32::*;
 use native_db::Database;
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-use crate::{db::{create_working_ancestry, get_committed_from_file_name, get_working_from_file_name, split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::{create_working_ancestry, get_committed_from_file_name, get_working_from_file_name, split_path, vc::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 enum ReadResult {
     Supercede,

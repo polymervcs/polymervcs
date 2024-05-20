@@ -1,14 +1,12 @@
-use chrono::{DateTime, Utc};
-use native_db::{transaction::RwTransaction, Database};
+use chrono::Utc;
+use native_db::Database;
 use winapi::{shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_INVALID}, um::winnt::FILE_ATTRIBUTE_READONLY};
 
-use crate::{db::{get_committed_from_file_name, get_committed_from_file_name_rw, get_working_from_file_name, get_working_from_file_name_rw, split_path, to_working, vc::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, winfile::WinFileEntry, winfilestat::WinFileStat, workingwinfile::WorkingWinFile}}, vcerror::VCError};
+use crate::{db::{get_committed_from_file_name, get_working_from_file_name, split_path, to_working, vc::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, winfile::WinFileEntry, winfilestat::WinFileStat}}, vcerror::VCError};
 
 pub fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
     // seems to be called individually by dokan for each child individually?
     // don't have to worry about moving children?
-
-    let now = Utc::now();
 
     let r = db.r_transaction()?;
     
@@ -25,7 +23,7 @@ pub fn move_file(db: &Database, file_name: String, new_file_name: String, replac
     // get or premtively create dest working file 
     let (working_src, working_ancestry_src) = if let Some((working_src, working_ancestry_src)) = get_working_from_file_name(&r, &full[..])? {
         (working_src, working_ancestry_src)
-    } else if let Some((committed, committed_ancestry)) = get_committed_from_file_name(&r, &full[..])? {
+    } else if let Some((committed, _)) = get_committed_from_file_name(&r, &full[..])? {
         let now = Utc::now();
         let working = to_working(&r, &committed, now)?;
         let working_ancestry = WorkingAncestries {

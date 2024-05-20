@@ -2,7 +2,7 @@ use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST};
 
-use crate::{db::{get_working_from_file_name, vc::{winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}}}, vcerror::VCError};
+use crate::{db::{get_working_from_file_name, vc::{winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}}}, vcerror::VCError};
 
 pub fn set_allocation_size(db: &Database, file_name: String, size: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;

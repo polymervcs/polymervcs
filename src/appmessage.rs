@@ -2,9 +2,9 @@ use std::sync::Arc;
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{FileInfo, FindData, FindStreamData, OperationResult};
+use dokan::{FileInfo, FindData};
 use tokio::sync::oneshot;
-use winapi::um::winnt::{self, ACCESS_MASK};
+use winapi::um::winnt::ACCESS_MASK;
 
 use crate::{dbfs::windows::{readfilebuffer::ReadFileBuffer, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 

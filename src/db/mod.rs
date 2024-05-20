@@ -76,28 +76,6 @@ pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str) -> Result
     Ok(Some((committed, ancestry)))
 }
 
-pub fn get_committed_from_file_name_rw(rw: &RwTransaction, file_name: &str) -> Result<Option<(CommittedWinFile, Ancestries)>, VCError> {
-    let workspace = rw.get().primary::<Workspace>(WorkspaceId::default().0)?.unwrap();
-    let Some(working_commit_id) = workspace.working_commit_id else {
-        return Ok(None)
-    };
-
-    let Some(working_commit) = rw.get().primary::<Commit>(working_commit_id.0)? else {
-        return Ok(None)
-    };
-
-    let ancestries_key = Ancestries::get_root_full_key(&working_commit.root_win_file_id, &file_name[..]);
-    let Some(ancestry) = rw.get().secondary::<Ancestries>(AncestriesKey::get_secondary_key_root_full_id, ancestries_key)? else {
-        return Ok(None);
-    };
-
-    let Some(committed) = rw.get().primary::<CommittedWinFile>(ancestry.win_file_id.0)? else {
-        return Ok(None)
-    };
-
-    Ok(Some((committed, ancestry)))
-}
-
 pub fn split_path(file_name: &str) -> Option<(&str, &str)> {
     let index = match file_name.rfind('\\') {
         Some(index) => index,
@@ -177,7 +155,7 @@ fn create_working_ancestry(rw: &RwTransaction, file_name: &str, attributes: u32,
         parent_win_file_id: Some(parent_win_file_id),
         win_file_id,
         full_path: file_name.to_owned(),
-    });
+    })?;
     
     Ok(Some(win_file_id))
 }

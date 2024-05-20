@@ -1,7 +1,5 @@
 use std::os::windows::io::{AsRawHandle, OwnedHandle, RawHandle};
 
-use winapi::shared::ntdef::HANDLE;
-
 #[derive(Debug)]
 pub struct RequesterToken{
     handle: OwnedHandle,

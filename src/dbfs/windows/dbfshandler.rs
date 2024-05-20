@@ -1,12 +1,12 @@
-use std::{borrow::Borrow, env, fs, os::windows::io::{AsHandle, AsRawHandle}, ptr, sync::Arc};
+use std::{env, sync::Arc};
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use dokan::{CreateFileInfo, FileInfo, FileSystemHandler, FileSystemMounter, FindData, MountFlags, MountOptions, OperationInfo, OperationResult, VolumeInfo};
+use dokan::{CreateFileInfo, FileInfo, FileSystemHandler, OperationInfo, VolumeInfo};
 use tokio::sync::{broadcast::Sender, oneshot};
-use widestring::{U16CString, UCString};
+use widestring::U16CString;
 
-use winapi::{shared::{ntdef::{self, NTSTATUS}, ntstatus::STATUS_INVALID_DEVICE_STATE}, um::{securitybaseapi::CreatePrivateObjectSecurity, winnt}};
+use winapi::{shared::ntdef::NTSTATUS, um::winnt};
 
 use crate::{
 	appmessage::AppMessage,
@@ -19,14 +19,12 @@ use super::{readfilebuffer::ReadFileBuffer, requestertoken::RequesterToken, secu
 #[derive(Debug)]
 pub struct DbFsHandler {
 	tx: Sender<AppMessage>,
-	root_security_desc: SecurityDescriptor,
 }
 
 impl DbFsHandler {
 	pub fn new(tx: Sender<AppMessage>) -> Result<Self, VCError> {						
 		Ok(Self {
 			tx,
-			root_security_desc: SecurityDescriptor::default()?,
 		})
 	}
 }
@@ -148,8 +146,8 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		file_name: &widestring::U16CStr,
 		offset: i64,
 		buffer: &[u8],
-		info: &dokan::OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
+		_info: &dokan::OperationInfo<'c, 'h, Self>,
+		_context: &'c Self::Context,
 	) -> dokan::OperationResult<u32> {
 		let (response_tx, response_rx) = oneshot::channel();
 		self.tx.send(AppMessage::WriteFile {
@@ -193,8 +191,8 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		&'h self,
 		file_name: &widestring::U16CStr,
 		mut fill_find_data: impl FnMut(&dokan::FindData) -> dokan::FillDataResult,
-		info: &dokan::OperationInfo<'c, 'h, Self>,
-		context: &'c Self::Context,
+		_info: &dokan::OperationInfo<'c, 'h, Self>,
+		_context: &'c Self::Context,
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
