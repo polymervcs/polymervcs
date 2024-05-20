@@ -1,5 +1,7 @@
+use std::fs;
+
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}, workspace::{Workspace, WorkspaceId}}, windows::*}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::{ancestries::Ancestries, workingancestries::{WorkingAncestries, WorkingAncestriesId}}, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}, workspace::{Workspace, WorkspaceId}}, windows::*}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError
 };
 
 use chrono::Utc;
@@ -11,6 +13,12 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     builder.set_cache_size(256 * 1024 * 1024);
     
+    builder.define::<Ancestries>()?;
+    builder.define::<WorkingAncestries>()?;
+
+    builder.define::<BranchCommits>()?;
+    builder.define::<RepositoryBranches>()?;
+
     builder.define::<Blob>()?;
     builder.define::<Branch>()?;
     builder.define::<Commit>()?;
@@ -18,11 +26,10 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     builder.define::<Repository>()?;
     builder.define::<WorkingWinFile>()?;
     builder.define::<Workspace>()?;
-
-    builder.define::<BranchCommits>()?;
-    builder.define::<RepositoryBranches>()?;
     
     let db_path = "./vcdb";
+
+    let _ = fs::remove_file(&db_path);
 
     let db = match builder.open(&db_path) {
         Ok(db) => db,

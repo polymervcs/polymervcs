@@ -12,7 +12,7 @@ use super::{winfile::{WinFile, WinFileEntry, WinFileId}, winfilestat::WinFileSta
 pub struct WorkingWinFileEntry(pub WinFileEntry<BytesMut>);
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 5, version = 1)]
+#[native_model(id = 9, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
 )]

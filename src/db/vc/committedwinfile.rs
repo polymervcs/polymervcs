@@ -9,7 +9,7 @@ use crate::vcerror::VCError;
 use super::{blob::{Blob, BlobId}, winfile::{WinFile, WinFileEntry, WinFileId}, winfilestat::WinFileStat};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 3, version = 1)]
+#[native_model(id = 7, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
 )]

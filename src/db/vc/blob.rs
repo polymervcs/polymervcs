@@ -17,7 +17,7 @@ impl BlobId {
 }
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Debug)]
-#[native_model(id = 0, version = 1)]
+#[native_model(id = 4, version = 1)]
 #[native_db(primary_key(get_primary_key))]
 pub struct Blob {
     pub blob_id: BlobId,

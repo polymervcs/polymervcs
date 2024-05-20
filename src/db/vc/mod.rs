@@ -3,7 +3,6 @@ pub mod blobsize;
 pub mod branch;
 pub mod commit;
 pub mod committedwinfile;
-pub mod filedata;
 pub mod repository;
 pub mod winfile;
 pub mod winfilestat;
