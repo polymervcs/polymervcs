@@ -137,8 +137,23 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			offset: offset
 		}).unwrap();
 
-		let bytes = response_rx.blocking_recv().unwrap().unwrap();
-		Ok(bytes as u32)
+		return match response_rx.blocking_recv().unwrap() {
+			Ok(bytes) => Ok(bytes as u32),
+			Err(err) => match err {
+				VCError::CommitError(err) => {
+					eprint!("{}", err);
+					panic!()
+				},
+				VCError::DatabaseError(err) => {
+					eprint!("{}", err);
+					panic!()
+				},
+				VCError::VFSError(err) => {
+					eprint!("{}", err);
+					Err(err)
+				},
+			}
+		}
 	}
 
     fn write_file(
@@ -157,8 +172,23 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			offset: offset as usize
 		}).unwrap();
 
-		let len = response_rx.blocking_recv().unwrap().unwrap();
-		Ok(len as u32)
+		return match response_rx.blocking_recv().unwrap() {
+			Ok(len) => Ok(len as u32),
+			Err(err) => match err {
+				VCError::CommitError(err) => {
+					eprint!("{}", err);
+					panic!()
+				},
+				VCError::DatabaseError(err) => {
+					eprint!("{}", err);
+					panic!()
+				},
+				VCError::VFSError(err) => {
+					eprint!("{}", err);
+					Err(err)
+				},
+			}
+		}
 	}
 
     fn flush_file_buffers(
@@ -183,8 +213,23 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			path: file_name.to_string().unwrap()
 		}).unwrap();
 
-		let file_info = response_rx.blocking_recv().unwrap().unwrap();
-		Ok(file_info)
+		return match response_rx.blocking_recv().unwrap() {
+			Ok(file_info) => Ok(file_info),
+			Err(err) => match err {
+				VCError::CommitError(err) => {
+					eprint!("{}", err);
+					panic!()
+				},
+				VCError::DatabaseError(err) => {
+					eprint!("{}", err);
+					panic!()
+				},
+				VCError::VFSError(err) => {
+					eprint!("{}", err);
+					Err(err)
+				},
+			}
+		}
 	}
 
     fn find_files(

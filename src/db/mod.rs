@@ -22,10 +22,10 @@ pub fn get_working(r: &RTransaction, win_file_id: &WinFileId) -> Result<Option<(
 
 pub fn get_working_from_file_name(r: &RTransaction, file_name: &str) -> Result<Option<(WorkingWinFile, WorkingAncestries)>, VCError> {
     let Some(working_ancestry) = r.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_full_path, &file_name[..])? else {
-        return Ok(None)
+        return Ok(None);
     };
     let Some(working) = r.get().primary::<WorkingWinFile>(working_ancestry.win_file_id.0)? else {
-        return Ok(None)
+        return Ok(None);
     };    
 
     Ok(Some((working, working_ancestry)))

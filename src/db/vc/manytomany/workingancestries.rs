@@ -25,7 +25,7 @@ impl WorkingAncestriesId {
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_parent_win_file_id),
-    secondary_key(get_secondary_key_full_path),
+    secondary_key(get_secondary_key_full_path, unique),
     secondary_key(get_secondary_key_win_file_id, unique),
 )]
 pub struct WorkingAncestries {
