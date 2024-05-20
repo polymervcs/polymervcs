@@ -5,11 +5,20 @@ use widestring::U16CString;
 use crate::{db::{file_name, get_committed, get_committed_from_file_name, get_working, get_working_from_file_name, vc::{committedwinfile::CommittedWinFile, manytomany::{ancestries::Ancestries, workingancestries::{WorkingAncestries, WorkingAncestriesKey}}, winfile::WinFileEntry, winfilestat::WinFileStat, workingwinfile::WorkingWinFile}}, vcerror::VCError};
 
 pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCError> {
-   
     let mut find_data = Vec::new();
+
+    if file_name.len() <= 0 {
+        return Ok(find_data)
+    }
+    
     let r = db.r_transaction()?;
     if let Some((_, working_ancestry)) = get_working_from_file_name(&r, &file_name[..])? {
-        for child in r.scan().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_parent_win_file_id)?.start_with(working_ancestry.get_parent_win_file_id().0) {
+        let children = r.scan().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_parent_win_file_id)?
+            .start_with(working_ancestry.get_parent_win_file_id().0)
+            .filter(|c| c.full_path != &file_name[..])
+            .collect::<Vec<_>>();
+        
+        for child in children {
             if let Some((working, working_ancestries)) = get_working(&r, &child.win_file_id)? {
                 find_working(&mut find_data, &working, &working_ancestries);
             } else if let Some((committed, committed_ancestry)) = get_committed(&r, &child.win_file_id)? {
