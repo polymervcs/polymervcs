@@ -4,10 +4,10 @@ use crate::{appmessage::AppMessage, vcerror::VCError};
 
 use atomic_take::AtomicTake;
 use tokio::sync::{broadcast::Sender, oneshot};
-use tray_item::TrayItem;
+use tray_item::{IconSource, TrayItem};
 
 pub async fn init(tx: Sender<AppMessage>) {    
-    let mut tray = TrayItem::new("Version Control", "systray").unwrap();
+    let mut tray = TrayItem::new("Version Control", IconSource::Resource("systray")).unwrap();
 
     let inner_tx = tx.clone();
     tray.add_menu_item(
