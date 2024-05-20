@@ -10,10 +10,10 @@ pub mod windows;
 pub mod vc;
 
 pub fn get_working(r: &RTransaction, win_file_id: &WinFileId) -> Result<Option<(WorkingWinFile, WorkingAncestries)>, VCError> {
-    let Some(working) = r.get().primary::<WorkingWinFile>(win_file_id.as_key())? else {
+    let Some(working) = r.get().primary::<WorkingWinFile>(win_file_id.0)? else {
         return Ok(None)
     };
-    let Some(working_ancestry) = r.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_win_file_id, win_file_id.as_key())? else {
+    let Some(working_ancestry) = r.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_win_file_id, win_file_id.0)? else {
         return Ok(None)
     };
 
@@ -24,7 +24,7 @@ pub fn get_working_from_file_name(r: &RTransaction, file_name: &str) -> Result<O
     let Some(working_ancestry) = r.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_full_path, &file_name[..])? else {
         return Ok(None)
     };
-    let Some(working) = r.get().primary::<WorkingWinFile>(working_ancestry.win_file_id.as_key())? else {
+    let Some(working) = r.get().primary::<WorkingWinFile>(working_ancestry.win_file_id.0)? else {
         return Ok(None)
     };    
 
@@ -35,7 +35,7 @@ pub fn get_working_from_file_name_rw(rw: &RwTransaction, file_name: &str) -> Res
     let Some(working_ancestry) = rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_full_path, &file_name[..])? else {
         return Ok(None)
     };
-    let Some(working) = rw.get().primary::<WorkingWinFile>(working_ancestry.win_file_id.as_key())? else {
+    let Some(working) = rw.get().primary::<WorkingWinFile>(working_ancestry.win_file_id.0)? else {
         return Ok(None)
     };    
 
@@ -43,11 +43,11 @@ pub fn get_working_from_file_name_rw(rw: &RwTransaction, file_name: &str) -> Res
 }
 
 pub fn get_committed(r: &RTransaction, win_file_id: &WinFileId) -> Result<Option<(CommittedWinFile, Ancestries)>, VCError> {
-    let Some(committed) = r.get().primary::<CommittedWinFile>(win_file_id.as_key())? else {
+    let Some(committed) = r.get().primary::<CommittedWinFile>(win_file_id.0)? else {
         return Ok(None);
     };
 
-    let Some(ancestry) = r.get().secondary::<Ancestries>(AncestriesKey::get_secondary_key_win_file_id, committed.win_file_id.as_key())? else {
+    let Some(ancestry) = r.get().secondary::<Ancestries>(AncestriesKey::get_secondary_key_win_file_id, committed.win_file_id.0)? else {
         return Ok(None);
     };
 
@@ -55,12 +55,12 @@ pub fn get_committed(r: &RTransaction, win_file_id: &WinFileId) -> Result<Option
 } 
 
 pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str) -> Result<Option<(CommittedWinFile, Ancestries)>, VCError> {
-    let workspace = r.get().primary::<Workspace>(WorkspaceId::default().as_key())?.unwrap();
+    let workspace = r.get().primary::<Workspace>(WorkspaceId::default().0)?.unwrap();
     let Some(working_commit_id) = workspace.working_commit_id else {
         return Ok(None)
     };
 
-    let Some(working_commit) = r.get().primary::<Commit>(working_commit_id.as_key())? else {
+    let Some(working_commit) = r.get().primary::<Commit>(working_commit_id.0)? else {
         return Ok(None)
     };
 
@@ -69,7 +69,7 @@ pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str) -> Result
         return Ok(None);
     };
 
-    let Some(committed) = r.get().primary::<CommittedWinFile>(ancestry.win_file_id.as_key())? else {
+    let Some(committed) = r.get().primary::<CommittedWinFile>(ancestry.win_file_id.0)? else {
         return Ok(None)
     };
 
@@ -77,12 +77,12 @@ pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str) -> Result
 }
 
 pub fn get_committed_from_file_name_rw(rw: &RwTransaction, file_name: &str) -> Result<Option<(CommittedWinFile, Ancestries)>, VCError> {
-    let workspace = rw.get().primary::<Workspace>(WorkspaceId::default().as_key())?.unwrap();
+    let workspace = rw.get().primary::<Workspace>(WorkspaceId::default().0)?.unwrap();
     let Some(working_commit_id) = workspace.working_commit_id else {
         return Ok(None)
     };
 
-    let Some(working_commit) = rw.get().primary::<Commit>(working_commit_id.as_key())? else {
+    let Some(working_commit) = rw.get().primary::<Commit>(working_commit_id.0)? else {
         return Ok(None)
     };
 
@@ -91,7 +91,7 @@ pub fn get_committed_from_file_name_rw(rw: &RwTransaction, file_name: &str) -> R
         return Ok(None);
     };
 
-    let Some(committed) = rw.get().primary::<CommittedWinFile>(ancestry.win_file_id.as_key())? else {
+    let Some(committed) = rw.get().primary::<CommittedWinFile>(ancestry.win_file_id.0)? else {
         return Ok(None)
     };
 
@@ -119,7 +119,7 @@ pub fn file_name(full_path: &str) -> &str {
 pub fn is_root(db: &Database, win_file_id: &WinFileId) -> Result<bool, VCError> {
     let r = db.r_transaction()?;
 
-    let Some(workspace) = r.get().primary::<Workspace>(WorkspaceId::default().as_key())? else {
+    let Some(workspace) = r.get().primary::<Workspace>(WorkspaceId::default().0)? else {
         return Err(VCError::CommitError("Active Workspace does not exist".to_owned()));
     };
     
@@ -184,7 +184,7 @@ fn create_working_ancestry(rw: &RwTransaction, file_name: &str, attributes: u32,
 
 fn has_children(r: &RTransaction, win_file_id: &WinFileId) -> Result<bool, VCError> {
     let has_children = r.scan().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_parent_win_file_id)?
-        .start_with(win_file_id.as_key())
+        .start_with(win_file_id.0)
         .peekable()
         .peek()
         .is_some();

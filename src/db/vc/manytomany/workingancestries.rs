@@ -40,10 +40,10 @@ impl WorkingAncestries {
         self.working_ancestries_id.as_key()
     }
 
-    pub fn get_secondary_key_parent_win_file_id(&self) -> u128 {
+    pub fn get_secondary_key_parent_win_file_id(&self) -> Uuid {
         match self.parent_win_file_id {
-            Some(parent_win_file_id) => parent_win_file_id.as_key(),
-            None => 0u128,
+            Some(parent_win_file_id) => parent_win_file_id.0,
+            None => Uuid::from_u128(0u128),
         }
     } 
 
@@ -51,8 +51,8 @@ impl WorkingAncestries {
         &self.full_path
     }
 
-    pub fn get_secondary_key_win_file_id(&self) -> u128 {
-        self.win_file_id.as_key()
+    pub fn get_secondary_key_win_file_id(&self) -> Uuid {
+        self.win_file_id.0
     }
 
     pub fn get_parent_win_file_id(&self) -> WinFileId {

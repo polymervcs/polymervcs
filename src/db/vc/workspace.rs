@@ -7,7 +7,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 use super::{branch::BranchId, commit::CommitId, repository::RepositoryId, winfile::WinFileId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-pub struct WorkspaceId(Uuid);
+pub struct WorkspaceId(pub Uuid);
 
 impl WorkspaceId {
     pub fn default() -> Self {
@@ -17,10 +17,6 @@ impl WorkspaceId {
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         WorkspaceId(Uuid::new_v7(timestamp))
-    }
-
-    pub fn as_key(&self) -> u128 {
-        self.0.as_u128()
     }
 }
 
@@ -40,8 +36,8 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn get_primary_key(&self) -> u128 {
-        self.workspace_id.as_key()
+    pub fn get_primary_key(&self) -> Uuid {
+        self.workspace_id.0
     }
 
     pub fn get_secondary_key_name(&self) -> &String {

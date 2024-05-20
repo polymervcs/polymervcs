@@ -19,7 +19,7 @@ pub fn get_file_info(db: &Database, file_name: String) -> Result<FileInfo, VCErr
 
 fn file_info<T: Input + WinFile>(r: &RTransaction, file: T) -> Result<FileInfo, VCError> {
     let file_size = file.size(r)?;
-    let file_index = file.win_file_id().as_key() as u64;
+    let file_index = file.win_file_id().0.to_u128_le() as u64;
     let stat = &file.stat();
     
     return Ok(FileInfo {

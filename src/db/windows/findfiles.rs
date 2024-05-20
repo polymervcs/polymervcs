@@ -9,7 +9,7 @@ pub fn find_files(db: &Database, file_name: String) -> Result<Vec<FindData>, VCE
     let mut find_data = Vec::new();
     let r = db.r_transaction()?;
     if let Some((_, working_ancestry)) = get_working_from_file_name(&r, &file_name[..])? {
-        for child in r.scan().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_parent_win_file_id)?.start_with(working_ancestry.get_parent_win_file_id().as_key()) {
+        for child in r.scan().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_parent_win_file_id)?.start_with(working_ancestry.get_parent_win_file_id().0) {
             if let Some((working, working_ancestries)) = get_working(&r, &child.win_file_id)? {
                 find_working(&mut find_data, &working, &working_ancestries);
             } else if let Some((committed, committed_ancestry)) = get_committed(&r, &child.win_file_id)? {

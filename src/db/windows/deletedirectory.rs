@@ -9,7 +9,7 @@ pub fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError>
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     };
     
-    let Some(workspace) = r.get().primary::<Workspace>(WorkspaceId::default().as_key())? else {
+    let Some(workspace) = r.get().primary::<Workspace>(WorkspaceId::default().0)? else {
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     };
 

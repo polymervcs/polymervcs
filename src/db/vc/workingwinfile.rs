@@ -2,6 +2,7 @@ use bytes::BytesMut;
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
+use uuid::Uuid;
 
 use crate::vcerror::VCError;
 
@@ -23,8 +24,8 @@ pub struct WorkingWinFile {
 }
 
 impl WorkingWinFile {
-    pub fn get_primary_key(&self) -> u128 {
-        self.win_file_id.as_key()
+    pub fn get_primary_key(&self) -> Uuid {
+        self.win_file_id.0
     }
 }
 

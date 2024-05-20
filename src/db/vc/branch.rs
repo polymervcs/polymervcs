@@ -43,7 +43,7 @@ impl Branch {
         self.branch_id.as_key()
     }
 
-    pub fn get_secondary_key_creation_time(&self) -> String {
-        self.creation_time.to_rfc3339()
+    pub fn get_secondary_key_creation_time(&self) -> DateTime<Utc> {
+        self.creation_time
     }
 }

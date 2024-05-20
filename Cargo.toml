@@ -16,7 +16,7 @@ dokan = "0.3.1"
 dokan-sys = "0.3.1"
 fastcdc = "3.0.3"
 fs2 = "0.4.3"
-native_db = "0.6.1"
+native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
 native_model = "0.4.14"
 reqwest = "0.11.16"
 serde = { version = "1.0.159", features = ["derive"] }

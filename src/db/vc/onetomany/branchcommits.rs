@@ -14,10 +14,6 @@ impl BranchCommitsId {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         BranchCommitsId(Uuid::new_v7(timestamp))
     }
-
-    pub fn as_key(&self) -> u128 {
-        self.0.as_u128()
-    }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
@@ -34,15 +30,15 @@ pub struct BranchCommits {
 }
 
 impl BranchCommits {
-    pub fn get_primary_key(&self) -> u128 {
-        self.branch_commits_id.as_key()
+    pub fn get_primary_key(&self) -> Uuid {
+        self.branch_commits_id.0
     }   
 
-    pub fn get_secondary_key_branch_id(&self) -> u128 {
-        self.branch_id.as_key()
+    pub fn get_secondary_key_branch_id(&self) -> Uuid {
+        self.branch_id.0
     } 
 
-    pub fn get_secondary_key_commit_id(&self) -> u128 {
-        self.commit_id.as_key()
+    pub fn get_secondary_key_commit_id(&self) -> Uuid {
+        self.commit_id.0
     } 
 }

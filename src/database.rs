@@ -118,7 +118,7 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
 fn create_defaults(db: &Database) -> Result<(), VCError> {
     let now = Utc::now();
 
-    if let None = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default().as_key())? {
+    if let None = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default().0)? {
         let rw = db.rw_transaction()?;
         rw.insert(Repository {
             repository_id: RepositoryId::default(),
@@ -140,7 +140,7 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
         rw.commit()?;
     }
 
-    if let None = db.r_transaction()?.get().primary::<RepositoryBranches>(RepositoryBranchesId::default().as_key())? {
+    if let None = db.r_transaction()?.get().primary::<RepositoryBranches>(RepositoryBranchesId::default().0)? {
         let rw = db.rw_transaction()?;
         rw.insert(RepositoryBranches {
             repository_branches_id: RepositoryBranchesId::default(),
@@ -150,7 +150,7 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
         rw.commit()?;
     }
 
-    if let None = db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default().as_key())? {        
+    if let None = db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default().0)? {        
         
         let win_file_id = WinFileId::new(Utc::now());
 

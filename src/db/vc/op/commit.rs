@@ -8,13 +8,13 @@ use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, c
 pub fn commit(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    let blob_size = r.get().primary::<Repository>(RepositoryId::default().as_key())?.unwrap().blob_size;
+    let blob_size = r.get().primary::<Repository>(RepositoryId::default().0)?.unwrap().blob_size;
 
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().as_key())? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
-    let Some(root_win_file) = r.get().primary::<WorkingWinFile>(workspace.root_win_file_id.as_key())? else {
+    let Some(root_win_file) = r.get().primary::<WorkingWinFile>(workspace.root_win_file_id.0)? else {
         return Err(VCError::CommitError("Workspace root does not exist".to_owned()));
     };
 
