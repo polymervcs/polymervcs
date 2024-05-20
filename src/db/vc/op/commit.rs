@@ -3,7 +3,7 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Database;
 
-use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, manytomany::{ancestries::Ancestries, workingancestries::WorkingAncestries}, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
+use crate::{db::vc::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedwinfile::CommittedWinFile, manytomany::{ancestries::{Ancestries, AncestriesId}, workingancestries::WorkingAncestries}, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}, winfile::WinFileEntry, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
 pub fn commit(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
@@ -37,9 +37,8 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
     for working in r.scan().primary::<WorkingWinFile>()?.all() {
         new_files.push(CommittedWinFile { 
             win_file_id: working.win_file_id, 
-            full: working.full.clone(),
             stat: working.stat.clone(), 
-            entry: match &working.entry.1 {
+            entry: match &working.entry.0 {
                 WinFileEntry::File(bytes) => {
                     let mut file_hashes = Vec::new();
                     for blob in to_blobs(bytes, &blob_size) {
@@ -56,11 +55,13 @@ pub fn commit(db: &Database) -> Result<(), VCError> {
         });     
     }
 
-    for working in r.scan().primary::<WorkingAncestries>()?.All() {
+    for working in r.scan().primary::<WorkingAncestries>()?.all() {
         new_ancestries.push(Ancestries {
-            parent_child_win_file_id: working.parent_child_win_file_id,
+            parent_child_win_file_id: AncestriesId::new(creation_time),
             parent_win_file_id: working.parent_win_file_id,
-            child_win_file_id: working.child_win_file_id,            
+            root_win_file_id: root_win_file.win_file_id,
+            full_path: working.full_path,
+            win_file_id: working.win_file_id,
         }); 
     }
     

@@ -2,10 +2,10 @@ use bytes::BytesMut;
 use chrono::Utc;
 use dokan::CreateFileInfo;
 use dokan_sys::win32::*;
-use native_db::{db_type::{DatabaseSecondaryKeyOptions, KeyDefinition}, transaction::RTransaction, Database};
+use native_db::Database;
 use winapi::{shared::ntstatus::*, um::winnt::{self, ACCESS_MASK}};
 
-use crate::{db::{split_path, update_working_ancestry, vc::{commit::Commit, committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}, workspace::{Workspace, WorkspaceId}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use crate::{db::{create_working_ancestry, get_committed_from_file_name, get_working_from_file_name, split_path, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}}}, dbfs::windows::{requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
 
 enum ReadResult {
     Supercede,
@@ -29,25 +29,27 @@ pub fn create_file(
     let delete_on_close = create_options & FILE_DELETE_ON_CLOSE > 0;
     
     let full = file_name.clone();
-    if let Some((parent, name)) = split_path(&file_name) {
+    if let Some((parent, _)) = split_path(&file_name) {
         let r = db.r_transaction()?;
 
-        let parent_security_descriptor = if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, parent)? {
+        let parent_security_descriptor = if let Some((working, _)) = get_working_from_file_name(&r, &parent[..])? {
             working.stat.security_descriptor.clone()
-        } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, parent)? {
+        } else if let Some((committed, _)) = get_committed_from_file_name(&r,&parent[..])?  {
             committed.stat.security_descriptor.clone()
         } else {
             return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
         };
 
-        if let (Some(existing_child), Some(_)) = get_working(&r, &full[..])? {
-            match read_existing_child::<WorkingWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.entry.1, existing_child.stat.attributes)? {
+        if let Some((existing_child, _)) = get_working_from_file_name(&r, &full[..])? {
+            match read_existing_child(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.entry.0, existing_child.stat.attributes)? {
                 ReadResult::Supercede => {
+                    let now = Utc::now();                    
                     let mut new_child = existing_child.clone();
-                    new_child.stat.last_access_time = Utc::now();
-                    new_child.entry.1 = WinFileEntry::File(BytesMut::new());
+                    new_child.stat.last_access_time = now;
+                    new_child.entry = WorkingWinFileEntry(WinFileEntry::File(BytesMut::new()));
 
                     let rw = db.rw_transaction()?;
+                    create_working_ancestry(&rw, &full[..], existing_child.stat.attributes, &existing_child.stat.security_descriptor, now)?;
                     rw.update(existing_child, new_child)?;
                     rw.commit()?;
                 },
@@ -55,8 +57,8 @@ pub fn create_file(
             }
         } 
         
-        if let (Some(existing_child), Some(_)) = get_existing_child::<CommittedWinFile, _>(&r, &full[..], CommittedWinFileKey::get_secondary_key_full)? {
-            return match read_existing_child::<CommittedWinFile, _>(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.entry, existing_child.stat.attributes)? {
+        if let Some((existing_child, _)) = get_committed_from_file_name(&r, &full[..])? {
+            return match read_existing_child(desired_access, file_attributes, create_disposition, create_options, delete_on_close, &existing_child.entry, existing_child.stat.attributes)? {
                 ReadResult::Supercede => {
                     create_new(
                         db,
@@ -144,22 +146,28 @@ fn create_new(
     let creation_time = Utc::now();
 
     let rw = db.rw_transaction()?;
-    let parent = update_working_ancestry(&rw, file_name, attributes, security_descriptor, creation_time)?;
-    rw.insert(WorkingWinFile {
-        win_file_id: WinFileId::new(creation_time),
-        full: file_name.to_owned(),
+    let win_file_id = WinFileId::new(creation_time);
+    let parent_win_file_id = create_working_ancestry(&rw, file_name, attributes, &security_descriptor[..], creation_time)?;
+    rw.insert(WorkingWinFile{
+        win_file_id,
         stat: WinFileStat {
             attributes,
-            creation_time: creation_time,
+            creation_time,
             last_access_time: creation_time,
             last_write_time: creation_time,
-            security_descriptor,
+            security_descriptor: security_descriptor.clone(),
         },
         entry: match is_dir {
             true => WorkingWinFileEntry(WinFileEntry::Directory),
             false => WorkingWinFileEntry(WinFileEntry::File(BytesMut::new())),
-        },
+        }
     })?;
+    rw.insert(WorkingAncestries {
+        working_ancestries_id: WorkingAncestriesId::new(creation_time),
+        parent_win_file_id,
+        full_path: file_name.to_owned(),
+        win_file_id,
+    })?;    
     rw.commit()?;
 
     Ok(CreateFileInfo{
@@ -169,44 +177,13 @@ fn create_new(
     })
 }
 
-fn get_existing_child<T: Input, U: KeyDefinition<DatabaseSecondaryKeyOptions>>(r: &RTransaction, full: &str, keydef: U) -> Result<(Option<T>, Option<T>), VCError>{
-    let existing_child =  r.get().secondary::<T>(keydef, full)?;
-    let existing_child_win_file = match &existing_child {
-        Some(existing_child) => r.get().primary::<T>(  existing_child.native_db_primary_key())?,
-        None => None,
-    };
-
-    Ok((existing_child, existing_child_win_file))
-}
-
-fn get_working(r: &RTransaction, full: &str) -> Result<Option<WorkingWinFile>, VCError> {
-    r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, full)?;
-}
-
-fn get_committed(r: &RTransaction, full: &str) -> Result<Option<WorkingWinFile>, VCError> {
-    let workspace = r.get().primary::<Workspace>(WorkspaceId::default().as_key())?.unwrap();
-    let Some(working_commit_id) = workspace.working_commit_id else {
-        return Ok(None)
-    };
-
-    let Some(working_commit) = r.get().primary::<Commit>(working_commit_id)? else {
-        return Ok(None)
-    };
-    
-    let root_win_file = r.get().primary::<CommittedWinFile>(working_commit.root_win_file_id)?.unwrap() else {
-        return Ok(None)
-    };
-
-    r.scan().primary::<Ancestries>(AncestriesKey::)
-} 
-
-fn read_existing_child<T: Input + Clone, U>(
+fn read_existing_child<T>(
     desired_access: ACCESS_MASK,
     file_attributes: u32,
     create_disposition: u32,
     create_options: u32,
     delete_on_close: bool,
-    entry: &WinFileEntry<U>,
+    entry: &WinFileEntry<T>,
     attrs: u32,
 ) -> Result<ReadResult, VCError>{
     let is_readonly = attrs & winnt::FILE_ATTRIBUTE_READONLY > 0;
@@ -223,8 +200,6 @@ fn read_existing_child<T: Input + Clone, U>(
     if is_readonly && delete_on_close {
         return Err(VCError::VFSError(STATUS_CANNOT_DELETE));
     }
-    
-    // do not support alt ntfs streams (for now?)
     
     return match entry {
         WinFileEntry::File(_) => {

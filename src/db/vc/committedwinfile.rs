@@ -11,12 +11,9 @@ use super::{blob::{Blob, BlobId}, winfile::{WinFile, WinFileEntry, WinFileId}, w
 #[native_model(id = 3, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
-    secondary_key(get_secondary_key_full, unique),
 )]
 pub struct CommittedWinFile {
     pub win_file_id: WinFileId,
-    pub full: String,
-
     pub stat: WinFileStat,
     pub entry: WinFileEntry<Vec<BlobId>>,
 }
@@ -24,10 +21,6 @@ pub struct CommittedWinFile {
 impl CommittedWinFile {
     pub fn get_primary_key(&self) -> u128 {
         self.win_file_id.as_key()
-    }
-
-    pub fn get_secondary_key_full(&self) -> String {
-        self.full
     }
 }
 

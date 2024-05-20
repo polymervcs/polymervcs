@@ -1,11 +1,11 @@
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_DIRECTORY_NOT_EMPTY, STATUS_INVALID_DEVICE_REQUEST};
 
-use crate::{db::vc::{winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileKey}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
+use crate::{db::{get_working_from_file_name, has_children, vc::{winfile::WinFileEntry, workspace::{Workspace, WorkspaceId}}}, vcerror::VCError};
 
 pub fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? else {
+    let Some((working, working_ancestries)) = get_working_from_file_name(&r, &file_name[..])? else {
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     };
     
@@ -18,11 +18,11 @@ pub fn delete_directory(db: &Database, file_name: String) -> Result<(), VCError>
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
     }
 
-    if let WinFileEntry::File(_) = &working.entry.1 {
+    if let WinFileEntry::File(_) = &working.entry.0 {
         return Err(VCError::VFSError(STATUS_DIRECTORY_NOT_EMPTY));
     }
 
-    if has_children(&r, &working.win_file_id)? {
+    if has_children(&r, &working_ancestries.win_file_id)? {
         return Err(VCError::VFSError(STATUS_DIRECTORY_NOT_EMPTY));
     }
 

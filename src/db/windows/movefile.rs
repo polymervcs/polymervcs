@@ -1,70 +1,70 @@
 use chrono::{DateTime, Utc};
-use native_db::{transaction::{RTransaction, RwTransaction}, Database};
+use native_db::{transaction::RwTransaction, Database};
 use winapi::{shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST, STATUS_OBJECT_NAME_COLLISION, STATUS_OBJECT_NAME_INVALID}, um::winnt::FILE_ATTRIBUTE_READONLY};
 
-use crate::{db::{children, split_path, to_working, vc::{committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::WinFileEntry, winfilestat::WinFileStat, workingwinfile::{WorkingType, WorkingWinFile, WorkingWinFileKey}}}, vcerror::VCError};
+use crate::{db::{get_committed_from_file_name, get_committed_from_file_name_rw, get_working_from_file_name, get_working_from_file_name_rw, split_path, to_working, vc::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, winfile::WinFileEntry, winfilestat::WinFileStat, workingwinfile::WorkingWinFile}}, vcerror::VCError};
 
 pub fn move_file(db: &Database, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
-    
+    // seems to be called individually by dokan for each child individually?
+    // don't have to worry about moving children?
+
     let now = Utc::now();
 
-    let rw = db.rw_transaction()?;
-    move_win_file(&db.r_transaction()?, &rw, now, file_name, new_file_name, replace_if_existing)?;
-    rw.commit()?;
-
-    Ok(())
-}
-
-fn move_win_file(r: &RTransaction, rw: &RwTransaction, now: DateTime<Utc>, file_name: String, new_file_name: String, replace_if_existing: bool) -> Result<(), VCError> {
+    let r = db.r_transaction()?;
+    
     let full = file_name.clone();
-    let Some((hierarchy, _name)) = split_path(&file_name) else {
+    if split_path(&file_name).is_none() {
         return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID));
     };
     
     let full_new = new_file_name.clone();
-    let Some((hierarchy_new, name_new)) = split_path(&new_file_name) else {
+    if split_path(&new_file_name).is_none() {
         return Err(VCError::VFSError(STATUS_OBJECT_NAME_INVALID)) 
-    };    
-    
-    // create dest working file
-    let (working_src, from_committed) = if let Some(working_src) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &full[..])? {
-        if let WorkingType::Delete = working_src.entry.0 {
-            return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
-        }
-        (working_src, false)
-    } else if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &full[..])? {
-        (to_working(&committed, r, now)?, true)
+    };
+
+    // get or premtively create dest working file 
+    let (working_src, working_ancestry_src) = if let Some((working_src, working_ancestry_src)) = get_working_from_file_name(&r, &full[..])? {
+        (working_src, working_ancestry_src)
+    } else if let Some((committed, committed_ancestry)) = get_committed_from_file_name(&r, &full[..])? {
+        let now = Utc::now();
+        let working = to_working(&r, &committed, now)?;
+        let working_ancestry = WorkingAncestries {
+            working_ancestries_id: WorkingAncestriesId::new(now),
+            parent_win_file_id: None,
+            full_path: file_name.to_owned(),
+            win_file_id: working.win_file_id.clone(),
+        };
+        (working, working_ancestry)
     } else {
         return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST));
     };
 
     // check if dest exists
-    if let Some(working_dest) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &full_new[..])? {
-        can_move(&working_dest.stat, &working_src.entry.1, &working_dest.entry.1, replace_if_existing)?
-    } else if let Some(committed_src) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &full_new[..])? {
-        can_move(&committed_src.stat, &working_src.entry.1, &committed_src.entry, replace_if_existing)?
+    if let Some((working_dest, working_ancestry_dest)) = get_working_from_file_name(&r, &full_new[..])? {
+        can_move(&working_dest.stat, &working_src.entry.0, &working_dest.entry.0, replace_if_existing)?;
+
+        let rw = db.rw_transaction()?;
+        
+        rw.remove(working_src.clone())?;
+        rw.remove(working_ancestry_src.clone())?;
+        rw.update(working_dest, working_src)?;
+        rw.update(working_ancestry_dest.clone(), WorkingAncestries {
+            working_ancestries_id: working_ancestry_src.working_ancestries_id,
+            parent_win_file_id: working_ancestry_dest.parent_win_file_id,
+            full_path: full_new.to_owned(),
+            win_file_id: working_ancestry_src.win_file_id,
+        })?;
+
+        rw.commit()?;
+    
+    } else if let Some((committed_src, _)) = get_committed_from_file_name(&r, &full_new[..])? {
+        can_move(&committed_src.stat, &working_src.entry.0, &committed_src.entry, replace_if_existing)?
     }
 
-    // move dir and all children
-    if let WinFileEntry::Directory = &working_src.entry.1 {
-        let children = children(r, &working_src, WorkingWinFileKey::get_secondary_key_hierarchy, &file_name[..])?; 
-        for child in children {
-            move_win_file(r, rw, now, format!("{}\\{}", &full, &child.name), format!("{}\\{}", &full_new, &child.name), replace_if_existing)?
-        }
-    }
-    
-    let mut working_dest = working_src.clone();
-    working_dest.full = full_new.clone();
 
-    if from_committed {
-        rw.insert( working_dest)?;
-    } else {
-        rw.update(working_src, working_dest)?;
-    }
-    
+
     Ok(())
 }
-
 
 fn can_move<T, U>(stat: &WinFileStat, entry_src: &WinFileEntry<T>, entry_dst: &WinFileEntry<U>, replace_if_existing: bool) -> Result<(), VCError>{
     if !replace_if_existing {

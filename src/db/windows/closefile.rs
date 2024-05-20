@@ -1,11 +1,11 @@
 use chrono::Utc;
 use native_db::Database;
 
-use crate::{db::{is_root, vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, vcerror::VCError};
+use crate::{db::{get_working_from_file_name, is_root}, vcerror::VCError};
 
 pub fn close_file(db: &Database, file_name: String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
+    if let Some((working, _)) = get_working_from_file_name(&r, &file_name[..])? {
         if is_root(db, &working.win_file_id)? {
             return Ok(())
         }        

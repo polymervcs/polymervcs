@@ -2,15 +2,15 @@ use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::{STATUS_ACCESS_DENIED, STATUS_INVALID_DEVICE_REQUEST};
 
-use crate::{db::vc::{winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileEntry, WorkingWinFileKey}}, vcerror::VCError};
+use crate::{db::{get_working_from_file_name, vc::{winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}}}, vcerror::VCError};
 
 pub fn set_end_of_file(db: &Database, file_name: String, offset: i64) -> Result<(), VCError> {
     let r = db.r_transaction()?;
-    let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
+    let Some((working, _)) = get_working_from_file_name(&r, &file_name[..])? else {
         return Err(VCError::VFSError(STATUS_ACCESS_DENIED));
     };
 
-    match &working.entry.1 {
+    match &working.entry.0 {
         WinFileEntry::File(bytes) => {
             let mut bytes = bytes.clone();
             let new_len = (bytes.len() as i64) + offset;
@@ -23,10 +23,8 @@ pub fn set_end_of_file(db: &Database, file_name: String, offset: i64) -> Result<
 
             let working_new = WorkingWinFile {
                 win_file_id: working.win_file_id,
-                full: working.full.clone(),
-                parent: working.parent,
                 stat,
-                entry: WorkingWinFileEntry(working.entry.0, WinFileEntry::File(bytes)),
+                entry: WorkingWinFileEntry(WinFileEntry::File(bytes)),
             };
 
             let rw = db.rw_transaction()?;

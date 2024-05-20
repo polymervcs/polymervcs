@@ -2,12 +2,12 @@ use chrono::Utc;
 use native_db::Database;
 use winapi::shared::ntstatus::STATUS_FILE_INVALID;
 
-use crate::{db::vc::workingwinfile::{WorkingWinFile, WorkingWinFileKey}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError};
+use crate::{db::get_working_from_file_name, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError};
 
 pub fn set_file_security(db: &Database, file_name: String, _security_information: u32, security_descriptor: SecurityDescriptor,) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     
-    let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, file_name)? else {
+    let Some((working, _)) = get_working_from_file_name(&r, &file_name[..])? else {
         return Err(VCError::VFSError(STATUS_FILE_INVALID));
     };
 

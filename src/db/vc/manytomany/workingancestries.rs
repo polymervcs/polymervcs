@@ -25,11 +25,13 @@ impl WorkingAncestriesId {
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_parent_win_file_id),
+    secondary_key(get_secondary_key_full_path),
     secondary_key(get_secondary_key_win_file_id, unique),
 )]
 pub struct WorkingAncestries {
     pub working_ancestries_id: WorkingAncestriesId,
     pub parent_win_file_id: Option<WinFileId>,
+    pub full_path: String,
     pub win_file_id: WinFileId,
 }
 
@@ -39,10 +41,21 @@ impl WorkingAncestries {
     }
 
     pub fn get_secondary_key_parent_win_file_id(&self) -> u128 {
-        self.parent_win_file_id.as_key()
+        match self.parent_win_file_id {
+            Some(parent_win_file_id) => parent_win_file_id.as_key(),
+            None => 0u128,
+        }
     } 
+
+    pub fn get_secondary_key_full_path(&self) -> &str {
+        &self.full_path
+    }
 
     pub fn get_secondary_key_win_file_id(&self) -> u128 {
         self.win_file_id.as_key()
+    }
+
+    pub fn get_parent_win_file_id(&self) -> WinFileId {
+        self.parent_win_file_id.unwrap_or(WinFileId(Uuid::from_u128(0u128)))
     }
 }

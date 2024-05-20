@@ -1,13 +1,13 @@
 use native_db::Database;
 use winapi::shared::ntstatus::STATUS_INVALID_DEVICE_REQUEST;
 
-use crate::{db::vc::{blob::Blob, committedwinfile::{CommittedWinFile, CommittedWinFileKey}, winfile::WinFileEntry, workingwinfile::{WorkingWinFile, WorkingWinFileKey}}, dbfs::windows::readfilebuffer::ReadFileBuffer, vcerror::VCError};
+use crate::{db::{get_committed_from_file_name, get_working_from_file_name, vc::{blob::Blob, winfile::WinFileEntry}}, dbfs::windows::readfilebuffer::ReadFileBuffer, vcerror::VCError};
 
 pub fn read_file(db: &Database, file_name: String, read_file_bufffer: ReadFileBuffer, offset: usize) -> Result<usize, VCError> {
     let r = db.r_transaction()?;
 
-    if let Some(working) = r.get().secondary::<WorkingWinFile>(WorkingWinFileKey::get_secondary_key_full, &file_name[..])? {
-        let bytes = match &working.entry.1 {
+    if let Some((working, _)) = get_working_from_file_name(&r, &file_name[..])? {
+        let bytes = match &working.entry.0 {
             WinFileEntry::File(bytes) => bytes,
             WinFileEntry::Directory => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),
         };        
@@ -15,7 +15,7 @@ pub fn read_file(db: &Database, file_name: String, read_file_bufffer: ReadFileBu
         return Ok(read_file_bufffer.fill(bytes, offset));
     } 
     
-    if let Some(committed) = r.get().secondary::<CommittedWinFile>(CommittedWinFileKey::get_secondary_key_full, &file_name[..])? {
+    if let Some((committed, _)) = get_committed_from_file_name(&r, &file_name[..])? {
         let blob_hashes = match &committed.entry {
             WinFileEntry::File(blob_hashes) => blob_hashes,
             WinFileEntry::Directory => return Err(VCError::VFSError(STATUS_INVALID_DEVICE_REQUEST)),

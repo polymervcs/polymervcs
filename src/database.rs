@@ -1,5 +1,5 @@
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::WorkingWinFile, workspace::{Workspace, WorkspaceId}}, windows::*}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError
+    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}, workspace::{Workspace, WorkspaceId}}, windows::*}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError
 };
 
 use chrono::Utc;
@@ -156,21 +156,21 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
 
         let root = WorkingWinFile {
             win_file_id,
-            full: "\\".to_owned(),
             stat: WinFileStat {
                 attributes: FILE_ATTRIBUTE_DIRECTORY,
                 creation_time: now,
                 last_access_time: now,
                 last_write_time: now,
-                security_descriptor: SecurityDescriptor::default()
+                security_descriptor: SecurityDescriptor::default()?.to_str()
             },
-            entry: WinFileEntry::Directory,
+            entry: WorkingWinFileEntry(WinFileEntry::Directory),
         };
 
         let root_ancestry = WorkingAncestries {
             working_ancestries_id: WorkingAncestriesId::new(now),
             parent_win_file_id: None,
-            win_file_id,
+            full_path: "\\".to_owned(),
+            win_file_id,            
         };
         
         let workspace = Workspace {
