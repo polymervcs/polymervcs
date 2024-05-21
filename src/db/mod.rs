@@ -1,13 +1,74 @@
 use bytes::{BufMut, BytesMut};
 use chrono::{DateTime, Utc};
 use native_db::{transaction::{RTransaction, RwTransaction}, Database};
+use winapi::um::winnt::FILE_ATTRIBUTE_DIRECTORY;
 
-use crate::vcerror::VCError;
+use crate::{dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError};
 
 use self::vc::{blob::{Blob, BlobId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::{ancestries::{Ancestries, AncestriesKey}, workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}, workspace::{Workspace, WorkspaceId}};
 
 pub mod windows;
 pub mod vc;
+
+pub fn reset_workspace(rw: &RwTransaction, now: DateTime<Utc>) -> Result<WinFileId, VCError> {
+    let working_win_files = rw.scan().primary::<WorkingWinFile>()?.all().collect::<Vec<_>>();
+    let working_ancestries = rw.scan().primary::<WorkingAncestries>()?.all().collect::<Vec<_>>();
+
+    for working_win_file in working_win_files {
+        rw.remove(working_win_file)?;
+    }
+
+    for working_ancestry in working_ancestries {
+        rw.remove(working_ancestry)?;
+    }
+
+    let root_win_file_id = WinFileId::new(now);
+
+    let root = WorkingWinFile {
+        win_file_id: root_win_file_id,
+        stat: WinFileStat {
+            attributes: FILE_ATTRIBUTE_DIRECTORY,
+            creation_time: now,
+            last_access_time: now,
+            last_write_time: now,
+            security_descriptor: SecurityDescriptor::default()?.to_str()
+        },
+        entry: WorkingWinFileEntry(WinFileEntry::Directory),
+    };
+
+    let root_ancestry = WorkingAncestries {
+        working_ancestries_id: WorkingAncestriesId::new(now),
+        parent_win_file_id: None,
+        full_path: "\\".to_owned(),
+        win_file_id: root_win_file_id,            
+    };
+
+    let recycle_bin = WorkingWinFile {
+        win_file_id: WinFileId::new(now),
+        stat: WinFileStat {
+            attributes: FILE_ATTRIBUTE_DIRECTORY,
+            creation_time: now,
+            last_access_time: now,
+            last_write_time: now,
+            security_descriptor: SecurityDescriptor::default()?.to_str()
+        },
+        entry: WorkingWinFileEntry(WinFileEntry::Directory),
+    };
+
+    let recycle_bin_ancestry = WorkingAncestries {
+        working_ancestries_id: WorkingAncestriesId::new(now),
+        parent_win_file_id: Some(root_win_file_id.clone()),
+        full_path: "\\$RECYCLE.BIN".to_owned(),
+        win_file_id: WinFileId::new(now),
+    };
+
+    rw.insert(root)?;
+    rw.insert(root_ancestry)?;
+    rw.insert(recycle_bin)?;
+    rw.insert(recycle_bin_ancestry)?;
+
+    Ok(root_win_file_id)
+}
 
 pub fn get_working(r: &RTransaction, win_file_id: &WinFileId) -> Result<Option<(WorkingWinFile, WorkingAncestries)>, VCError> {
     let Some(working) = r.get().primary::<WorkingWinFile>(win_file_id.0)? else {

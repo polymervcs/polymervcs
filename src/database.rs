@@ -1,7 +1,7 @@
 use std::fs;
 
 use crate::{
-    appmessage::AppMessage, db::{vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::{ancestries::Ancestries, workingancestries::{WorkingAncestries, WorkingAncestriesId}}, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}, workspace::{Workspace, WorkspaceId}}, windows::*}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError
+    appmessage::AppMessage, db::{reset_workspace, vc::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, commit::Commit, committedwinfile::CommittedWinFile, manytomany::{ancestries::Ancestries, workingancestries::{WorkingAncestries, WorkingAncestriesId}}, onetomany::{branchcommits::BranchCommits, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, op::commit::commit, repository::{Repository, RepositoryId}, winfile::{WinFileEntry, WinFileId}, winfilestat::WinFileStat, workingwinfile::{WorkingWinFile, WorkingWinFileEntry}, workspace::{Workspace, WorkspaceId}}, windows::*}, dbfs::windows::securitydescriptor::SecurityDescriptor, vcerror::VCError
 };
 
 use chrono::Utc;
@@ -159,40 +159,19 @@ fn create_defaults(db: &Database) -> Result<(), VCError> {
 
     if let None = db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default().0)? {        
         
-        let win_file_id = WinFileId::new(Utc::now());
+        let now = Utc::now();
 
-        let root = WorkingWinFile {
-            win_file_id,
-            stat: WinFileStat {
-                attributes: FILE_ATTRIBUTE_DIRECTORY,
-                creation_time: now,
-                last_access_time: now,
-                last_write_time: now,
-                security_descriptor: SecurityDescriptor::default()?.to_str()
-            },
-            entry: WorkingWinFileEntry(WinFileEntry::Directory),
-        };
-
-        let root_ancestry = WorkingAncestries {
-            working_ancestries_id: WorkingAncestriesId::new(now),
-            parent_win_file_id: None,
-            full_path: "\\".to_owned(),
-            win_file_id,            
-        };
+        let rw = db.rw_transaction()?;
+        let root_win_file_id = reset_workspace(&rw, now)?;
         
-        let workspace = Workspace {
+        rw.insert(Workspace {
             workspace_id: WorkspaceId::default(),
             name: "Workspace".to_owned(),
             repository_id: RepositoryId::default(),
-            root_win_file_id: win_file_id,
+            root_win_file_id,
             working_branch_id: Some(BranchId::default()),
             working_commit_id: None,
-        };
-        
-        let rw = db.rw_transaction()?;
-        rw.insert(root)?;
-        rw.insert(root_ancestry)?;
-        rw.insert(workspace)?;
+        })?;
         rw.commit()?;
     };
 
