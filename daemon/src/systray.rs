@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
-use crate::{appmessage::AppMessage, vcerror::VCError};
+use crate::{appmessage::AppMessage};
 
 use atomic_take::AtomicTake;
+use common::vcerror::VCError;
 use tokio::sync::{broadcast::Sender, oneshot};
 use tray_item::{IconSource, TrayItem};
 

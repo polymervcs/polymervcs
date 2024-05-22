@@ -1,18 +1,15 @@
 mod appmessage;
-mod commands;
 mod database;
-mod httpserver;
+mod commands;
 mod systray;
-mod vcerror;
 
-mod db;
 mod dbfs;
-mod vc;
 
 use std::fs;
 
 use appmessage::AppMessage;
-use dbfs::windows::dbfshandler::DbFsHandler;
+use common::vcerror::VCError;
+use dbfs::dbfshandler::DbFsHandler;
 use dokan::{FileSystemMounter, MountFlags, MountOptions};
 use tokio::sync::broadcast::{self, Sender};
 use tokio::runtime;
@@ -85,13 +82,13 @@ async fn start_db(tx: Sender<AppMessage>,) {
     match database::init(tx).await {
         Ok(_) => (),
         Err(err) => match err {
-            vcerror::VCError::CommitError(err) => {
+            VCError::CommitError(err) => {
                 eprint!("{}", err);
             },
-            vcerror::VCError::DatabaseError(err) => {
+            VCError::DatabaseError(err) => {
                 eprint!("{}", err);
             },
-            vcerror::VCError::VFSError(err) => {
+            VCError::VFSError(err) => {
                 eprint!("{}", err);
             },
         }
