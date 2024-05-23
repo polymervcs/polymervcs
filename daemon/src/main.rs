@@ -4,6 +4,7 @@ mod commands;
 mod systray;
 
 mod dbfs;
+mod ipc;
 
 use std::fs;
 
@@ -24,6 +25,7 @@ fn main(){
     let (tx, _rx) = broadcast::channel::<AppMessage>(16);
 
     rt.spawn(start_db(tx.clone()));
+    rt.spawn(ipc::init(rt.handle().clone(), tx.clone()));
     rt.spawn(systray::init(tx.clone()));
     rt.spawn(unmount(tx.clone(), &mount_point));
 

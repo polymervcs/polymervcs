@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use atomic_take::AtomicTake;
 use bytes::Bytes;
-use common::{dbfs::windows::{readfilebuffer::ReadFileBuffer, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, vcerror::VCError};
+use common::{dbfs::windows::{readfilebuffer::ReadFileBuffer, requestertoken::RequesterToken, securitydescriptor::SecurityDescriptor}, ipc::ipcmessage::IPCMessage, vcerror::VCError};
 use dokan::{FileInfo, FindData};
 use tokio::sync::oneshot;
 use winapi::um::winnt::ACCESS_MASK;
