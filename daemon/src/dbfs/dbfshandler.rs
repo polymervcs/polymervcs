@@ -14,6 +14,8 @@ use crate::{
 	//dbfs::windows::securitydescriptor::SecurityDescriptor,
 };
 
+use super::filesystemmessage::FilesystemMessage;
+
 #[derive(Debug)]
 pub struct DbFsHandler {
 	tx: Sender<AppMessage>,
@@ -48,7 +50,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 
 		let (response_tx, response_rx) = oneshot::channel();
 		
-		self.tx.send(AppMessage::Createfile {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::Createfile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path,
 			security_descriptor,
@@ -58,7 +60,7 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 			create_disposition,
 			create_options,
 			requester_token,
-		}).unwrap();
+		})).unwrap();
 
 		match response_rx.blocking_recv() {
 			Ok(res) => match res {
@@ -93,11 +95,11 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		_context: &'c Self::Context,
 	) {
 		let (response_tx, response_rx) = oneshot::channel();
-		self.tx.send(AppMessage::Cleanup {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::Cleanup {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
 			delete: info.delete_on_close(),
-		}).unwrap();
+		})).unwrap();
 
 		response_rx.blocking_recv().unwrap().unwrap();
 	}
@@ -109,10 +111,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		_context: &'c Self::Context,
 	) {
 		let (response_tx, response_rx) = oneshot::channel();
-		self.tx.send(AppMessage::CloseFile {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::CloseFile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap()
-		}).unwrap();
+		})).unwrap();
 
 		response_rx.blocking_recv().unwrap().unwrap();
 	}
@@ -128,12 +130,12 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		let offset = offset as usize;
 		
 		let (response_tx, response_rx) = oneshot::channel();
-		self.tx.send(AppMessage::ReadFile {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::ReadFile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
 			read_file_bufffer: ReadFileBuffer::new(buffer.as_mut_ptr(), buffer.len()),
 			offset: offset
-		}).unwrap();
+		})).unwrap();
 
 		return match response_rx.blocking_recv().unwrap() {
 			Ok(bytes) => Ok(bytes as u32),
@@ -163,12 +165,12 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 		_context: &'c Self::Context,
 	) -> dokan::OperationResult<u32> {
 		let (response_tx, response_rx) = oneshot::channel();
-		self.tx.send(AppMessage::WriteFile {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::WriteFile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
 			buffer: Bytes::copy_from_slice(buffer),
 			offset: offset as usize
-		}).unwrap();
+		})).unwrap();
 
 		return match response_rx.blocking_recv().unwrap() {
 			Ok(len) => Ok(len as u32),
@@ -206,10 +208,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<FileInfo> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::GetFileInfo {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::GetFileInfo {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap()
-		}).unwrap();
+		})).unwrap();
 
 		return match response_rx.blocking_recv().unwrap() {
 			Ok(file_info) => Ok(file_info),
@@ -239,10 +241,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::FindFiles {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::FindFiles {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap()
-		}).unwrap();
+		})).unwrap();
 
 		let children = response_rx.blocking_recv().unwrap().unwrap();
 
@@ -262,11 +264,11 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::SetFileAttributes {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::SetFileAttributes {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
 			file_attributes
-		}).unwrap();
+		})).unwrap();
 
 		let file_info = response_rx.blocking_recv().unwrap().unwrap();
 		Ok(file_info)
@@ -283,10 +285,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::SetFileTime {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::SetFileTime {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap()
-		}).unwrap();
+		})).unwrap();
 
 		response_rx.blocking_recv().unwrap().unwrap();
 
@@ -301,10 +303,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::DeleteFile {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::DeleteFile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap()
-		}).unwrap();
+		})).unwrap();
 
 		response_rx.blocking_recv().unwrap().unwrap();
 
@@ -319,10 +321,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::DeleteDirectory {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::DeleteDirectory {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap()
-		}).unwrap();
+		})).unwrap();
 
 		response_rx.blocking_recv().unwrap().unwrap();
 
@@ -339,12 +341,12 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::MoveFile {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::MoveFile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			file_name: file_name.to_string().unwrap(),
 			new_file_name: new_file_name.to_string().unwrap(),
 			replace_if_existing,
-		}).unwrap();
+		})).unwrap();
 
 		return match response_rx.blocking_recv().unwrap() {
 			Ok(_) => Ok(()),
@@ -365,11 +367,11 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::SetEndOfFile {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::SetEndOfFile {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
 			offset
-		}).unwrap();
+		})).unwrap();
 
 		return match response_rx.blocking_recv().unwrap() {
 			Ok(_) => Ok(()),
@@ -390,11 +392,11 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::SetAllocationSize {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::SetAllocationSize {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
 			size: alloc_size
-		}).unwrap();
+		})).unwrap();
 
 		return match response_rx.blocking_recv().unwrap() {
 			Ok(_) => Ok(()),
@@ -463,10 +465,10 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<u32> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::GetFileSecurity {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::GetFileSecurity {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap()
-		}).unwrap();
+		})).unwrap();
 
 		let file_security_descriptor = response_rx.blocking_recv().unwrap().unwrap();
 		
@@ -494,12 +496,12 @@ impl<'c, 'h: 'c> FileSystemHandler<'c, 'h> for DbFsHandler {
 	) -> dokan::OperationResult<()> {
 		let (response_tx, response_rx) = oneshot::channel();
 
-		self.tx.send(AppMessage::SetFileSecurity {
+		self.tx.send(AppMessage::Filesystem(FilesystemMessage::SetFileSecurity {
 			responder: Arc::new(AtomicTake::new(response_tx)),
 			path: file_name.to_string().unwrap(),
 			security_information,
 			security_descriptor: SecurityDescriptor::new_from_raw(security_descriptor),
-		}).unwrap();
+		})).unwrap();
 
 		return match response_rx.blocking_recv().unwrap() {
 			Ok(_) => Ok(()),

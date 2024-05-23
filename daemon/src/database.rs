@@ -5,7 +5,7 @@ use common::{db::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, co
 use native_db::{Database, DatabaseBuilder};
 use tokio::sync::broadcast::Sender;
 
-use crate::database::op::commit::commit;
+use crate::{database::op::commit::commit, dbfs::filesystemmessage::FilesystemMessage};
 use crate::{appmessage::AppMessage, dbfs::windows::{clean_up, close_file, create_file, delete_directory, delete_file, find_files, get_file_info, get_file_security, move_file, read_file, set_allocation_size, set_end_of_file, set_file_attributes, set_file_security, set_file_time, write_file}};
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
@@ -48,69 +48,71 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
                 let res = commit(&db);
                 responder.take().unwrap().send(res).unwrap();
             },
-            AppMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {
-                let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::Cleanup { responder, path, delete } => {
-                let res = clean_up(&db, path, delete);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::ReadFile { responder, path, read_file_bufffer, offset } => {
-                let res = read_file(&db, path, read_file_bufffer, offset);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::WriteFile { responder, path, buffer, offset }  => {
-                let res = write_file(&db, path, buffer, offset);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::SetEndOfFile { responder, path, offset } => {
-                let res = set_end_of_file(&db, path, offset);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::SetAllocationSize { responder, path, size } => {
-                let res = set_allocation_size(&db, path, size);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::DeleteFile { responder, path } => {
-                let res = delete_file(&db, path);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::DeleteDirectory { responder, path } => {
-                let res = delete_directory(&db, path);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::MoveFile { responder, file_name, new_file_name, replace_if_existing } => {
-                let res: Result<(), VCError> = move_file(&db, file_name, new_file_name, replace_if_existing);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::CloseFile { responder, path } => { 
-                let res = close_file(&db, path);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::GetFileInfo { responder, path } => {
-                let res = get_file_info(&db, path);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::SetFileAttributes { responder, path, file_attributes } => {
-                let res = set_file_attributes(&db, path, file_attributes);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::SetFileTime { responder, path } => {
-                let res = set_file_time(&db, path);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::FindFiles { responder, path } => {
-                let res = find_files(&db, path);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::GetFileSecurity { responder, path } => {
-                let res = get_file_security(&db, path);
-                responder.take().unwrap().send(res).unwrap();
-            },
-            AppMessage::SetFileSecurity { responder, path, security_information, security_descriptor } => {
-                let res = set_file_security(&db, path, security_information, security_descriptor);
-                responder.take().unwrap().send(res).unwrap();
+            AppMessage::Filesystem(msg) => match msg {
+                FilesystemMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {
+                    let res = create_file(&db, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::Cleanup { responder, path, delete } => {
+                    let res = clean_up(&db, path, delete);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::ReadFile { responder, path, read_file_bufffer, offset } => {
+                    let res = read_file(&db, path, read_file_bufffer, offset);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::WriteFile { responder, path, buffer, offset }  => {
+                    let res = write_file(&db, path, buffer, offset);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::SetEndOfFile { responder, path, offset } => {
+                    let res = set_end_of_file(&db, path, offset);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::SetAllocationSize { responder, path, size } => {
+                    let res = set_allocation_size(&db, path, size);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::DeleteFile { responder, path } => {
+                    let res = delete_file(&db, path);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::DeleteDirectory { responder, path } => {
+                    let res = delete_directory(&db, path);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::MoveFile { responder, file_name, new_file_name, replace_if_existing } => {
+                    let res: Result<(), VCError> = move_file(&db, file_name, new_file_name, replace_if_existing);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::CloseFile { responder, path } => { 
+                    let res = close_file(&db, path);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::GetFileInfo { responder, path } => {
+                    let res = get_file_info(&db, path);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::SetFileAttributes { responder, path, file_attributes } => {
+                    let res = set_file_attributes(&db, path, file_attributes);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::SetFileTime { responder, path } => {
+                    let res = set_file_time(&db, path);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::FindFiles { responder, path } => {
+                    let res = find_files(&db, path);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::GetFileSecurity { responder, path } => {
+                    let res = get_file_security(&db, path);
+                    responder.take().unwrap().send(res).unwrap();
+                },
+                FilesystemMessage::SetFileSecurity { responder, path, security_information, security_descriptor } => {
+                    let res = set_file_security(&db, path, security_information, security_descriptor);
+                    responder.take().unwrap().send(res).unwrap();
+                },
             }
             AppMessage::Quit => break,
             _ => continue,
