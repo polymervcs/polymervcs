@@ -7,15 +7,33 @@
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug executable 'version-control'",
+            "name": "Debug Daemon",
             "cargo": {
                 "args": [
                     "build",
-                    "--bin=version-control",
-                    "--package=version-control"
+                    "--bin=daemon",
+                    "--package=daemon"
                 ],
                 "filter": {
-                    "name": "version-control",
+                    "name": "daemon",
+                    "kind": "bin"
+                }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
+            "name": "Debug GUI",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--bin=gui",
+                    "--package=gui"
+                ],
+                "filter": {
+                    "name": "gui",
                     "kind": "bin"
                 }
             },
