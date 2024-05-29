@@ -1,16 +1,14 @@
-use std::io::ErrorKind;
+use std::{io::ErrorKind, sync::Arc};
 
+use atomic_take::AtomicTake;
 use common::ipc::ipcmessage::IPCMessage;
-use interprocess::{local_socket::{traits::tokio::{Listener, Stream}, GenericNamespaced, ListenerOptions, ToNsName}, os::windows::named_pipe::{pipe_mode, tokio::*, PipeListenerOptions}};
-use tokio::{runtime::Handle, sync::broadcast::Sender};
+use interprocess::local_socket::{traits::tokio::{Listener, Stream}, GenericNamespaced, ListenerOptions, ToNsName};
+use tokio::{runtime::Handle, sync::{broadcast::Sender, oneshot}};
 use remoc::{codec, prelude::*};
 
-use crate::appmessage::AppMessage;
-
-use super::ops::workspace_name_request;
+use crate::{appmessage::AppMessage, db::databaserequestmessage::DatabaseRequestMessage};
 
 pub async fn init(rt: Handle, tx: Sender<AppMessage>) -> Result<(), std::io::Error> {
-	
 	let printname = "example.sock";
 	let name = printname.to_ns_name::<GenericNamespaced>()?;
 	let opts = ListenerOptions::new().name(name);
@@ -37,39 +35,35 @@ is in use by another process and try again."
 		x => x?,
 	};
 
-	loop {
-		let conn = match listener.accept().await {
-			Ok(c) => c,
-			Err(e) => {
-				eprintln!("There was an error with an incoming connection: {e}");
-				return Err(e);
-			}
-		};
-		
-		let (socket_rx, socket_tx) = conn.split();
+	let conn = match listener.accept().await {
+		Ok(c) => c,
+		Err(e) => {
+			eprintln!("There was an error with an incoming connection: {e}");
+			return Err(e);
+		}
+	};
 	
-		let (conn, _tx, mut rx): (_, rch::base::Sender<IPCMessage, codec::Bincode>, rch::base::Receiver<IPCMessage, codec::Bincode>) =
-			remoc::Connect::io(remoc::Cfg::default(), socket_rx, socket_tx)
-			.await.unwrap();
-		rt.spawn(conn);
-		
-		match rx.recv().await {
-			Ok(msg) => {
-				if let Some(msg) = msg {
-					match msg {
-						IPCMessage::WorkspaceNameRequest { responder } => {
-							let res = workspace_name_request(tx.clone());
-							let _ = responder.send(res);
-						} ,
-					}
-				}
-			},
-			Err(err) => {
-				eprintln!("{}", err);
-				continue;
+	let (socket_rx, socket_tx) = conn.split();
+
+	let (conn, _tx, mut rx): (_, rch::base::Sender<IPCMessage, codec::Bincode>, rch::base::Receiver<IPCMessage, codec::Bincode>) =
+		remoc::Connect::io(remoc::Cfg::default(), socket_rx, socket_tx)
+		.await.unwrap();
+	rt.spawn(conn);
+
+	while let Some(msg) = rx.recv().await.unwrap() {
+		match msg {
+			IPCMessage::WorkspaceNameRequest { responder } => {
+				
+				let (response_tx, response_rx) = oneshot::channel();
+				tx.send(AppMessage::DatabaseRequest(DatabaseRequestMessage::GetWorkspaceName{
+					responder: Arc::new(AtomicTake::new(response_tx))
+				})).unwrap();
+				
+				let res = response_rx.await.unwrap().unwrap();
+				let _ = responder.send(res);
 			},
 		}
-	}	
+	}
 
 	Ok(())
 }

@@ -1,8 +1,8 @@
 mod appmessage;
-mod database;
 mod commands;
 mod systray;
 
+mod db;
 mod dbfs;
 mod ipc;
 
@@ -81,7 +81,7 @@ async fn unmount(tx: Sender<AppMessage>, mount_point: &str) {
 }
 
 async fn start_db(tx: Sender<AppMessage>,) {
-    match database::init(tx).await {
+    match db::init(tx).await {
         Ok(_) => (),
         Err(err) => match err {
             VCError::CommitError(err) => {

@@ -1,3 +1,7 @@
+pub mod databaserequestmessage;
+
+pub mod op;
+
 use std::fs;
 
 use chrono::Utc;
@@ -5,8 +9,10 @@ use common::{db::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, co
 use native_db::{Database, DatabaseBuilder};
 use tokio::sync::broadcast::Sender;
 
-use crate::{database::op::commit::commit, dbfs::filesystemmessage::FilesystemMessage};
-use crate::{appmessage::AppMessage, dbfs::windows::{clean_up, close_file, create_file, delete_directory, delete_file, find_files, get_file_info, get_file_security, move_file, read_file, set_allocation_size, set_end_of_file, set_file_attributes, set_file_security, set_file_time, write_file}};
+use common::db::op::commit::commit;
+use crate::{appmessage::AppMessage, dbfs::{filesystemmessage::FilesystemMessage, windows::{clean_up, close_file, create_file, delete_directory, delete_file, find_files, get_file_info, get_file_security, move_file, read_file, set_allocation_size, set_end_of_file, set_file_attributes, set_file_security, set_file_time, write_file}}};
+
+use self::{databaserequestmessage::DatabaseRequestMessage, op::getworkspacename::get_workspace_name};
 
 pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
@@ -47,6 +53,12 @@ pub async fn init(tx: Sender<AppMessage>) -> Result<(), VCError> {
             AppMessage::Commit { responder } => {
                 let res = commit(&db);
                 responder.take().unwrap().send(res).unwrap();
+            },
+            AppMessage::DatabaseRequest(msg) => match msg {
+                DatabaseRequestMessage::GetWorkspaceName { responder } => {
+                    let res = get_workspace_name(&db);
+                    responder.take().unwrap().send(res).unwrap();
+                },
             },
             AppMessage::Filesystem(msg) => match msg {
                 FilesystemMessage::Createfile { responder, path, security_descriptor, desired_access, file_attributes, share_access, create_disposition, create_options, requester_token } => {

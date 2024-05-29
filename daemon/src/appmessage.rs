@@ -4,7 +4,7 @@ use atomic_take::AtomicTake;
 use common::vcerror::VCError;
 use tokio::sync::oneshot;
 
-use crate::dbfs::filesystemmessage::FilesystemMessage;
+use crate::{db::databaserequestmessage::DatabaseRequestMessage, dbfs::filesystemmessage::FilesystemMessage};
 
 pub type Responder<T> = Arc<AtomicTake<oneshot::Sender<Result<T, VCError>>>>;
 
@@ -15,6 +15,7 @@ pub enum AppMessage{
         responder: Responder<()>,
     },
 
+    DatabaseRequest(DatabaseRequestMessage),
     Filesystem(FilesystemMessage),
     
     // Server
