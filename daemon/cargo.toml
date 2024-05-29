@@ -31,7 +31,7 @@ warp = "0.3.7"
 winapi = "0.3.9"
 interprocess = { version = "2.1.1", features = ["tokio"]}
 bincode = "1.3.3"
-remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}
+remoc = {version = "0.13.0", features = ["serde", "codec-bincode"]}
 
 [build-dependencies]
 windres = "*"
