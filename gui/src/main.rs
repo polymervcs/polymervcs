@@ -6,9 +6,9 @@ mod widgets;
 use std::sync::Arc;
 
 use common::ipc::ipcmessage::IPCMessage;
-use iced::{executor, widget::{column, container, row, text}, Application, Command, Element, Length, Settings, Theme};
+use iced::{executor, futures::channel::oneshot, widget::{column, container, row, text}, Application, Command, Element, Length, Settings, Theme};
 use interprocess::local_socket::{tokio::{prelude::*, Stream}, GenericNamespaced,};
-use remoc::{codec, rch};
+use remoc::{codec, rch, Connect};
 use tokio::sync::RwLock;
 use vcguimessage::VCGUIMessage;
 use widgets::{header::header, sidebar::sidebar};
@@ -16,35 +16,8 @@ use widgets::{header::header, sidebar::sidebar};
 pub type IPCSender = rch::base::Sender<IPCMessage, codec::Bincode>;
 pub type IPCReceiver = rch::base::Receiver<IPCMessage, codec::Bincode>;
 
-#[tokio::main]
-async fn main() -> Result<(), iced::Error>{
-    
-    let name = "example.sock".to_ns_name::<GenericNamespaced>().unwrap();
-    let conn = match Stream::connect(name).await {
-        Ok(conn) => conn,
-        Err(err) => {
-            eprintln!("{}", err);
-            loop {}
-        },
-    };
-    
-    let (rx, tx) = conn.split();
-
-    let (conn, ipc_sender, ipc_receiver): (_, IPCSender, IPCReceiver)
-        = remoc::Connect::io(remoc::Cfg::default(), rx, tx).await.unwrap();
-    
-    tokio::spawn(conn);
-    
-    VCGUI::run(Settings::with_flags(VCFlags {
-        ipc_sender: Arc::new(RwLock::new(ipc_sender)), 
-        ipc_receiver: Arc::new(RwLock::new(ipc_receiver))
-    }))
-}
-
-#[derive(Debug)]
-struct VCFlags {
-    pub ipc_sender: Arc<RwLock<IPCSender>>,
-    pub ipc_receiver: Arc<RwLock<IPCReceiver>>,
+fn main() -> Result<(), iced::Error>{
+    VCGUI::run(Settings::default())
 }
 
 #[derive(Debug)]
@@ -59,16 +32,26 @@ impl Application for VCGUI {
     type Message = VCGUIMessage;
     type Theme = Theme;
     type Executor = executor::Default;
-    type Flags = VCFlags;
+    type Flags = ();
 
-    fn new(flags: Self::Flags) -> (Self, Command<VCGUIMessage>) {        
+    fn new(_: Self::Flags) -> (Self, Command<VCGUIMessage>) {
+        let (conn, ipc_sender, ipc_receiver) = init_ipc();
+        
+        let handle = tokio::runtime::Handle::current();
+        handle.spawn(conn);
+
+        let ipc_receiver = Arc::new(RwLock::new(ipc_receiver));
+        let ipc_sender = Arc::new(RwLock::new(ipc_sender));
+
+        let vcgui = Self { 
+            ipc_receiver: ipc_receiver.clone(),
+            ipc_sender: ipc_sender.clone(),
+            workspace_name: "".to_owned()
+        };
+
         (
-            Self { 
-                ipc_receiver: flags.ipc_receiver.clone(),
-                ipc_sender: flags.ipc_sender.clone(),
-                workspace_name: "".to_owned()
-            },
-            Command::perform(ipc::get_workspace_name(flags.ipc_sender.clone()), VCGUIMessage::WorkspaceName)
+            vcgui,  
+            Command::perform(ipc::get_workspace_name(ipc_sender.clone()), VCGUIMessage::WorkspaceName)
         )
     }
 
@@ -110,6 +93,30 @@ impl Application for VCGUI {
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
-    }   
+    }
 }
 
+fn init_ipc<'a>() -> (Connect<'a, std::io::Error, std::io::Error>, IPCSender, IPCReceiver) {
+    let (outer_tx, mut outer_rx) = oneshot::channel();
+
+    let handle = tokio::runtime::Handle::current();        
+    handle.block_on(async move {
+        let name = "example.sock".to_ns_name::<GenericNamespaced>().unwrap();
+        let conn = match Stream::connect(name).await {
+            Ok(conn) => conn,
+            Err(err) => {
+                eprintln!("{}", err);
+                loop {}
+            },
+        };
+        
+        let (rx, tx) = conn.split();
+
+        let (conn, ipc_sender, ipc_receiver): (_, IPCSender, IPCReceiver)
+            = remoc::Connect::io(remoc::Cfg::default(), rx, tx).await.unwrap();
+
+        let _ = outer_tx.send((conn, ipc_sender, ipc_receiver));
+    });
+
+    outer_rx.try_recv().unwrap().unwrap()
+}

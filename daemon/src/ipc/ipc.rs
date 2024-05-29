@@ -4,9 +4,10 @@ use atomic_take::AtomicTake;
 use common::ipc::ipcmessage::IPCMessage;
 use interprocess::local_socket::{traits::tokio::{Listener, Stream}, GenericNamespaced, ListenerOptions, ToNsName};
 use tokio::{runtime::Handle, sync::{broadcast::Sender, oneshot}};
-use remoc::{codec, prelude::*};
 
 use crate::{appmessage::AppMessage, db::databaserequestmessage::DatabaseRequestMessage};
+
+use super::{IPCReceiver, IPCSender};
 
 pub async fn init(rt: Handle, tx: Sender<AppMessage>) -> Result<(), std::io::Error> {
 	let printname = "example.sock";
@@ -45,24 +46,33 @@ is in use by another process and try again."
 	
 	let (socket_rx, socket_tx) = conn.split();
 
-	let (conn, _tx, mut rx): (_, rch::base::Sender<IPCMessage, codec::Bincode>, rch::base::Receiver<IPCMessage, codec::Bincode>) =
+	let (conn, _tx, mut rx): (_, IPCSender, IPCReceiver) =
 		remoc::Connect::io(remoc::Cfg::default(), socket_rx, socket_tx)
 		.await.unwrap();
 	rt.spawn(conn);
 
-	while let Some(msg) = rx.recv().await.unwrap() {
-		match msg {
-			IPCMessage::WorkspaceNameRequest { responder } => {
-				
-				let (response_tx, response_rx) = oneshot::channel();
-				tx.send(AppMessage::DatabaseRequest(DatabaseRequestMessage::GetWorkspaceName{
-					responder: Arc::new(AtomicTake::new(response_tx))
-				})).unwrap();
-				
-				let res = response_rx.await.unwrap().unwrap();
-				let _ = responder.send(res);
-			},
-		}
+	loop {
+		let msg = rx.recv().await; {
+			match msg {
+				Ok(msg) => if let Some(msg) = msg {
+					match msg {
+						IPCMessage::WorkspaceNameRequest { responder } => {
+							let (response_tx, response_rx) = oneshot::channel();
+							tx.send(AppMessage::DatabaseRequest(DatabaseRequestMessage::GetWorkspaceName{
+								responder: Arc::new(AtomicTake::new(response_tx))
+							})).unwrap();
+							
+							let res = response_rx.await.unwrap().unwrap();
+							let _ = responder.send(res);
+						},
+					}
+				},
+				Err(err) => {
+					eprintln!("{}", err);
+					continue;
+				}
+			}
+		}		
 	}
 
 	Ok(())
