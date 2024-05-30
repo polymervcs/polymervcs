@@ -79,16 +79,6 @@ pub fn file_name(full_path: &str) -> &str {
     full_path.split_at(index + 1).1
 }
 
-pub fn is_root(db: &Database, win_file_id: &FileId) -> Result<bool, VCError> {
-    let r = db.r_transaction()?;
-
-    let Some(workspace) = r.get().primary::<Workspace>(WorkspaceId::default().0)? else {
-        return Err(VCError::CommitError("Active Workspace does not exist".to_owned()));
-    };
-    
-    Ok(&workspace.root_win_file_id == win_file_id)
-}
-
 pub fn to_bytes(r: &RTransaction, blob_ids: &Vec<BlobId>) -> Result<BytesMut, VCError> {
     let mut bytes = BytesMut::new();
     for blob_id in blob_ids {

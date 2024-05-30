@@ -1,0 +1,27 @@
+use native_db::{Database, DatabaseBuilder};
+
+use crate::{db::{blob::Blob, branch::Branch, commit::Commit, committedfile::CommittedFile, manytomany::ancestries::Ancestries, onetomany::{branchcommits::BranchCommits, repositorybranches::RepositoryBranches}, repository::Repository, workspace::Workspace}, vcerror::VCError};
+
+pub fn open<'a>(db_path: &str, builder: &'a mut DatabaseBuilder) -> Result<Database<'a>, VCError> {
+    builder.set_cache_size(256 * 1024 * 1024);
+    
+    builder.define::<Ancestries>()?;
+
+    builder.define::<BranchCommits>()?;
+    builder.define::<RepositoryBranches>()?;
+
+    builder.define::<Blob>()?;
+    builder.define::<Branch>()?;
+    builder.define::<Commit>()?;
+    builder.define::<CommittedFile>()?;
+    builder.define::<Repository>()?;
+    builder.define::<Workspace>()?;
+
+    match builder.open(&db_path) {
+        Ok(db) => Ok(db),
+        Err(_) => match builder.create(&db_path) {
+            Ok(db) => Ok(db),
+            Err(err) => return Err(VCError::DatabaseError(err)),
+        }
+    }
+}

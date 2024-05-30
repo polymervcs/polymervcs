@@ -7,6 +7,3 @@ edition = "2021"
 common = { path = "../common/" }
 
 iced = { version = "0.12.1", features = ["tokio", "debug"]}
-interprocess = { version = "2.1.1", features = ["tokio"]}
-remoc = {version = "0.13.0", features = ["serde", "codec-bincode"]}
-tokio = { version = "1.37.0", features = ["full"] }
