@@ -7,15 +7,15 @@
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug Daemon",
+            "name": "Debug CMD",
             "cargo": {
                 "args": [
                     "build",
-                    "--bin=daemon",
-                    "--package=daemon"
+                    "--bin=cmd",
+                    "--package=cmd"
                 ],
                 "filter": {
-                    "name": "daemon",
+                    "name": "cmd",
                     "kind": "bin"
                 }
             },

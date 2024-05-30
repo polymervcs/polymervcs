@@ -1,3 +1,29 @@
+mod command;
+
+use clap::Parser;
+use command::Command;
+use common::{op::create::create, vcerror::VCError};
+
 fn main() {
-    println!("Hello, world!");
+    let cli = command::Cli::parse();
+
+    if let Some(command) = cli.command {
+        match run_command(&command) {
+            Ok(_) => (),
+            Err(err) => {
+                eprintln!("{err}");
+            },
+        }
+
+    } else {
+        eprintln!("No Commands Run!")
+    }
+}
+
+fn run_command(command: &Command) -> Result<(), VCError> {
+    match command {
+        Command::Create { path } => {
+            create(path)
+        },
+    }
 }
