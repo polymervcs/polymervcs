@@ -43,8 +43,9 @@ pub fn create_defaults(db: &Database) -> Result<(), VCError> {
         let now = Utc::now();
 
         let rw = db.rw_transaction()?;
-        let root_win_file_id = reset_workspace(&db)?;
-        
+
+        reset_workspace(&db)?;
+
         rw.insert(Workspace {
             workspace_id: WorkspaceId::default(),
             name: "Workspace".to_owned(),
