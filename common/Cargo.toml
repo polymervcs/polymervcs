@@ -10,8 +10,6 @@ bitflags = "2.5.0"
 blake3 = {version = "1.5.1", features = ["serde"] }
 bytes = {version = "1.6.0", features = ["serde"] }
 chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
-dokan = "0.3.1"
-dokan-sys = "0.3.1"
 fastcdc = "3.1.0"
 fs2 = "0.4.3"
 native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
@@ -21,5 +19,5 @@ thiserror = "1.0.61"
 tokio = { version = "1.37.0", features = ["full"] }
 tray-item = "0.10.0"
 uuid = { version = "1.8.0", features = ["v7", "fast-rng", "serde"] }
-winapi = "0.3.9"
+winapi = { version = "0.3", features = ["winuser"] }
 remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}

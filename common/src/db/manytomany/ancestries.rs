@@ -5,7 +5,7 @@ use native_model::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::winfile::WinFileId;
+use crate::db::file::FileId;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct AncestriesId(pub Uuid);
@@ -27,10 +27,10 @@ impl AncestriesId {
 )]
 pub struct Ancestries {
     pub parent_child_win_file_id: AncestriesId,
-    pub parent_win_file_id: Option<WinFileId>,
-    pub root_win_file_id: WinFileId,
+    pub parent_win_file_id: Option<FileId>,
+    pub root_win_file_id: FileId,
     pub full_path: String,
-    pub win_file_id: WinFileId,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+    pub win_file_id: FileId,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
 }
 
 impl Ancestries {
@@ -53,7 +53,7 @@ impl Ancestries {
         self.win_file_id.0
     }
 
-    pub fn get_root_full_key(root_win_file_id: &WinFileId, full_path: &str) -> Vec<u8> {
+    pub fn get_root_full_key(root_win_file_id: &FileId, full_path: &str) -> Vec<u8> {
         let root_bytes = root_win_file_id.0.as_bytes();
         let full_bytes = full_path.as_bytes();
         let mut bytes = BytesMut::with_capacity(root_bytes.len() + full_bytes.len());

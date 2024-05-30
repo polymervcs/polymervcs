@@ -4,7 +4,7 @@ use native_model::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use super::winfile::WinFileId;
+use super::file::FileId;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct CommitId(pub Uuid);
@@ -25,7 +25,7 @@ impl CommitId {
 )]
 pub struct Commit {
     pub commit_id: CommitId,
-    pub root_win_file_id: WinFileId,
+    pub root_win_file_id: FileId,
     pub creation_time: DateTime<Utc>
 }
 
