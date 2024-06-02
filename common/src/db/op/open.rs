@@ -2,12 +2,13 @@ use std::{fs, io, path::{Path, PathBuf}};
 
 use native_db::{Database, DatabaseBuilder};
 
-use crate::{db::{blob::Blob, branch::Branch, commit::Commit, committedfile::CommittedFile, manytomany::ancestries::Ancestries, onetomany::{branchcommits::BranchCommits, repositorybranches::RepositoryBranches}, repository::Repository, workspace::Workspace}, vcerror::VCError};
+use crate::{db::{blob::Blob, branch::Branch, commit::Commit, committedfile::CommittedFile, manytomany::{ancestries::Ancestries, workingancestries::WorkingAncestries}, onetomany::{branchcommits::BranchCommits, repositorybranches::RepositoryBranches}, repository::Repository, workspace::Workspace}, vcerror::VCError};
 
 pub fn open<'a>(db_path: &PathBuf, builder: &'a mut DatabaseBuilder) -> Result<Database<'a>, VCError> {
     builder.set_cache_size(256 * 1024 * 1024);
     
     builder.define::<Ancestries>()?;
+    builder.define::<WorkingAncestries>();
 
     builder.define::<BranchCommits>()?;
     builder.define::<RepositoryBranches>()?;

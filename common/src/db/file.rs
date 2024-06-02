@@ -22,6 +22,6 @@ pub enum FileEntry<T> {
 }
 
 pub trait File {
-    fn win_file_id(&self) -> &FileId;
+    fn file_id(&self) -> &FileId;
     fn size(&self, r: &RTransaction) -> Result<usize, VCError>;
 }

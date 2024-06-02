@@ -4,7 +4,6 @@ use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 use uuid::Uuid;
-use winapi::shared::ntstatus::STATUS_INVALID_DEVICE_STATE;
 
 use crate::vcerror::VCError;
 
@@ -16,19 +15,19 @@ use super::{blob::{Blob, BlobId}, file::{File, FileEntry, FileId}};
     primary_key(get_primary_key),
 )]
 pub struct CommittedFile {
-    pub win_file_id: FileId,
+    pub file_id: FileId,
     pub entry: FileEntry<Vec<BlobId>>,
 }
 
 impl CommittedFile {
     pub fn get_primary_key(&self) -> Uuid {
-        self.win_file_id.0
+        self.file_id.0
     }
 }
 
 impl File for CommittedFile {    
-    fn win_file_id(&self) -> &FileId {
-        &self.win_file_id
+    fn file_id(&self) -> &FileId {
+        &self.file_id
     }
     
     fn size(&self, r: &transaction::RTransaction) -> Result<usize, VCError> {

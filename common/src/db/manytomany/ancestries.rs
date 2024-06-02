@@ -26,24 +26,24 @@ impl AncestriesId {
     secondary_key(get_secondary_key_win_file_id, unique),
 )]
 pub struct Ancestries {
-    pub parent_child_win_file_id: AncestriesId,
-    pub parent_win_file_id: Option<FileId>,
-    pub root_win_file_id: FileId,
+    pub parent_child_file_id: AncestriesId,
+    pub parent_file_id: Option<FileId>,
+    pub root_file_id: FileId,
     pub full_path: String,
     pub win_file_id: FileId,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
 }
 
 impl Ancestries {
     pub fn get_primary_key(&self) -> Uuid {
-        self.parent_child_win_file_id.0
+        self.parent_child_file_id.0
     }
 
     pub fn get_secondary_key_root_full_id(&self) -> Vec<u8> {
-        Ancestries::get_root_full_key(&self.root_win_file_id, &self.full_path)        
+        Ancestries::get_root_full_key(&self.root_file_id, &self.full_path)        
     }
 
     pub fn get_secondary_key_parent_win_file_id(&self) -> Uuid {
-        match self.parent_win_file_id {
+        match self.parent_file_id {
             Some(parent_win_file_id) => parent_win_file_id.0,
             None => Uuid::from_u128(0u128),
         }        

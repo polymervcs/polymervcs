@@ -2,7 +2,7 @@ mod command;
 
 use clap::Parser;
 use command::Command;
-use common::{op::create::create, vcerror::VCError};
+use common::{db::op::refreshpending::refresh_pending, op::create::create, vcerror::VCError};
 
 fn main() {
     let cli = command::Cli::parse();
@@ -25,5 +25,8 @@ fn run_command(command: &Command) -> Result<(), VCError> {
         Command::Create { path } => {
             create(path)
         },
+        Command::RefreshPending => {
+            refresh_pending()
+        }
     }
 }

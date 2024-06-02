@@ -11,6 +11,7 @@ blake3 = {version = "1.5.1", features = ["serde"] }
 bytes = {version = "1.6.0", features = ["serde"] }
 chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
 fastcdc = "3.1.0"
+filetime = "0.2"
 fs2 = "0.4.3"
 native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
 native_model = "0.4.19"

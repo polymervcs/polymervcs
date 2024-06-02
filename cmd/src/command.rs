@@ -12,4 +12,5 @@ pub enum Command {
     Create {
         path: String,
     },
+    RefreshPending,
 }

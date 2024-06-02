@@ -32,7 +32,7 @@ pub fn get_committed(r: &RTransaction, win_file_id: &FileId) -> Result<Option<(C
         return Ok(None);
     };
 
-    let Some(ancestry) = r.get().secondary::<Ancestries>(AncestriesKey::get_secondary_key_win_file_id, committed.win_file_id.0)? else {
+    let Some(ancestry) = r.get().secondary::<Ancestries>(AncestriesKey::get_secondary_key_win_file_id, committed.file_id.0)? else {
         return Ok(None);
     };
 
