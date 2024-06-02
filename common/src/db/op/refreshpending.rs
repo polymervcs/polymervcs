@@ -34,6 +34,20 @@ pub fn refresh_pending() -> Result<(), VCError> {
         None => None
     };
 
+    // Recursively look for WorkingFile that are no longer present
+    let mut old_working = Vec::<WorkingAncestries>::new();
+    for working in db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all() {
+        let path = env::current_dir()?.join(&working.path);
+        if !path.exists() {
+            old_working.push(working);
+        }
+    }
+    let rw = db.rw_transaction()?;
+    for old in old_working {
+        rw.remove(old)?;
+    }
+    rw.commit();
+
     // Recursively look for files/folders that are not in WorkingFiles
     //  or have been updated based on time/size/content changes
     let mut pending_children = HashSet::<PathBuf>::new();
@@ -52,8 +66,6 @@ pub fn refresh_pending() -> Result<(), VCError> {
     let rw = db.rw_transaction()?;
     update_ancestries(&rw, &pending_children, now);           
     rw.commit()?;
-
-    // Recursively look for WorkingFile that are no longer present
 
     Ok(())
 }
