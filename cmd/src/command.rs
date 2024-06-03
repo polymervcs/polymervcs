@@ -13,4 +13,5 @@ pub enum Command {
         path: String,
     },
     RefreshPending,
+    Status,
 }

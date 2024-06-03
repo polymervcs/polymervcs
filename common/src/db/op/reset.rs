@@ -1,0 +1,25 @@
+use chrono::{DateTime, Utc};
+use native_db::transaction::RwTransaction;
+
+use crate::{db::{file::FileId, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}}, vcerror::VCError};
+
+
+pub fn reset(rw: &RwTransaction, now: DateTime<Utc>) -> Result<FileId, VCError> {
+    let working_ancestries = rw.scan().primary::<WorkingAncestries>()?.all().collect::<Vec<_>>();
+
+    for working_ancestry in working_ancestries {
+        rw.remove(working_ancestry)?;
+    }
+
+    let root_file_id = FileId::new(now);
+
+    rw.insert( WorkingAncestries {
+        working_ancestries_id: WorkingAncestriesId::new(now),
+        parent_file_id: None,
+        path: "\\".to_owned(),
+        file_id: root_file_id,
+        last_write_time: now,       
+    })?;
+
+    Ok(root_file_id)
+}

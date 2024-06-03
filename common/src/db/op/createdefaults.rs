@@ -1,7 +1,9 @@
 use chrono::Utc;
 use native_db::Database;
 
-use crate::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesId}, repository::{Repository, RepositoryId}, workspace::{Workspace, WorkspaceId}}, fs::resetworkspace::reset_workspace, vcerror::VCError};
+use crate::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesId}, repository::{Repository, RepositoryId}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
+
+use super::reset::reset;
 
 pub fn create_defaults(db: &Database) -> Result<(), VCError> {
     let now = Utc::now();
@@ -43,15 +45,14 @@ pub fn create_defaults(db: &Database) -> Result<(), VCError> {
         let now = Utc::now();
 
         let rw = db.rw_transaction()?;
-
-        reset_workspace(&db)?;
-
+        let root_file_id = reset(&rw, now)?;
         rw.insert(Workspace {
             workspace_id: WorkspaceId::default(),
             name: "Workspace".to_owned(),
             repository_id: RepositoryId::default(),
             working_branch_id: Some(BranchId::default()),
             working_commit_id: None,
+            root_file_id,
         })?;
         rw.commit()?;
     };

@@ -46,70 +46,78 @@ pub fn refresh_pending() -> Result<(), VCError> {
     for old in old_working {
         rw.remove(old)?;
     }
-    rw.commit();
+    rw.commit()?;
 
     // Recursively look for files/folders that are not in WorkingFiles
     //  or have been updated based on time/size/content changes
     let mut pending_children = HashSet::<PathBuf>::new();
     match working_commit_time {
         Some(working_commit_time) => {
-            collect_newer_children(&mut pending_children, working_commit_time, &env::current_dir()?);
+            collect_newer_children(&mut pending_children, working_commit_time, &env::current_dir()?, &PathBuf::from("/"))?;
         },
         None => { // brand new repo, everything found is new
-            collect_all_children(&mut pending_children, &env::current_dir()?);
+            collect_all_children(&mut pending_children, &env::current_dir()?)?;
         },
     }
 
+    pending_children.remove(&PathBuf::from("vc.db"));
     let mut pending_children = pending_children.into_iter().collect::<Vec<_>>();
     pending_children.sort_unstable();
 
     let rw = db.rw_transaction()?;
-    update_ancestries(&rw, &pending_children, now);           
+    update_ancestries(&rw, &pending_children, now)?;           
     rw.commit()?;
 
     Ok(())
 }
 
-fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime<Utc>, path: &PathBuf) -> Result<(), VCError> {
-    for path in fs::read_dir(&path)? {
+fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime<Utc>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), VCError> {
+    for path in fs::read_dir(root_path.join(current_path))? {
         let path = path?.path();
+        let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
+        
         let meta = fs::metadata(&path)?;
         if meta.is_dir() {
-            return collect_newer_children(set, working_commit_time, &path);
+            return collect_newer_children(set, working_commit_time, &root_path, &relative_path);
         }
 
         let last_write_time = FileTime::from_last_modification_time(&meta);
         let last_write_time = DateTime::from_timestamp(last_write_time.seconds(), last_write_time.nanoseconds()).unwrap();
         if last_write_time > working_commit_time {
-            collect_pending_parents(set, &path);            
-
-            let relative_path = path.strip_prefix(env::current_dir()?).unwrap();
             set.insert(relative_path.to_path_buf());
+
+            collect_pending_parents(set, root_path, &path);       
         }
     }
 
     Ok(())
 }
 
-fn collect_all_children(set: &mut HashSet::<PathBuf>, path: &PathBuf) -> Result<(), VCError> {
-    for path in fs::read_dir(&path)? {
-        let path = path?.path();
+fn collect_all_children(set: &mut HashSet::<PathBuf>, full_path: &PathBuf) -> Result<(), VCError> {
+    for child_full_path in fs::read_dir(&full_path)? {
         
-        collect_pending_parents(set, &path);            
+        let child_full_path = child_full_path?.path();
+        if child_full_path.is_dir() {
+            return collect_all_children(set, &child_full_path);
+        }
 
-        let relative_path = path.strip_prefix(env::current_dir()?).unwrap();
+        let relative_path = child_full_path.strip_prefix(full_path).unwrap();
         set.insert(relative_path.to_path_buf());
     }
 
     Ok(())
 }
 
-fn collect_pending_parents(set: &mut HashSet::<PathBuf>, path: &PathBuf) {
-    if let Some(path) = path.parent() {
-        let path = path.to_path_buf();
-        set.insert(path.clone());
-        collect_pending_parents(set, &path);
-    }
+fn collect_pending_parents(set: &mut HashSet::<PathBuf>, root_path: &PathBuf, full_path: &PathBuf) {
+    let Some(parent_full_path) = full_path.parent() else {
+        return;
+    };
+       
+    let parent_full_path = parent_full_path.to_path_buf();
+    collect_pending_parents(set, &root_path, &parent_full_path);
+
+    let relative_path = parent_full_path.strip_prefix(root_path).unwrap().to_path_buf();
+    set.insert(relative_path);
 }
 
 fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: DateTime<Utc>) -> Result<(), VCError> {
