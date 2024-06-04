@@ -10,3 +10,6 @@ common = { path = "../common/" }
 
 clap = { version = "4.5.4", features = ["derive"] }
 filetime = "0.2"
+assert_fs = "1.1.1"
+assert_cmd = "2.0.14"
+predicates = "3.1.0"
