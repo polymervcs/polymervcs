@@ -26,20 +26,20 @@ impl AncestriesId {
     secondary_key(get_secondary_key_win_file_id, unique),
 )]
 pub struct Ancestries {
-    pub parent_child_file_id: AncestriesId,
+    pub ancestries_id: AncestriesId,
     pub parent_file_id: Option<FileId>,
     pub root_file_id: FileId,
-    pub full_path: String,
-    pub win_file_id: FileId,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+    pub path: String,
+    pub file_id: FileId,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
 }
 
 impl Ancestries {
     pub fn get_primary_key(&self) -> Uuid {
-        self.parent_child_file_id.0
+        self.ancestries_id.0
     }
 
     pub fn get_secondary_key_root_full_id(&self) -> Vec<u8> {
-        Ancestries::get_root_full_key(&self.root_file_id, &self.full_path)        
+        Ancestries::get_root_full_key(&self.root_file_id, &self.path)        
     }
 
     pub fn get_secondary_key_parent_win_file_id(&self) -> Uuid {
@@ -50,7 +50,7 @@ impl Ancestries {
     } 
 
     pub fn get_secondary_key_win_file_id(&self) -> Uuid {
-        self.win_file_id.0
+        self.file_id.0
     }
 
     pub fn get_root_full_key(root_win_file_id: &FileId, full_path: &str) -> Vec<u8> {

@@ -26,6 +26,7 @@ impl CommitId {
 pub struct Commit {
     pub commit_id: CommitId,
     pub root_win_file_id: FileId,
+    pub message: String,
     pub creation_time: DateTime<Utc>
 }
 

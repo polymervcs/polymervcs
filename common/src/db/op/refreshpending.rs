@@ -1,10 +1,10 @@
-use std::{collections::HashSet, env, fs, path::{Path, PathBuf}};
+use std::{collections::HashSet, env, fs, path::PathBuf};
 
 use chrono::{DateTime, Utc};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, DatabaseBuilder};
 
-use crate::{db::{commit::Commit, file::FileId, manytomany::{ancestries, workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
+use crate::{db::{commit::Commit, file::FileId, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
 use super::open::open;
 

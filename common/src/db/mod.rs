@@ -12,20 +12,14 @@ pub mod onetomany;
 pub mod op;
 
 use bytes::{BufMut, BytesMut};
-use chrono::{DateTime, Utc};
 use committedfile::CommittedFile;
 use file::FileId;
-use native_db::{transaction::{RTransaction, RwTransaction}, Database};
+use native_db::transaction::RTransaction;
 use workspace::{Workspace, WorkspaceId};
 
 use crate::vcerror::VCError;
 
 use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancestries, AncestriesKey}};
-
-pub fn reset_workspace(rw: &RwTransaction, now: DateTime<Utc>) -> Result<FileId, VCError> {
-    // FIXME
-    Ok(FileId::new(now))
-}
 
 pub fn get_committed(r: &RTransaction, win_file_id: &FileId) -> Result<Option<(CommittedFile, Ancestries)>, VCError> {
     let Some(committed) = r.get().primary::<CommittedFile>(win_file_id.0)? else {
@@ -54,7 +48,7 @@ pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str) -> Result
         return Ok(None);
     };
 
-    let Some(committed) = r.get().primary::<CommittedFile>(ancestry.win_file_id.0)? else {
+    let Some(committed) = r.get().primary::<CommittedFile>(ancestry.file_id.0)? else {
         return Ok(None)
     };
 

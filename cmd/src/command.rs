@@ -9,6 +9,9 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    Commit {
+        message: String,
+    },
     Create {
         path: String,
     },

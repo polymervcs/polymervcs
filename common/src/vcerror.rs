@@ -1,4 +1,4 @@
-use std::{fs, io};
+use std::io;
 
 use native_db::db_type;
 use thiserror::Error;

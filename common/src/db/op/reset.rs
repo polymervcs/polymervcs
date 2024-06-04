@@ -3,7 +3,6 @@ use native_db::transaction::RwTransaction;
 
 use crate::{db::{file::FileId, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}}, vcerror::VCError};
 
-
 pub fn reset(rw: &RwTransaction, now: DateTime<Utc>) -> Result<FileId, VCError> {
     let working_ancestries = rw.scan().primary::<WorkingAncestries>()?.all().collect::<Vec<_>>();
 
