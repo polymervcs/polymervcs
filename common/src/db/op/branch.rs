@@ -21,7 +21,7 @@ pub fn branch(name: &str) -> Result<(), VCError> {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
-    let Some(working_branch_id) = workspace.working_branch_id else {
+    let Some(working_branch_id) = &workspace.working_branch_id else {
         return Err(VCError::CommitError("Working Branch ID does not exist".to_owned()));
     };      
 
@@ -36,6 +36,10 @@ pub fn branch(name: &str) -> Result<(), VCError> {
     let now = Utc::now();
     let branch_id = BranchId::new(now);
 
+    let mut new_workspace = workspace.clone();
+    new_workspace.working_branch_id = Some(branch_id.clone());
+    new_workspace.working_commit_id = workspace.working_commit_id.clone();
+
     let rw = db.rw_transaction()?;
     rw.insert(Branch {
         branch_id: branch_id.clone(),
@@ -44,7 +48,7 @@ pub fn branch(name: &str) -> Result<(), VCError> {
     })?;
     rw.insert(BranchBranches {
         branch_branches_id: BranchBranchesId::new(now),
-        parent_branch_id: working_branch_id,
+        parent_branch_id: working_branch_id.clone(),
         branch_id: branch_id.clone(),
     })?;
     rw.insert(RepositoryBranches {
@@ -52,6 +56,7 @@ pub fn branch(name: &str) -> Result<(), VCError> {
         repository_id: workspace.repository_id,
         branch_id: branch_id.clone(),
     })?;
+    rw.update(workspace, new_workspace)?;
     rw.commit()?;
 
 
