@@ -9,6 +9,9 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    Branch {
+        name: String,
+    },
     Commit {
         message: String,
     },

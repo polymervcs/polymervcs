@@ -4,8 +4,6 @@ use native_model::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use super::commit::CommitId;
-
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct BranchId(pub Uuid);
 
@@ -24,12 +22,10 @@ impl BranchId {
 #[native_model(id = 5, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
-    secondary_key(get_secondary_key_creation_time, unique)
+    secondary_key(get_secondary_key_creation_time, unique),
 )]
 pub struct Branch {
     pub branch_id: BranchId,
-    pub parent_commit_id: Option<CommitId>,
-
     pub name: String,
     pub creation_time: DateTime<Utc>
 }

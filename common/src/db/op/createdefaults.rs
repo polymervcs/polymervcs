@@ -23,7 +23,6 @@ pub fn create_defaults(db: &Database) -> Result<(), VCError> {
         let rw = db.rw_transaction()?;
         rw.insert(Branch {
             branch_id: BranchId::default(),
-            parent_commit_id: None,
             name: "Main".to_owned(),
             creation_time: now,
         })?;
@@ -40,10 +39,7 @@ pub fn create_defaults(db: &Database) -> Result<(), VCError> {
         rw.commit()?;
     }
 
-    if let None = db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default().0)? {        
-        
-        let now = Utc::now();
-
+    if let None = db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default().0)? {
         let rw = db.rw_transaction()?;
         let root_file_id = reset(&rw, now)?;
         rw.insert(Workspace {
