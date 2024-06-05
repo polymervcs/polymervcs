@@ -11,4 +11,6 @@ pub enum VCError {
     CommitError(String),
     #[error("Database Error: {0}")]
     DatabaseError(#[from] db_type::Error),
+    #[error("Switch Error")]
+    SwitchError(String),
 }

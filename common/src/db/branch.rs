@@ -22,6 +22,7 @@ impl BranchId {
 #[native_model(id = 5, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
+    secondary_key(get_secondary_key_name),
     secondary_key(get_secondary_key_creation_time, unique),
 )]
 pub struct Branch {
@@ -33,6 +34,10 @@ pub struct Branch {
 impl Branch {
     pub fn get_primary_key(&self) -> Uuid {
         self.branch_id.0
+    }
+
+    pub fn get_secondary_key_name(&self) -> &str {
+        &self.name
     }
 
     pub fn get_secondary_key_creation_time(&self) -> DateTime<Utc> {

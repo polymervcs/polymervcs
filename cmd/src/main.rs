@@ -2,7 +2,7 @@ mod command;
 
 use clap::Parser;
 use command::Command;
-use common::{db::op::{branch::branch, commit::commit, create::create, refreshpending::refresh_pending, status::status}, vcerror::VCError};
+use common::{db::op::{branch::branch, commit::commit, create::create, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
 
 fn main() {
     let cli = command::Cli::parse();
@@ -27,5 +27,6 @@ fn run_command(command: &Command) -> Result<(), VCError> {
         Command::Create { path } => create(path),
         Command::RefreshPending => refresh_pending(),
         Command::Status => status(),
+        Command::Switch { branch_name } => switch(&branch_name),
     }
 }

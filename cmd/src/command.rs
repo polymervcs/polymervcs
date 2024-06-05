@@ -20,4 +20,7 @@ pub enum Command {
     },
     RefreshPending,
     Status,
+    Switch {
+        branch_name: String,
+    }
 }
