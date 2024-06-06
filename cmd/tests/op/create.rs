@@ -7,8 +7,8 @@ use std::process::Command;
 fn create() -> Result<(), Box<dyn std::error::Error>>{
     let testing_dir = "testing";
     let dir = TempDir::new()?;
-    let mut cmd = Command::cargo_bin("cmd")?;
-    cmd.current_dir(&dir)
+    Command::cargo_bin("cmd")?
+        .current_dir(&dir)
         .arg("create").arg(testing_dir)
         .assert().success();
 

@@ -1,22 +1,18 @@
 mod command;
+mod find;
 
 use clap::Parser;
 use command::Command;
-use common::{db::op::{branch::branch, commit::commit, create::create, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
+use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
+use find::FindCommands;
 
-fn main() {
+fn main() -> Result<(), VCError> {
     let cli = command::Cli::parse();
 
-    if let Some(command) = cli.command {
-        match run_command(&command) {
-            Ok(_) => (),
-            Err(err) => {
-                eprintln!("{err}");
-            },
-        }
-
+    return if let Some(command) = cli.command {
+        run_command(&command)
     } else {
-        eprintln!("No Commands Run!")
+        Err(VCError::CommitError("No Commands Run!".to_owned()))
     }
 }
 
@@ -25,6 +21,15 @@ fn run_command(command: &Command) -> Result<(), VCError> {
         Command::Branch { name } => branch(&name),
         Command::Commit { message } => commit(&message),
         Command::Create { path } => create(path),
+        Command::Find(find) => { match find.command {
+            FindCommands::Branches => {
+                for branch_name in find_branches()? {
+                    println!("\t{}", branch_name);
+                }
+                Ok(())
+            },
+            FindCommands::Commits => todo!(),
+        }},
         Command::RefreshPending => refresh_pending(),
         Command::Status => status(),
         Command::Switch { branch_name } => switch(&branch_name),

@@ -23,7 +23,7 @@ pub fn create_defaults(db: &Database) -> Result<(), VCError> {
         let rw = db.rw_transaction()?;
         rw.insert(Branch {
             branch_id: BranchId::default(),
-            name: "Main".to_owned(),
+            name: "main".to_owned(),
             creation_time: now,
         })?;
         rw.commit()?;

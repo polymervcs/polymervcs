@@ -59,6 +59,5 @@ pub fn branch(name: &str) -> Result<(), VCError> {
     rw.update(workspace, new_workspace)?;
     rw.commit()?;
 
-
     Ok(())
 }

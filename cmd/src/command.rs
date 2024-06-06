@@ -1,5 +1,7 @@
 use clap::{Parser, Subcommand};
 
+use crate::find::FindArgs;
+
 #[derive(Parser)]
 #[command(version, about, long_about = None)]
 pub struct Cli {
@@ -18,6 +20,7 @@ pub enum Command {
     Create {
         path: String,
     },
+    Find(FindArgs),
     RefreshPending,
     Status,
     Switch {

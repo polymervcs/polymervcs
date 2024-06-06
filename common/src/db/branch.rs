@@ -23,7 +23,7 @@ impl BranchId {
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_name),
-    secondary_key(get_secondary_key_creation_time, unique),
+    secondary_key(get_secondary_key_creation_time),
 )]
 pub struct Branch {
     pub branch_id: BranchId,
