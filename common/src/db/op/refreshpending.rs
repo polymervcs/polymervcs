@@ -1,8 +1,8 @@
-use std::{collections::HashSet, env, fs, path::PathBuf};
+use std::{collections::HashSet, env, fs, path::{Path, PathBuf}};
 
 use chrono::{DateTime, Utc};
 use filetime::FileTime;
-use native_db::{transaction::RwTransaction, DatabaseBuilder};
+use native_db::{transaction::RwTransaction, Database, DatabaseBuilder};
 
 use crate::{db::{commit::Commit, file::FileId, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
@@ -17,6 +17,10 @@ pub fn refresh_pending() -> Result<(), VCError> {
     let mut builder = DatabaseBuilder::new();
     let db = open(&db_path, &mut builder)?;
 
+    refresh_pending_with_db(&db)
+}
+
+pub fn refresh_pending_with_db(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     let now = Utc::now();
     
@@ -53,7 +57,7 @@ pub fn refresh_pending() -> Result<(), VCError> {
     let mut pending_children = HashSet::<PathBuf>::new();
     match working_commit_time {
         Some(working_commit_time) => {
-            collect_newer_children(&mut pending_children, working_commit_time, &env::current_dir()?, &PathBuf::from("/"))?;
+            collect_newer_children(&mut pending_children, working_commit_time, &env::current_dir()?, &env::current_dir()?)?;
         },
         None => { // brand new repo, everything found is new
             collect_all_children(&mut pending_children, &env::current_dir()?)?;
@@ -72,18 +76,17 @@ pub fn refresh_pending() -> Result<(), VCError> {
 }
 
 fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime<Utc>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), VCError> {
-    for path in fs::read_dir(root_path.join(current_path))? {
+    for path in fs::read_dir(current_path)? {
         let path = path?.path();
-        let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
-        
         let meta = fs::metadata(&path)?;
         if meta.is_dir() {
-            return collect_newer_children(set, working_commit_time, &root_path, &relative_path);
+            return collect_newer_children(set, working_commit_time, &root_path, &path);
         }
 
         let last_write_time = FileTime::from_last_modification_time(&meta);
         let last_write_time = DateTime::from_timestamp(last_write_time.seconds(), last_write_time.nanoseconds()).unwrap();
         if last_write_time > working_commit_time {
+            let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
             set.insert(relative_path.to_path_buf());
 
             collect_pending_parents(set, root_path, &path);       
@@ -112,9 +115,11 @@ fn collect_pending_parents(set: &mut HashSet::<PathBuf>, root_path: &PathBuf, fu
     let Some(parent_full_path) = full_path.parent() else {
         return;
     };
-       
+    
     let parent_full_path = parent_full_path.to_path_buf();
-    collect_pending_parents(set, &root_path, &parent_full_path);
+    if &parent_full_path != root_path {
+        return collect_pending_parents(set, &root_path, &parent_full_path);
+    }    
 
     let relative_path = parent_full_path.strip_prefix(root_path).unwrap().to_path_buf();
     set.insert(relative_path);

@@ -7,7 +7,6 @@ pub struct FindArgs {
     pub command: FindCommands
 }
 
-
 #[derive(Debug, Subcommand)]
 pub enum FindCommands {
     Branches,

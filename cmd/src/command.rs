@@ -11,19 +11,12 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-    Branch {
-        name: String,
-    },
-    Commit {
-        message: String,
-    },
-    Create {
-        path: String,
-    },
+    Branch { name: String, },
+    Commit { message: String },
+    Create { path: String },
     Find(FindArgs),
+    Merge{ branch_name: String },
     RefreshPending,
     Status,
-    Switch {
-        branch_name: String,
-    }
+    Switch { branch_name: String }
 }

@@ -3,7 +3,7 @@ mod find;
 
 use clap::Parser;
 use command::Command;
-use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
+use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, merge::merge, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
 use find::FindCommands;
 
 fn main() -> Result<(), VCError> {
@@ -30,6 +30,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
             },
             FindCommands::Commits => todo!(),
         }},
+        Command::Merge { branch_name } => merge(&branch_name),
         Command::RefreshPending => refresh_pending(),
         Command::Status => status(),
         Command::Switch { branch_name } => switch(&branch_name),

@@ -48,6 +48,7 @@ pub fn create_defaults(db: &Database) -> Result<(), VCError> {
             repository_id: RepositoryId::default(),
             working_branch_id: Some(BranchId::default()),
             working_commit_id: None,
+            merge: None,
             root_file_id,
         })?;
         rw.commit()?;

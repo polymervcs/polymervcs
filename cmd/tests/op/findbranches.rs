@@ -1,18 +1,18 @@
 use assert_cmd::prelude::*;
 use assert_fs::{fixture::PathChild, TempDir};
-use std::{os::windows::process::CommandExt, process::Command, thread, time::Duration};
+use std::process::Command;
 
 #[test]
 fn find_branches_main() -> Result<(), Box<dyn std::error::Error>>{
-    let testing_dir = "testing";
     let dir = TempDir::new()?;
+    let testing_dir = &dir.child("testing");
     Command::cargo_bin("cmd")?
         .current_dir(&dir)
-        .arg("create").arg(testing_dir)
+        .arg("create").arg("testing")
         .assert().success();
 
     Command::cargo_bin("cmd")?
-        .current_dir(&dir.child(testing_dir))
+        .current_dir(testing_dir)
         .arg("find").arg("branches")
         .assert()
         .success()
@@ -24,20 +24,20 @@ fn find_branches_main() -> Result<(), Box<dyn std::error::Error>>{
 
 #[test]
 fn find_branches_child() -> Result<(), Box<dyn std::error::Error>>{
-    let testing_dir = "testing";
     let dir = TempDir::new()?;
+    let testing_dir = &dir.child("testing");
     Command::cargo_bin("cmd")?
         .current_dir(&dir)
-        .arg("create").arg(testing_dir)
+        .arg("create").arg("testing")
         .assert().success();
 
     Command::cargo_bin("cmd")?
-        .current_dir(dir.child(testing_dir))
+        .current_dir(testing_dir)
         .arg("branch").arg("testing")
         .assert().success();
 
     Command::cargo_bin("cmd")?
-        .current_dir(dir.child(testing_dir))
+        .current_dir(testing_dir)
         .arg("find").arg("branches")
         .assert()
         .success()

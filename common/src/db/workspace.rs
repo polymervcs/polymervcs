@@ -32,6 +32,7 @@ pub struct Workspace {
     pub repository_id: RepositoryId,
     pub working_branch_id: Option<BranchId>,
     pub working_commit_id: Option<CommitId>,
+    pub merge: Option<(BranchId, CommitId)>,
     pub root_file_id: FileId, 
 }
 

@@ -3,6 +3,7 @@ pub mod commit;
 pub mod create;
 pub mod createdefaults;
 pub mod findbranches;
+pub mod merge;
 pub mod open;
 pub mod refreshpending;
 pub mod reset;
@@ -12,7 +13,7 @@ pub mod switch;
 use native_db::transaction::RTransaction;
 
 use crate::vcerror::VCError;
-use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}}};
+use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}, repositorybranches::{RepositoryBranches, RepositoryBranchesKey}}, repository::Repository, workspace::Workspace};
 
 pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, VCError> {
     Ok(r.scan().secondary::<BranchBranches>(BranchBranchesKey::get_secondary_parent_branch_id)?
@@ -22,7 +23,7 @@ pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_n
     )
 }
 
-pub fn get_branch(r: &RTransaction, full_branch_name: &str) -> Result<Option<Branch>, VCError> {
+pub fn get_branch(r: &RTransaction, full_branch_name: &str) -> Result<Option<Branch>, VCError> {    
     let (_, branch_name) = full_branch_name.rsplit_once("/").unwrap_or(("", full_branch_name));
     for branch in r.scan().secondary::<Branch>(BranchKey::get_secondary_key_name)?.start_with(branch_name) {
         if full_branch_name == get_full_branch_name(r, &branch.branch_id)? {

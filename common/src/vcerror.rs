@@ -13,6 +13,8 @@ pub enum VCError {
     DatabaseError(#[from] db_type::Error),
     #[error("Find Error")]
     FindError(String),
+    #[error("Merge Error")]
+    MergeError(String),
     #[error("Switch Error")]
     SwitchError(String),
 }

@@ -5,15 +5,16 @@ use std::process::Command;
 
 #[test]
 fn create() -> Result<(), Box<dyn std::error::Error>>{
-    let testing_dir = "testing";
     let dir = TempDir::new()?;
+    let testing_dir = dir.child("testing");
+
     Command::cargo_bin("cmd")?
         .current_dir(&dir)
-        .arg("create").arg(testing_dir)
+        .arg("create").arg("testing")
         .assert().success();
 
-    dir.child(testing_dir).assert(exists());
-    dir.child(testing_dir).child("vc.db").assert(exists());
+    testing_dir.assert(exists());
+    testing_dir.child("vc.db").assert(exists());
 
     dir.close()?;
     Ok(())
