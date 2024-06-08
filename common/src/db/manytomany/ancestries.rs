@@ -61,12 +61,4 @@ impl Ancestries {
         bytes.extend(full_bytes);
         bytes.into()
     }
-
-    pub fn ext_get_secondary_key_root_full_id() -> AncestriesKey {
-        AncestriesKey::get_secondary_key_root_full_id
-    }
-
-    pub fn ext_get_secondary_key_win_file_id() -> AncestriesKey {
-        AncestriesKey::get_secondary_key_win_file_id
-    }
 }

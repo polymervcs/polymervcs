@@ -1,7 +1,7 @@
 use assert_cmd::prelude::*;
-use assert_fs::{fixture::{FileTouch, PathChild}, TempDir};
+use assert_fs::{fixture::PathChild, TempDir};
 use fake::Fake;
-use std::{fs, os::windows::process::CommandExt, process::Command, thread};
+use std::{fs, os::windows::process::CommandExt, process::Command};
 
 #[test]
 fn commit() -> Result<(), Box<dyn std::error::Error>>{

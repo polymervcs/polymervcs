@@ -55,16 +55,4 @@ impl WorkingAncestries {
     pub fn get_parent_win_file_id(&self) -> FileId {
         self.parent_file_id.unwrap_or(FileId(Uuid::from_u128(0u128)))
     }
-
-    pub fn ext_get_secondary_key_parent_win_file_id() -> WorkingAncestriesKey {
-        WorkingAncestriesKey::get_secondary_key_parent_file_id
-    }
-
-    pub fn ext_get_secondary_key_full_path() -> WorkingAncestriesKey {
-        WorkingAncestriesKey::get_secondary_key_path
-    }
-
-    pub fn ext_get_secondary_key_win_file_id() -> WorkingAncestriesKey {
-        WorkingAncestriesKey::get_secondary_key_file_id
-    }
 }

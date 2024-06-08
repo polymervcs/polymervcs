@@ -13,7 +13,7 @@ pub mod switch;
 use native_db::transaction::RTransaction;
 
 use crate::vcerror::VCError;
-use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}, repositorybranches::{RepositoryBranches, RepositoryBranchesKey}}, repository::Repository, workspace::Workspace};
+use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}}};
 
 pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, VCError> {
     Ok(r.scan().secondary::<BranchBranches>(BranchBranchesKey::get_secondary_parent_branch_id)?
