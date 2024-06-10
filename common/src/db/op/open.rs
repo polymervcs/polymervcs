@@ -2,7 +2,7 @@ use std::{fs, io, path::PathBuf};
 
 use native_db::{Database, DatabaseBuilder};
 
-use crate::{db::{blob::Blob, branch::Branch, commit::Commit, committedfile::CommittedFile, manytomany::{ancestries::Ancestries, workingancestries::WorkingAncestries}, onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches}, repository::Repository, workspace::Workspace}, vcerror::VCError};
+use crate::{db::{blob::Blob, branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::{ancestries::Ancestries, workingancestries::WorkingAncestries}, onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks}, repository::Repository, workspace::Workspace}, vcerror::VCError};
 
 use super::createdefaults::create_defaults;
 
@@ -15,11 +15,13 @@ pub fn open<'a>(db_path: &PathBuf, builder: &'a mut DatabaseBuilder) -> Result<D
     builder.define::<BranchBranches>()?;
     builder.define::<BranchCommits>()?;
     builder.define::<RepositoryBranches>()?;
+    builder.define::<RepositoryLocks>()?;
 
     builder.define::<Blob>()?;
     builder.define::<Branch>()?;
     builder.define::<Commit>()?;
     builder.define::<CommittedFile>()?;
+    builder.define::<Lock>()?;
     builder.define::<Repository>()?;
     builder.define::<Workspace>()?;
 

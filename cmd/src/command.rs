@@ -15,6 +15,7 @@ pub enum Command {
     Commit { message: String },
     Create { path: String },
     Find(FindArgs),
+    Lock { file_name: String },
     Merge{ branch_name: String },
     RefreshPending,
     Status,

@@ -3,6 +3,7 @@ pub mod commit;
 pub mod create;
 pub mod createdefaults;
 pub mod findbranches;
+pub mod lock;
 pub mod merge;
 pub mod open;
 pub mod refreshpending;
@@ -13,7 +14,7 @@ pub mod switch;
 use native_db::transaction::RTransaction;
 
 use crate::vcerror::VCError;
-use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}, repositorybranches::{RepositoryBranches, RepositoryBranchesKey}}, repository::Repository, workspace::Workspace};
+use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, lock::Lock, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}, repositorybranches::{RepositoryBranches, RepositoryBranchesKey}, repositorylocks::{RepositoryLocks, RepositoryLocksKey}}, repository::{self, Repository, RepositoryId}, workspace::Workspace};
 
 pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, VCError> {
     Ok(r.scan().secondary::<BranchBranches>(BranchBranchesKey::get_secondary_parent_branch_id)?
@@ -52,5 +53,13 @@ pub fn get_latest_commit(r: &RTransaction, branch: &Branch) -> Result<Option<Com
         .start_with(branch.branch_id.0)
         .filter_map(|bc| r.get().primary::<Commit>(bc.commit_id.0).unwrap())
         .max_by_key(|c| c.creation_time)
+    )
+}
+
+pub fn get_lock(r: RTransaction, repository_id: &RepositoryId, file_path: &String) -> Result<Option<Lock>, VCError> {
+    Ok(r.scan().secondary::<RepositoryLocks>(RepositoryLocksKey::get_secondary_key_repository_id)?
+        .start_with(repository_id.0)
+        .filter_map(|rl| r.get().primary::<Lock>(rl.lock_id.0).unwrap())
+        .find(|l| l.file_path == *file_path)
     )
 }
