@@ -3,7 +3,7 @@ mod find;
 
 use clap::Parser;
 use command::Command;
-use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, lock::lock, merge::merge, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
+use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
 use find::FindCommands;
 
 fn main() -> Result<(), VCError> {
@@ -28,7 +28,12 @@ fn run_command(command: &Command) -> Result<(), VCError> {
                 }
                 Ok(())
             },
-            FindCommands::Commits => todo!(),
+            FindCommands::Commits => {
+                for file_path in find_locks()? {
+                    println!("\t{}", file_path);
+                }
+                Ok(())
+            },
         }},
         Command::Lock { file_name } => lock(&file_name),
         Command::Merge { branch_name } => merge(&branch_name),
