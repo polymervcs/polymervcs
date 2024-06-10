@@ -15,7 +15,7 @@ pub mod switch;
 use native_db::transaction::RTransaction;
 
 use crate::vcerror::VCError;
-use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, lock::Lock, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}, repositorybranches::{RepositoryBranches, RepositoryBranchesKey}, repositorylocks::{RepositoryLocks, RepositoryLocksKey}}, repository::{self, Repository, RepositoryId}, workspace::Workspace};
+use super::{branch::{Branch, BranchId, BranchKey}, commit::Commit, lock::Lock, onetomany::{branchbranches::{BranchBranches, BranchBranchesKey}, branchcommits::{BranchCommits, BranchCommitsKey}, repositorylocks::{RepositoryLocks, RepositoryLocksKey}}, repository::RepositoryId};
 
 pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, VCError> {
     Ok(r.scan().secondary::<BranchBranches>(BranchBranchesKey::get_secondary_parent_branch_id)?
