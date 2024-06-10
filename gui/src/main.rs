@@ -38,14 +38,6 @@ impl Application for VCGUI {
                 self.workspace_name = workspace_name;
                 Command::none()
             }
-            VCGUIMessage::IPC(msg) => match msg {
-                vcguimessage::IPC::Connected => {
-                    Command::none()
-                },
-                vcguimessage::IPC::Disconnected => {
-                    Command::none()
-                },
-            }
         }
     }
 

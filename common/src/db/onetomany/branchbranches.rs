@@ -4,7 +4,7 @@ use native_model::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, commit::CommitId};
+use crate::db::branch::BranchId;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct BranchBranchesId(pub Uuid);
