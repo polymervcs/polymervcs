@@ -1,22 +1,15 @@
-use std::{env, fs::File, io, path::{Path, PathBuf}};
+use std::{env, fs::File, path::{Path, PathBuf}};
 
 use bytes::Bytes;
 use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
-use native_db::DatabaseBuilder;
+use native_db::Database;
 
 use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, file::FileEntry, manytomany::{ancestries::{Ancestries, AncestriesId}, workingancestries::WorkingAncestries}, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
-use super::{open::open, reset::reset};
+use super::reset::reset;
 
-pub fn commit(message: &String) -> Result<(), VCError> {
-    let db_path = env::current_dir()?.join("vc.db");
-    if !db_path.try_exists()? {
-        return Err(VCError::CommitError("A version control repo does not seem to exist at in this directory".to_owned()));
-    }
-
-    let mut builder = DatabaseBuilder::new();
-    let db = open(&db_path, &mut builder)?;
+pub fn commit(db: &Database, message: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
     let blob_size = r.get().primary::<Repository>(RepositoryId::default().0)?.unwrap().blob_size;
@@ -65,7 +58,7 @@ pub fn commit(message: &String) -> Result<(), VCError> {
         } else if full_path.is_dir() {
             FileEntry::Directory
         } else {
-            return Err(VCError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, "Neither readable file nor directory")));
+            panic!("Neither readable file nor directory");
         };
 
         new_ancestries.push(Ancestries {

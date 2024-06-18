@@ -1,20 +1,12 @@
-use std::env;
 
 use chrono::Utc;
-use native_db::DatabaseBuilder;
+use native_db::Database;
 
 use crate::{db::{manytomany::workingancestries::WorkingAncestries, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
-use super::{get_branch, get_latest_commit, open::open, reset::reset};
+use super::{get_branch, get_latest_commit, reset::reset};
 
-pub fn switch(branch_name: &String) -> Result<(), VCError>{
-    let db_path = env::current_dir()?.join("vc.db");
-    if !db_path.try_exists()? {
-        return Err(VCError::CommitError("A version control repo does not seem to exist at in this directory".to_owned()));
-    }
-
-    let mut builder = DatabaseBuilder::new();
-    let db = open(&db_path, &mut builder)?;
+pub fn switch(db: &Database, branch_name: &String) -> Result<(), VCError>{
     let r = db.r_transaction()?;
 
     let Some(switch_branch) = get_branch(&r, &branch_name)? else {

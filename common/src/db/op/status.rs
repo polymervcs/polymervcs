@@ -1,19 +1,8 @@
-use std::env;
-
-use native_db::DatabaseBuilder;
+use native_db::Database;
 
 use crate::{db::{branch::Branch, manytomany::workingancestries::WorkingAncestries, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
-use super::open::open;
-
-pub fn status() -> Result<(), VCError> {
-    let db_path = env::current_dir()?.join("vc.db");
-    if !db_path.try_exists()? {
-        return Err(VCError::CommitError("A version control repo does not seem to exist at in this directory".to_owned()));
-    }
-
-    let mut builder = DatabaseBuilder::new();
-    let db = open(&db_path, &mut builder)?;
+pub fn status(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
     let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {

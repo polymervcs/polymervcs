@@ -6,6 +6,7 @@ edition = "2021"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
+atomic-take = "1.1.0"
 bitflags = "2.5.0"
 blake3 = {version = "1.5.1", features = ["serde"] }
 bytes = {version = "1.6.0", features = ["serde"] }
@@ -13,11 +14,15 @@ chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"
 fastcdc = "3.1.0"
 filetime = "0.2"
 fs2 = "0.4.3"
+interprocess = { version = "2.1.1", features = ["tokio"]}
 native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
 native_model = "0.4.19"
+notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }
+remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}
 serde = { version = "1.0.202", features = ["derive"] }
 thiserror = "1.0.61"
 tokio = { version = "1.37.0", features = ["full"] }
+toml = "0.8.14"
 tray-item = "0.10.0"
 uuid = { version = "1.8.0", features = ["v7", "fast-rng", "serde"] }
 winapi = { version = "0.3", features = ["winuser"] }

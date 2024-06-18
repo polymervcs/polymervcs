@@ -1,16 +1,15 @@
-use std::io;
-
-use native_db::db_type;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum VCError {
+    #[error("Blob Error")]
+    BlobError,
+    #[error("DB Error")]
+    DBError(#[from] native_db::db_type::Error),
     #[error("IO Error")]
-    IOError(#[from] io::Error),
+    IOError(#[from] std::io::Error),
     #[error("Commit Error")]
     CommitError(String),
-    #[error("Database Error: {0}")]
-    DatabaseError(#[from] db_type::Error),
     #[error("Find Error")]
     FindError(String),
     #[error("Lock Error")]
@@ -19,4 +18,6 @@ pub enum VCError {
     MergeError(String),
     #[error("Switch Error")]
     SwitchError(String),
+    #[error("Workspace Watcher Error")]
+    WorkspaceWatcherError(String),
 }

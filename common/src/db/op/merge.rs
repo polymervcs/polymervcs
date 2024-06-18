@@ -1,19 +1,12 @@
 use std::{env, fs};
 
-use native_db::DatabaseBuilder;
+use native_db::Database;
 
 use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesKey}, to_bytes, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
-use super::{get_branch, get_latest_commit, open::open, refreshpending::refresh_pending_with_db};
+use super::{get_branch, get_latest_commit, refreshpending::refresh_pending};
 
-pub fn merge(branch_name: &String) -> Result<(), VCError> {
-    let db_path = env::current_dir()?.join("vc.db");
-    if !db_path.try_exists()? {
-        return Err(VCError::CommitError("A version control repo does not seem to exist at in this directory".to_owned()));
-    }
-
-    let mut builder = DatabaseBuilder::new();
-    let db = open(&db_path, &mut builder)?;
+pub fn merge(db: &Database, branch_name: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     
     let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
@@ -51,7 +44,7 @@ pub fn merge(branch_name: &String) -> Result<(), VCError> {
     }
     
     //TODO: implement merge resolving
-    refresh_pending_with_db(&db)?;
+    refresh_pending(&db)?;
 
     let mut new_workspace = workspace.clone();
     new_workspace.merge = Some((from_branch.branch_id, latest_commit.commit_id));

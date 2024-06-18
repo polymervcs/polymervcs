@@ -2,25 +2,11 @@ use std::{collections::HashSet, env, fs, path::PathBuf};
 
 use chrono::{DateTime, Utc};
 use filetime::FileTime;
-use native_db::{transaction::RwTransaction, Database, DatabaseBuilder};
+use native_db::{transaction::RwTransaction, Database};
 
 use crate::{db::{commit::Commit, file::FileId, manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
-use super::open::open;
-
-pub fn refresh_pending() -> Result<(), VCError> {
-    let db_path = env::current_dir()?.join("vc.db");
-    if !db_path.try_exists()? {
-        return Err(VCError::CommitError("A version control repo does not seem to exist at in this directory".to_owned()));
-    }
-
-    let mut builder = DatabaseBuilder::new();
-    let db = open(&db_path, &mut builder)?;
-
-    refresh_pending_with_db(&db)
-}
-
-pub fn refresh_pending_with_db(db: &Database) -> Result<(), VCError> {
+pub fn refresh_pending(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     let now = Utc::now();
     

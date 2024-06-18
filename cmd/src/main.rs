@@ -1,10 +1,13 @@
 mod command;
 mod find;
 
+use std::env;
+
 use clap::Parser;
 use command::Command;
-use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
+use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
 use find::FindCommands;
+use native_db::DatabaseBuilder;
 
 fn main() -> Result<(), VCError> {
     let cli = command::Cli::parse();
@@ -17,28 +20,32 @@ fn main() -> Result<(), VCError> {
 }
 
 fn run_command(command: &Command) -> Result<(), VCError> {
+    let db_path = env::current_dir()?.join("vc.db");
+    let mut builder = DatabaseBuilder::new();
+    let db = open(&db_path, &mut builder)?;
+    
     match command {
-        Command::Branch { name } => branch(&name),
-        Command::Commit { message } => commit(&message),
+        Command::Branch { name } => { branch(&db, &name) },
+        Command::Commit { message } => commit(&db, &message),
         Command::Create { path } => create(path),
         Command::Find(find) => { match find.command {
             FindCommands::Branches => {
-                for branch_name in find_branches()? {
+                for branch_name in find_branches(&db)? {
                     println!("\t{}", branch_name);
                 }
                 Ok(())
             },
             FindCommands::Commits => {
-                for file_path in find_locks()? {
+                for file_path in find_locks(&db)? {
                     println!("\t{}", file_path);
                 }
                 Ok(())
             },
         }},
-        Command::Lock { file_name } => lock(&file_name),
-        Command::Merge { branch_name } => merge(&branch_name),
-        Command::RefreshPending => refresh_pending(),
-        Command::Status => status(),
-        Command::Switch { branch_name } => switch(&branch_name),
+        Command::Lock { file_name } => lock(&db, &file_name),
+        Command::Merge { branch_name } => merge(&db, &branch_name),
+        Command::RefreshPending => refresh_pending(&db),
+        Command::Status => status(&db),
+        Command::Switch { branch_name } => switch(&db, &branch_name),
     }
 }

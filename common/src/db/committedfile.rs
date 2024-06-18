@@ -1,5 +1,3 @@
-use std::io;
-
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
@@ -36,7 +34,7 @@ impl File for CommittedFile {
                 let mut size = 0usize;
                 for blob_id in blob_ids {
                     let Some(blob) = r.get().primary::<Blob>(blob_id.as_key())? else {
-                        return Err(VCError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, "SIZE ERROR")));
+                        return Err(VCError::BlobError);
                     };
                     size = size + blob.bytes.len();
                 }

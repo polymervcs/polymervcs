@@ -1,19 +1,8 @@
-use std::env;
-
-use native_db::DatabaseBuilder;
+use native_db::Database;
 
 use crate::{db::{lock::Lock, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksKey}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
 
-use super::open::open;
-
-pub fn find_locks() -> Result<Vec<String>, VCError> {
-    let db_path = env::current_dir()?.join("vc.db");
-    if !db_path.try_exists()? {
-        return Err(VCError::CommitError("A version control repo does not seem to exist at in this directory".to_owned()));
-    }
-
-    let mut builder = DatabaseBuilder::new();
-    let db = open(&db_path, &mut builder)?;
+pub fn find_locks(db: &Database) -> Result<Vec<String>, VCError> {
     let r = db.r_transaction()?;
     
     let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {

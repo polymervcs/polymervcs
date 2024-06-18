@@ -1,0 +1,24 @@
+[package]
+name = "workspace-watcher"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+common = { path = "../common/" }
+
+atomic-take = "1.1.0"
+chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
+clap = { version = "4.5.4", features = ["derive"] }
+dirs = "5.0.1"
+interprocess = { version = "2.1.1", features = ["tokio"]}
+native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
+native_model = "0.4.19"
+notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }
+remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}
+serde = { version = "1.0.202", features = ["derive"] }
+service-manager = "0.7.0"
+thiserror = "1.0.61"
+tokio = { version = "1.37.0", features = ["full"] }
+toml = "0.8.14"
