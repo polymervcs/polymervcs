@@ -1,8 +1,11 @@
+mod ipc;
 mod vcguimessage;
 
 mod widgets;
 
-use iced::{executor, widget::{container, column, row, text}, Application, Command, Element, Length, Settings, Theme};
+use std::path::PathBuf;
+
+use iced::{executor, widget::{column, container, row, text}, Application, Command, Element, Length, Settings, Theme};
 use vcguimessage::VCGUIMessage;
 use widgets::{header::header, sidebar::sidebar};
 
@@ -13,6 +16,7 @@ fn main() -> Result<(), iced::Error>{
 #[derive(Debug)]
 struct VCGUI {
     workspace_name: String,
+    workspace_path: PathBuf
 }
 
 impl Application for VCGUI {
@@ -24,7 +28,8 @@ impl Application for VCGUI {
     fn new(_: Self::Flags) -> (Self, Command<VCGUIMessage>) {
         (
             Self { 
-                workspace_name: "".to_owned()
+                workspace_name: "".to_owned(),
+                workspace_path: std::env::current_dir().unwrap(),
             },  
             Command::perform(get_workspace_name(), VCGUIMessage::WorkspaceName)
         )
@@ -37,8 +42,15 @@ impl Application for VCGUI {
             VCGUIMessage::WorkspaceName(workspace_name) => {
                 self.workspace_name = workspace_name;
                 Command::none()
-            }
+            },
+            VCGUIMessage::WorkspaceUpdated => {
+                Command::none()
+            },
         }
+    }
+
+    fn subscription(&self) -> iced::Subscription<Self::Message> {        
+        ipc::subscription(&self.workspace_path)        
     }
 
     fn view(&self) -> Element<Self::Message> {

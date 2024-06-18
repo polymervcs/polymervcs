@@ -7,3 +7,8 @@ edition = "2021"
 common = { path = "../common/" }
 
 iced = { version = "0.12.1", features = ["tokio", "debug"]}
+interprocess = { version = "2.1.1", features = ["tokio"]}
+notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }
+remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}
+serde = { version = "1.0.202", features = ["derive"] }
+tokio = { version = "1.37.0", features = ["full"] }

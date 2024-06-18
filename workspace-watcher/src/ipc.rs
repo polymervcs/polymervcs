@@ -49,11 +49,3 @@ Error: could not start server because the socket file is occupied. Please check 
 
 	Ok((tx, rx))
 }
-
-// pub async fn run<'a>(db: &Database<'a>, rx: &mut WorkspaceWatcherIPCReceiver) -> Result<(), Error>{
-// 	loop {
-// 		if let Some(msg) = rx.recv().await? {
-
-// 		}
-// 	}
-// }
