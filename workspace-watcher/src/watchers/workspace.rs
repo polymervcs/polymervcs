@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
-use common::ipc::{workspacewatcheripcmessage::WorkspaceWatcherIPCMessage, WorkspaceWatcherIPCSender};
+use common::ipc::{workspacewatcheripcmessage::WorkspaceWatcherIPCMessage, WorkspaceWatcherIPCReceiver, WorkspaceWatcherIPCSender};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc;
 
-use crate::{error::Error, ipc};
+use crate::error::Error;
 
-pub async fn watch(workspace_path: PathBuf) -> Result<(), Error> {
-    let (mut ipc_tx, _) = ipc::init(&workspace_path).await?;
+use super::config;
+
+pub async fn watch(workspace_path: PathBuf, mut ipc_tx: WorkspaceWatcherIPCSender) -> Result<(), Error> {
     
     let (tx, mut rx) = mpsc::channel(16);
     let mut watcher = RecommendedWatcher::new(
@@ -16,12 +17,17 @@ pub async fn watch(workspace_path: PathBuf) -> Result<(), Error> {
     )?;
     watcher.watch(workspace_path.as_path(), RecursiveMode::Recursive)?;
 
+    async fn send_update(ipc_tx: &mut WorkspaceWatcherIPCSender) -> Result<(), Error> {
+        let _ = ipc_tx.send(WorkspaceWatcherIPCMessage::Updated).await;
+        Ok(())
+    }
+
     while let Some(res) = rx.recv().await {
         match res {
             Ok(event) => match event.kind {
-                EventKind::Create(_) => handle(&mut ipc_tx).await?,
-                EventKind::Modify(_) => handle(&mut ipc_tx).await?,
-                EventKind::Remove(_) => handle(&mut ipc_tx).await?,
+                EventKind::Create(_) => send_update(&mut ipc_tx).await?,
+                EventKind::Modify(_) => send_update(&mut ipc_tx).await?,
+                EventKind::Remove(_) => send_update(&mut ipc_tx).await?,
                 _ => ()
             },
             Err(e) => println!("watch error: {:?}", e),
@@ -31,7 +37,17 @@ pub async fn watch(workspace_path: PathBuf) -> Result<(), Error> {
     Ok(())   
 }
 
-async fn handle(ipc_tx: &mut WorkspaceWatcherIPCSender) -> Result<(), Error> {
-    let _ = ipc_tx.send(WorkspaceWatcherIPCMessage::WorkspaceUpdated).await;
-    Ok(())
+pub async fn receive(mut ipc_rx: WorkspaceWatcherIPCReceiver, config_path: &PathBuf) {
+    while let Ok(Some(msg)) = ipc_rx.recv().await {
+        match msg {
+            WorkspaceWatcherIPCMessage::Added(workspace_path) => add_workspace(config_path, workspace_path).unwrap(),
+            _ => ()
+        }
+    }
+}
+
+fn add_workspace(config_path: &PathBuf, workspace_path: PathBuf) -> Result<(), Error>{
+    let mut config = config::read(config_path)?;
+    config.workspaces.insert(workspace_path);
+    config::write(config_path, &config)
 }

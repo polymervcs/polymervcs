@@ -5,14 +5,20 @@ mod ipc;
 
 mod watchers;
 
-use std::fs;
+use std::{path::PathBuf, sync::OnceLock};
 
 use clap::Parser;
-use config::Config;
 use error::Error;
 use notify::{event::ModifyKind, EventKind};
-use tokio::task::JoinSet;
-use watchers::workspace;
+use tokio::{join, task::JoinSet};
+use watchers::{config::read, workspace};
+
+fn config_path() -> &'static PathBuf {
+    static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
+    CONFIG_PATH.get_or_init(|| {
+        dirs::config_dir().unwrap().join("version-control/config.toml")
+    })
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
@@ -21,12 +27,13 @@ async fn main() -> Result<(), Error> {
     if let Some(command) = cli.command {
         return command::run(&command);
     }
-
-    let config_path = dirs::config_dir().unwrap().join("version-control/config.toml");
-    let mut workspace_join = JoinSet::new();
+    
+    let mut workspace_conn_join = JoinSet::new();
+    let mut workspace_watch_join = JoinSet::new();
+    let mut workspace_recv_join = JoinSet::new();
 
     loop {
-        let Some(Ok(config_event)) = watchers::config::watch(&config_path)?.recv().await else {
+        let Some(Ok(config_event)) = watchers::config::watch(config_path())?.recv().await else {
             continue
         };
 
@@ -37,15 +44,21 @@ async fn main() -> Result<(), Error> {
         let ModifyKind::Data(_) = modify else {
             continue;  
         };
+
+        let config = read(config_path())?;
         
-        let config_str = fs::read_to_string(&config_path)?;
-        let config = toml::from_str::<Config>(&config_str)?;
-        
-        workspace_join.shutdown().await;
+        join!(
+            workspace_conn_join.shutdown(),
+            workspace_watch_join.shutdown(),
+            workspace_recv_join.shutdown(),
+        );
 
         for workspace in config.workspaces {
-            workspace_join.spawn(workspace::watch(workspace));
+            let (conn, ipc_tx, ipc_rx) = ipc::init(&workspace).await?;
+
+            workspace_conn_join.spawn(conn);
+            workspace_watch_join.spawn(workspace::watch(workspace, ipc_tx));
+            workspace_recv_join.spawn(workspace::receive(ipc_rx, config_path()));
         }
     } 
 }
-

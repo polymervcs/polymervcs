@@ -1,11 +1,12 @@
-use std::{io::ErrorKind, path::PathBuf};
+use std::{io::{self, ErrorKind}, path::PathBuf};
 
 use common::ipc::{WorkspaceWatcherIPCReceiver, WorkspaceWatcherIPCSender};
 use interprocess::local_socket::{traits::tokio::{Listener, Stream}, GenericFilePath, ListenerOptions, ToFsName};
+use remoc::Connect;
 
 use crate::error::Error;
 
-pub async fn init(workspace_path: &PathBuf) -> Result<(WorkspaceWatcherIPCSender, WorkspaceWatcherIPCReceiver), Error> {
+pub async fn init<'transport>(workspace_path: &PathBuf) -> Result<(Connect<'transport, io::Error, io::Error>, WorkspaceWatcherIPCSender, WorkspaceWatcherIPCReceiver), Error> {
 	let printname = workspace_path.join("workspace.sock");
 
 	let name = printname.to_fs_name::<GenericFilePath>()?;
@@ -42,10 +43,9 @@ Error: could not start server because the socket file is occupied. Please check 
 	
 	let (socket_rx, socket_tx) = conn.split();
 
-	let (conn, tx, rx): (_, WorkspaceWatcherIPCSender, WorkspaceWatcherIPCReceiver) =
+	let (conn, tx, rx): (_, _, _) =
 		remoc::Connect::io(remoc::Cfg::default(), socket_rx, socket_tx)
 		.await.unwrap();
-	tokio::spawn(conn);
 
-	Ok((tx, rx))
+	Ok((conn, tx, rx))
 }

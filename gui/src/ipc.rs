@@ -1,6 +1,6 @@
 use std::{io::ErrorKind, path::PathBuf};
 
-use common::{ipc::{WorkspaceWatcherIPCReceiver, WorkspaceWatcherIPCSender}, vcerror::VCError};
+use common::{ipc::{workspacewatcheripcmessage::WorkspaceWatcherIPCMessage, WorkspaceWatcherIPCReceiver, WorkspaceWatcherIPCSender}, vcerror::VCError};
 use iced::{futures::SinkExt, subscription};
 use interprocess::local_socket::{traits::tokio::{Listener, Stream}, GenericFilePath, ListenerOptions, ToFsName};
 
@@ -17,8 +17,13 @@ pub fn subscription(workspace_path: &PathBuf) -> iced::Subscription<VCGUIMessage
 			let (_, mut ipc_rx) = init(&workspace_path).await.unwrap();
 
 			loop {
-				if let Ok(Some(_)) = ipc_rx.recv().await {
-					let _ = output.send(VCGUIMessage::WorkspaceUpdated);
+				if let Ok(Some(msg)) = ipc_rx.recv().await {
+					match msg {
+						WorkspaceWatcherIPCMessage::Updated => {
+							let _ = output.send(VCGUIMessage::WorkspaceUpdated);
+						},
+						_ => ()
+					}					
 				}
 			}                
 		}
