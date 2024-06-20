@@ -8,10 +8,6 @@ use crate::{db::{blob::Blob, blobsize::BlobSize, branch::{Branch, BranchId}, com
 use super::reset::reset;
 
 pub fn open<'a>(db_path: &PathBuf, builder: &'a mut DatabaseBuilder) -> Result<Database<'a>, VCError> {
-    if !db_path.try_exists()? {
-        return Err(VCError::CommitError("A version control repo does not seem to exist at in this directory".to_owned()));
-    }
-
     builder.set_cache_size(256 * 1024 * 1024);
     
     builder.define::<Ancestries>()?;

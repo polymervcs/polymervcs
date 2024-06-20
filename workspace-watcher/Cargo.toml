@@ -11,7 +11,6 @@ common = { path = "../common/" }
 atomic-take = "1.1.0"
 chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
 clap = { version = "4.5.4", features = ["derive"] }
-dirs = "5.0.1"
 interprocess = { version = "2.1.1", features = ["tokio"]}
 native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
 native_model = "0.4.19"

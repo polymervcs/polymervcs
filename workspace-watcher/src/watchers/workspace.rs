@@ -1,14 +1,10 @@
 use std::path::PathBuf;
 
-use common::ipc::{workspacewatcheripcmessage::WorkspaceWatcherIPCMessage, WorkspaceWatcherIPCReceiver, WorkspaceWatcherIPCSender};
+use common::{ipc::{workspacewatcheripcmessage::WorkspaceWatcherIPCMessage, WorkspaceWatcherIPCReceiver, WorkspaceWatcherIPCSender}, localconfig::localconfig, vcerror::VCError};
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc;
 
-use crate::error::Error;
-
-use super::config;
-
-pub async fn watch(workspace_path: PathBuf, mut ipc_tx: WorkspaceWatcherIPCSender) -> Result<(), Error> {
+pub async fn watch(workspace_path: PathBuf, mut ipc_tx: WorkspaceWatcherIPCSender) -> Result<(), VCError> {
     
     let (tx, mut rx) = mpsc::channel(16);
     let mut watcher = RecommendedWatcher::new(
@@ -17,7 +13,7 @@ pub async fn watch(workspace_path: PathBuf, mut ipc_tx: WorkspaceWatcherIPCSende
     )?;
     watcher.watch(workspace_path.as_path(), RecursiveMode::Recursive)?;
 
-    async fn send_update(ipc_tx: &mut WorkspaceWatcherIPCSender) -> Result<(), Error> {
+    async fn send_update(ipc_tx: &mut WorkspaceWatcherIPCSender) -> Result<(), VCError> {
         let _ = ipc_tx.send(WorkspaceWatcherIPCMessage::Updated).await;
         Ok(())
     }
@@ -46,8 +42,8 @@ pub async fn receive(mut ipc_rx: WorkspaceWatcherIPCReceiver, config_path: &Path
     }
 }
 
-fn add_workspace(config_path: &PathBuf, workspace_path: PathBuf) -> Result<(), Error>{
-    let mut config = config::read(config_path)?;
+fn add_workspace(config_path: &PathBuf, workspace_path: PathBuf) -> Result<(), VCError>{
+    let mut config = localconfig::read(config_path)?;
     config.workspaces.insert(workspace_path);
-    config::write(config_path, &config)
+    localconfig::write(config_path, &config)
 }

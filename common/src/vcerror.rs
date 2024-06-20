@@ -8,6 +8,10 @@ pub enum VCError {
     DBError(#[from] native_db::db_type::Error),
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
+    #[error("Notify Error")]
+    NotifyError(#[from] notify::Error),
+    #[error("Toml Deserialize Error")]
+    TomlDeError(#[from] toml::de::Error),
     #[error("Commit Error")]
     CommitError(String),
     #[error("Find Error")]
