@@ -21,7 +21,7 @@ impl WorkspaceId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 10, version = 1)]
+#[native_model(id = 26, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_name),

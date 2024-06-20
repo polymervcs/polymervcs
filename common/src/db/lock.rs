@@ -25,7 +25,7 @@ impl LockId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 6, version = 1)]
+#[native_model(id = 24, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_file_path),

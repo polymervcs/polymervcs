@@ -17,7 +17,7 @@ impl BranchCommitsId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 2, version = 1)]
+#[native_model(id = 12, version = 1)]
 #[native_db(
     primary_key(get_primary_key),
     secondary_key(get_secondary_key_branch_id),
