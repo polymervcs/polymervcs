@@ -1,5 +1,12 @@
+use std::path::PathBuf;
+
+use crate::ipc;
+
 #[derive(Debug, Clone)]
 pub enum VCGUIMessage {
-    WorkspaceName(String),
-    WorkspaceUpdated,
+    IPCEvent(ipc::IPCEvent),
+
+    CreateNewWorkspace((String, PathBuf)),
+    NewWorkspaceNameChanged(String),
+    NewWorkspacePathChange,
 }

@@ -1,4 +1,4 @@
-use std::env;
+use std::path::PathBuf;
 
 use native_db::DatabaseBuilder;
 
@@ -6,8 +6,8 @@ use crate::{localconfig::localconfig, vcerror::VCError};
 
 use super::open::open;
 
-pub fn create(name: &str) -> Result<(), VCError> {
-    let dir = env::current_dir()?.join(name);
+pub fn create(name: &str, dir: &PathBuf) -> Result<(), VCError> {
+    let dir = dir.join(name);
     let full_path = dir.join("vc.db");
     if full_path.try_exists()? {
         return Err(VCError::CommitError(format!("A version control repo already seems to exist at {}", &name)));

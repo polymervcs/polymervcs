@@ -32,7 +32,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
             let db = open(&db_path, &mut builder)?;
             commit(&db, &message)
         },
-        Command::Create { path } => create(path),
+        Command::Create { path } => create(path, &env::current_dir().unwrap()),
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
                 let db = open(&db_path, &mut builder)?;

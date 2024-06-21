@@ -8,6 +8,7 @@ common = { path = "../common/" }
 
 iced = { version = "0.12.1", features = ["tokio", "debug"]}
 interprocess = { version = "2.1.1", features = ["tokio"]}
+native-dialog = { version = "0.7.0", features = ["windows_dpi_awareness", "windows_visual_styles"]}
 notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }
 remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}
 serde = { version = "1.0.202", features = ["derive"] }
