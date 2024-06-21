@@ -3,15 +3,14 @@ mod vcguimessage;
 
 mod widgets;
 
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
 use common::{db::op::create::create, ipc::WorkspaceWatcherIPCSender};
 
 use iced::{alignment::{Horizontal, Vertical}, executor, font, widget::{button, column, container, row, text}, Application, Command, Element, Length, Settings, Subscription, Theme};
 use iced_aw::modal;
-use native_dialog::FileDialog;
 use vcguimessage::VCGUIMessage;
-use widgets::{create_workspace::new_workspace, header::header, modals::Modals, sidebar::sidebar};
+use widgets::{createworkspace::CreateWorkspace, header::header, modals::Modals, sidebar::sidebar};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -21,9 +20,6 @@ fn main() -> Result<(), iced::Error>{
 struct VCGUI {
     ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
     modal: Modals,
-
-    new_workspace_name: Option<String>,
-    new_workspace_path: Option<PathBuf>,
 }
 
 impl Application for VCGUI {
@@ -37,8 +33,6 @@ impl Application for VCGUI {
             Self { 
                 ipc_tx: None,
                 modal: Modals::None,
-                new_workspace_name: None,
-                new_workspace_path: None,
             },  
             font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(VCGUIMessage::IconFontLoaded),
         )
@@ -61,23 +55,12 @@ impl Application for VCGUI {
                     ipc::IPCEvent::WorkspaceUpdated => {},
                 }
                 Command::none()
-            },
-            VCGUIMessage::CreateNewWorkspace((name, path)) => {
+            }
+            VCGUIMessage::CreateWorkspace(name, path) => {
                 if let Err(err) = create(&name, &path) {
                     eprintln!("{:?}", err);
                 } 
                 Command::perform(async {}, |()| VCGUIMessage::SetModal(Modals::None))
-            },
-            VCGUIMessage::NewWorkspaceNameChanged(name) => {
-                self.new_workspace_name = Some(name);
-                Command::none()
-            },
-            VCGUIMessage::NewWorkspacePathChange => {
-                self.new_workspace_path = FileDialog::new()
-                    .set_location("~")
-                    .show_open_single_dir()
-                    .unwrap();
-                Command::none()
             },
         }   
     }
@@ -112,7 +95,7 @@ impl Application for VCGUI {
 
         let overlay = match &self.modal {
             Modals::None => None,
-            Modals::CreateNewWorkspace => Some(new_workspace(&self)),
+            Modals::CreateNewWorkspace => Some(CreateWorkspace::new()),
         };
 
         modal(underlay, overlay)

@@ -11,8 +11,5 @@ pub enum VCGUIMessage {
     SetModal(Modals),
 
     IPCEvent(ipc::IPCEvent),
-
-    CreateNewWorkspace((String, PathBuf)),
-    NewWorkspaceNameChanged(String),
-    NewWorkspacePathChange,
+    CreateWorkspace(String, PathBuf),
 }
