@@ -7,7 +7,7 @@ edition = "2021"
 common = { path = "../common/" }
 
 iced = { version = "0.12.1", features = ["advanced", "debug", "lazy", "svg", "tokio"]}
-iced_aw = { version = "0.9.3", default-features = false, features = ["icons", "modal"] }
+iced_aw = { version = "0.9.3", default-features = false, features = ["icons", "modal", "tabs"] }
 interprocess = { version = "2.1.1", features = ["tokio"]}
 native-dialog = { version = "0.7.0", features = ["windows_dpi_awareness", "windows_visual_styles"]}
 notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }

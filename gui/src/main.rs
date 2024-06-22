@@ -8,9 +8,11 @@ use std::sync::Arc;
 use common::{db::op::create::create, ipc::WorkspaceWatcherIPCSender};
 
 use iced::{alignment::{Horizontal, Vertical}, executor, font, widget::{button, column, container, row, text}, Application, Command, Element, Length, Settings, Subscription, Theme};
-use iced_aw::modal;
-use vcguimessage::VCGUIMessage;
-use widgets::{createworkspace::CreateWorkspace, header::header, modals::Modals, sidebar::sidebar};
+use iced_aw::{modal, TabLabel, Tabs};
+use vcguimessage::{TabId, VCGUIMessage};
+use widgets::{createworkspace::CreateWorkspace, modals::Modals};
+
+
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -20,6 +22,7 @@ fn main() -> Result<(), iced::Error>{
 struct VCGUI {
     ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
     modal: Modals,
+    active_tab: TabId,
 }
 
 impl Application for VCGUI {
@@ -33,6 +36,7 @@ impl Application for VCGUI {
             Self { 
                 ipc_tx: None,
                 modal: Modals::None,
+                active_tab: TabId::Home,
             },  
             font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(VCGUIMessage::IconFontLoaded),
         )
@@ -62,6 +66,11 @@ impl Application for VCGUI {
                 } 
                 Command::perform(async {}, |()| VCGUIMessage::SetModal(Modals::None))
             },
+            VCGUIMessage::OpenTab(tab_id) => {
+                self.active_tab = tab_id;
+                Command::none()
+            },
+            VCGUIMessage::CloseTab(_) => Command::none(),
         }   
     }
 
@@ -70,28 +79,30 @@ impl Application for VCGUI {
     }
 
     fn view(&self) -> Element<Self::Message> {
-        let underlay: Element<_> = column![
-            header(),
-            row![
-                sidebar(),
-                container(
-                    button(
-                        text("Create Workspace")
-                        .horizontal_alignment(Horizontal::Center)
-                    )
-                    .on_press(VCGUIMessage::SetModal(Modals::CreateNewWorkspace))
-                )
-                .center_y()
-                .center_x()
-                .width(Length::Fill)
-                .height(Length::Fill),
-            ]
-            .width(Length::Fill)
-            .height(Length::Fill)     
-        ]            
+        let home_container = container(
+            button(
+                text("Create Workspace")
+                .horizontal_alignment(Horizontal::Center)
+            )
+            .on_press(VCGUIMessage::SetModal(Modals::CreateNewWorkspace))
+        )
+        .center_y()
+        .center_x()
         .width(Length::Fill)
-        .height(Length::Fill)
-        .into();
+        .height(Length::Fill);        
+        
+        let underlay: Element<_> = Tabs::new(VCGUIMessage::OpenTab)
+            .tab_icon_position(iced_aw::tabs::Position::Bottom)
+            .tab_bar_position(iced_aw::TabBarPosition::Top)
+            .on_close(VCGUIMessage::CloseTab)
+            .push(TabId::Home, TabLabel::Text("Home".to_owned()), home_container)
+            .push(TabId::Repository, TabLabel::Text("Repository".to_owned()), container(text("")))
+            .push(TabId::Branch, TabLabel::Text("Branch".to_owned()), container(text("")))
+            .push(TabId::Settings, TabLabel::Text("Settings".to_owned()), container(text("")))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .set_active_tab(&self.active_tab)            
+            .into();
 
         let overlay = match &self.modal {
             Modals::None => None,
