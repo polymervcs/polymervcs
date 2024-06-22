@@ -3,8 +3,6 @@ use std::path::PathBuf;
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button, Component}, Alignment, Element, Length, Renderer, Theme};
 use native_dialog::FileDialog;
 
-use crate::vcguimessage::VCGUIMessage;
-
 #[derive(Clone)]
 pub enum Event {
     NewWorkspaceNameChanged(String),
@@ -13,28 +11,31 @@ pub enum Event {
     CreateWorkspaceButtonPressed(String, PathBuf)
 }
 
-pub struct CreateWorkspace {
+pub struct CreateWorkspace<Message> {
     new_workspace_name: Option<String>,
     new_workspace_path: Option<PathBuf>,
+
+    on_create_workspace: Box<dyn Fn(String, PathBuf) -> Message>,
 }
 
-impl CreateWorkspace {
-    pub fn new() -> Self {
+impl<Message> CreateWorkspace<Message> {
+    pub fn new(on_create_workspace: impl Fn(String, PathBuf) -> Message + 'static) -> Self {
         Self {
             new_workspace_name: None,
             new_workspace_path: None,
+            on_create_workspace: Box::new(on_create_workspace)
         }
     }
 }
 
-impl Component<VCGUIMessage> for CreateWorkspace {
+impl<Message> Component<Message> for CreateWorkspace<Message> {
     type State = ();
     type Event = Event;
 
-    fn update(&mut self, _state: &mut Self::State, event: Self::Event) -> Option<VCGUIMessage> {
+    fn update(&mut self, _state: &mut Self::State, event: Self::Event) -> Option<Message> {
         match event {
-            Event::CreateWorkspaceButtonPressed(name, path) => {
-                Some(VCGUIMessage::CreateWorkspace(name, path))
+            Event::CreateWorkspaceButtonPressed(name, workspace_path) => {
+                Some((self.on_create_workspace)(name, workspace_path))
             },
             Event::PathButtonPressed => {
                 self.new_workspace_path = FileDialog::new()
@@ -89,9 +90,10 @@ impl Component<VCGUIMessage> for CreateWorkspace {
     }
 }
 
-impl<'a> From<CreateWorkspace> for Element<'a, VCGUIMessage>
+impl<'a, Message> From<CreateWorkspace<Message>> for Element<'a, Message>
+    where Message: 'a
 {
-    fn from(item: CreateWorkspace) -> Self {
-        iced::widget::component(item)
+    fn from(component: CreateWorkspace<Message>) -> Self {
+        iced::widget::component(component)
     }
 }

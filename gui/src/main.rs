@@ -1,28 +1,32 @@
 mod ipc;
 mod vcguimessage;
 
+mod views;
 mod widgets;
 
-use std::sync::Arc;
+use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use common::{db::op::create::create, ipc::WorkspaceWatcherIPCSender};
 
-use iced::{alignment::{Horizontal, Vertical}, executor, font, widget::{button, column, container, row, text}, Application, Command, Element, Length, Settings, Subscription, Theme};
-use iced_aw::{modal, TabLabel, Tabs};
-use vcguimessage::{TabId, VCGUIMessage};
-use widgets::{createworkspace::CreateWorkspace, modals::Modals};
-
-
+use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
+use vcguimessage::VCGUIMessage;
+use views::{openworkspace::OpenWorkspace, workspace::Workspace};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
 }
 
+#[derive(Debug, Clone)]
+pub enum View {
+    OpenWorkspace,
+    Workspace(PathBuf),
+}
+
 #[derive(Debug)]
 struct VCGUI {
     ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
-    modal: Modals,
-    active_tab: TabId,
+
+    active_view: View
 }
 
 impl Application for VCGUI {
@@ -35,8 +39,7 @@ impl Application for VCGUI {
         (
             Self { 
                 ipc_tx: None,
-                modal: Modals::None,
-                active_tab: TabId::Home,
+                active_view: View::OpenWorkspace
             },  
             font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(VCGUIMessage::IconFontLoaded),
         )
@@ -47,10 +50,6 @@ impl Application for VCGUI {
     fn update(&mut self, msg: VCGUIMessage) -> Command<VCGUIMessage> {
         match msg {
             VCGUIMessage::IconFontLoaded(_) => Command::none(),
-            VCGUIMessage::SetModal(modal) => {
-                self.modal = modal;
-                Command::none()
-            },
             VCGUIMessage::IPCEvent(evt) => {
                 match evt {
                     ipc::IPCEvent::Connected(ipc_tx) => {
@@ -64,13 +63,12 @@ impl Application for VCGUI {
                 if let Err(err) = create(&name, &path) {
                     eprintln!("{:?}", err);
                 } 
-                Command::perform(async {}, |()| VCGUIMessage::SetModal(Modals::None))
-            },
-            VCGUIMessage::OpenTab(tab_id) => {
-                self.active_tab = tab_id;
                 Command::none()
             },
-            VCGUIMessage::CloseTab(_) => Command::none(),
+            VCGUIMessage::OpenWorkspace(workspace_path) => {
+                self.active_view = View::Workspace(workspace_path);
+                Command::none()
+            },
         }   
     }
 
@@ -79,41 +77,19 @@ impl Application for VCGUI {
     }
 
     fn view(&self) -> Element<Self::Message> {
-        let home_container = container(
-            button(
-                text("Create Workspace")
-                .horizontal_alignment(Horizontal::Center)
-            )
-            .on_press(VCGUIMessage::SetModal(Modals::CreateNewWorkspace))
-        )
-        .center_y()
-        .center_x()
-        .width(Length::Fill)
-        .height(Length::Fill);        
-        
-        let underlay: Element<_> = Tabs::new(VCGUIMessage::OpenTab)
-            .tab_icon_position(iced_aw::tabs::Position::Bottom)
-            .tab_bar_position(iced_aw::TabBarPosition::Top)
-            .on_close(VCGUIMessage::CloseTab)
-            .push(TabId::Home, TabLabel::Text("Home".to_owned()), home_container)
-            .push(TabId::Repository, TabLabel::Text("Repository".to_owned()), container(text("")))
-            .push(TabId::Branch, TabLabel::Text("Branch".to_owned()), container(text("")))
-            .push(TabId::Settings, TabLabel::Text("Settings".to_owned()), container(text("")))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .set_active_tab(&self.active_tab)            
-            .into();
-
-        let overlay = match &self.modal {
-            Modals::None => None,
-            Modals::CreateNewWorkspace => Some(CreateWorkspace::new()),
-        };
-
-        modal(underlay, overlay)
-            .backdrop(VCGUIMessage::SetModal(Modals::None))
-            .on_esc(VCGUIMessage::SetModal(Modals::None))
-            .align_y(Vertical::Center)
-            .into()
+        match &self.active_view {
+            View::OpenWorkspace => OpenWorkspace::new(on_open_workspace).into(),
+            View::Workspace(workspace_path) => { 
+                Workspace::new(workspace_path.clone(), on_create_workspace).into()
+            },
+        }        
     }
 }
 
+fn on_open_workspace(workspace_path: PathBuf) -> VCGUIMessage {
+    VCGUIMessage::OpenWorkspace(workspace_path)
+}
+
+fn on_create_workspace(name: String, workspace_path: PathBuf) -> VCGUIMessage {
+    VCGUIMessage::CreateWorkspace(name, workspace_path)
+}
