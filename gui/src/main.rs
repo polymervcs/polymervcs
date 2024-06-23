@@ -4,9 +4,9 @@ mod vcguimessage;
 mod views;
 mod widgets;
 
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
-use common::{db::op::create::create, ipc::WorkspaceWatcherIPCSender};
+use common::{db::op::create::create, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
@@ -36,10 +36,16 @@ impl Application for VCGUI {
     type Flags = ();
 
     fn new(_: Self::Flags) -> (Self, Command<VCGUIMessage>) {
+        let config = localconfig::read(localconfig::path()).unwrap();
+        let active_view = match config.last_opened_workspace {
+            Some(last_opened_workspace) => View::Workspace(last_opened_workspace),
+            None => View::OpenWorkspace,
+        };        
+        
         (
             Self { 
                 ipc_tx: None,
-                active_view: View::OpenWorkspace
+                active_view
             },  
             font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(VCGUIMessage::IconFontLoaded),
         )
@@ -66,6 +72,10 @@ impl Application for VCGUI {
                 Command::none()
             },
             VCGUIMessage::OpenWorkspace(workspace_path) => {
+                let mut config = localconfig::read(localconfig::path()).unwrap();
+                config.last_opened_workspace = Some(workspace_path.clone());
+                let _ = localconfig::write(localconfig::path(), &config);
+
                 self.active_view = View::Workspace(workspace_path);
                 Command::none()
             },
@@ -78,18 +88,10 @@ impl Application for VCGUI {
 
     fn view(&self) -> Element<Self::Message> {
         match &self.active_view {
-            View::OpenWorkspace => OpenWorkspace::new(on_open_workspace).into(),
+            View::OpenWorkspace => OpenWorkspace::new(VCGUIMessage::OpenWorkspace).into(),
             View::Workspace(workspace_path) => { 
-                Workspace::new(workspace_path.clone(), on_create_workspace).into()
+                Workspace::new(workspace_path.clone(), VCGUIMessage::CreateWorkspace).into()
             },
         }        
     }
-}
-
-fn on_open_workspace(workspace_path: PathBuf) -> VCGUIMessage {
-    VCGUIMessage::OpenWorkspace(workspace_path)
-}
-
-fn on_create_workspace(name: String, workspace_path: PathBuf) -> VCGUIMessage {
-    VCGUIMessage::CreateWorkspace(name, workspace_path)
 }

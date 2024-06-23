@@ -6,7 +6,8 @@ use crate::vcerror::VCError;
 
 #[derive(Serialize, Deserialize)]
 pub struct LocalConfig {
-   pub workspaces: HashSet<PathBuf>
+   pub workspaces: HashSet<PathBuf>,
+   pub last_opened_workspace: Option<PathBuf>,
 }
 
 pub fn path() -> &'static PathBuf {
@@ -29,7 +30,7 @@ pub fn write(config_path: &PathBuf, config: &LocalConfig) -> Result<(), VCError>
 pub fn ensure_exists(config_path: &PathBuf) -> Result<(), VCError> {
    if !config_path.try_exists()? {
       fs::create_dir_all(config_path.parent().unwrap())?;  
-      write(config_path, &LocalConfig{ workspaces: HashSet::new() })?;
+      write(config_path, &LocalConfig{ workspaces: HashSet::new(), last_opened_workspace: None })?;
   }
   Ok(())
 }
