@@ -1,8 +1,18 @@
 [package]
-name = "version-control-server"
+name = "server"
 version = "0.1.0"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
+common = { path = "../common/" }
+
+argon2 = {version = "0.5.3" }
+chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
+native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
+native_model = "0.4.19"
+serde = { version = "1.0.202", features = ["derive"] }
+thiserror = "1.0.61"
+tokio = { version = "1.37.0", features = ["full"] }
+warp = "0.3.7"

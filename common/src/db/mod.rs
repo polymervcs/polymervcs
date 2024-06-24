@@ -6,6 +6,7 @@ pub mod committedfile;
 pub mod lock;
 pub mod repository;
 pub mod file;
+pub mod user;
 pub mod workspace;
 
 pub mod manytomany;

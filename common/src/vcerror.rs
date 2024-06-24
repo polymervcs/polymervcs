@@ -20,8 +20,12 @@ pub enum VCError {
     LockError(String),
     #[error("Merge Error")]
     MergeError(String),
+    #[error("Password Error")]
+    PasswordError(String),
     #[error("Switch Error")]
     SwitchError(String),
+    #[error("User Error")]
+    UserError(String),
     #[error("Workspace Watcher Error")]
     WorkspaceWatcherError(String),
 }

@@ -4,13 +4,16 @@ pub mod create;
 pub mod findbranches;
 pub mod findlocks;
 pub mod lock;
+pub mod loginuser;
 pub mod merge;
 pub mod open;
 pub mod refreshpending;
+pub mod registeruser;
 pub mod reset;
 pub mod status;
 pub mod switch;
 
+use argon2::{password_hash::{rand_core::OsRng, PasswordHasher, SaltString}, Argon2 };
 use native_db::transaction::RTransaction;
 
 use crate::vcerror::VCError;
@@ -62,4 +65,9 @@ pub fn get_lock(r: RTransaction, repository_id: &RepositoryId, file_path: &Strin
         .filter_map(|rl| r.get().primary::<Lock>(rl.lock_id.0).unwrap())
         .find(|l| l.file_path == *file_path)
     )
+}
+
+pub fn hash(password: &[u8]) -> String {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default().hash_password(password, &salt).unwrap().to_string()
 }
