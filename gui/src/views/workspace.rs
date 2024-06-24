@@ -1,4 +1,4 @@
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, container, text, Component}, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};

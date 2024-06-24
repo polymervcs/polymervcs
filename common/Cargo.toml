@@ -28,5 +28,5 @@ thiserror = "1.0.61"
 tokio = { version = "1.37.0", features = ["full"] }
 toml = "0.8.14"
 tray-item = "0.10.0"
-uuid = { version = "1.8.0", features = ["v7", "fast-rng", "serde"] }
+uuid = { version = "1.9.1", features = ["v7", "fast-rng", "serde"] }
 winapi = { version = "0.3", features = ["winuser"] }
