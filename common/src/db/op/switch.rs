@@ -13,7 +13,7 @@ pub fn switch(db: &Database, branch_name: &String) -> Result<(), VCError>{
         return Err(VCError::SwitchError(format!("Branch {} not found", &branch_name)));
     };
 
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::SwitchError("Active workspace does not exist".to_owned()));
     };
 

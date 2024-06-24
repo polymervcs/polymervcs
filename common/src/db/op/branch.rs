@@ -8,7 +8,7 @@ use super::get_child_branch;
 pub fn branch(db: &Database, name: &str) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
@@ -16,7 +16,7 @@ pub fn branch(db: &Database, name: &str) -> Result<(), VCError> {
         return Err(VCError::CommitError("Working Branch ID does not exist".to_owned()));
     };      
 
-    let Some(working_branch) = r.get().primary::<Branch>(working_branch_id.0)? else {
+    let Some(working_branch) = r.get().primary::<Branch>(working_branch_id)? else {
         return Err(VCError::CommitError("Working Branch does not exist".to_owned()));
     };
 

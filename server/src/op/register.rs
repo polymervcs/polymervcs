@@ -1,9 +1,9 @@
 use std::convert::Infallible;
 
 use common::db::op::open::open;
-use native_db::DatabaseBuilder;
+use native_db::Builder;
 use serde::{Deserialize, Serialize};
-use warp::{Filter, http::StatusCode};
+use warp::http::StatusCode;
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct RegisterArgs {
@@ -13,7 +13,7 @@ pub struct RegisterArgs {
 
 pub async fn register(register_args: RegisterArgs) -> Result<impl warp::Reply, Infallible> {
     let db_path = std::env::current_dir().unwrap().join("vc.db");
-    let mut builder = DatabaseBuilder::new();
+    let mut builder = Builder::new();
     let db = open(&db_path, &mut builder).unwrap();    
     
     let res = match common::db::op::registeruser::register_user(&db, register_args.user, register_args.password) {

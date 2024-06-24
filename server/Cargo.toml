@@ -10,7 +10,7 @@ common = { path = "../common/" }
 
 argon2 = {version = "0.5.3" }
 chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
-native_db = {version = "0.6.1", features = ["uuid", "chrono"]}
+native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
 native_model = "0.4.19"
 serde = { version = "1.0.202", features = ["derive"] }
 thiserror = "1.0.61"

@@ -20,13 +20,19 @@ impl WorkspaceId {
     }
 }
 
+impl ToKey for WorkspaceId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 26, version = 1)]
 #[native_db(
-    primary_key(get_primary_key),
     secondary_key(get_secondary_key_name),
 )]
 pub struct Workspace {
+    #[primary_key]
     pub workspace_id: WorkspaceId,
     pub name: String,
     pub repository_id: RepositoryId,
@@ -37,10 +43,6 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.workspace_id.0
-    }
-
     pub fn get_secondary_key_name(&self) -> &String {
         &self.name
     }

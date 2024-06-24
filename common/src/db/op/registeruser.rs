@@ -7,7 +7,7 @@ use crate::{db::user::{User, UserId, UserKey}, vcerror::VCError};
 use super::hash;
 
 pub fn register_user(db: &Database, email: String, password: String) -> Result<(), VCError> {
-    if let Ok(_) = db.r_transaction().unwrap().get().secondary::<User>(UserKey::get_secondary_key_email, &email[..]) {
+    if let Ok(_) = db.r_transaction().unwrap().get().secondary::<User>(UserKey::email, &email[..]) {
         return Err(VCError::UserError("User already exists".to_string()));
     }
 

@@ -1,6 +1,6 @@
 use bytes::Bytes;
 use common::db::op::open::open;
-use native_db::DatabaseBuilder;
+use native_db::Builder;
 use serde::{Deserialize, Serialize};
 use warp::{reject::{self, Rejection}, reply::{self, Reply}};
 
@@ -19,7 +19,7 @@ pub struct LoginResponse {
 
 pub async fn login(jwt_secret: Bytes, active_tokens: ActiveTokens, login_args: LoginArgs) -> Result<impl Reply, Rejection> {
     let db_path = std::env::current_dir().unwrap().join("vc.db");
-    let mut builder = DatabaseBuilder::new();
+    let mut builder = Builder::new();
     let db = open(&db_path, &mut builder).unwrap();    
 
     match common::db::op::loginuser::login_user(&db, jwt_secret, login_args.user, login_args.password) {

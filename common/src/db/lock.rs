@@ -1,6 +1,6 @@
 use chrono::prelude::*;
-use native_db::*;
-use native_model::*;
+use native_db::{native_db, ToKey};
+use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -24,14 +24,17 @@ impl LockId {
     }
 }
 
+impl ToKey for LockId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 24, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key_file_path),
-    secondary_key(get_secondary_key_creation_time),
-)]
+#[native_db]
 pub struct Lock {
+    #[primary_key]
     pub lock_id: LockId,
     pub file_path: String,
     pub lock_type: LockType,
@@ -39,10 +42,6 @@ pub struct Lock {
 }
 
 impl Lock {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.lock_id.0
-    }
-
     pub fn get_secondary_key_file_path(&self) -> &str {
         &self.file_path
     }

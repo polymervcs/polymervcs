@@ -7,7 +7,7 @@ use clap::Parser;
 use command::Command;
 use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
 use find::FindCommands;
-use native_db::DatabaseBuilder;
+use native_db::Builder;
 
 fn main() -> Result<(), VCError> {
     let cli = command::Cli::parse();
@@ -21,7 +21,7 @@ fn main() -> Result<(), VCError> {
 
 fn run_command(command: &Command) -> Result<(), VCError> {
     let db_path = env::current_dir()?.join("vc.db");
-    let mut builder = DatabaseBuilder::new();
+    let mut builder = Builder::new();
     
     match command {
         Command::Branch { name } => { 

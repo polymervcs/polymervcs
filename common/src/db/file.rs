@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use native_db::transaction::RTransaction;
+use native_db::{transaction::RTransaction, ToKey};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -12,6 +12,12 @@ impl FileId {
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         FileId(Uuid::new_v7(timestamp))
+    }
+}
+
+impl ToKey for FileId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
     }
 }
 

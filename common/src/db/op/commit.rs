@@ -12,9 +12,9 @@ use super::reset::reset;
 pub fn commit(db: &Database, message: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    let blob_size = r.get().primary::<Repository>(RepositoryId::default().0)?.unwrap().blob_size;
+    let blob_size = r.get().primary::<Repository>(RepositoryId::default())?.unwrap().blob_size;
 
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
@@ -40,7 +40,8 @@ pub fn commit(db: &Database, message: &String) -> Result<(), VCError> {
 
     let working_dir = env::current_dir()?;
     for working_ancestry in r.scan().primary::<WorkingAncestries>()?.all() {
-        let full_path = working_dir.join(&working_ancestry.path);
+        let working_ancestry = working_ancestry.unwrap();
+        let full_path = working_dir.join(working_ancestry.path.clone());
         if !Path::try_exists(&full_path)? {
             continue;
         }
@@ -50,7 +51,7 @@ pub fn commit(db: &Database, message: &String) -> Result<(), VCError> {
             for blob in to_blobs(&full_path, &blob_size) {
                 file_hashes.push(blob.blob_id);
                 
-                if r.get().primary::<Blob>(blob.get_primary_key())?.is_none() {
+                if r.get().primary::<Blob>(blob.blob_id)?.is_none() {
                     new_blobs.push(blob);
                 }                
             }

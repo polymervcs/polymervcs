@@ -1,7 +1,6 @@
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
-use uuid::Uuid;
 
 use crate::vcerror::VCError;
 
@@ -13,14 +12,9 @@ use super::{blob::{Blob, BlobId}, file::{File, FileEntry, FileId}};
     primary_key(get_primary_key),
 )]
 pub struct CommittedFile {
+    #[primary_key]
     pub file_id: FileId,
     pub entry: FileEntry<Vec<BlobId>>,
-}
-
-impl CommittedFile {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.file_id.0
-    }
 }
 
 impl File for CommittedFile {    
@@ -33,7 +27,7 @@ impl File for CommittedFile {
             FileEntry::File(blob_ids) => {
                 let mut size = 0usize;
                 for blob_id in blob_ids {
-                    let Some(blob) = r.get().primary::<Blob>(blob_id.as_key())? else {
+                    let Some(blob) = r.get().primary::<Blob>(*blob_id)? else {
                         return Err(VCError::BlobError);
                     };
                     size = size + blob.bytes.len();

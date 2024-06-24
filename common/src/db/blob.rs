@@ -10,22 +10,19 @@ impl BlobId {
     pub fn new(input: &[u8]) -> Self {
         BlobId(blake3::hash(input))
     }
+}
 
-    pub fn as_key(&self) -> &[u8] {
-        self.0.as_bytes().as_slice()
+impl ToKey for BlobId {
+    fn to_key(&self) -> native_db::Key {
+        native_db::Key::new(Vec::from(self.0.as_bytes().as_slice()))
     }
 }
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Debug)]
 #[native_model(id = 20, version = 1)]
-#[native_db(primary_key(get_primary_key))]
+#[native_db]
 pub struct Blob {
+    #[primary_key]
     pub blob_id: BlobId,
     pub bytes: Bytes
-}
-
-impl Blob {
-    pub fn get_primary_key(&self) -> &[u8] {
-        self.blob_id.as_key()
-    }    
 }

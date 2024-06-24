@@ -9,7 +9,7 @@ use super::{get_branch, get_latest_commit, refreshpending::refresh_pending};
 pub fn merge(db: &Database, branch_name: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::FindError("Active workspace does not exist".to_owned()));
     };
 
@@ -26,8 +26,9 @@ pub fn merge(db: &Database, branch_name: &String) -> Result<(), VCError> {
     };
     
     // write files from merge
-    for ancestry in r.scan().secondary::<Ancestries>(AncestriesKey::get_secondary_key_root_full_id)?.start_with(latest_commit.root_win_file_id.0) {
-        let committed_file = r.get().primary::<CommittedFile>(ancestry.file_id.0)?.unwrap();
+    for ancestry in r.scan().secondary::<Ancestries>(AncestriesKey::root_full_id)?.start_with(latest_commit.root_win_file_id) {
+        let ancestry = ancestry.unwrap();
+        let committed_file = r.get().primary::<CommittedFile>(ancestry.file_id)?.unwrap();
         let full_path = env::current_dir()?.join(ancestry.path);
         match committed_file.entry {
             FileEntry::File(bytes) => {

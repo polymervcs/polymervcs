@@ -1,6 +1,6 @@
 use chrono::prelude::*;
-use native_db::*;
-use native_model::*;
+use native_db::{native_db, ToKey};
+use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -20,29 +20,20 @@ impl RepositoryUsersId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 15, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key_repository_id),
-    secondary_key(get_secondary_key_locks_id, unique),
-)]
-pub struct RepositoryUsers {
-    pub repository_users_id: RepositoryUsersId,
-    pub repository_id: RepositoryId,
-    pub user_id: LockId,
+impl ToKey for RepositoryUsersId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
 }
 
-impl RepositoryUsers {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.repository_users_id.0
-    }
-
-    pub fn get_secondary_key_repository_id(&self) -> Uuid {
-        self.repository_id.0
-    }
-
-    pub fn get_secondary_key_locks_id(&self) -> Uuid {
-        self.user_id.0
-    } 
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[native_model(id = 15, version = 1)]
+#[native_db]
+pub struct RepositoryUsers {
+    #[primary_key]
+    pub repository_users_id: RepositoryUsersId,
+    #[secondary_key]
+    pub repository_id: RepositoryId,
+    #[secondary_key(unique)]
+    pub user_id: LockId,
 }

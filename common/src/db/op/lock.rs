@@ -8,7 +8,7 @@ use super::get_lock;
 pub fn lock(db: &Database, file_path: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 

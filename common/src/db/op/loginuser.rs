@@ -14,7 +14,7 @@ struct Claims {
 }
 
 pub fn login_user(db: &Database, jwt_secret: Bytes, email: String, password: String) -> Result<String, VCError> {
-    let user = db.r_transaction().unwrap().get().secondary::<User>(UserKey::get_secondary_key_email, &email[..])?;
+    let user = db.r_transaction().unwrap().get().secondary::<User>(UserKey::email, &email[..])?;
     let user = match user {
         Some(user) => user,
         None => return Err(VCError::UserError("User login info incorrect".to_string()))

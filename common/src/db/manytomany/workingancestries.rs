@@ -1,6 +1,6 @@
 use chrono::prelude::*;
-use native_db::*;
-use native_model::*;
+use native_db::{native_db, ToKey};
+use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -16,43 +16,23 @@ impl WorkingAncestriesId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 1, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key_parent_file_id),
-    secondary_key(get_secondary_key_path, unique),
-    secondary_key(get_secondary_key_file_id, unique),
-)]
-pub struct WorkingAncestries {
-    pub working_ancestries_id: WorkingAncestriesId,
-    pub parent_file_id: Option<FileId>,
-    pub path: String,
-    pub file_id: FileId,
-    pub last_write_time: DateTime<Utc>,
+impl ToKey for WorkingAncestriesId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
 }
 
-impl WorkingAncestries {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.working_ancestries_id.0
-    }
-
-    pub fn get_secondary_key_parent_file_id(&self) -> Uuid {
-        match self.parent_file_id {
-            Some(parent_win_file_id) => parent_win_file_id.0,
-            None => Uuid::from_u128(0u128),
-        }
-    } 
-
-    pub fn get_secondary_key_path(&self) -> &str {
-        &self.path
-    }
-
-    pub fn get_secondary_key_file_id(&self) -> Uuid {
-        self.file_id.0
-    }
-
-    pub fn get_parent_win_file_id(&self) -> FileId {
-        self.parent_file_id.unwrap_or(FileId(Uuid::from_u128(0u128)))
-    }
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[native_model(id = 1, version = 1)]
+#[native_db]
+pub struct WorkingAncestries {
+    #[primary_key]
+    pub working_ancestries_id: WorkingAncestriesId,
+    #[secondary_key]
+    pub parent_file_id: Option<FileId>,
+    #[secondary_key(unique)]
+    pub path: String,
+    #[secondary_key(unique)]
+    pub file_id: FileId,
+    pub last_write_time: DateTime<Utc>,
 }

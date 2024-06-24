@@ -1,6 +1,6 @@
 use chrono::prelude::*;
-use native_db::*;
-use native_model::*;
+use native_db::{native_db, ToKey};
+use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -20,25 +20,20 @@ impl RepositoryId {
     }
 }
 
+impl ToKey for RepositoryId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 25, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key_name)
-)]
+#[native_db]
 pub struct Repository {
+    #[primary_key]
     pub repository_id: RepositoryId,
+    #[secondary_key]
     pub name: String,
     pub creation_time: DateTime<Utc>,
     pub blob_size: BlobSize
-}
-
-impl Repository {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.repository_id.0
-    }
-
-    pub fn get_secondary_key_name(&self) -> &str {
-        &self.name[..]
-    }
 }

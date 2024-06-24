@@ -10,13 +10,13 @@ pub fn refresh_pending(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     let now = Utc::now();
     
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
     let working_commit_time = match workspace.working_commit_id {
         Some(working_commit_id) => {
-            match r.get().primary::<Commit>(working_commit_id.0)? {
+            match r.get().primary::<Commit>(working_commit_id)? {
                 Some(commit) => Some(commit.creation_time),
                 None => None,
             }
@@ -27,6 +27,7 @@ pub fn refresh_pending(db: &Database) -> Result<(), VCError> {
     // Recursively look for WorkingFile that are no longer present
     let mut old_working = Vec::<WorkingAncestries>::new();
     for working in db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all() {
+        let working = working.unwrap();
         let path = env::current_dir()?.join(&working.path);
         if !path.exists() {
             old_working.push(working);
@@ -113,7 +114,7 @@ fn collect_pending_parents(set: &mut HashSet::<PathBuf>, root_path: &PathBuf, fu
 
 fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: DateTime<Utc>) -> Result<(), VCError> {
     for relative_path in sorted_paths {
-        match rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_path, relative_path.to_str())? {
+        match rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::path, relative_path.to_str())? {
             Some(working_ancestry) => {
                 let mut new = working_ancestry.clone();
                 new.last_write_time = now;
@@ -121,7 +122,7 @@ fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: Dat
             },
             None => {
                 let parent_file_id = match relative_path.parent() {
-                    Some(parent_path) => match rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::get_secondary_key_path, parent_path.to_str())? {
+                    Some(parent_path) => match rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::path, parent_path.to_str())? {
                         Some(parent) => Some(parent.file_id),
                         None => None,
                     },

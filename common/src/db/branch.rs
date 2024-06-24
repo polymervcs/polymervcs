@@ -1,6 +1,6 @@
 use chrono::prelude::*;
-use native_db::*;
-use native_model::*;
+use native_db::{native_db, ToKey};
+use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -18,29 +18,26 @@ impl BranchId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 21, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key_name),
-    secondary_key(get_secondary_key_creation_time),
-)]
-pub struct Branch {
-    pub branch_id: BranchId,
-    pub name: String,
-    pub creation_time: DateTime<Utc>
+impl ToKey for BranchId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
 }
 
-impl Branch {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.branch_id.0
+impl ToKey for &BranchId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
     }
+}
 
-    pub fn get_secondary_key_name(&self) -> &str {
-        &self.name
-    }
-
-    pub fn get_secondary_key_creation_time(&self) -> DateTime<Utc> {
-        self.creation_time
-    }
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[native_model(id = 21, version = 1)]
+#[native_db]
+pub struct Branch {
+    #[primary_key]
+    pub branch_id: BranchId,
+    #[secondary_key]
+    pub name: String,
+    #[secondary_key]
+    pub creation_time: DateTime<Utc>
 }

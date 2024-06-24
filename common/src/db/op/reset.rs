@@ -7,7 +7,7 @@ pub fn reset(rw: &RwTransaction, now: DateTime<Utc>) -> Result<FileId, VCError> 
     let working_ancestries = rw.scan().primary::<WorkingAncestries>()?.all().collect::<Vec<_>>();
 
     for working_ancestry in working_ancestries {
-        rw.remove(working_ancestry)?;
+        rw.remove(working_ancestry.unwrap())?;
     }
 
     let root_file_id = FileId::new(now);

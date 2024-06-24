@@ -1,6 +1,6 @@
 use chrono::prelude::*;
-use native_db::*;
-use native_model::*;
+use native_db::{native_db, ToKey};
+use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -16,14 +16,17 @@ impl CommitId {
     }
 }
 
+impl ToKey for CommitId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug)]
 #[native_model(id = 22, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key_root_win_file_id, unique),
-    secondary_key(get_secondary_key_creation_time, unique),
-)]
+#[native_db]
 pub struct Commit {
+    #[primary_key]
     pub commit_id: CommitId,
     pub root_win_file_id: FileId,
     pub message: String,
@@ -31,10 +34,6 @@ pub struct Commit {
 }
 
 impl Commit {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.commit_id.0
-    }
-
     pub fn get_secondary_key_root_win_file_id(&self) -> Uuid {
         self.root_win_file_id.0
     }

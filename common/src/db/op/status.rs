@@ -5,7 +5,7 @@ use crate::{db::{branch::Branch, manytomany::workingancestries::WorkingAncestrie
 pub fn status(db: &Database) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
@@ -20,7 +20,7 @@ pub fn status(db: &Database) -> Result<(), VCError> {
     println!("workspace: {}", workspace.name);
     println!("branch: {}", branch_name);
 
-    let mut files = r.scan().primary::<WorkingAncestries>()?.all().map(|w| w.path).collect::<Vec<_>>();
+    let mut files = r.scan().primary::<WorkingAncestries>()?.all().map(|w| w.unwrap().path).collect::<Vec<_>>();
     files.sort();
     for file in files {
         println!("\t{}", file);

@@ -5,13 +5,13 @@ use crate::{db::{lock::Lock, onetomany::repositorylocks::{RepositoryLocks, Repos
 pub fn find_locks(db: &Database) -> Result<Vec<String>, VCError> {
     let r = db.r_transaction()?;
     
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default().0)? else {
+    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::FindError("Active workspace does not exist".to_owned()));
     };
 
-    Ok(r.scan().secondary::<RepositoryLocks>(RepositoryLocksKey::get_secondary_key_repository_id)?
-        .start_with(workspace.repository_id.0)
-        .filter_map(|rb| r.get().primary::<Lock>(rb.lock_id.0).unwrap())
+    Ok(r.scan().secondary::<RepositoryLocks>(RepositoryLocksKey::repository_id)?
+        .start_with(workspace.repository_id)
+        .filter_map(|rb| r.get().primary::<Lock>(rb.unwrap().lock_id).unwrap())
         .map(|l| l.file_path)
         .collect()
     )   

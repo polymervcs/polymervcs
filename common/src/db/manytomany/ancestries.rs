@@ -1,7 +1,7 @@
 use bytes::BytesMut;
 use chrono::prelude::*;
-use native_db::*;
-use native_model::*;
+use native_db::{native_db, ToKey};
+use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -17,16 +17,21 @@ impl AncestriesId {
     }
 }
 
+impl ToKey for AncestriesId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 0, version = 1)]
 #[native_db(
-    primary_key(get_primary_key),
-    secondary_key(get_secondary_key_parent_win_file_id),
-    secondary_key(get_secondary_key_root_full_id, unique),
-    secondary_key(get_secondary_key_win_file_id, unique),
+    secondary_key(root_full_id)
 )]
 pub struct Ancestries {
+    #[primary_key]
     pub ancestries_id: AncestriesId,
+    #[secondary_key]
     pub parent_file_id: Option<FileId>,
     pub root_file_id: FileId,
     pub path: String,
@@ -34,11 +39,7 @@ pub struct Ancestries {
 }
 
 impl Ancestries {
-    pub fn get_primary_key(&self) -> Uuid {
-        self.ancestries_id.0
-    }
-
-    pub fn get_secondary_key_root_full_id(&self) -> Vec<u8> {
+    pub fn root_full_id(&self) -> Vec<u8> {
         Ancestries::get_root_full_key(&self.root_file_id, &self.path)        
     }
 
