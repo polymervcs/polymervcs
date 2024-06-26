@@ -3,9 +3,10 @@ pub mod blobsize;
 pub mod branch;
 pub mod commit;
 pub mod committedfile;
+pub mod file;
 pub mod lock;
 pub mod repository;
-pub mod file;
+pub mod session;
 pub mod user;
 pub mod workspace;
 
@@ -21,15 +22,16 @@ use bytes::{BufMut, BytesMut};
 use committedfile::CommittedFile;
 use file::FileId;
 use native_db::{transaction::RTransaction, Models};
-use onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks};
+use onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks, usersessions::UserSessions};
 use repository::Repository;
+use session::Session;
 use workspace::{Workspace, WorkspaceId};
 
 use crate::vcerror::VCError;
 
 use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancestries, AncestriesKey}};
 
-static MODELS: Lazy<Models> = Lazy::new(|| {
+pub static MODELS: Lazy<Models> = Lazy::new(|| {
     let mut models = Models::new();
     models.define::<Ancestries>().unwrap();
     models.define::<WorkingAncestries>().unwrap();
@@ -38,6 +40,7 @@ static MODELS: Lazy<Models> = Lazy::new(|| {
     models.define::<BranchCommits>().unwrap();
     models.define::<RepositoryBranches>().unwrap();
     models.define::<RepositoryLocks>().unwrap();
+    models.define::<UserSessions>().unwrap();
 
     models.define::<Blob>().unwrap();
     models.define::<Branch>().unwrap();
@@ -46,6 +49,7 @@ static MODELS: Lazy<Models> = Lazy::new(|| {
     models.define::<Lock>().unwrap();
     models.define::<Repository>().unwrap();
     models.define::<Workspace>().unwrap();
+    models.define::<Session>().unwrap();
 
     models
 });

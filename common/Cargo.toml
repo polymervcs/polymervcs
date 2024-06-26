@@ -22,6 +22,7 @@ native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
 native_model = "0.4.19"
 notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }
 once_cell = "1.19.0"
+rand = "0.8.5"
 remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}
 serde = { version = "1.0.202", features = ["derive"] }
 thiserror = "1.0.61"

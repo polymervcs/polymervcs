@@ -30,8 +30,8 @@ impl ToKey for UserId {
 pub struct User {
     #[primary_key]
     pub user_id: UserId,
-    pub creation_time: DateTime<Utc>,
     #[secondary_key(unique)]
     pub email: String,
     pub hashed_password: String,
+    pub creation_time: DateTime<Utc>,
 }

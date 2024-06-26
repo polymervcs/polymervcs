@@ -1,7 +1,5 @@
 use std::path::PathBuf;
 
-use native_db::Builder;
-
 use crate::{localconfig::localconfig, vcerror::VCError};
 
 use super::open::open;
@@ -13,8 +11,7 @@ pub fn create(name: &str, dir: &PathBuf) -> Result<(), VCError> {
         return Err(VCError::CommitError(format!("A version control repo already seems to exist at {}", &name)));
     }
 
-    let mut builder = Builder::new();
-    let _db = open(&full_path, &mut builder)?;
+    let _db = open(&full_path)?;
 
     localconfig::ensure_exists(localconfig::path())?;
     let mut config = localconfig::read(&localconfig::path())?;

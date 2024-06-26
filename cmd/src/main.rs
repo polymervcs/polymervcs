@@ -21,21 +21,20 @@ fn main() -> Result<(), VCError> {
 
 fn run_command(command: &Command) -> Result<(), VCError> {
     let db_path = env::current_dir()?.join("vc.db");
-    let mut builder = Builder::new();
     
     match command {
         Command::Branch { name } => { 
-            let db = open(&db_path, &mut builder)?;
+            let db = open(&db_path)?;
             branch(&db, &name)
         },
         Command::Commit { message } => { 
-            let db = open(&db_path, &mut builder)?;
+            let db = open(&db_path)?;
             commit(&db, &message)
         },
         Command::Create { path } => create(path, &env::current_dir().unwrap()),
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
-                let db = open(&db_path, &mut builder)?;
+                let db = open(&db_path)?;
 
                 for branch_name in find_branches(&db)? {
                     println!("\t{}", branch_name);
@@ -43,7 +42,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
                 Ok(())
             },
             FindCommands::Commits => { 
-                let db = open(&db_path, &mut builder)?;
+                let db = open(&db_path)?;
                 for file_path in find_locks(&db)? {
                     println!("\t{}", file_path);
                 }
@@ -51,23 +50,23 @@ fn run_command(command: &Command) -> Result<(), VCError> {
             },
         }},
         Command::Lock { file_name } => { 
-            let db = open(&db_path, &mut builder)?;
+            let db = open(&db_path)?;
             lock(&db, &file_name)
         },
         Command::Merge { branch_name } => { 
-            let db = open(&db_path, &mut builder)?;
+            let db = open(&db_path)?;
             merge(&db, &branch_name)
         },
         Command::RefreshPending => { 
-            let db = open(&db_path, &mut builder)?;
+            let db = open(&db_path)?;
             refresh_pending(&db)
         },
         Command::Status => { 
-            let db = open(&db_path, &mut builder)?;
+            let db = open(&db_path)?;
             status(&db)
         },
         Command::Switch { branch_name } => { 
-            let db = open(&db_path, &mut builder)?;
+            let db = open(&db_path)?;
             switch(&db, &branch_name)
         },
     }

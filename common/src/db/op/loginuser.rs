@@ -5,7 +5,7 @@ use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::user::{User, UserKey}, vcerror::VCError};
+use crate::{db::{onetomany::usersessions::{UserSessions, UserSessionsId}, session::Session, user::{User, UserKey}}, vcerror::VCError};
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Claims {
@@ -13,7 +13,7 @@ struct Claims {
     exp: usize,
 }
 
-pub fn login_user(db: &Database, jwt_secret: Bytes, email: String, password: String) -> Result<String, VCError> {
+pub fn login_user(db: &Database, email: String, password: String) -> Result<UserSessions, VCError> {
     let user = db.r_transaction().unwrap().get().secondary::<User>(UserKey::email, &email[..])?;
     let user = match user {
         Some(user) => user,
@@ -30,21 +30,22 @@ pub fn login_user(db: &Database, jwt_secret: Bytes, email: String, password: Str
         Err(err) => return Err(VCError::PasswordError(err.to_string()))
     };
 
-    Ok(generate_token(&user, jwt_secret)?)
+    let user_session = generate_session(&user);
+    
+    let rw = db.rw_transaction()?;
+    rw.insert(user_session.clone())?;
+    rw.commit()?;
+
+    Ok(user_session)
 }
 
-fn generate_token(user: &User, jwt_secret: Bytes) -> Result<String, VCError> {
-    let expiration = Utc::now()
-        .checked_add_signed(chrono::Duration::days(1)) // TODO: Replace with refresh tokens or some other scheme 
-        .expect("valid timestamp")
-        .timestamp();
+fn generate_session(user: &User) -> UserSessions {
+    let now = Utc::now();
+    let token = rand::random::<u128>();
 
-    let claims = Claims {
-        sub: user.user_id.0.to_string(),
-        exp: expiration as usize,
-    };
-
-    let header = Header::new(Algorithm::HS512);
-    encode(&header, &claims, &EncodingKey::from_secret(&jwt_secret[..]))
-        .map_err(|err| VCError::PasswordError(err.to_string()))
+    UserSessions {
+        user_sessions_id: UserSessionsId::new(now),
+        user_id: user.user_id,
+        session: Session::new(token, now),
+    }
 }

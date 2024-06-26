@@ -7,7 +7,8 @@ use crate::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, onetomany::repo
 
 use super::reset::reset;
 
-pub fn open<'a>(db_path: &PathBuf, builder: &'a mut Builder) -> Result<Database<'a>, VCError> {
+pub fn open<'a>(db_path: &PathBuf) -> Result<Database<'a>, VCError> {
+    let builder = Builder::new();
     if let Ok(db) = builder.open(&MODELS, db_path) {
         return Ok(db)
     };

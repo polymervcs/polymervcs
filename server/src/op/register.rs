@@ -1,7 +1,6 @@
-use std::convert::Infallible;
+use std::{convert::Infallible, sync::Arc};
 
-use common::db::op::open::open;
-use native_db::Builder;
+use native_db::Database;
 use serde::{Deserialize, Serialize};
 use warp::http::StatusCode;
 
@@ -11,11 +10,7 @@ pub struct RegisterArgs {
     pub password: String,
 }
 
-pub async fn register(register_args: RegisterArgs) -> Result<impl warp::Reply, Infallible> {
-    let db_path = std::env::current_dir().unwrap().join("vc.db");
-    let mut builder = Builder::new();
-    let db = open(&db_path, &mut builder).unwrap();    
-    
+pub async fn register(db: Arc<Database<'static>>, register_args: RegisterArgs) -> Result<impl warp::Reply, Infallible> {    
     let res = match common::db::op::registeruser::register_user(&db, register_args.user, register_args.password) {
         Ok(_) => StatusCode::CREATED,
         Err(_) => StatusCode::BAD_REQUEST,
