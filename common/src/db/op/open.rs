@@ -1,15 +1,15 @@
 use std::{fs, io, path::PathBuf};
 
 use chrono::Utc;
-use native_db::{Builder, Database};
+use native_db::{Builder, Database, Models};
 
 use crate::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesId}, repository::{Repository, RepositoryId}, workspace::{Workspace, WorkspaceId}, MODELS}, vcerror::VCError};
 
 use super::reset::reset;
 
-pub fn open<'a>(db_path: &PathBuf) -> Result<Database<'a>, VCError> {
+pub fn open<'a>(db_path: &PathBuf, models: &'a Models) -> Result<Database<'a>, VCError> {
     let builder = Builder::new();
-    if let Ok(db) = builder.open(&MODELS, db_path) {
+    if let Ok(db) = builder.open(&models, db_path) {
         return Ok(db)
     };
 

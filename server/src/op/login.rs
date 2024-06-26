@@ -1,9 +1,9 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
-use common::db::{user::User, usersession::UserSession};
+use common::db::user::User;
 use serde::{Deserialize, Serialize};
 use warp::{reject::{self, Rejection}, reply::{self, Reply}};
 
-use crate::{error::Error, DB};
+use crate::{auth_db::{userpasswords::UserPassword, usersession::UserSession}, error::Error, Auth, DB};
 
 use super::session::{generate::generate, expire::expire_new};
 
@@ -18,8 +18,8 @@ pub struct LoginResponse {
     pub session_key: u128
 }
 
-pub async fn login(db: DB, login_args: LoginArgs) -> Result<impl Reply, Rejection> {
-    match login_impl(db, login_args) {
+pub async fn login(login_args: LoginArgs, auth: Auth, db: DB) -> Result<impl Reply, Rejection> {
+    match login_impl(auth, db, login_args) {
         Ok(user_session) => {
             Ok(reply::json(&LoginResponse { session_key: user_session.key}))
         },
@@ -27,14 +27,16 @@ pub async fn login(db: DB, login_args: LoginArgs) -> Result<impl Reply, Rejectio
     }
 }
 
-fn login_impl(db: DB, login_args: LoginArgs) -> Result<UserSession, Error> {
-    let user = User::get(db.clone(), &login_args.email);
-    let user = match user {
-        Some(user) => user,
-        None => return Err(Error::WrongCredentialsError)
+fn login_impl(auth: Auth, db: DB, login_args: LoginArgs) -> Result<UserSession, Error> {
+    let Some(user) = User::get(&db.0, &login_args.email) else {
+        return Err(Error::WrongCredentialsError)
+    };
+    
+    let Some(user_password) = db.0.r_transaction()?.get().primary::<UserPassword>(user.user_id)? else {
+        return Err(Error::WrongCredentialsError)
     };
 
-    let parsed_hash = match PasswordHash::new(&user.hashed_password) {
+    let parsed_hash = match PasswordHash::new(&user_password.hashed_password) {
         Ok(parsed_hash) => parsed_hash,
         Err(_) => return Err(Error::WrongCredentialsError)
     };
@@ -45,9 +47,9 @@ fn login_impl(db: DB, login_args: LoginArgs) -> Result<UserSession, Error> {
     };
 
     let user_session = generate(&user);
-    expire_new(db.clone(), user_session.clone());
+    expire_new(auth.clone(), user_session.clone());
 
-    let rw = db.rw_transaction()?;
+    let rw = auth.0.rw_transaction()?;
     rw.insert(user_session.clone())?;
     rw.commit()?;
 

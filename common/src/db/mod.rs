@@ -7,7 +7,6 @@ pub mod file;
 pub mod lock;
 pub mod repository;
 pub mod user;
-pub mod usersession;
 pub mod workspace;
 
 pub mod manytomany;
@@ -24,7 +23,7 @@ use file::FileId;
 use native_db::{transaction::RTransaction, Models};
 use onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks};
 use repository::Repository;
-use usersession::UserSession;
+use user::User;
 use workspace::{Workspace, WorkspaceId};
 
 use crate::vcerror::VCError;
@@ -48,7 +47,7 @@ pub static MODELS: Lazy<Models> = Lazy::new(|| {
     models.define::<Lock>().unwrap();
     models.define::<Repository>().unwrap();
     models.define::<Workspace>().unwrap();
-    models.define::<UserSession>().unwrap();
+    models.define::<User>().unwrap();
 
     models
 });

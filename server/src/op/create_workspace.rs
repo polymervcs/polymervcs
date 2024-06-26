@@ -3,8 +3,7 @@ use warp::{reject::{self, Rejection}, reply::{self, Reply}};
 
 use crate::{error::Error, DB};
 
-pub async fn create_workspace(args: (UserId, DB)) -> Result<impl Reply, Rejection> {
-    let (user_id, db) = args;
+pub async fn create_workspace(user_id: UserId, db: DB) -> Result<impl warp::Reply, Rejection> {
     match create_workspace_impl(db) {
         Ok(_) => {
             Ok(reply::json(&"{}"))
@@ -14,5 +13,9 @@ pub async fn create_workspace(args: (UserId, DB)) -> Result<impl Reply, Rejectio
 }
 
 fn create_workspace_impl(db: DB) -> Result<(), Error> {
+    let r = db.0.r_transaction()?;
+
+
+    
     Ok(())
 }

@@ -1,14 +1,13 @@
 use std::sync::Arc;
 
 use chrono::prelude::*;
+use common::db::user::UserId;
 use native_db::{native_db, Database, ToKey};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 
-use crate::db::user::UserId;
-
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 27, version = 1)]
+#[native_model(id = 1, version = 1)]
 #[native_db]
 pub struct UserSession {
     #[primary_key]

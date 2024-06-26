@@ -1,5 +1,7 @@
 use chrono::{TimeDelta, Utc};
-use common::db::{user::User, usersession::UserSession};
+use common::db::user::User;
+
+use crate::auth_db::usersession::UserSession;
 
 pub fn generate(user: &User) -> UserSession {
     let now = Utc::now();

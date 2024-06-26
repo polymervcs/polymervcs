@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{db::op::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
+use common::{db::{op::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, MODELS}, vcerror::VCError};
 use find::FindCommands;
 
 fn main() -> Result<(), VCError> {
@@ -23,17 +23,17 @@ fn run_command(command: &Command) -> Result<(), VCError> {
     
     match command {
         Command::Branch { name } => { 
-            let db = open(&db_path)?;
+            let db = open(&db_path, &MODELS)?;
             branch(&db, &name)
         },
         Command::Commit { message } => { 
-            let db = open(&db_path)?;
+            let db = open(&db_path, &MODELS)?;
             commit(&db, &message)
         },
         Command::CreateWorkspace { name, repo } => create_workspace(name, &env::current_dir().unwrap(), repo),
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
-                let db = open(&db_path)?;
+                let db = open(&db_path, &MODELS)?;
 
                 for branch_name in find_branches(&db)? {
                     println!("\t{}", branch_name);
@@ -41,7 +41,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
                 Ok(())
             },
             FindCommands::Commits => { 
-                let db = open(&db_path)?;
+                let db = open(&db_path, &MODELS)?;
                 for file_path in find_locks(&db)? {
                     println!("\t{}", file_path);
                 }
@@ -49,23 +49,23 @@ fn run_command(command: &Command) -> Result<(), VCError> {
             },
         }},
         Command::Lock { file_name } => { 
-            let db = open(&db_path)?;
+            let db = open(&db_path, &MODELS)?;
             lock(&db, &file_name)
         },
         Command::Merge { branch_name } => { 
-            let db = open(&db_path)?;
+            let db = open(&db_path, &MODELS)?;
             merge(&db, &branch_name)
         },
         Command::RefreshPending => { 
-            let db = open(&db_path)?;
+            let db = open(&db_path, &MODELS)?;
             refresh_pending(&db)
         },
         Command::Status => { 
-            let db = open(&db_path)?;
+            let db = open(&db_path, &MODELS)?;
             status(&db)
         },
         Command::Switch { branch_name } => { 
-            let db = open(&db_path)?;
+            let db = open(&db_path, &MODELS)?;
             switch(&db, &branch_name)
         },
     }

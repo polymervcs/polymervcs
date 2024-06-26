@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use chrono::prelude::*;
 use native_db::{native_db, Database, ToKey};
 use native_model::{native_model, Model};
@@ -40,12 +38,11 @@ pub struct User {
     pub user_id: UserId,
     #[secondary_key(unique)]
     pub email: String,
-    pub hashed_password: String,
     pub creation_time: DateTime<Utc>,
 }
 
 impl User {
-    pub fn get(db: Arc<&'static Database<'static>>, email: &String) -> Option<User> {
+    pub fn get(db: &Database, email: &String) -> Option<User> {
         db.r_transaction().unwrap().get().secondary::<User>(UserKey::email, email).unwrap()
     }
 }

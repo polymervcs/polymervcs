@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use url::Url;
 
-use crate::{localconfig::localconfig, vcerror::VCError};
+use crate::{db::MODELS, localconfig::localconfig, vcerror::VCError};
 
 use super::open::open;
 
@@ -13,7 +13,7 @@ pub fn create_workspace(name: &str, dir: &PathBuf, repo_url: &Url) -> Result<(),
         return Err(VCError::CommitError(format!("A version control repo already seems to exist at {}", &name)));
     }
 
-    let _db = open(&full_path)?;
+    let _db = open(&full_path, &MODELS)?;
 
     localconfig::ensure_exists(localconfig::path())?;
     let mut config = localconfig::read(&localconfig::path())?;
