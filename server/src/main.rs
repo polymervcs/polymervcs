@@ -6,7 +6,7 @@ use std::{convert::Infallible, sync::Arc};
 use common::db::op::open::open;
 use native_db::Database;
 use once_cell::sync::OnceCell;
-use op::{login::login, register::register, session::expire::expire_previous};
+use op::{auth::with_auth, create_workspace::create_workspace, login::login, register::register, session::expire::expire_previous};
 use warp::Filter;
 
 pub type DB = Arc<&'static Database<'static>>;
@@ -34,8 +34,13 @@ async fn main() {
         .and(warp::body::content_length_limit(1024 * 16).and(warp::body::json()))
         .and_then(register);
 
+    let create_workspace = warp::path!("createworkspace")
+        .and(with_auth(db.clone()))
+        .and_then(create_workspace);
+
     let routes = login
         .or(regiser)
+        .or(create_workspace)
         .recover(error::handle_rejection);
 
     warp::serve(routes).run(([127, 0, 0, 1], 3030)).await;

@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 
+use url::Url;
+
 use crate::{localconfig::localconfig, vcerror::VCError};
 
 use super::open::open;
 
-pub fn create(name: &str, dir: &PathBuf) -> Result<(), VCError> {
+pub fn create_workspace(name: &str, dir: &PathBuf, repo_url: &Url) -> Result<(), VCError> {
     let dir = dir.join(name);
     let full_path = dir.join("vc.db");
     if full_path.try_exists()? {

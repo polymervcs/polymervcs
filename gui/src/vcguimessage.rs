@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use iced::font;
+use url::Url;
 
 use crate::ipc;
 
@@ -10,5 +11,5 @@ pub enum VCGUIMessage {
     OpenWorkspace(PathBuf),
 
     IPCEvent(ipc::IPCEvent),
-    CreateWorkspace(String, PathBuf),
+    CreateWorkspace(String, PathBuf, Url),
 }

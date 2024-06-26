@@ -10,7 +10,13 @@ pub enum Error {
     #[error("User already exists credentials")]
     UserAlreadyExistsError,
     #[error("wrong credentials")]
-    WrongCredentialsError
+    WrongCredentialsError,
+    #[error("no session header")]
+    NoSessionHeaderError,
+    #[error("invalid session header")]
+    InvalidSessionHeaderError,
+    #[error("session header")]
+    SessionError,
 }
 
 #[derive(Serialize, Debug)]

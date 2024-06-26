@@ -6,7 +6,7 @@ mod widgets;
 
 use std::{path::PathBuf, sync::Arc};
 
-use common::{db::op::create::create, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
+use common::{db::op::createworkspace::create_workspace, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
@@ -65,8 +65,8 @@ impl Application for VCGUI {
                 }
                 Command::none()
             }
-            VCGUIMessage::CreateWorkspace(name, path) => {
-                if let Err(err) = create(&name, &path) {
+            VCGUIMessage::CreateWorkspace(name, path, url) => {
+                if let Err(err) = create_workspace(&name, &path, &url) {
                     eprintln!("{:?}", err);
                 } 
                 Command::none()

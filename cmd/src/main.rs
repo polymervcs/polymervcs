@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{db::op::{branch::branch, commit::commit, create::create, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
+use common::{db::op::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, vcerror::VCError};
 use find::FindCommands;
 
 fn main() -> Result<(), VCError> {
@@ -30,7 +30,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
             let db = open(&db_path)?;
             commit(&db, &message)
         },
-        Command::Create { path } => create(path, &env::current_dir().unwrap()),
+        Command::CreateWorkspace { name, repo } => create_workspace(name, &env::current_dir().unwrap(), repo),
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
                 let db = open(&db_path)?;

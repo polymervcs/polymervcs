@@ -16,3 +16,5 @@ predicates = "3.1.0"
 fake = { version = "2.9.2", features = ["derive", "uuid"] }
 native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
 native_model = "0.4.19"
+url = { version = "2.5.2", features = ["serde"]}
+reqwest = "0.12.5"

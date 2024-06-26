@@ -2,27 +2,30 @@ use std::path::PathBuf;
 
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button, Component}, Alignment, Element, Length, Renderer, Theme};
 use native_dialog::FileDialog;
+use url::Url;
 
 #[derive(Clone)]
 pub enum Event {
     NewWorkspaceNameChanged(String),
     NewWorkspacePathChange(PathBuf),
     PathButtonPressed,
-    CreateWorkspaceButtonPressed(String, PathBuf)
+    CreateWorkspaceButtonPressed(String, PathBuf, Url)
 }
 
 pub struct CreateWorkspace<Message> {
     new_workspace_name: Option<String>,
     new_workspace_path: Option<PathBuf>,
+    new_workspace_repo_url: Option<Url>,
 
-    on_create_workspace: Box<dyn Fn(String, PathBuf) -> Message>,
+    on_create_workspace: Box<dyn Fn(String, PathBuf, Url) -> Message>,
 }
 
 impl<Message> CreateWorkspace<Message> {
-    pub fn new(on_create_workspace: impl Fn(String, PathBuf) -> Message + 'static) -> Self {
+    pub fn new(on_create_workspace: impl Fn(String, PathBuf, Url) -> Message + 'static) -> Self {
         Self {
             new_workspace_name: None,
             new_workspace_path: None,
+            new_workspace_repo_url: None,
             on_create_workspace: Box::new(on_create_workspace)
         }
     }
@@ -34,8 +37,8 @@ impl<Message> Component<Message> for CreateWorkspace<Message> {
 
     fn update(&mut self, _state: &mut Self::State, event: Self::Event) -> Option<Message> {
         match event {
-            Event::CreateWorkspaceButtonPressed(name, workspace_path) => {
-                Some((self.on_create_workspace)(name, workspace_path))
+            Event::CreateWorkspaceButtonPressed(name, workspace_path, url) => {
+                Some((self.on_create_workspace)(name, workspace_path, url))
             },
             Event::PathButtonPressed => {
                 self.new_workspace_path = FileDialog::new()
@@ -75,8 +78,8 @@ impl<Message> Component<Message> for CreateWorkspace<Message> {
                 .vertical_alignment(Vertical::Center),
         );
 
-        if let (Some(name), Some(path)) = (&self.new_workspace_name, &self.new_workspace_path) {
-            create_button = create_button.on_press(Event::CreateWorkspaceButtonPressed(name.clone(), path.clone()));
+        if let (Some(name), Some(path), Some(url)) = (&self.new_workspace_name, &self.new_workspace_path, &self.new_workspace_repo_url) {
+            create_button = create_button.on_press(Event::CreateWorkspaceButtonPressed(name.clone(), path.clone(), url.clone()));
         }
 
         column![

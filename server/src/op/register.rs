@@ -1,13 +1,12 @@
 use std::convert::Infallible;
 
+use argon2::{password_hash::{rand_core::OsRng, PasswordHasher, SaltString}, Argon2 };
 use chrono::Utc;
 use common::db::user::{User, UserId};
 use serde::{Deserialize, Serialize};
 use warp::http::StatusCode;
 
 use crate::{error::Error, DB};
-
-use super::hash;
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct RegisterArgs {
@@ -38,4 +37,9 @@ fn register_user_impl(db: DB, email: String, password: String) -> Result<(), Err
     rw.commit()?;
 
     Ok(())
+}
+
+pub fn hash(password: &[u8]) -> String {
+    let salt = SaltString::generate(&mut OsRng);
+    Argon2::default().hash_password(password, &salt).unwrap().to_string()
 }

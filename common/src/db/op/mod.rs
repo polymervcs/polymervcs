@@ -1,9 +1,10 @@
 pub mod branch;
 pub mod commit;
-pub mod create;
+pub mod createworkspace;
 pub mod findbranches;
 pub mod findlocks;
 pub mod lock;
+pub mod login;
 pub mod merge;
 pub mod open;
 pub mod refreshpending;

@@ -26,6 +26,12 @@ impl ToKey for UserId {
     }
 }
 
+impl ToKey for &UserId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 26, version = 1)]
 #[native_db]

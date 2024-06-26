@@ -1,13 +1,12 @@
-use chrono::Utc;
-use common::db::{onetomany::usersessions::{UserSessions, UserSessionsId}, session::Session, user::User};
+use chrono::{TimeDelta, Utc};
+use common::db::{user::User, usersession::UserSession};
 
-pub fn generate(user: &User) -> UserSessions {
+pub fn generate(user: &User) -> UserSession {
     let now = Utc::now();
-    let token = rand::random::<u128>();
 
-    UserSessions {
-        user_sessions_id: UserSessionsId::new(now),
+    UserSession {
+        key: rand::random::<u128>(),
+        expiration: now + TimeDelta::days(1),
         user_id: user.user_id,
-        session: Session::new(token, now),
     }
 }

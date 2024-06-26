@@ -1,5 +1,5 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
-use common::db::{onetomany::usersessions::UserSessions, session::Session, user::User};
+use common::db::{user::User, usersession::UserSession};
 use serde::{Deserialize, Serialize};
 use warp::{reject::{self, Rejection}, reply::{self, Reply}};
 
@@ -15,19 +15,19 @@ pub struct LoginArgs {
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginResponse {
-    pub session: Session
+    pub session_key: u128
 }
 
 pub async fn login(db: DB, login_args: LoginArgs) -> Result<impl Reply, Rejection> {
     match login_impl(db, login_args) {
         Ok(user_session) => {
-            Ok(reply::json(&LoginResponse { session: user_session.session }))
+            Ok(reply::json(&LoginResponse { session_key: user_session.key}))
         },
         Err(err) => Err(reject::custom(err))
     }
 }
 
-fn login_impl(db: DB, login_args: LoginArgs) -> Result<UserSessions, Error> {
+fn login_impl(db: DB, login_args: LoginArgs) -> Result<UserSession, Error> {
     let user = User::get(db.clone(), &login_args.email);
     let user = match user {
         Some(user) => user,
