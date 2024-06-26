@@ -5,28 +5,32 @@ use std::{convert::Infallible, sync::Arc};
 
 use common::db::op::open::open;
 use native_db::Database;
-use op::{login::login, register::register};
+use once_cell::sync::OnceCell;
+use op::{login::login, register::register, session::expire::expire_previous};
 use warp::Filter;
-use lazy_static::lazy_static;
 
-lazy_static! {
-    static ref DATABASE: Arc<Database<'static>> = {
-        let db_path = std::env::current_dir().unwrap().join("vc.db");
-        Arc::new(open(&db_path).unwrap())
-    };
-}
+pub type DB = Arc<&'static Database<'static>>;
+
+static DATABASE: OnceCell<Database<'static>> = OnceCell::new();
 
 #[tokio::main]
 async fn main() {
+    let db_path = std::env::current_dir().unwrap().join("vc.db");
+    let db = open(&db_path).unwrap();
+    let _ = DATABASE.set(db);
+    let db = Arc::new(DATABASE.get().expect("Database error"));
+
+    expire_previous(db.clone()).unwrap();
+
     let login = warp::path!("login")
         .and(warp::post())
-        .and(with_db(DATABASE.clone()))
+        .and(with_db(db.clone()))
         .and(warp::body::content_length_limit(1024 * 16).and(warp::body::json()))
         .and_then(login);
 
     let regiser = warp::path!("register")
         .and(warp::post())
-        .and(with_db(DATABASE.clone()))
+        .and(with_db(db.clone()))
         .and(warp::body::content_length_limit(1024 * 16).and(warp::body::json()))
         .and_then(register);
 
@@ -37,6 +41,6 @@ async fn main() {
     warp::serve(routes).run(([127, 0, 0, 1], 3030)).await;
 }
 
-fn with_db(db: Arc<Database<'static>>) -> impl Filter<Extract = (Arc<Database<'static>>,), Error = Infallible> + Clone {
+fn with_db(db: DB) -> impl Filter<Extract = (DB,), Error = Infallible> + Clone {
     warp::any().map(move || db.clone())
 }

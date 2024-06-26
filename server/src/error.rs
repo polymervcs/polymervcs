@@ -5,18 +5,12 @@ use warp::{http::StatusCode, reply::{json, with_status}, Rejection, Reply};
 
 #[derive(Error, Debug)]
 pub enum Error {
+    #[error("DB Error")]
+    DBError(#[from] native_db::db_type::Error),
+    #[error("User already exists credentials")]
+    UserAlreadyExistsError,
     #[error("wrong credentials")]
-    WrongCredentialsError,
-    #[error("jwt token not valid")]
-    JWTTokenError,
-    #[error("jwt token creation error")]
-    JWTTokenCreationError,
-    #[error("no auth header")]
-    NoAuthHeaderError,
-    #[error("invalid auth header")]
-    InvalidAuthHeaderError,
-    #[error("no permission")]
-    NoPermissionError,
+    WrongCredentialsError
 }
 
 #[derive(Serialize, Debug)]
@@ -33,12 +27,6 @@ pub async fn handle_rejection(err: Rejection) -> std::result::Result<impl Reply,
     } else if let Some(e) = err.find::<Error>() {
         match e {
             Error::WrongCredentialsError => (StatusCode::FORBIDDEN, e.to_string()),
-            Error::NoPermissionError => (StatusCode::UNAUTHORIZED, e.to_string()),
-            Error::JWTTokenError => (StatusCode::UNAUTHORIZED, e.to_string()),
-            Error::JWTTokenCreationError => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Internal Server Error".to_string(),
-            ),
             _ => (StatusCode::BAD_REQUEST, e.to_string()),
         }
     } else if err.find::<warp::reject::MethodNotAllowed>().is_some() {

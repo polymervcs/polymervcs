@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 pub struct Session {
     #[primary_key]
     key: u128,
-    exp: DateTime<Utc>
+    pub exp: DateTime<Utc>
 }
 
 impl Session {
