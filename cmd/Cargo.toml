@@ -8,13 +8,14 @@ edition = "2021"
 [dependencies]
 common = { path = "../common/" }
 
-clap = { version = "4.5.4", features = ["derive"] }
-filetime = "0.2"
 assert_fs = "1.1.1"
 assert_cmd = "2.0.14"
-predicates = "3.1.0"
+clap = { version = "4.5.4", features = ["derive"] }
 fake = { version = "2.9.2", features = ["derive", "uuid"] }
+filetime = "0.2"
 native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
 native_model = "0.4.19"
-url = { version = "2.5.2", features = ["serde"]}
+predicates = "3.1.0"
 reqwest = "0.12.5"
+tokio = { version = "1.37.0", features = ["full"] }
+url = { version = "2.5.2", features = ["serde"]}

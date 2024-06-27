@@ -9,6 +9,8 @@ edition = "2021"
 common = { path = "../common/" }
 
 argon2 = {version = "0.5.3" }
+axum = { version = "0.7.5", features = ["macros"]}
+axum-extra = { version = "0.9.3", features = ["typed-header"] }
 bytes = "1.6.0"
 chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
 native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
@@ -16,7 +18,9 @@ native_model = "0.4.19"
 once_cell = "1.19.0"
 rand = "0.8.5"
 serde = { version = "1.0.202", features = ["derive"] }
+tempfile = "3.10.1"
 thiserror = "1.0.61"
 tokio = { version = "1.37.0", features = ["full"] }
-warp = "0.3.7"
 url = { version = "2.5.2", features = ["serde"]}
+serde_json = "1.0.118"
+headers = "0.4.0"

@@ -1,71 +1,55 @@
 mod error;
 
 mod op;
-mod auth_db; 
+mod auth_db;
 
-use std::{convert::Infallible, sync::Arc};
+use std::sync::Arc;
 
 use auth_db::AUTH_MODELS;
+use axum::{routing::post, Router};
 use common::db::{op::open::open, MODELS};
-use native_db::Database;
 use once_cell::sync::OnceCell;
-use op::{auth::with_auth, create_workspace::create_workspace, login::login, register::register, session::expire::expire_previous};
-use warp::Filter;
+use op::{login::login, session::expire::expire_previous};
 
-struct AuthInner(Database<'static>);
-struct DBInner(Database<'static>);
+struct AuthInner(native_db::Database<'static>);
+struct DatabaseInner(native_db::Database<'static>);
 
 type Auth = Arc<&'static AuthInner>;
-type DB = Arc<&'static DBInner>;
+type Database = Arc<&'static DatabaseInner>;
+
+#[derive(Clone)]
+struct AppState {
+    auth: Auth,
+    db: Database,
+}
 
 static AUTH: OnceCell<AuthInner> = OnceCell::new();
-static DATABASE: OnceCell<DBInner> = OnceCell::new();
+static DATABASE: OnceCell<DatabaseInner> = OnceCell::new();
+static STATE: OnceCell<AppState> = OnceCell::new();
 
 #[tokio::main]
-async fn main() {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db_path = std::env::current_dir().unwrap().join("vc.db");
     let db = open(&db_path, &MODELS).unwrap();
-    let _ = DATABASE.set(DBInner(db));
-    let db = Arc::new(DATABASE.get().expect("Database error"));
-
+    let _ = DATABASE.set(DatabaseInner(db));
+    
     let auth_path = std::env::current_dir().unwrap().join("vcauth.db");
     let auth = open(&auth_path, &AUTH_MODELS).unwrap();
     let _ = AUTH.set(AuthInner(auth));
+    
+    let db = Arc::new(DATABASE.get().expect("Database error"));
     let auth = Arc::new(AUTH.get().expect("Database error"));
 
-    expire_previous(auth.clone()).unwrap();
+    let _ = STATE.set(AppState{ auth: auth.clone(), db: db.clone() });
 
-    let login = warp::path!("login")
-        .and(warp::post())
-        .and(warp::body::content_length_limit(1024 * 16).and(warp::body::json()))
-        .and(with_auth_db(auth.clone()))
-        .and(with_db(db.clone()))
-        .and_then(login);
+    expire_previous(auth).unwrap();
 
-    let regiser = warp::path!("register")
-        .and(warp::post())
-        .and(warp::body::content_length_limit(1024 * 16).and(warp::body::json()))
-        .and(with_auth_db(auth.clone()))
-        .and(with_db(db.clone()))
-        .and_then(register);
+    let login = Router::new()
+        .route("/login", post(login))
+        .with_state(STATE.clone());
 
-    let create_workspace = warp::path!("createworkspace")
-        .and(warp::post())
-        .and(with_auth(auth.clone()))
-        .and(with_db(db.clone()))
-        .and_then(create_workspace);
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    axum::serve(listener, login).await?;
 
-    let routes = login
-        .or(regiser)
-        .or(create_workspace);
-
-    warp::serve(routes).run(([127, 0, 0, 1], 3030)).await;
-}
-
-fn with_auth_db(auth: Auth,) -> impl Filter<Extract = (Auth,), Error = Infallible> + Clone {
-    warp::any().map(move || auth.clone())
-}
-
-fn with_db(db: DB,) -> impl Filter<Extract = (DB,), Error = Infallible> + Clone {
-    warp::any().map(move || db.clone())
+    Ok(())
 }

@@ -8,17 +8,18 @@ use command::Command;
 use common::{db::{op::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, MODELS}, vcerror::VCError};
 use find::FindCommands;
 
-fn main() -> Result<(), VCError> {
+#[tokio::main]
+async fn main() -> Result<(), VCError> {
     let cli = command::Cli::parse();
 
-    return if let Some(command) = cli.command {
-        run_command(&command)
+    if let Some(command) = cli.command {
+        run_command(&command).await
     } else {
         Err(VCError::CommitError("No Commands Run!".to_owned()))
     }
 }
 
-fn run_command(command: &Command) -> Result<(), VCError> {
+async fn run_command(command: &Command) -> Result<(), VCError> {
     let db_path = env::current_dir()?.join("vc.db");
     let blob_path = env::current_dir()?.join("blobs");
     
@@ -31,7 +32,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
             let db = open(&db_path, &MODELS)?;
             commit(&db, &blob_path, &message)
         },
-        Command::CreateWorkspace { name, repo } => create_workspace(name, &env::current_dir().unwrap(), repo),
+        Command::CreateWorkspace { name, repo } => create_workspace(name, &env::current_dir().unwrap(), repo).await,
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
                 let db = open(&db_path, &MODELS)?;

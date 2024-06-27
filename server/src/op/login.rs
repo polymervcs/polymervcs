@@ -1,11 +1,13 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
+use axum::{debug_handler, extract::{self, State}, http::StatusCode, Extension, Json};
+use axum_extra::TypedHeader;
 use common::db::user::User;
+use headers::{Header, Connection};
 use serde::{Deserialize, Serialize};
-use warp::{reject::{self, Rejection}, reply::{self, Reply}};
 
-use crate::{auth_db::{userpasswords::UserPassword, usersession::UserSession}, error::Error, Auth, DB};
+use crate::{auth_db::userpasswords::UserPassword, error::Error, AppState};
 
-use super::session::{generate::generate, expire::expire_new};
+use super::session::{expire::expire_new, generate::generate};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginArgs {
@@ -18,16 +20,10 @@ pub struct LoginResponse {
     pub session_key: u128
 }
 
-pub async fn login(login_args: LoginArgs, auth: Auth, db: DB) -> Result<impl Reply, Rejection> {
-    match login_impl(auth, db, login_args) {
-        Ok(user_session) => {
-            Ok(reply::json(&LoginResponse { session_key: user_session.key}))
-        },
-        Err(err) => Err(reject::custom(err))
-    }
-}
-
-fn login_impl(auth: Auth, db: DB, login_args: LoginArgs) -> Result<UserSession, Error> {
+#[debug_handler]
+pub async fn login(Extension(state): Extension<AppState>, login_args: Json<LoginArgs>) -> Result<Json<LoginResponse>, Error> {
+    let (auth, db) = (state.auth, state.db);
+    
     let Some(user) = User::get(&db.0, &login_args.email) else {
         return Err(Error::WrongCredentialsError)
     };
@@ -53,5 +49,5 @@ fn login_impl(auth: Auth, db: DB, login_args: LoginArgs) -> Result<UserSession, 
     rw.insert(user_session.clone())?;
     rw.commit()?;
 
-    Ok(user_session)
+    Ok(Json(LoginResponse{ session_key: user_session.key }))
 }

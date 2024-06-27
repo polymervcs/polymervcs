@@ -20,6 +20,7 @@ filetime = "0.2"
 fs2 = "0.4.3"
 interprocess = { version = "2.2.0", features = ["tokio"]}
 jsonwebtoken = "9.3.0"
+multipart = "0.18.0"
 native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
 native_model = "0.4.19"
 notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }
