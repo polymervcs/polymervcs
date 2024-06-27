@@ -5,7 +5,7 @@ use common::db::user::User;
 use headers::{Header, Connection};
 use serde::{Deserialize, Serialize};
 
-use crate::{auth_db::userpasswords::UserPassword, error::Error, AppState};
+use crate::{auth_db::userpasswords::UserPassword, error::Error, AppState, Auth};
 
 use super::session::{expire::expire_new, generate::generate};
 
@@ -23,12 +23,13 @@ pub struct LoginResponse {
 #[debug_handler]
 pub async fn login(Extension(state): Extension<AppState>, login_args: Json<LoginArgs>) -> Result<Json<LoginResponse>, Error> {
     let (auth, db) = (state.auth, state.db);
-    
-    let Some(user) = User::get(&db.0, &login_args.email) else {
+    let (email, password) = (&login_args.email.clone(), &login_args.password.clone());
+
+    let Some(user) = User::get(&db.0, email) else {
         return Err(Error::WrongCredentialsError)
     };
     
-    let Some(user_password) = db.0.r_transaction()?.get().primary::<UserPassword>(user.user_id)? else {
+    let Some(user_password) = &db.0.r_transaction()?.get().primary::<UserPassword>(user.user_id)? else {
         return Err(Error::WrongCredentialsError)
     };
 
@@ -37,7 +38,7 @@ pub async fn login(Extension(state): Extension<AppState>, login_args: Json<Login
         Err(_) => return Err(Error::WrongCredentialsError)
     };
 
-    match Argon2::default().verify_password(login_args.password.as_bytes(), &parsed_hash) {
+    match Argon2::default().verify_password(password.as_bytes(), &parsed_hash) {
         Ok(_) => (),
         Err(_) => return Err(Error::WrongCredentialsError)
     };

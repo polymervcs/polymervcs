@@ -9,7 +9,7 @@ use auth_db::AUTH_MODELS;
 use axum::{routing::post, Router};
 use common::db::{op::open::open, MODELS};
 use once_cell::sync::OnceCell;
-use op::{login::login, session::expire::expire_previous};
+use op::{login::login, register::register, session::expire::expire_previous};
 
 struct AuthInner(native_db::Database<'static>);
 struct DatabaseInner(native_db::Database<'static>);
@@ -46,6 +46,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let login = Router::new()
         .route("/login", post(login))
+        .route("/register", post(register))
         .with_state(STATE.clone());
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
