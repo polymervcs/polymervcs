@@ -13,6 +13,8 @@ pub mod manytomany;
 pub mod onetomany;
 pub mod op;
 
+use std::path::PathBuf;
+
 use branch::Branch;
 use lock::Lock;
 use manytomany::workingancestries::WorkingAncestries;
@@ -40,7 +42,6 @@ pub static MODELS: Lazy<Models> = Lazy::new(|| {
     models.define::<RepositoryBranches>().unwrap();
     models.define::<RepositoryLocks>().unwrap();
     
-    models.define::<Blob>().unwrap();
     models.define::<Branch>().unwrap();
     models.define::<Commit>().unwrap();
     models.define::<CommittedFile>().unwrap();
@@ -104,10 +105,12 @@ pub fn file_name(full_path: &str) -> &str {
     full_path.split_at(index + 1).1
 }
 
-pub fn to_bytes(r: &RTransaction, blob_ids: &Vec<BlobId>) -> Result<BytesMut, VCError> {
+pub fn to_bytes(blob_ids: &Vec<BlobId>, blob_path: &PathBuf) -> Result<BytesMut, VCError> {
     let mut bytes = BytesMut::new();
     for blob_id in blob_ids {
-        let blob = r.get().primary::<Blob>(*blob_id)?.unwrap();
+        let Some(blob) = Blob::read(blob_path, blob_id) else {
+            return Err(VCError::BlobError);
+        };
         bytes.put(blob.bytes)
     }
     Ok(bytes)

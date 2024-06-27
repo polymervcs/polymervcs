@@ -20,6 +20,7 @@ fn main() -> Result<(), VCError> {
 
 fn run_command(command: &Command) -> Result<(), VCError> {
     let db_path = env::current_dir()?.join("vc.db");
+    let blob_path = env::current_dir()?.join("blobs");
     
     match command {
         Command::Branch { name } => { 
@@ -28,7 +29,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
         },
         Command::Commit { message } => { 
             let db = open(&db_path, &MODELS)?;
-            commit(&db, &message)
+            commit(&db, &blob_path, &message)
         },
         Command::CreateWorkspace { name, repo } => create_workspace(name, &env::current_dir().unwrap(), repo),
         Command::Find(find) => { match find.command {
@@ -54,7 +55,7 @@ fn run_command(command: &Command) -> Result<(), VCError> {
         },
         Command::Merge { branch_name } => { 
             let db = open(&db_path, &MODELS)?;
-            merge(&db, &branch_name)
+            merge(&db, &blob_path, &branch_name)
         },
         Command::RefreshPending => { 
             let db = open(&db_path, &MODELS)?;

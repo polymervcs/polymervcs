@@ -12,7 +12,7 @@ pub fn with_auth(auth: Auth) -> impl Filter<Extract = (UserId,), Error = Rejecti
         .and_then(with_auth_impl)
 }
 
-async fn with_auth_impl(args: (HeaderMap, Auth)) -> Result<(UserId), Rejection> {
+async fn with_auth_impl(args: (HeaderMap, Auth)) -> Result<UserId, Rejection> {
     let (headers, auth) = args;
     
     let header = match headers.get(WORKSPACE_SESSION) {

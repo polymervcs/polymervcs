@@ -1,4 +1,4 @@
-use std::{env, fs};
+use std::{env, fs, path::PathBuf};
 
 use native_db::Database;
 
@@ -6,7 +6,7 @@ use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ance
 
 use super::{get_branch, get_latest_commit, refreshpending::refresh_pending};
 
-pub fn merge(db: &Database, branch_name: &String) -> Result<(), VCError> {
+pub fn merge(db: &Database, blob_path: &PathBuf, branch_name: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
     
     let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
@@ -32,7 +32,7 @@ pub fn merge(db: &Database, branch_name: &String) -> Result<(), VCError> {
         let full_path = env::current_dir()?.join(ancestry.path);
         match committed_file.entry {
             FileEntry::File(bytes) => {
-                let bytes = to_bytes(&r, &bytes)?;
+                let bytes = to_bytes(&bytes, blob_path)?;
                 if let Some(parent) = full_path.parent() {
                     fs::create_dir_all(parent)?;
                 }                

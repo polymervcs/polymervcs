@@ -14,8 +14,6 @@ pub async fn create_workspace(user_id: UserId, db: DB) -> Result<impl warp::Repl
 
 fn create_workspace_impl(db: DB) -> Result<(), Error> {
     let r = db.0.r_transaction()?;
-
-
     
     Ok(())
 }

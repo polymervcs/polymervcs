@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use chrono::{DateTime, Utc};
 use native_db::{transaction::RTransaction, ToKey};
 use serde::{Deserialize, Serialize};
@@ -29,5 +31,5 @@ pub enum FileEntry<T> {
 
 pub trait File {
     fn file_id(&self) -> &FileId;
-    fn size(&self, r: &RTransaction) -> Result<usize, VCError>;
+    fn size(&self, blob_path: &PathBuf) -> Result<usize, VCError>;
 }

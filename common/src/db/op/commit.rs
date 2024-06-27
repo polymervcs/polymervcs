@@ -9,7 +9,7 @@ use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commi
 
 use super::reset::reset;
 
-pub fn commit(db: &Database, message: &String) -> Result<(), VCError> {
+pub fn commit(db: &Database, blob_path: &PathBuf, message: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
     let blob_size = r.get().primary::<Repository>(RepositoryId::default())?.unwrap().blob_size;
@@ -51,7 +51,7 @@ pub fn commit(db: &Database, message: &String) -> Result<(), VCError> {
             for blob in to_blobs(&full_path, &blob_size) {
                 file_hashes.push(blob.blob_id);
                 
-                if r.get().primary::<Blob>(blob.blob_id)?.is_none() {
+                if Blob::read(blob_path, &blob.blob_id).is_none() {
                     new_blobs.push(blob);
                 }                
             }
@@ -95,7 +95,7 @@ pub fn commit(db: &Database, message: &String) -> Result<(), VCError> {
             rw.insert(ancestry)?;
         }
         for blob in new_blobs {
-            rw.insert(blob)?;
+            Blob::write(&blob_path, blob);
         }
         
         let mut workspace_new = workspace.clone();
