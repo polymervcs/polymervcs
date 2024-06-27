@@ -1,6 +1,6 @@
 mod error;
 
-mod op;
+mod routes;
 mod auth_db;
 
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use auth_db::AUTH_MODELS;
 use axum::{routing::post, Router};
 use common::db::{op::open::open, MODELS};
 use once_cell::sync::OnceCell;
-use op::{login::login, register::register, session::expire::expire_previous};
+use routes::{login::login, register::register, session::expire::expire_previous};
 
 struct AuthInner(native_db::Database<'static>);
 struct DatabaseInner(native_db::Database<'static>);
