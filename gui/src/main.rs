@@ -55,6 +55,7 @@ impl Application for VCGUI {
 
     fn update(&mut self, msg: VCGUIMessage) -> Command<VCGUIMessage> {
         match msg {
+            VCGUIMessage::None => Command::none(),
             VCGUIMessage::IconFontLoaded(_) => Command::none(),
             VCGUIMessage::IPCEvent(evt) => {
                 match evt {
@@ -66,10 +67,11 @@ impl Application for VCGUI {
                 Command::none()
             }
             VCGUIMessage::CreateWorkspace(name, path, url) => {
-                if let Err(err) = create_workspace(&name, &path, &url) {
-                    eprintln!("{:?}", err);
-                } 
-                Command::none()
+                Command::perform(async move {
+                    if let Err(err) = create_workspace(&name, &path, &url).await {
+                        eprintln!("{:?}", err);
+                    } 
+                }, |_| VCGUIMessage::None)
             },
             VCGUIMessage::OpenWorkspace(workspace_path) => {
                 let mut config = localconfig::read(localconfig::path()).unwrap();

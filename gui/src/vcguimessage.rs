@@ -7,6 +7,8 @@ use crate::ipc;
 
 #[derive(Debug, Clone)]
 pub enum VCGUIMessage {
+    None,
+
     IconFontLoaded(Result<(), font::Error>),
     OpenWorkspace(PathBuf),
 
