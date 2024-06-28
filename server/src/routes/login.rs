@@ -1,10 +1,9 @@
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
-use axum::{debug_handler, Extension, Json};
+use axum::{debug_handler, http::StatusCode, response::IntoResponse, routing::post, Form, Router};
 use chrono::{TimeDelta, Utc};
 use common::db::user::User;
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::{userpasswords::UserPassword, usersession::UserSession}, error::Error, AppState};
+use crate::{auth::{backend::{AuthSession, Credentials}, usersession::UserSession}, error::Error};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginArgs {
@@ -17,38 +16,26 @@ pub struct LoginResponse {
     pub session_key: u128
 }
 
+pub fn login_router() -> Router<()> {
+    Router::new().route("/login", post(post_login))
+}
+
 #[debug_handler]
-pub async fn login(Extension(state): Extension<AppState>, login_args: Json<LoginArgs>) -> Result<Json<LoginResponse>, Error> {
-    let (auth, db) = (state.auth, state.db);
-    let (email, password) = (&login_args.email.clone(), &login_args.password.clone());
-
-    let Some(user) = User::get(&db.0, email) else {
-        return Err(Error::WrongCredentialsError)
-    };
-    
-    let Some(user_password) = &db.0.r_transaction()?.get().primary::<UserPassword>(user.user_id)? else {
-        return Err(Error::WrongCredentialsError)
+pub async fn post_login(
+    mut auth_session: AuthSession,
+    Form(creds): Form<Credentials>,
+) -> impl IntoResponse {
+    let user_password = match auth_session.authenticate(creds.clone()).await {
+        Ok(Some(user_password)) => user_password,
+        Ok(None) => return Error::WrongCredentialsError.into_response(),
+        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     };
 
+    if auth_session.login(&user_password).await.is_err() {
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
 
-    let parsed_hash = match PasswordHash::new(&user_password.hashed_password) {
-        Ok(parsed_hash) => parsed_hash,
-        Err(_) => return Err(Error::WrongCredentialsError)
-    };
-
-    match Argon2::default().verify_password(password.as_bytes(), &parsed_hash) {
-        Ok(_) => (),
-        Err(_) => return Err(Error::WrongCredentialsError)
-    };
-
-    let user_session = generate(&user);
-    // TODO: let new sessions expire
-
-    let rw = auth.0.rw_transaction()?;
-    rw.insert(user_session.clone())?;
-    rw.commit()?;
-
-    Ok(Json(LoginResponse{ session_key: user_session.key }))
+    StatusCode::ACCEPTED.into_response()
 }
 
 pub fn generate(user: &User) -> UserSession {

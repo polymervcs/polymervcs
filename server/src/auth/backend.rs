@@ -1,6 +1,7 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::async_trait;
 use axum_login::{AuthnBackend, UserId};
+use serde::{Deserialize, Serialize};
 
 use crate::{error::Error, Auth, Database};
 
@@ -18,7 +19,7 @@ impl Backend {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Credentials {
     pub email: String,
     pub password: String,
