@@ -22,7 +22,8 @@ pub enum Command {
     },
     Find(FindArgs),
     Lock { file_name: String },
-    Merge{ branch_name: String },
+    Login { email: String, password: String, url: Url },
+    Merge { branch_name: String },
     RefreshPending,
     Status,
     Switch { branch_name: String }

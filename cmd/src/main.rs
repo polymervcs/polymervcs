@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{db::{op::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, MODELS}, vcerror::VCError};
+use common::{client::login::{login, LoginArgs}, db::{op::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge, open::open, refreshpending::refresh_pending, status::status, switch::switch}, MODELS}, vcerror::VCError};
 use find::FindCommands;
 
 #[tokio::main]
@@ -53,6 +53,9 @@ async fn run_command(command: &Command) -> Result<(), VCError> {
         Command::Lock { file_name } => { 
             let db = open(&db_path, &MODELS)?;
             lock(&db, &file_name)
+        },
+        Command::Login { email, password, url } => {
+            login(LoginArgs { email: email.clone(), password: password.clone() }, url.clone()).await
         },
         Command::Merge { branch_name } => { 
             let db = open(&db_path, &MODELS)?;
