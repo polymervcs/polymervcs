@@ -2,7 +2,7 @@ use std::{collections::HashSet, fs, path::PathBuf, sync::OnceLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::vcerror::VCError;
+use crate::{localconfig::root_dir, vcerror::VCError};
 
 #[derive(Serialize, Deserialize)]
 pub struct LocalConfig {
@@ -12,9 +12,7 @@ pub struct LocalConfig {
 
 pub fn path() -> &'static PathBuf {
    static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
-   CONFIG_PATH.get_or_init(|| {
-       dirs::config_dir().unwrap().join("version-control/config.toml")
-   })
+   CONFIG_PATH.get_or_init(|| root_dir().join("config.toml"))
 }
 
 pub fn read(config_path: &PathBuf) -> Result<LocalConfig, VCError> {
@@ -30,7 +28,13 @@ pub fn write(config_path: &PathBuf, config: &LocalConfig) -> Result<(), VCError>
 pub fn ensure_exists(config_path: &PathBuf) -> Result<(), VCError> {
    if !config_path.try_exists()? {
       fs::create_dir_all(config_path.parent().unwrap())?;  
-      write(config_path, &LocalConfig{ workspaces: HashSet::new(), last_opened_workspace: None })?;
+      write(
+         config_path, 
+         &LocalConfig{
+            workspaces: HashSet::new(),
+            last_opened_workspace: None,
+         }
+      )?;
   }
   Ok(())
 }

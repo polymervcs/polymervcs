@@ -1,15 +1,7 @@
 use axum::{debug_handler, http::StatusCode, response::IntoResponse, routing::post, Form, Router};
-use chrono::{TimeDelta, Utc};
-use common::db::user::User;
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::backend::{AuthSession, Credentials}, error::Error};
-
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct LoginArgs {
-    pub email: String,
-    pub password: String,
-}
+use crate::{auth::backend::{AuthCredentials, AuthSession}, error::Error};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginResponse {
@@ -23,7 +15,7 @@ pub fn login_router() -> Router<()> {
 #[debug_handler]
 async fn post_login(
     mut auth_session: AuthSession,
-    Form(creds): Form<Credentials>,
+    Form(creds): Form<AuthCredentials>,
 ) -> impl IntoResponse {
     let user_password = match auth_session.authenticate(creds.clone()).await {
         Ok(Some(user_password)) => user_password,

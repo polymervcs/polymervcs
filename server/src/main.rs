@@ -6,7 +6,6 @@ mod auth;
 use std::sync::Arc;
 
 use auth::AUTH_MODELS;
-use axum::extract::State;
 use axum_login::{login_required, tower_sessions::MemoryStore, AuthManagerLayerBuilder};
 use common::db::{op::open::open, MODELS};
 use once_cell::sync::OnceCell;

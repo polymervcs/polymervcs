@@ -1,7 +1,7 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::async_trait;
 use axum_login::{AuthnBackend, UserId};
-use serde::{Deserialize, Serialize};
+use common::client::login::LoginArgs;
 
 use crate::{error::Error, Auth, Database};
 
@@ -19,16 +19,10 @@ impl Backend {
     }
 }
 
-#[derive(Clone, Serialize, Deserialize)]
-pub struct Credentials {
-    pub email: String,
-    pub password: String,
-}
-
 #[async_trait]
 impl AuthnBackend for Backend {
     type User = UserPassword;
-    type Credentials = Credentials;
+    type Credentials = LoginArgs;
     type Error = Error;
 
     async fn authenticate(
@@ -67,3 +61,4 @@ impl AuthnBackend for Backend {
 }
 
 pub type AuthSession = axum_login::AuthSession<Backend>;
+pub type AuthCredentials = LoginArgs;

@@ -28,4 +28,6 @@ pub enum VCError {
     UserError(String),
     #[error("Workspace Watcher Error")]
     WorkspaceWatcherError(String),
+    #[error(transparent)]
+    ReqwestError(#[from] reqwest::Error),
 }
