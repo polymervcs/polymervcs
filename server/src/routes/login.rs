@@ -3,7 +3,7 @@ use chrono::{TimeDelta, Utc};
 use common::db::user::User;
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::{backend::{AuthSession, Credentials}, usersession::UserSession}, error::Error};
+use crate::{auth::backend::{AuthSession, Credentials}, error::Error};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginArgs {
@@ -21,7 +21,7 @@ pub fn login_router() -> Router<()> {
 }
 
 #[debug_handler]
-pub async fn post_login(
+async fn post_login(
     mut auth_session: AuthSession,
     Form(creds): Form<Credentials>,
 ) -> impl IntoResponse {
@@ -36,14 +36,4 @@ pub async fn post_login(
     }
 
     StatusCode::ACCEPTED.into_response()
-}
-
-pub fn generate(user: &User) -> UserSession {
-    let now = Utc::now();
-
-    UserSession {
-        key: rand::random::<u128>(),
-        expiration: now + TimeDelta::days(1),
-        user_id: user.user_id,
-    }
 }

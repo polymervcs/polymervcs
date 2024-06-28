@@ -6,11 +6,11 @@ mod auth;
 use std::sync::Arc;
 
 use auth::AUTH_MODELS;
-use axum::{routing::get, Router};
+use axum::extract::State;
 use axum_login::{login_required, tower_sessions::MemoryStore, AuthManagerLayerBuilder};
 use common::db::{op::open::open, MODELS};
 use once_cell::sync::OnceCell;
-use routes::protected::createworkspace::create_workspace;
+use routes::{login::login_router, logout::logout_router, protected::protected_router, register::register_router};
 use tower_sessions::{cookie::Key, SessionManagerLayer};
 
 struct AuthInner(native_db::Database<'static>);
@@ -31,7 +31,6 @@ static DATABASE: OnceCell<DatabaseInner> = OnceCell::new();
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (auth, db) = init_databases();
-    let state = AppState{ auth: auth.clone(), db: db.clone() };
 
     let session_store = MemoryStore::default();
     // TODO: delete expired tokens
@@ -46,14 +45,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         session_layer
     ).build();
 
-    let server = Router::new()
-        .route("/createworkspace", get(create_workspace))
-        .with_state(state)
+    let app = protected_router()
         .route_layer(login_required!(auth::backend::Backend, login_url = "/login"))
+        .merge(login_router())
+        .merge(logout_router())
+        .merge(register_router(AppState { auth: auth.clone(), db: db.clone() }))
         .layer(auth_layer);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
-    axum::serve(listener, server.into_make_service()).await?;
+    axum::serve(listener, app.into_make_service()).await?;
 
     Ok(())
 }

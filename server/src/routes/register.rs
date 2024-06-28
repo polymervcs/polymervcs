@@ -1,6 +1,6 @@
 
 use argon2::{password_hash::{rand_core::OsRng, PasswordHasher, SaltString}, Argon2 };
-use axum::{debug_handler, Extension, Json};
+use axum::{debug_handler, routing::post, Extension, Json, Router};
 use chrono::Utc;
 use common::db::user::{User, UserId};
 use serde::{Deserialize, Serialize};
@@ -13,8 +13,14 @@ pub struct RegisterArgs {
     pub password: String,
 }
 
+pub fn register_router(state: AppState) -> Router<()> {
+    Router::new()
+        .route("/register", post(post_register))
+        .with_state(state)
+}
+
 #[debug_handler]
-pub async fn register(Extension(state): Extension<AppState>, register_args: Json<RegisterArgs>) -> Result<(), Error> {
+async fn post_register(Extension(state): Extension<AppState>, register_args: Json<RegisterArgs>) -> Result<(), Error> {
     let (auth, db) = (state.auth, state.db);
     let (email, password) = (&register_args.email, &register_args.password);
     

@@ -9,8 +9,8 @@ use super::userpasswords::UserPassword;
 
 #[derive(Clone)]
 pub struct Backend {
-    auth: Auth,
-    db: Database,
+    pub auth: Auth,
+    pub db: Database,
 }
 
 impl Backend {

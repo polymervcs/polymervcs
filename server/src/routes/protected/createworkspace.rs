@@ -1,13 +1,15 @@
-use argon2::{Argon2, PasswordHash, PasswordVerifier};
-use axum::{debug_handler, extract::{self, State}, http::StatusCode, routing::get, Extension, Json, Router};
-use axum_extra::TypedHeader;
-use common::db::user::User;
-use headers::{Header, Connection};
-use serde::{Deserialize, Serialize};
+use axum::{debug_handler, routing::get, Router};
 
-use crate::{auth::{backend::AuthSession}, error::Error, AppState};
+use crate::{auth::backend::AuthSession, error::Error};
+
+pub fn create_workspace_router() -> Router<()> {
+    Router::new().route("/createworkspace", get(create_workspace))
+}
 
 #[debug_handler]
-pub async fn create_workspace(State(state): State<AppState>, auth_session: AuthSession) -> Result<(), Error> {
+async fn create_workspace(auth_session: AuthSession) -> Result<(), Error> {
+    let db = auth_session.backend.db;
+
+
     Ok(())   
 }
