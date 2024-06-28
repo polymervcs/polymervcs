@@ -1,13 +1,10 @@
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
-use axum::{debug_handler, extract::{self, State}, http::StatusCode, Extension, Json};
-use axum_extra::TypedHeader;
+use axum::{debug_handler, Extension, Json};
+use chrono::{TimeDelta, Utc};
 use common::db::user::User;
-use headers::{Header, Connection};
 use serde::{Deserialize, Serialize};
 
-use crate::{auth_db::userpasswords::UserPassword, error::Error, AppState, Auth};
-
-use super::session::{expire::expire_new, generate::generate};
+use crate::{auth::{userpasswords::UserPassword, usersession::UserSession}, error::Error, AppState};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginArgs {
@@ -33,6 +30,7 @@ pub async fn login(Extension(state): Extension<AppState>, login_args: Json<Login
         return Err(Error::WrongCredentialsError)
     };
 
+
     let parsed_hash = match PasswordHash::new(&user_password.hashed_password) {
         Ok(parsed_hash) => parsed_hash,
         Err(_) => return Err(Error::WrongCredentialsError)
@@ -44,11 +42,21 @@ pub async fn login(Extension(state): Extension<AppState>, login_args: Json<Login
     };
 
     let user_session = generate(&user);
-    expire_new(auth.clone(), user_session.clone());
+    // TODO: let new sessions expire
 
     let rw = auth.0.rw_transaction()?;
     rw.insert(user_session.clone())?;
     rw.commit()?;
 
     Ok(Json(LoginResponse{ session_key: user_session.key }))
+}
+
+pub fn generate(user: &User) -> UserSession {
+    let now = Utc::now();
+
+    UserSession {
+        key: rand::random::<u128>(),
+        expiration: now + TimeDelta::days(1),
+        user_id: user.user_id,
+    }
 }

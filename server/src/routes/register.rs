@@ -5,7 +5,7 @@ use chrono::Utc;
 use common::db::user::{User, UserId};
 use serde::{Deserialize, Serialize};
 
-use crate::{auth_db::userpasswords::UserPassword, error::Error, AppState};
+use crate::{auth::userpasswords::UserPassword, error::Error, AppState};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct RegisterArgs {

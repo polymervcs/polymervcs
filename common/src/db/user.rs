@@ -1,3 +1,5 @@
+use std::fmt::Display;
+
 use chrono::prelude::*;
 use native_db::{native_db, Database, ToKey};
 use native_model::{native_model, Model};
@@ -15,6 +17,12 @@ impl UserId {
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
         UserId(Uuid::new_v7(timestamp))
+    }
+}
+
+impl Display for UserId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0.to_string())
     }
 }
 

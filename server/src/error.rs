@@ -16,6 +16,8 @@ pub enum Error {
     InvalidSessionHeaderError,
     #[error("session header")]
     SessionError,
+    #[error("Internal Password Error")]
+    PasswordError,
 }
 
 impl IntoResponse for Error {
