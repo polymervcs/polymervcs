@@ -6,6 +6,8 @@ use thiserror::Error;
 pub enum Error {
     #[error(transparent)]
     DBError(#[from] native_db::db_type::Error),
+    #[error(transparent)]
+    IOError(#[from] std::io::Error),
     #[error("User already exists credentials")]
     UserAlreadyExistsError,
     #[error("wrong credentials")]
