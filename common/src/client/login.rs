@@ -9,7 +9,7 @@ pub struct LoginArgs {
     pub password: String,
 }
 
-pub async fn login(login_args: LoginArgs, repo_url: Url) -> Result<(), VCError> {
+pub async fn login(login_args: LoginArgs, repo_url: &Url) -> Result<(), VCError> {
     let client = reqwest::Client::builder()
         .cookie_provider(cookie_store())
         .build()?;

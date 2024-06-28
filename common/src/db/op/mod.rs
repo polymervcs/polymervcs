@@ -1,6 +1,5 @@
 pub mod branch;
 pub mod commit;
-pub mod createworkspace;
 pub mod findbranches;
 pub mod findlocks;
 pub mod lock;

@@ -18,7 +18,7 @@ pub enum Command {
         #[arg(value_name = "NAME")]
         name: String,
         #[arg(value_name = "REPOSITORY", last = true)]
-        repo: Url,
+        repo_url: Url,
     },
     Find(FindArgs),
     Lock { file_name: String },

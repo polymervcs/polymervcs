@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
+use common::client::createworkspace::CreateWorkspaceArgs;
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, container, text, Component}, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
-use url::Url;
 
 use crate::widgets::createworkspace::CreateWorkspace;
 
@@ -25,7 +25,7 @@ pub enum Event {
     OpenTab(TabId),
     CloseTab(TabId),
     SetModal(Modal),
-    CreateNewWorkspace(String, PathBuf, Url),
+    CreateNewWorkspace(CreateWorkspaceArgs),
 }
 
 pub struct Workspace<Message> { 
@@ -33,11 +33,11 @@ pub struct Workspace<Message> {
     modal: Modal,
     path: PathBuf,
  
-    on_create_workspace: Box<dyn Fn(String, PathBuf, Url) -> Message>,
+    on_create_workspace: Box<dyn Fn(CreateWorkspaceArgs) -> Message>,
 }
 
 impl<Message> Workspace<Message> {
-    pub fn new(path: PathBuf, on_create_workspace: impl Fn(String, PathBuf, Url) -> Message + 'static) -> Self {
+    pub fn new(path: PathBuf, on_create_workspace: impl Fn(CreateWorkspaceArgs) -> Message + 'static) -> Self {
         Self { 
             active_tab: TabId::Home,
             modal: Modal::None,
@@ -63,8 +63,8 @@ impl<Message> Component<Message> for Workspace<Message> {
                 self.modal = modal;
                 None
             },
-            Event::CreateNewWorkspace(name, path, url) => {
-                (self.on_create_workspace)(name, path, url);
+            Event::CreateNewWorkspace(args) => {
+                (self.on_create_workspace)(args);
                 None
             }
         }
@@ -118,6 +118,6 @@ impl<'a, Message> From<Workspace<Message>> for Element<'a, Message>
     }
 }
 
-fn on_create_workspace(name: String, path: PathBuf, url: url::Url) -> Event {
-    Event::CreateNewWorkspace(name, path, url)
+fn on_create_workspace(args: CreateWorkspaceArgs) -> Event {
+    Event::CreateNewWorkspace(args)
 }
