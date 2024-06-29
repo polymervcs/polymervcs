@@ -5,11 +5,11 @@ use tokio_util::io::ReaderStream;
 use crate::{auth::backend::AuthSession, error::Error};
 
 pub fn create_workspace_router() -> Router<()> {
-    Router::new().route("/createworkspace", get(create_workspace))
+    Router::new().route("/createworkspace", get(get_create_workspace))
 }
 
 #[debug_handler]
-async fn create_workspace(auth_session: AuthSession) -> Result<impl IntoResponse, Error> {
+async fn get_create_workspace(auth_session: AuthSession) -> Result<impl IntoResponse, Error> {
     let db = auth_session.backend.db;
 
     let dir = tempfile::tempdir()?;

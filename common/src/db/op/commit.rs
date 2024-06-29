@@ -1,4 +1,4 @@
-use std::{env, fs::File, path::{Path, PathBuf}};
+use std::{env, fs::File, path::{Path, PathBuf}, process::CommandArgs};
 
 use bytes::Bytes;
 use chrono::Utc;
@@ -9,7 +9,7 @@ use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, branch::Branch, commi
 
 use super::reset::reset;
 
-pub fn commit(db: &Database, blob_path: &PathBuf, message: &String) -> Result<(), VCError> {
+pub fn commit(db: &Database, args: CommandArgs) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
     let blob_size = r.get().primary::<Repository>(RepositoryId::default())?.unwrap().blob_size;

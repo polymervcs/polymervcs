@@ -20,7 +20,7 @@ impl BlobId {
         let (c, base64) = base64.split_at(2);
         let (d, base64) = base64.split_at(2);
 
-        PathBuf::from(a).join(b).join(c).join(d).join(base64)
+        [a, b, c, d, base64, ".blob"].iter().collect()
     }
 }
 
