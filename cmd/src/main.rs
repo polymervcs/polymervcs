@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::{login, LoginArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge}, MODELS}, open, vcerror::VCError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch}, WORKSPACE_MODELS}};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::{login, LoginArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge}, MODELS}, open, vcerror::VCError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch}, WORKSPACE_MODELS}};
 use find::FindCommands;
 use url::Url;
 
@@ -31,13 +31,7 @@ async fn run_command(command: &Command) -> Result<(), VCError> {
             let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;
             let workspace_db = open(&workspace_path, &WORKSPACE_MODELS, workspace::createdefaults::create_defaults)?;
             
-            // branch(&db, BranchArgs {
-            //     repository_id: workspace,
-            //     name: name:clone(),
-            //     working_branch_id: todo!(),
-            // })
-
-            Ok(())
+            branch(name.clone(), Url::parse("http:://example.net").unwrap(), &db, &workspace_db).await
         },
         Command::Commit { message } => {
             let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;
