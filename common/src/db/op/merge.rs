@@ -1,5 +1,6 @@
 use std::{env, fs, path::PathBuf};
 
+use axum_typed_multipart::TryFromMultipart;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +8,7 @@ use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ance
 
 use super::{get_branch, get_latest_commit};
 
-#[derive(Debug, Deserialize, Serialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone, TryFromMultipart)]
 pub struct MergeArgs {
     pub repository_id: RepositoryId,
     pub branch_name: String,
