@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use auth::AUTH_MODELS;
 use axum_login::{login_required, tower_sessions::MemoryStore, AuthManagerLayerBuilder};
-use common::db::{op::open::open, MODELS};
+use common::{db::{self, MODELS}, open};
 use once_cell::sync::OnceCell;
 use routes::{login::login_router, logout::logout_router, protected::protected_router, register::register_router};
 use tower_sessions::{cookie::Key, SessionManagerLayer};
@@ -29,6 +29,8 @@ static DATABASE: OnceCell<DatabaseInner> = OnceCell::new();
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let blob_path = std::env::current_dir()?.join("blobs");
+    
     let (auth, db) = init_databases();
 
     let session_store = MemoryStore::default();
@@ -40,7 +42,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
          .with_signed(Key::generate());
 
     let auth_layer = AuthManagerLayerBuilder::new(
-        auth::backend::Backend::new(auth.clone(), db.clone()),
+        auth::backend::Backend::new(auth.clone(), db.clone(), blob_path.clone()),
         session_layer
     ).build();
 
@@ -59,11 +61,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn init_databases() -> (Auth, Database) {
     let auth_path = std::env::current_dir().unwrap().join("vcauth.db");
-    let auth = open(&auth_path, &AUTH_MODELS).unwrap();
+    let auth = open(&auth_path, &AUTH_MODELS, auth::create_defaults).unwrap();
     let _ = AUTH.set(AuthInner(auth));
     
     let db_path = std::env::current_dir().unwrap().join("vc.db");
-    let db = open(&db_path, &MODELS).unwrap();
+    let db = open(&db_path, &MODELS, db::createdefaults::create_defaults).unwrap();
     let _ = DATABASE.set(DatabaseInner(db));
     
     let auth = Arc::new(AUTH.get().expect("Database error"));

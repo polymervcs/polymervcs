@@ -1,10 +1,12 @@
 use std::{collections::HashSet, path::PathBuf};
 
+use bytes::Bytes;
+use chrono::Utc;
 use reqwest::Client;
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::{db::{blob::{self, Blob, BlobId}, committedfile::CommittedFile, file::FileEntry, op::open::open, MODELS}, localconfig::cookiestore::cookie_store, vcerror::VCError};
+use crate::{db::{self, blob::BlobId, branch::BranchId, committedfile::CommittedFile, file::FileEntry, repository::RepositoryId, MODELS}, localconfig::cookiestore::cookie_store, open, vcerror::VCError, workspace::{self, op::reset::reset, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceArgs {
@@ -14,30 +16,37 @@ pub struct CreateWorkspaceArgs {
 }
 
 pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), VCError> {
-    let (name, repo_url, dir) = (args.name, args.repo_url, args.dir);
-    let db_path = dir.join(&name).join("vc.db");
+    let db_path =  &args.dir.join(&args.name).join("vc.db");
+    let workspace_path = &args.dir.join(&args.name).join("workspace.db");
 
     if db_path.try_exists()? {
-        return Err(VCError::CommitError(format!("A version control repo already seems to exist at {}", &name)));
+        return Err(VCError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
     }
 
     let client = reqwest::Client::builder()
         .cookie_provider(cookie_store())
         .build()?;
     
-    let db_snapshot = client.get(repo_url.as_str())
+    let db_snapshot = client.get(args.repo_url.as_str())
         .send()
         .await?
         .bytes()
         .await?;
 
-    tokio::fs::create_dir_all(&dir).await?; 
+    download_db(&client, db_snapshot, &args, db_path).await?;
+    create_workspace_db(&workspace_path).await?;
+
+    Ok(())
+}
+
+async fn download_db(client: &Client, db_snapshot: Bytes, args: &CreateWorkspaceArgs, db_path: &PathBuf) -> Result<(), VCError> {
+    tokio::fs::create_dir_all(&args.dir).await?; 
     tokio::fs::write(&db_path, db_snapshot).await?;
 
-    let blobs_dir = dir.join(&name).join("blobs");
+    let blobs_dir = args.dir.join(&args.name).join("blobs");
     tokio::fs::create_dir_all(&blobs_dir).await?;
 
-    let db = open(&db_path, &MODELS)?;
+    let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;
 
     let mut blob_ids = HashSet::<BlobId>::new();
     let mut join_set = JoinSet::new();
@@ -55,12 +64,12 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), VCError> 
     }
 
     for blob_id in blob_ids {
-        join_set.spawn(donwload_blob(client.clone(), blob_id, repo_url.clone(), blobs_dir.clone()));
+        join_set.spawn(donwload_blob(client.clone(), blob_id, args.repo_url.clone(), blobs_dir.clone()));
     }
 
-    while let Some(_) = join_set.join_next().await { }    
+    while let Some(_) = join_set.join_next().await { }
 
-    Ok(())
+    Ok(())  
 }
 
 async fn donwload_blob(client: Client, blob_id: BlobId, repo_url: Url, blobs_dir: PathBuf) -> Result<(), VCError> {
@@ -72,6 +81,25 @@ async fn donwload_blob(client: Client, blob_id: BlobId, repo_url: Url, blobs_dir
         .bytes().await?;
 
     tokio::fs::write(blobs_dir.join(blob_path), bytes).await?;
+
+    Ok(())
+}
+
+async fn create_workspace_db(workspace_path: &PathBuf) -> Result<(), VCError> {
+    let workspace_db = open(workspace_path, &WORKSPACE_MODELS, workspace::createdefaults::create_defaults)?;
+    
+    let rw = workspace_db.rw_transaction()?;
+    let root_file_id = reset(&rw, Utc::now())?;
+    rw.insert(Workspace {
+        workspace_id: WorkspaceId::default(),
+        name: "Workspace".to_owned(),
+        repository_id: RepositoryId::default(),
+        working_branch_id: BranchId::default(),
+        working_commit_id: None,
+        merge: None,
+        root_file_id,
+    })?;
+    rw.commit()?;
 
     Ok(())
 }

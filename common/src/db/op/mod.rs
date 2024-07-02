@@ -4,11 +4,6 @@ pub mod findbranches;
 pub mod findlocks;
 pub mod lock;
 pub mod merge;
-pub mod open;
-pub mod refreshpending;
-pub mod reset;
-pub mod status;
-pub mod switch;
 
 use native_db::transaction::RTransaction;
 

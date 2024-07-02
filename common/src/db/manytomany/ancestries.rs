@@ -1,5 +1,8 @@
-use bytes::BytesMut;
+use axum::async_trait;
+use axum_typed_multipart::{FieldMetadata, TryFromChunks, TryFromMultipart, TypedMultipartError};
+use bytes::{Buf, Bytes, BytesMut};
 use chrono::prelude::*;
+use futures_util::Stream;
 use native_db::{native_db, ToKey};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
@@ -23,7 +26,18 @@ impl ToKey for AncestriesId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[async_trait]
+impl TryFromChunks for AncestriesId {
+    async fn try_from_chunks(
+        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
+        metadata: FieldMetadata,
+    ) -> Result<Self, TypedMultipartError> {
+        let num = Bytes::try_from_chunks(chunks, metadata).await?.get_u128();
+        Ok(AncestriesId(Uuid::from_u128(num)))
+    }
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, TryFromMultipart)]
 #[native_model(id = 0, version = 1)]
 #[native_db(
     secondary_key(root_full_id)
@@ -36,6 +50,18 @@ pub struct Ancestries {
     pub root_file_id: FileId,
     pub path: String,
     pub file_id: FileId,                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+}
+
+#[async_trait]
+impl TryFromChunks for Ancestries {
+    async fn try_from_chunks(
+        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
+        metadata: FieldMetadata,
+    ) -> Result<Self, TypedMultipartError> {
+        let json = String::try_from_chunks(chunks, metadata).await?;
+        let ancestries = serde_json::from_str(&json).unwrap();
+        Ok(ancestries)
+    }
 }
 
 impl Ancestries {

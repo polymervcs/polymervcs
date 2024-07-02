@@ -12,6 +12,8 @@ pub enum VCError {
     NotifyError(#[from] notify::Error),
     #[error("Toml Deserialize Error")]
     TomlDeError(#[from] toml::de::Error),
+    #[error("Branch Error")]
+    BranchError(String),
     #[error("Commit Error")]
     CommitError(String),
     #[error("Find Error")]

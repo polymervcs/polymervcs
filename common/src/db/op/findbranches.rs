@@ -1,13 +1,19 @@
 use native_db::Database;
+use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesKey}, repository::Repository, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
+use crate::{db::{branch::Branch, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesKey}, repository::{Repository, RepositoryId}}, vcerror::VCError, workspace::workspace::{Workspace, WorkspaceId}};
 
 use super::get_full_branch_name;
 
-pub fn find_branches(db: &Database) -> Result<Vec<String>, VCError> {
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct FindBranchesArgs {
+    pub repository_id: RepositoryId,
+}
+
+pub fn find_branches<'a>(db: &Database<'a>, workspace_db: &Database<'a>) -> Result<Vec<String>, VCError> {
     let r = db.r_transaction()?;
     
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
+    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::FindError("Active workspace does not exist".to_owned()));
     };
 

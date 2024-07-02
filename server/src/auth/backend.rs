@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::async_trait;
 use axum_login::{AuthnBackend, UserId};
@@ -11,11 +13,12 @@ use super::userpasswords::UserPassword;
 pub struct Backend {
     pub auth: Auth,
     pub db: Database,
+    pub blob_path: PathBuf,
 }
 
 impl Backend {
-    pub fn new(auth: Auth, db: Database) -> Self {
-        Self { auth: auth.clone(), db: db.clone() }
+    pub fn new(auth: Auth, db: Database, blob_path: PathBuf) -> Self {
+        Self { auth: auth.clone(), db: db.clone(), blob_path: blob_path.clone() }
     }
 }
 

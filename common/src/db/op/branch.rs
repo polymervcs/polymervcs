@@ -1,53 +1,48 @@
 use chrono::Utc;
 use native_db::Database;
+use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::{Branch, BranchId}, onetomany::{branchbranches::{BranchBranches, BranchBranchesId}, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, workspace::{Workspace, WorkspaceId}}, vcerror::VCError};
+use crate::{db::{branch::{Branch, BranchId}, onetomany::{branchbranches::{BranchBranches, BranchBranchesId}, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, repository::RepositoryId}, vcerror::VCError};
 
 use super::get_child_branch;
 
-pub fn branch(db: &Database, name: &str) -> Result<(), VCError> {
+#[derive(Debug, Deserialize, Serialize, Clone)]
+pub struct BranchArgs {
+    pub repository_id: RepositoryId,
+    pub name: String,
+    pub working_branch_id: BranchId,
+}
+
+pub fn branch(db: &Database, args: BranchArgs) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
-        return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
+    let Some(working_branch) = r.get().primary::<Branch>(&args.working_branch_id)? else {
+        return Err(VCError::BranchError("Working Branch does not exist".to_owned()));
     };
 
-    let Some(working_branch_id) = &workspace.working_branch_id else {
-        return Err(VCError::CommitError("Working Branch ID does not exist".to_owned()));
-    };      
-
-    let Some(working_branch) = r.get().primary::<Branch>(working_branch_id)? else {
-        return Err(VCError::CommitError("Working Branch does not exist".to_owned()));
-    };
-
-    let None = get_child_branch(&r, &working_branch, name)? else {
-        return Err(VCError::CommitError(format!("A branch named {} is already a child branch of {}", name, &working_branch.name)));
+    let None = get_child_branch(&r, &working_branch, &args.name)? else {
+        return Err(VCError::BranchError(format!("A branch named {} is already a child branch of {}", &args.name, &working_branch.name)));
     };
 
     let now = Utc::now();
     let branch_id = BranchId::new(now);
 
-    let mut new_workspace = workspace.clone();
-    new_workspace.working_branch_id = Some(branch_id.clone());
-    new_workspace.working_commit_id = workspace.working_commit_id.clone();
-
     let rw = db.rw_transaction()?;
     rw.insert(Branch {
         branch_id: branch_id.clone(),
-        name: name.to_owned(),
+        name: args.name,
         creation_time: now,
     })?;
     rw.insert(BranchBranches {
         branch_branches_id: BranchBranchesId::new(now),
-        parent_branch_id: working_branch_id.clone(),
+        parent_branch_id: args.working_branch_id,
         branch_id: branch_id.clone(),
     })?;
     rw.insert(RepositoryBranches {
         repository_branches_id: RepositoryBranchesId::new(now),
-        repository_id: workspace.repository_id,
+        repository_id: args.repository_id,
         branch_id: branch_id.clone(),
     })?;
-    rw.update(workspace, new_workspace)?;
     rw.commit()?;
 
     Ok(())

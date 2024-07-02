@@ -3,11 +3,11 @@ pub mod blobsize;
 pub mod branch;
 pub mod commit;
 pub mod committedfile;
+pub mod createdefaults;
 pub mod file;
 pub mod lock;
 pub mod repository;
 pub mod user;
-pub mod workspace;
 
 pub mod manytomany;
 pub mod onetomany;
@@ -16,17 +16,17 @@ pub mod op;
 use std::path::PathBuf;
 
 use branch::Branch;
+use chrono::Utc;
+use commit::CommitId;
 use lock::Lock;
-use manytomany::workingancestries::WorkingAncestries;
 use once_cell::sync::Lazy;
 use bytes::{BufMut, BytesMut};
 use committedfile::CommittedFile;
 use file::FileId;
-use native_db::{transaction::RTransaction, Models};
+use native_db::{transaction::RTransaction, Database, Models};
 use onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks};
 use repository::Repository;
 use user::User;
-use workspace::{Workspace, WorkspaceId};
 
 use crate::vcerror::VCError;
 
@@ -34,8 +34,8 @@ use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancest
 
 pub static MODELS: Lazy<Models> = Lazy::new(|| {
     let mut models = Models::new();
+    
     models.define::<Ancestries>().unwrap();
-    models.define::<WorkingAncestries>().unwrap();
 
     models.define::<BranchBranches>().unwrap();
     models.define::<BranchCommits>().unwrap();
@@ -47,7 +47,6 @@ pub static MODELS: Lazy<Models> = Lazy::new(|| {
     models.define::<CommittedFile>().unwrap();
     models.define::<Lock>().unwrap();
     models.define::<Repository>().unwrap();
-    models.define::<Workspace>().unwrap();
     models.define::<User>().unwrap();
 
     models
@@ -65,12 +64,7 @@ pub fn get_committed(r: &RTransaction, win_file_id: &FileId) -> Result<Option<(C
     Ok(Some((committed, ancestry)))
 } 
 
-pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str) -> Result<Option<(CommittedFile, Ancestries)>, VCError> {
-    let workspace = r.get().primary::<Workspace>(WorkspaceId::default())?.unwrap();
-    let Some(working_commit_id) = workspace.working_commit_id else {
-        return Ok(None)
-    };
-
+pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str, working_commit_id: &CommitId) -> Result<Option<(CommittedFile, Ancestries)>, VCError> {
     let Some(working_commit) = r.get().primary::<Commit>(working_commit_id)? else {
         return Ok(None)
     };
