@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::{login, LoginArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock, merge::merge}, MODELS}, open, vcerror::VCError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch}, WORKSPACE_MODELS}};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::{login, LoginArgs}, merge::merge}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, MODELS}, open, vcerror::VCError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch}, WORKSPACE_MODELS}};
 use find::FindCommands;
 use url::Url;
 
@@ -75,13 +75,14 @@ async fn run_command(command: &Command) -> Result<(), VCError> {
             let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;
             let workspace_db = open(&workspace_path, &WORKSPACE_MODELS, workspace::createdefaults::create_defaults)?;
             
-            merge(&db, &blob_path, &branch_name)
+            merge(branch_name.clone(), Url::parse("http:://example.net").unwrap(), &db, &workspace_db).await?;
+            Ok(refresh_pending(&db, &workspace_db)?)
         },
         Command::RefreshPending => { 
             let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;
             let workspace_db = open(&workspace_path, &WORKSPACE_MODELS, workspace::createdefaults::create_defaults)?;
             
-            refresh_pending(&db)
+            refresh_pending(&db, &workspace_db)
         },
         Command::Status => { 
             let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;

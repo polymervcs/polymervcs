@@ -6,17 +6,16 @@ use native_db::{transaction::RwTransaction, Database};
 
 use crate::{db::{commit::Commit, file::FileId}, vcerror::VCError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}}};
 
-pub fn refresh_pending(db: &Database) -> Result<(), VCError> {
-    let r = db.r_transaction()?;
+pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), VCError> {
     let now = Utc::now();
     
-    let Some(workspace) = r.get().primary::<Workspace>( WorkspaceId::default())? else {
+    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
 
     let working_commit_time = match workspace.working_commit_id {
         Some(working_commit_id) => {
-            match r.get().primary::<Commit>(working_commit_id)? {
+            match db.r_transaction()?.get().primary::<Commit>(working_commit_id)? {
                 Some(commit) => Some(commit.creation_time),
                 None => None,
             }
@@ -26,7 +25,7 @@ pub fn refresh_pending(db: &Database) -> Result<(), VCError> {
 
     // Recursively look for WorkingFile that are no longer present
     let mut old_working = Vec::<WorkingAncestries>::new();
-    for working in db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all() {
+    for working in workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all() {
         let working = working.unwrap();
         let path = env::current_dir()?.join(&working.path);
         if !path.exists() {
@@ -52,10 +51,11 @@ pub fn refresh_pending(db: &Database) -> Result<(), VCError> {
     }
 
     pending_children.remove(&PathBuf::from("vc.db"));
+    pending_children.remove(&PathBuf::from("workspace.db"));
     let mut pending_children = pending_children.into_iter().collect::<Vec<_>>();
     pending_children.sort_unstable();
 
-    let rw = db.rw_transaction()?;
+    let rw = workspace_db.rw_transaction()?;
     update_ancestries(&rw, &pending_children, now)?;           
     rw.commit()?;
 

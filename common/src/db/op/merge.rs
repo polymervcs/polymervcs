@@ -45,7 +45,6 @@ pub fn merge(db: &Database, blob_path: &PathBuf, branch_name: &String) -> Result
     }
     
     //TODO: implement merge resolving
-    refresh_pending(&db)?;
 
     Ok(())
 }
