@@ -1,3 +1,4 @@
+use axum_typed_multipart::TryFromMultipart;
 use chrono::Utc;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
@@ -6,7 +7,7 @@ use crate::{db::{branch::{Branch, BranchId}, onetomany::{branchbranches::{Branch
 
 use super::get_child_branch;
 
-#[derive(Debug, Deserialize, Serialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone, TryFromMultipart)]
 pub struct BranchArgs {
     pub repository_id: RepositoryId,
     pub name: String,
