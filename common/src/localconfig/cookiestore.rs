@@ -1,4 +1,4 @@
-use std::{fs::File, io::{BufReader, BufWriter}, path::PathBuf, sync::Arc};
+use std::{fs::{self, File}, io::{BufReader, BufWriter}, path::{Path, PathBuf}, sync::Arc};
 
 use reqwest_cookie_store::{CookieStore, CookieStoreMutex};
 
@@ -9,19 +9,18 @@ fn cookies_path() -> PathBuf {
  }
 
 pub fn cookie_store() -> Arc<CookieStoreMutex> {
-    let cookie_store = {
-        if let Ok(file) = File::open(cookies_path()).map(BufReader::new) {
-            CookieStore::load_json(file).unwrap()
-        } else {
-            let store = CookieStore::new(None);
-            save_cookies(&store);
-            store
-        }
-    };
-    Arc::new(CookieStoreMutex::new(cookie_store))
+    if !Path::exists(&cookies_path()) {
+        fs::create_dir_all(cookies_path().parent().unwrap()).unwrap();
+        save_cookies(&CookieStore::new(None));
+    }
+    
+    let reader = File::open(cookies_path()).map(BufReader::new).unwrap();
+    let store = CookieStore::load_json(reader).unwrap();
+    Arc::new(CookieStoreMutex::new(store))
 }
 
 pub fn save_cookies(cookie_store: &CookieStore) {
-    let mut writer = File::create(cookies_path()).map(BufWriter::new).unwrap();
+    let file = File::create(cookies_path()).unwrap();
+    let mut writer = BufWriter::new(file);
     cookie_store.save_json(&mut writer).unwrap();
 }
