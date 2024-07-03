@@ -14,8 +14,9 @@ pub async fn login(login_args: LoginArgs, repo_url: &Url) -> Result<(), VCError>
         .cookie_provider(cookie_store())
         .build()?;
     
-    let res = client.post(repo_url.as_str())
-        .form(&login_args)
+    let login_url = repo_url.join("login").unwrap();
+    let res = client.post(login_url)
+        .json(&login_args)
         .send()
         .await?;
 

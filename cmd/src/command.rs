@@ -15,16 +15,15 @@ pub enum Command {
     Branch { name: String, },
     Commit { message: String },
     CreateWorkspace { 
-        #[arg(value_name = "NAME")]
         name: String,
-        #[arg(value_name = "REPOSITORY", last = true)]
-        repo_url: Url,
+        repository_url: Url,
     },
     Find(FindArgs),
     Lock { file_name: String },
-    Login { email: String, password: String, url: Url },
+    Login { url: Url, email: String, password: String },
     Merge { branch_name: String },
     RefreshPending,
+    Register { url: Url, email: String, password: String },
     Status,
     Switch { branch_name: String }
 }

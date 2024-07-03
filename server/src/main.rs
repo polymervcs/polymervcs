@@ -32,14 +32,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let blob_path = std::env::current_dir()?.join("blobs");
     
     let (auth, db) = init_databases();
-
+    let state = AppState { auth: auth.clone(), db: db.clone() };
+    
     let session_store = MemoryStore::default();
-    // TODO: delete expired tokens
+    //FIXME: delete expired tokens
 
-     let session_layer = SessionManagerLayer::new(session_store)
-         .with_secure(false)
-         // TODO: delete expired tokens
-         .with_signed(Key::generate());
+    let session_layer = SessionManagerLayer::new(session_store)
+        .with_secure(false)
+        // FIXME: delete expired tokens
+        .with_signed(Key::generate());
 
     let auth_layer = AuthManagerLayerBuilder::new(
         auth::backend::Backend::new(auth.clone(), db.clone(), blob_path.clone()),
@@ -50,10 +51,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route_layer(login_required!(auth::backend::Backend, login_url = "/login"))
         .merge(login_router())
         .merge(logout_router())
-        .merge(register_router(AppState { auth: auth.clone(), db: db.clone() }))
-        .layer(auth_layer);
+        .merge(register_router())
+        .layer(auth_layer)
+        .with_state(state);
 
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
     axum::serve(listener, app.into_make_service()).await?;
 
     Ok(())

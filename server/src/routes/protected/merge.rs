@@ -2,9 +2,9 @@ use axum::{debug_handler, response::IntoResponse, routing::post, Router};
 use axum_typed_multipart::TypedMultipart;
 use common::db::op::{self, merge::MergeArgs};
 
-use crate::{auth::backend::AuthSession, error::Error};
+use crate::{auth::backend::AuthSession, error::Error, AppState};
 
-pub fn merge_router() -> Router<()> {
+pub fn merge_router() -> Router<AppState> {
     Router::new().route("/merge", post(post_merge))
 }
 

@@ -1,31 +1,21 @@
 
 use argon2::{password_hash::{rand_core::OsRng, PasswordHasher, SaltString}, Argon2 };
-use axum::{debug_handler, routing::post, Extension, Json, Router};
+use axum::{debug_handler, extract::{Json, State}, http::StatusCode, routing::post, Router};
 use chrono::Utc;
-use common::db::user::{User, UserId};
-use serde::{Deserialize, Serialize};
+use common::{client::register::RegisterArgs, db::user::{User, UserId}};
 
 use crate::{auth::userpasswords::UserPassword, error::Error, AppState};
 
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct RegisterArgs {
-    pub email: String,
-    pub password: String,
-}
-
-pub fn register_router(state: AppState) -> Router<()> {
-    Router::new()
-        .route("/register", post(post_register))
-        .with_state(state)
+pub fn register_router() -> Router<AppState> {
+    Router::new().route("/register", post(post_register))
 }
 
 #[debug_handler]
-async fn post_register(Extension(state): Extension<AppState>, register_args: Json<RegisterArgs>) -> Result<(), Error> {
+async fn post_register(State(state): State<AppState>, Json(register_args): Json<RegisterArgs>) -> Result<StatusCode, Error> {
     let (auth, db) = (state.auth, state.db);
-    let (email, password) = (&register_args.email, &register_args.password);
     
     if let Some(_) = User::get(&db.0, &register_args.email) {
-        return Err(Error::UserAlreadyExistsError);
+        return Ok(StatusCode::CONFLICT);
     }
 
     let now = Utc::now();
@@ -34,18 +24,18 @@ async fn post_register(Extension(state): Extension<AppState>, register_args: Jso
     rw.insert(User {
         user_id,
         creation_time: now,
-        email: email.clone(),
+        email: register_args.email.clone(),
     })?;
     rw.commit()?;
 
     let rw = auth.0.rw_transaction()?;
     rw.insert(UserPassword {
         user_id,
-        hashed_password: hash(password.as_bytes()),
+        hashed_password: hash(register_args.password.as_bytes()),
     })?;
     rw.commit()?;
 
-    Ok(())
+    Ok(StatusCode::CREATED)
 }
 
 pub fn hash(password: &[u8]) -> String {

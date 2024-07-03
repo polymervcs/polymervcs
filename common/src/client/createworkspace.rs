@@ -27,11 +27,16 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), VCError> 
         .cookie_provider(cookie_store())
         .build()?;
     
-    let db_snapshot = client.get(args.repo_url.as_str())
+    let create_workspace_url = args.repo_url.join("create-workspace").unwrap();
+    
+    let res = client.get(create_workspace_url.as_str())
         .send()
-        .await?
-        .bytes()
         .await?;
+
+    let db_snapshot = match res.error_for_status() {
+        Ok(db_snapshot) => db_snapshot.bytes().await?,
+        Err(err) => { return Err(VCError::ReqwestError(err)); }
+    };
 
     download_db(&client, db_snapshot, &args, db_path).await?;
     create_workspace_db(&workspace_path).await?;
@@ -40,10 +45,9 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), VCError> 
 }
 
 async fn download_db(client: &Client, db_snapshot: Bytes, args: &CreateWorkspaceArgs, db_path: &PathBuf) -> Result<(), VCError> {
-    tokio::fs::create_dir_all(&args.dir).await?; 
     tokio::fs::write(&db_path, db_snapshot).await?;
 
-    let blobs_dir = args.dir.join(&args.name).join("blobs");
+    let blobs_dir = db_path.parent().unwrap().join("blobs");
     tokio::fs::create_dir_all(&blobs_dir).await?;
 
     let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;

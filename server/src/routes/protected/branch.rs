@@ -2,9 +2,9 @@ use axum::{response::IntoResponse, routing::post, Router};
 use axum_typed_multipart::TypedMultipart;
 use common::db::op::{self, branch::BranchArgs};
 
-use crate::{auth::backend::AuthSession, error::Error};
+use crate::{auth::backend::AuthSession, error::Error, AppState};
 
-pub fn branch_router() -> Router<()> {
+pub fn branch_router() -> Router<AppState> {
     Router::new().route("/branch", post(post_branch))
 }
 

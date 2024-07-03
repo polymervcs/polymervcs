@@ -11,7 +11,9 @@ use commit::commit_router;
 use createworkspace::create_workspace_router;
 use merge::merge_router;
 
-pub fn protected_router() -> Router<()> {
+use crate::AppState;
+
+pub fn protected_router() -> Router<AppState> {
     Router::new()
         .merge(blobs_router())
         .merge(commit_router())
