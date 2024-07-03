@@ -10,7 +10,7 @@ use std::{fs, io, path::PathBuf};
 
 use native_db::{Builder, Database, Models};
 
-use crate::{db::MODELS, vcerror::VCError};
+use crate::vcerror::VCError;
 
 pub fn open<'a, F>(db_path: &PathBuf, models: &'a Models, create_defaults: F) -> Result<Database<'a>, VCError> 
     where F: FnOnce(&Database<'a>) -> Result<(), VCError> {
@@ -24,7 +24,7 @@ pub fn open<'a, F>(db_path: &PathBuf, models: &'a Models, create_defaults: F) ->
     };
 
     fs::create_dir_all(parent)?;    
-    match builder.create(&MODELS, db_path) {
+    match builder.create(&models, db_path) {
         Ok(db) => {
             create_defaults(&db)?;
             Ok(db)

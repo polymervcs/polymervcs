@@ -15,25 +15,28 @@ async fn post_register(State(state): State<AppState>, Json(register_args): Json<
     let (auth, db) = (state.auth, state.db);
     
     if let Some(_) = User::get(&db.0, &register_args.email) {
-        return Ok(StatusCode::CONFLICT);
+        return Err(Error::UserAlreadyExistsError);
     }
 
     let now = Utc::now();
     let user_id = UserId::new(now);
-    let rw = db.0.rw_transaction()?;
-    rw.insert(User {
+    
+    let db_rw = db.0.rw_transaction().unwrap();
+    let auth_rw = auth.0.rw_transaction()?;
+    
+    db_rw.insert(User {
         user_id,
         creation_time: now,
         email: register_args.email.clone(),
     })?;
-    rw.commit()?;
-
-    let rw = auth.0.rw_transaction()?;
-    rw.insert(UserPassword {
+    
+    auth_rw.insert(UserPassword {
         user_id,
         hashed_password: hash(register_args.password.as_bytes()),
     })?;
-    rw.commit()?;
+    
+    db_rw.commit()?;
+    auth_rw.commit()?;
 
     Ok(StatusCode::CREATED)
 }
