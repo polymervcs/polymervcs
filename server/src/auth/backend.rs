@@ -33,11 +33,11 @@ impl AuthnBackend for Backend {
         credentials: Self::Credentials,
     ) -> Result<Option<Self::User>, Self::Error> {
         let Some(user) = common::db::user::User::get(&self.db.0, &credentials.email) else {
-            return Err(Error::WrongCredentialsError)
+            return Ok(None)
         };
 
         let Some(user_password) = UserPassword::get(&self.auth.0, &user.user_id) else {
-            return Err(Error::WrongCredentialsError)
+            return Ok(None)
         };
 
         let Ok(parsed_hash) = PasswordHash::new(&user_password.hashed_password) else {
@@ -45,7 +45,7 @@ impl AuthnBackend for Backend {
         };
 
         if Argon2::default().verify_password(credentials.password.as_bytes(), &parsed_hash).is_err() {
-            return Err(Error::WrongCredentialsError)
+            return Ok(None)
         };
 
         Ok(Some(user_password))

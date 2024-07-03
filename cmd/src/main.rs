@@ -41,8 +41,8 @@ async fn run_command(command: &Command) -> Result<(), VCError> {
             
             commit(message.clone(), Url::parse("http:://example.net").unwrap(), &current_dir, &blob_path, &db, &workspace_db).await
         },
-        Command::CreateWorkspace { name, repository_url: repo_url } => {
-             create_workspace(CreateWorkspaceArgs{ name: name.clone(), repo_url: repo_url.clone(), dir: current_dir }).await
+        Command::CreateWorkspace { repository_url: repo_url, name } => {
+             create_workspace(CreateWorkspaceArgs{ repo_url: repo_url.clone(), name: name.clone(), dir: current_dir }).await
         },
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
@@ -66,7 +66,6 @@ async fn run_command(command: &Command) -> Result<(), VCError> {
         }},
         Command::Lock { file_name } => { 
             let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;
-            let workspace_db = open(&workspace_path, &WORKSPACE_MODELS, workspace::createdefaults::create_defaults)?;
             
             lock(&db, &file_name)
         },

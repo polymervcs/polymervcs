@@ -2,7 +2,7 @@ use chrono::Utc;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{lock::{Lock, LockId, LockType}, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksId}, repository::{Repository, RepositoryId}}, vcerror::VCError};
+use crate::{db::{lock::{Lock, LockId, LockType}, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksId}, repository::RepositoryId}, vcerror::VCError};
 
 use super::get_lock;
 

@@ -14,10 +14,7 @@ pub struct Cli {
 pub enum Command {
     Branch { name: String, },
     Commit { message: String },
-    CreateWorkspace { 
-        name: String,
-        repository_url: Url,
-    },
+    CreateWorkspace { repository_url: Url, name: String, },
     Find(FindArgs),
     Lock { file_name: String },
     Login { url: Url, email: String, password: String },

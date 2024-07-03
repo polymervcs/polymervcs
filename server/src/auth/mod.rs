@@ -14,6 +14,4 @@ pub static AUTH_MODELS: Lazy<Models> = Lazy::new(|| {
     models
 });
 
-pub fn create_defaults(db: &Database) -> Result<(), VCError> {
-    Ok(())   
-}
+pub fn create_defaults(_: &Database) -> Result<(), VCError> { Ok(()) }

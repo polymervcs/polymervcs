@@ -4,7 +4,7 @@ use axum_typed_multipart::TryFromMultipart;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesKey}, repository::RepositoryId, to_bytes}, vcerror::VCError, workspace::op::refreshpending::refresh_pending};
+use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesKey}, repository::RepositoryId, to_bytes}, vcerror::VCError};
 
 use super::{get_branch, get_latest_commit};
 

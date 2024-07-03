@@ -10,8 +10,8 @@ use crate::{db::{self, blob::BlobId, branch::BranchId, committedfile::CommittedF
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceArgs {
-    pub name: String,
     pub repo_url: Url,
+    pub name: String,
     pub dir: PathBuf
 }
 

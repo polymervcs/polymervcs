@@ -16,8 +16,12 @@ pub fn login_router() -> Router<AppState> {
 async fn post_login(State(_): State<AppState>, mut auth_session: AuthSession, Json(creds): Json<AuthCredentials>) -> impl IntoResponse {
     let user_password = match auth_session.authenticate(creds.clone()).await {
         Ok(Some(user_password)) => user_password,
-        Ok(None) => return Error::WrongCredentialsError.into_response(),
-        Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Ok(None) => {
+            return Error::WrongCredentialsError.into_response();
+        },
+        Err(_) => {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        }
     };
 
     if auth_session.login(&user_password).await.is_err() {
