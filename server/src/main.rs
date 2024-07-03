@@ -10,7 +10,7 @@ use axum_login::{login_required, tower_sessions::MemoryStore, AuthManagerLayerBu
 use common::{db::{self, MODELS}, open};
 use once_cell::sync::OnceCell;
 use routes::{login::login_router, logout::logout_router, protected::protected_router, register::register_router};
-use tower_sessions::{cookie::Key, SessionManagerLayer};
+use tower_sessions::{cookie::Key, Expiry, SessionManagerLayer};
 
 struct AuthInner(native_db::Database<'static>);
 struct DatabaseInner(native_db::Database<'static>);
@@ -40,6 +40,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let session_layer = SessionManagerLayer::new(session_store)
         .with_secure(false)
         // FIXME: delete expired tokens
+        .with_expiry(Expiry::OnInactivity(time::Duration::days(1)))
         .with_signed(Key::generate());
 
     let auth_layer = AuthManagerLayerBuilder::new(
