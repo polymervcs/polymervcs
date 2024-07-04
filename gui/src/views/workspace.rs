@@ -1,10 +1,11 @@
 use std::path::PathBuf;
 
 use common::client::createworkspace::CreateWorkspaceArgs;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, container, text, Component}, Element, Length};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text, Component}, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
+use url::Url;
 
-use crate::widgets::createworkspace::CreateWorkspace;
+use crate::widgets::{createworkspace::CreateWorkspace, login::Login};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum TabId {
@@ -17,7 +18,8 @@ pub enum TabId {
 #[derive(Debug, Clone)]
 pub enum Modal {
     None,
-    CreateNewWorkspace
+    Login,
+    CreateNewWorkspace,
 }
 
 #[derive(Clone)]
@@ -25,6 +27,7 @@ pub enum Event {
     OpenTab(TabId),
     CloseTab(TabId),
     SetModal(Modal),
+    Login((Url, String, String)),
     CreateNewWorkspace(CreateWorkspaceArgs),
 }
 
@@ -33,17 +36,23 @@ pub struct Workspace<Message> {
     modal: Modal,
     path: PathBuf,
  
+    on_login: Box<dyn Fn((Url, String, String)) -> Message>,
     on_create_workspace: Box<dyn Fn(CreateWorkspaceArgs) -> Message>,
 }
 
 impl<Message> Workspace<Message> {
-    pub fn new(path: PathBuf, on_create_workspace: impl Fn(CreateWorkspaceArgs) -> Message + 'static) -> Self {
+    pub fn new(
+        path: PathBuf,
+        on_login: impl Fn((Url, String, String)) -> Message + 'static,
+        on_create_workspace: impl Fn(CreateWorkspaceArgs) -> Message + 'static,
+    ) -> Self {
         Self { 
             active_tab: TabId::Home,
             modal: Modal::None,
             path,
 
-            on_create_workspace: Box::new(on_create_workspace)
+            on_login: Box::new(on_login),
+            on_create_workspace: Box::new(on_create_workspace),
         }
     }
 }
@@ -63,6 +72,10 @@ impl<Message> Component<Message> for Workspace<Message> {
                 self.modal = modal;
                 None
             },
+            Event::Login(args) => {
+                (self.on_login)(args);
+                None
+            }
             Event::CreateNewWorkspace(args) => {
                 (self.on_create_workspace)(args);
                 None
@@ -71,18 +84,21 @@ impl<Message> Component<Message> for Workspace<Message> {
     }
 
     fn view(&self, _state: &Self::State) -> Element<Self::Event> {
-        let home_container: Element<_> = container(
+        let home_container: Element<_> = column![
             button(
                 text("Create Workspace")
                 .horizontal_alignment(Horizontal::Center)
             )
-            .on_press(Event::SetModal(Modal::CreateNewWorkspace))
-        )
-        .center_y()
-        .center_x()
+            .on_press(Event::SetModal(Modal::CreateNewWorkspace)),
+            button(
+                text("Login")
+                .horizontal_alignment(Horizontal::Center)
+            )
+            .on_press(Event::SetModal(Modal::Login)),
+        ]
         .width(Length::Fill)
         .height(Length::Fill)
-        .into();      
+        .into();
         
         let underlay: Element<_> = Tabs::new(Event::OpenTab)
             .tab_icon_position(iced_aw::tabs::Position::Bottom)
@@ -99,6 +115,7 @@ impl<Message> Component<Message> for Workspace<Message> {
 
         let overlay: Option<Element<Event>> = match &self.modal {
             Modal::None => None,
+            Modal::Login => Some(Login::new(on_login).into()),
             Modal::CreateNewWorkspace => Some(CreateWorkspace::new(on_create_workspace).into()),           
         };
 
@@ -120,4 +137,8 @@ impl<'a, Message> From<Workspace<Message>> for Element<'a, Message>
 
 fn on_create_workspace(args: CreateWorkspaceArgs) -> Event {
     Event::CreateNewWorkspace(args)
+}
+
+fn on_login(args: (Url, String, String)) -> Event {
+    Event::Login(args)
 }

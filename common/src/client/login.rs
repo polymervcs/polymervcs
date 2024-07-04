@@ -9,7 +9,7 @@ pub struct LoginArgs {
     pub password: String,
 }
 
-pub async fn login(login_args: LoginArgs, repo_url: &Url) -> Result<(), VCError> {
+pub async fn login(repo_url: Url, email: String, password: String) -> Result<(), VCError> {
     let cookie_store = cookie_store();
     let client = reqwest::Client::builder()
         .cookie_provider(cookie_store.clone())
@@ -17,7 +17,7 @@ pub async fn login(login_args: LoginArgs, repo_url: &Url) -> Result<(), VCError>
     
     let login_url = repo_url.join("login").unwrap();
     let res = client.post(login_url)
-        .json(&login_args)
+        .json(&LoginArgs { email, password })
         .send()
         .await?;
 

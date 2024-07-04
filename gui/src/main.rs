@@ -6,7 +6,7 @@ mod widgets;
 
 use std::{path::PathBuf, sync::Arc};
 
-use common::{client::createworkspace::create_workspace, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
+use common::{client::{createworkspace::create_workspace, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
@@ -66,6 +66,13 @@ impl Application for VCGUI {
                 }
                 Command::none()
             }
+            VCGUIMessage::Login((url, email, password)) => {
+                Command::perform(async move {
+                    if let Err(err) = login(url, email, password).await {
+                        eprintln!("{:?}", err);
+                    } 
+                }, |_| VCGUIMessage::None)
+            }
             VCGUIMessage::CreateWorkspace(args) => {
                 Command::perform(async move {
                     if let Err(err) = create_workspace(args).await {
@@ -92,7 +99,7 @@ impl Application for VCGUI {
         match &self.active_view {
             View::OpenWorkspace => OpenWorkspace::new(VCGUIMessage::OpenWorkspace).into(),
             View::Workspace(workspace_path) => { 
-                Workspace::new(workspace_path.clone(), VCGUIMessage::CreateWorkspace).into()
+                Workspace::new(workspace_path.clone(), VCGUIMessage::Login, VCGUIMessage::CreateWorkspace).into()
             },
         }        
     }
