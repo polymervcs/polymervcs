@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::{login, LoginArgs}, merge::merge, register::{register, RegisterArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, MODELS}, open, vcerror::VCError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch}, WORKSPACE_MODELS}};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::{login, LoginArgs}, logout::logout, merge::merge, register::{register, RegisterArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, MODELS}, open, vcerror::VCError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch}, WORKSPACE_MODELS}};
 use find::FindCommands;
 use url::Url;
 
@@ -71,6 +71,9 @@ async fn run_command(command: &Command) -> Result<(), VCError> {
         },
         Command::Login { url, email, password } => {
             login(LoginArgs { email: email.clone(), password: password.clone() }, &url).await
+        },
+        Command::Logout { url } => {
+            logout(url).await
         },
         Command::Merge { branch_name } => { 
             let db = open(&db_path, &MODELS, db::createdefaults::create_defaults)?;
