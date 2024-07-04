@@ -10,7 +10,7 @@ use common::{client::{createworkspace::create_workspace, login::login}, ipc::Wor
 
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
-use views::{openworkspace::OpenWorkspace, workspace::Workspace};
+use views::{intro::Intro, workspace::Workspace};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -18,7 +18,7 @@ fn main() -> Result<(), iced::Error>{
 
 #[derive(Debug, Clone)]
 pub enum View {
-    OpenWorkspace,
+    Intro,
     Workspace(PathBuf),
 }
 
@@ -39,7 +39,7 @@ impl Application for VCGUI {
         let config = localconfig::read(&localconfig::path()).unwrap();
         let active_view = match config.last_opened_workspace {
             Some(last_opened_workspace) => View::Workspace(last_opened_workspace),
-            None => View::OpenWorkspace,
+            None => View::Intro,
         };        
         
         (
@@ -93,7 +93,7 @@ impl Application for VCGUI {
                 config.last_opened_workspace = None;
                 let _ = localconfig::write(&localconfig::path(), &config);
 
-                self.active_view = View::OpenWorkspace;
+                self.active_view = View::Intro;
                 Command::none()
             },
         }   
@@ -105,12 +105,16 @@ impl Application for VCGUI {
 
     fn view(&self) -> Element<Self::Message> {
         match &self.active_view {
-            View::OpenWorkspace => OpenWorkspace::new(VCGUIMessage::OpenWorkspace).into(),
-            View::Workspace(workspace_path) => { 
+            View::Intro => {
+                Intro::new(
+                    VCGUIMessage::OpenWorkspace,
+                    VCGUIMessage::CreateWorkspace,
+                ).into()
+            },
+            View::Workspace(workspace_path) => {
                 Workspace::new(
                     workspace_path.clone(),
                     VCGUIMessage::Login,
-                    VCGUIMessage::CreateWorkspace,
                     || VCGUIMessage::CloseWorkspace
                 ).into()
             },
