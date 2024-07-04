@@ -2,7 +2,7 @@ use axum::{body::Body, debug_handler, http::header, response::IntoResponse, rout
 use common::db::MODELS;
 use tokio_util::io::ReaderStream;
 
-use crate::{auth::backend::AuthSession, error::Error, AppState};
+use crate::{auth::backend::AuthSession, error::Error};
 
 pub fn create_workspace_router() -> Router<> {
     Router::new().route("/create-workspace", get(get_create_workspace))

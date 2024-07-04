@@ -26,7 +26,7 @@ pub async fn login(repo_url: Url, email: String, password: String) -> Result<(),
     println!("{}", &res.status());
 
     match res.error_for_status() {
-        Ok(res) => Ok(()),
+        Ok(_) => Ok(()),
         Err(err) => Err(VCError::ReqwestError(err))
     }
 }

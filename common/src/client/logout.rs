@@ -18,7 +18,7 @@ pub async fn logout(repo_url: &Url) -> Result<(), VCError> {
     println!("{}", &res.status());
 
     match res.error_for_status() {
-        Ok(res) => Ok(()),
+        Ok(_) => Ok(()),
         Err(err) => Err(VCError::ReqwestError(err))
     }
 }

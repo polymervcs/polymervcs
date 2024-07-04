@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text, Component}, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 use url::Url;
@@ -32,7 +30,6 @@ pub enum Event {
 pub struct Workspace<Message> { 
     active_tab: TabId,
     modal: Modal,
-    path: PathBuf,
  
     on_login: Box<dyn Fn((Url, String, String)) -> Message>,
     on_close_workspace: Box<dyn Fn() -> Message>,
@@ -40,14 +37,12 @@ pub struct Workspace<Message> {
 
 impl<Message> Workspace<Message> {
     pub fn new(
-        path: PathBuf,
         on_login: impl Fn((Url, String, String)) -> Message + 'static,
         on_close_workspace: impl Fn() -> Message + 'static,
     ) -> Self {
         Self { 
             active_tab: TabId::Home,
             modal: Modal::None,
-            path,
 
             on_login: Box::new(on_login),
             on_close_workspace: Box::new(on_close_workspace),

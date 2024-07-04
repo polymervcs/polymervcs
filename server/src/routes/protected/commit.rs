@@ -2,7 +2,7 @@ use axum::{response::IntoResponse, routing::post, Router};
 use axum_typed_multipart::TypedMultipart;
 use common::db::op::{self, commit::CommitArgs};
 
-use crate::{auth::backend::AuthSession, error::Error, AppState};
+use crate::{auth::backend::AuthSession, error::Error};
 
 pub fn commit_router() -> Router<> {
     Router::new().route("/commit", post(post_commit))

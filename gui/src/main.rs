@@ -4,7 +4,7 @@ mod vcguimessage;
 mod views;
 mod widgets;
 
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
 use common::{client::{createworkspace::create_workspace, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 
@@ -19,7 +19,7 @@ fn main() -> Result<(), iced::Error>{
 #[derive(Debug, Clone)]
 pub enum View {
     Intro,
-    Workspace(PathBuf),
+    Workspace,
 }
 
 #[derive(Debug)]
@@ -38,7 +38,7 @@ impl Application for VCGUI {
     fn new(_: Self::Flags) -> (Self, Command<VCGUIMessage>) {
         let config = localconfig::read(&localconfig::path()).unwrap();
         let active_view = match config.last_opened_workspace {
-            Some(last_opened_workspace) => View::Workspace(last_opened_workspace),
+            Some(_) => View::Workspace,
             None => View::Intro,
         };        
         
@@ -85,7 +85,7 @@ impl Application for VCGUI {
                 config.last_opened_workspace = Some(workspace_path.clone());
                 let _ = localconfig::write(&localconfig::path(), &config);
 
-                self.active_view = View::Workspace(workspace_path);
+                self.active_view = View::Workspace;
                 Command::none()
             },
             VCGUIMessage::CloseWorkspace => {
@@ -111,12 +111,8 @@ impl Application for VCGUI {
                     VCGUIMessage::CreateWorkspace,
                 ).into()
             },
-            View::Workspace(workspace_path) => {
-                Workspace::new(
-                    workspace_path.clone(),
-                    VCGUIMessage::Login,
-                    || VCGUIMessage::CloseWorkspace
-                ).into()
+            View::Workspace => {
+                Workspace::new(VCGUIMessage::Login, || VCGUIMessage::CloseWorkspace).into()
             },
         }        
     }

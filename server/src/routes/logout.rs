@@ -1,7 +1,7 @@
-use axum::{debug_handler, extract::State, http::StatusCode, response::IntoResponse, routing::get, Router};
+use axum::{debug_handler, http::StatusCode, response::IntoResponse, routing::get, Router};
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::backend::AuthSession, AppState};
+use crate::auth::backend::AuthSession;
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginArgs {
