@@ -29,6 +29,7 @@ pub enum Event {
     SetModal(Modal),
     Login((Url, String, String)),
     CreateNewWorkspace(CreateWorkspaceArgs),
+    CloseWorkspace,
 }
 
 pub struct Workspace<Message> { 
@@ -38,6 +39,7 @@ pub struct Workspace<Message> {
  
     on_login: Box<dyn Fn((Url, String, String)) -> Message>,
     on_create_workspace: Box<dyn Fn(CreateWorkspaceArgs) -> Message>,
+    on_close_workspace: Box<dyn Fn() -> Message>,
 }
 
 impl<Message> Workspace<Message> {
@@ -45,6 +47,7 @@ impl<Message> Workspace<Message> {
         path: PathBuf,
         on_login: impl Fn((Url, String, String)) -> Message + 'static,
         on_create_workspace: impl Fn(CreateWorkspaceArgs) -> Message + 'static,
+        on_close_workspace: impl Fn() -> Message + 'static,
     ) -> Self {
         Self { 
             active_tab: TabId::Home,
@@ -53,6 +56,7 @@ impl<Message> Workspace<Message> {
 
             on_login: Box::new(on_login),
             on_create_workspace: Box::new(on_create_workspace),
+            on_close_workspace: Box::new(on_close_workspace),
         }
     }
 }
@@ -73,12 +77,13 @@ impl<Message> Component<Message> for Workspace<Message> {
                 None
             },
             Event::Login(args) => {
-                (self.on_login)(args);
-                None
+                Some((self.on_login)(args))
             }
             Event::CreateNewWorkspace(args) => {
-                (self.on_create_workspace)(args);
-                None
+                Some((self.on_create_workspace)(args))
+            },
+            Event::CloseWorkspace => {
+                Some((self.on_close_workspace)())
             }
         }
     }
@@ -95,6 +100,11 @@ impl<Message> Component<Message> for Workspace<Message> {
                 .horizontal_alignment(Horizontal::Center)
             )
             .on_press(Event::SetModal(Modal::Login)),
+            button(
+                text("Close Workspace")
+                .horizontal_alignment(Horizontal::Center)
+            )
+            .on_press(Event::CloseWorkspace),
         ]
         .width(Length::Fill)
         .height(Length::Fill)

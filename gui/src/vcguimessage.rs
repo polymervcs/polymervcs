@@ -16,4 +16,5 @@ pub enum VCGUIMessage {
     IPCEvent(ipc::IPCEvent),
     Login((Url, String, String)),
     CreateWorkspace(CreateWorkspaceArgs),
+    CloseWorkspace,
 }

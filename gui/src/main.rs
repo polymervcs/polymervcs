@@ -88,6 +88,14 @@ impl Application for VCGUI {
                 self.active_view = View::Workspace(workspace_path);
                 Command::none()
             },
+            VCGUIMessage::CloseWorkspace => {
+                let mut config = localconfig::read(localconfig::path()).unwrap();
+                config.last_opened_workspace = None;
+                let _ = localconfig::write(localconfig::path(), &config);
+
+                self.active_view = View::OpenWorkspace;
+                Command::none()
+            },
         }   
     }
 
@@ -99,7 +107,12 @@ impl Application for VCGUI {
         match &self.active_view {
             View::OpenWorkspace => OpenWorkspace::new(VCGUIMessage::OpenWorkspace).into(),
             View::Workspace(workspace_path) => { 
-                Workspace::new(workspace_path.clone(), VCGUIMessage::Login, VCGUIMessage::CreateWorkspace).into()
+                Workspace::new(
+                    workspace_path.clone(),
+                    VCGUIMessage::Login,
+                    VCGUIMessage::CreateWorkspace,
+                    || VCGUIMessage::CloseWorkspace
+                ).into()
             },
         }        
     }
