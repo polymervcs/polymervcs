@@ -6,8 +6,8 @@ use common::{client::register::RegisterArgs, db::user::{User, UserId}};
 
 use crate::{auth::userpasswords::UserPassword, error::Error, AppState};
 
-pub fn register_router() -> Router<AppState> {
-    Router::new().route("/register", post(post_register))
+pub fn register_router(state: AppState) -> Router<()> {
+    Router::new().route("/register", post(post_register)).with_state(state)
 }
 
 #[debug_handler]

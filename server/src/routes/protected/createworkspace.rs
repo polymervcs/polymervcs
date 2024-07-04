@@ -4,7 +4,7 @@ use tokio_util::io::ReaderStream;
 
 use crate::{auth::backend::AuthSession, error::Error, AppState};
 
-pub fn create_workspace_router() -> Router<AppState> {
+pub fn create_workspace_router() -> Router<> {
     Router::new().route("/create-workspace", get(get_create_workspace))
 }
 

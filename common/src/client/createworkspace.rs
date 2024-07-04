@@ -16,15 +16,17 @@ pub struct CreateWorkspaceArgs {
 }
 
 pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), VCError> {
-    let db_path =  &args.dir.join(&args.name).join("vc.db");
-    let workspace_path = &args.dir.join(&args.name).join("workspace.db");
+    let root_dir = &args.dir.join(&args.name);
+    let db_path =  &root_dir.join("vc.db");
+    let workspace_path = &root_dir.join("workspace.db");
 
     if db_path.try_exists()? {
         return Err(VCError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
     }
 
+    let cookie_store = cookie_store();
     let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
+        .cookie_provider(cookie_store)
         .build()?;
     
     let create_workspace_url = args.repo_url.join("create-workspace").unwrap();
@@ -38,13 +40,14 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), VCError> 
         Err(err) => { return Err(VCError::ReqwestError(err)); }
     };
 
-    download_db(&client, db_snapshot, &args, db_path).await?;
+    download_db(&client, db_snapshot, args.repo_url, db_path).await?;
     create_workspace_db(&workspace_path).await?;
 
     Ok(())
 }
 
-async fn download_db(client: &Client, db_snapshot: Bytes, args: &CreateWorkspaceArgs, db_path: &PathBuf) -> Result<(), VCError> {
+async fn download_db(client: &Client, db_snapshot: Bytes, repo_url: Url, db_path: &PathBuf) -> Result<(), VCError> {
+    tokio::fs::create_dir_all(&db_path.parent().unwrap()).await?;
     tokio::fs::write(&db_path, db_snapshot).await?;
 
     let blobs_dir = db_path.parent().unwrap().join("blobs");
@@ -68,7 +71,7 @@ async fn download_db(client: &Client, db_snapshot: Bytes, args: &CreateWorkspace
     }
 
     for blob_id in blob_ids {
-        join_set.spawn(donwload_blob(client.clone(), blob_id, args.repo_url.clone(), blobs_dir.clone()));
+        join_set.spawn(donwload_blob(client.clone(), blob_id, repo_url.clone(), blobs_dir.clone()));
     }
 
     while let Some(_) = join_set.join_next().await { }

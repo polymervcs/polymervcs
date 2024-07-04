@@ -4,7 +4,7 @@ use common::db::op::{self, merge::MergeArgs};
 
 use crate::{auth::backend::AuthSession, error::Error, AppState};
 
-pub fn merge_router() -> Router<AppState> {
+pub fn merge_router() -> Router<> {
     Router::new().route("/merge", post(post_merge))
 }
 

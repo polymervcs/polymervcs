@@ -4,7 +4,7 @@ use common::db::op::{self, branch::BranchArgs};
 
 use crate::{auth::backend::AuthSession, error::Error, AppState};
 
-pub fn branch_router() -> Router<AppState> {
+pub fn branch_router() -> Router<> {
     Router::new().route("/branch", post(post_branch))
 }
 

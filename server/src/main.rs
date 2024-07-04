@@ -9,7 +9,7 @@ use auth::AUTH_MODELS;
 use axum_login::{login_required, tower_sessions::MemoryStore, AuthManagerLayerBuilder};
 use common::{db::{self, MODELS}, open};
 use once_cell::sync::OnceCell;
-use routes::{login::login_router, logout::logout_router, protected::protected_router, register::register_router};
+use routes::{login::login_router, protected::protected_router, register::register_router};
 use tower_sessions::{cookie::Key, Expiry, SessionManagerLayer};
 
 struct AuthInner(native_db::Database<'static>);
@@ -51,10 +51,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = protected_router()
         .route_layer(login_required!(auth::backend::Backend, login_url = "/login"))
         .merge(login_router())
-        .merge(logout_router())
-        .merge(register_router())
-        .layer(auth_layer)
-        .with_state(state);
+        .merge(register_router(state.clone()))
+        .layer(auth_layer);
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await.unwrap();
     axum::serve(listener, app.into_make_service()).await?;

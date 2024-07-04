@@ -14,12 +14,12 @@ pub struct LoginResponse {
     pub session_key: u128
 }
 
-pub fn logout_router() -> Router<AppState> {
+pub fn logout_router() -> Router<()> {
     Router::new().route("/logout", get(get_logout))
 }
 
 #[debug_handler]
-async fn get_logout(State(_): State<AppState>, mut auth_session: AuthSession) -> impl IntoResponse {
+async fn get_logout(mut auth_session: AuthSession) -> impl IntoResponse {
     match auth_session.logout().await {
         Ok(_) => StatusCode::ACCEPTED.into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
