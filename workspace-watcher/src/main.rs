@@ -21,7 +21,7 @@ async fn main() -> Result<(), VCError> {
     let mut workspace_recv_join = JoinSet::new();
 
     loop {
-        let Some(Ok(config_event)) = watchers::config::watch(localconfig::path())?.recv().await else {
+        let Some(Ok(config_event)) = watchers::config::watch(&localconfig::path())?.recv().await else {
             continue
         };
 
@@ -33,7 +33,7 @@ async fn main() -> Result<(), VCError> {
             continue;  
         };
 
-        let config = localconfig::read(localconfig::path())?;
+        let config = localconfig::read(&localconfig::path())?;
         
         join!(
             workspace_conn_join.shutdown(),

@@ -33,17 +33,17 @@ pub async fn watch(workspace_path: PathBuf, mut ipc_tx: WorkspaceWatcherIPCSende
     Ok(())   
 }
 
-pub async fn receive(mut ipc_rx: WorkspaceWatcherIPCReceiver, config_path: &PathBuf) {
+pub async fn receive(mut ipc_rx: WorkspaceWatcherIPCReceiver, config_path: PathBuf) {
     while let Ok(Some(msg)) = ipc_rx.recv().await {
         match msg {
-            WorkspaceWatcherIPCMessage::Added(workspace_path) => add_workspace(config_path, workspace_path).unwrap(),
+            WorkspaceWatcherIPCMessage::Added(workspace_path) => add_workspace(config_path.clone(), workspace_path).unwrap(),
             _ => ()
         }
     }
 }
 
-fn add_workspace(config_path: &PathBuf, workspace_path: PathBuf) -> Result<(), VCError>{
-    let mut config = localconfig::read(config_path)?;
+fn add_workspace(config_path: PathBuf, workspace_path: PathBuf) -> Result<(), VCError>{
+    let mut config = localconfig::read(&config_path)?;
     config.workspaces.insert(workspace_path);
-    localconfig::write(config_path, &config)
+    localconfig::write(&config_path, &config)
 }

@@ -15,8 +15,7 @@ pub fn subscription() -> iced::Subscription<IPCEvent>{
 		std::any::TypeId::of::<Connect>(),
 		100,
 		|mut output| async move {
-			let local_config_path = localconfig::path();
-			let (conn, ipc_tx, mut ipc_rx) = match ipc::init_client(local_config_path).await {
+			let (conn, ipc_tx, mut ipc_rx) = match ipc::init_client(&localconfig::path()).await {
 				Ok((conn, ipc_tx, ipc_rx)) => (conn, ipc_tx, ipc_rx),
 				Err(err) => {
 					eprintln!("{:?}", err);

@@ -36,7 +36,7 @@ impl Application for VCGUI {
     type Flags = ();
 
     fn new(_: Self::Flags) -> (Self, Command<VCGUIMessage>) {
-        let config = localconfig::read(localconfig::path()).unwrap();
+        let config = localconfig::read(&localconfig::path()).unwrap();
         let active_view = match config.last_opened_workspace {
             Some(last_opened_workspace) => View::Workspace(last_opened_workspace),
             None => View::OpenWorkspace,
@@ -81,17 +81,17 @@ impl Application for VCGUI {
                 }, |_| VCGUIMessage::None)
             },
             VCGUIMessage::OpenWorkspace(workspace_path) => {
-                let mut config = localconfig::read(localconfig::path()).unwrap();
+                let mut config = localconfig::read(&localconfig::path()).unwrap();
                 config.last_opened_workspace = Some(workspace_path.clone());
-                let _ = localconfig::write(localconfig::path(), &config);
+                let _ = localconfig::write(&localconfig::path(), &config);
 
                 self.active_view = View::Workspace(workspace_path);
                 Command::none()
             },
             VCGUIMessage::CloseWorkspace => {
-                let mut config = localconfig::read(localconfig::path()).unwrap();
+                let mut config = localconfig::read(&localconfig::path()).unwrap();
                 config.last_opened_workspace = None;
-                let _ = localconfig::write(localconfig::path(), &config);
+                let _ = localconfig::write(&localconfig::path(), &config);
 
                 self.active_view = View::OpenWorkspace;
                 Command::none()
