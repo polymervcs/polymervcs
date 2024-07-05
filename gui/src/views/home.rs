@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use common::{client::createworkspace::CreateWorkspaceArgs, localconfig::{localconfig, serverconnection::ServerConnection}};
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text, Component}, Element};
+use iced::{alignment::Vertical, widget::{button, column, text, Component}, Element};
 use iced_aw::modal;
 use native_dialog::FileDialog;
 use url::Url;
@@ -11,7 +11,7 @@ use crate::widgets::{createworkspace::CreateWorkspace, login::Login, serverconne
 #[derive(Debug, Clone)]
 pub enum Modal {
     None,
-    CreateNewWorkspace,
+    CreateNewWorkspace(ServerConnection),
     AddServerConnection,
 }
 
@@ -104,21 +104,26 @@ impl<Message> Component<Message> for Home<Message> {
     }
 
     fn view(&self, _state: &Self::State) -> Element<Self::Event> {
-        let server_connection = localconfig::read(&localconfig::path()).unwrap().last_server_connection;
-        
+        let last_server_connection = localconfig::read(&localconfig::path()).unwrap().last_server_connection;
+
+        let open_workspace_button = button(text("Open Workspace")
+            .vertical_alignment(Vertical::Center),
+        ).on_press(Event::OpenWorkspace);
+
+        let mut create_workspace_button = button(text("Create Workspace").vertical_alignment(Vertical::Center));
+        if let Some(server_connection) = &last_server_connection {
+            create_workspace_button = create_workspace_button.on_press(Event::SetModal(Modal::CreateNewWorkspace(server_connection.clone())));
+        }
+
         let underlay: Element<_> = column![
             ServerConnections::new(
-                server_connection,
+                last_server_connection,
                 Event::ServerConnectionSelected,
                 || Event::ServerConnectionAdd,
                 Event::ServerConnectionRemove
             ),
-            button(text("Open Workspace")
-                .vertical_alignment(Vertical::Center),
-            ).on_press(Event::OpenWorkspace),
-            button(text("Create Workspace")
-                .horizontal_alignment(Horizontal::Center)
-            ).on_press(Event::SetModal(Modal::CreateNewWorkspace)),
+            open_workspace_button,
+            create_workspace_button,            
         ]
         .padding(10)
         .into();
@@ -126,7 +131,7 @@ impl<Message> Component<Message> for Home<Message> {
         let overlay: Option<Element<Event>> = match &self.modal {
             Modal::None => None,
             Modal::AddServerConnection => Some(Login::new(Event::Login).into()),         
-            Modal::CreateNewWorkspace => Some(CreateWorkspace::new(Event::CreateNewWorkspace).into()),
+            Modal::CreateNewWorkspace(server_connection) => Some(CreateWorkspace::new(server_connection.clone(), Event::CreateNewWorkspace).into()),
         };
 
         modal(underlay, overlay)

@@ -1,13 +1,11 @@
 use std::path::PathBuf;
 
-use common::client::createworkspace::CreateWorkspaceArgs;
+use common::{client::createworkspace::CreateWorkspaceArgs, localconfig::serverconnection::ServerConnection};
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button, Component}, Alignment, Element, Length, Renderer, Theme};
 use native_dialog::FileDialog;
-use url::Url;
 
 #[derive(Clone)]
 pub enum Event {
-    UrlChanged(String),
     NameChanged(String),
     PathChange(PathBuf),
     PathButtonPressed,
@@ -17,17 +15,20 @@ pub enum Event {
 pub struct CreateWorkspace<Message> {
     name: Option<String>,
     dir: Option<PathBuf>,
-    repository_url: Option<String>,
 
+    server_connection: ServerConnection,
     on_create_workspace: Box<dyn Fn(CreateWorkspaceArgs) -> Message>,
 }
 
 impl<Message> CreateWorkspace<Message> {
-    pub fn new(on_create_workspace: impl Fn(CreateWorkspaceArgs) -> Message + 'static) -> Self {
+    pub fn new(
+        server_connection: ServerConnection,
+        on_create_workspace: impl Fn(CreateWorkspaceArgs) -> Message + 'static
+    ) -> Self {
         Self {
             name: None,
             dir: None,
-            repository_url: None,
+            server_connection,
             on_create_workspace: Box::new(on_create_workspace)
         }
     }
@@ -39,10 +40,6 @@ impl<Message> Component<Message> for CreateWorkspace<Message> {
 
     fn update(&mut self, _state: &mut Self::State, event: Self::Event) -> Option<Message> {
         match event {
-            Event::UrlChanged(repository_url) => {
-                self.repository_url = Some(repository_url);
-                None
-            }
             Event::CreateWorkspaceButtonPressed(args) => {
                 Some((self.on_create_workspace)(args))
             },
@@ -65,14 +62,7 @@ impl<Message> Component<Message> for CreateWorkspace<Message> {
     }
 
     fn view(&self, _state: &Self::State) -> Element<Self::Event> {
-        let repository_url = match &self.repository_url {
-            Some(repository_url) => &repository_url.to_string(),
-            None => "",
-        };
-        
-        let repository_url_text: Element<_>  = text_input("Repository URL", repository_url)
-            .on_input(Event::UrlChanged)
-            .into();
+        let repository_url_text: Element<_>  = text(self.server_connection.server_url.to_string()).into();
         
         let name_input: Element<_>  = text_input("Workspace Name", self.name.as_ref().unwrap_or(&"".to_owned()))
             .on_input(Event::NameChanged)
@@ -93,11 +83,9 @@ impl<Message> Component<Message> for CreateWorkspace<Message> {
                 .vertical_alignment(Vertical::Center),
         );
 
-        if let (Some(name), Some(dir), Some(repository_url)) = (&self.name, &self.dir, &self.repository_url) {
-            if let Ok(repository_url) = Url::parse(&repository_url) {
-                let args = CreateWorkspaceArgs{ name: name.clone(), repo_url: repository_url.clone(), dir: dir.clone() };
-                create_button = create_button.on_press(Event::CreateWorkspaceButtonPressed(args));
-            }            
+        if let (Some(name), Some(dir)) = (&self.name, &self.dir) {
+            let args = CreateWorkspaceArgs{ name: name.clone(), repo_url: self.server_connection.server_url.clone(), dir: dir.clone() };
+            create_button = create_button.on_press(Event::CreateWorkspaceButtonPressed(args));          
         }
 
         column![
