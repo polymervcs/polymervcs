@@ -1,2 +1,2 @@
-pub mod intro;
+pub mod home;
 pub mod workspace;

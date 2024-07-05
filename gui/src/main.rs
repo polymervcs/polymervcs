@@ -6,11 +6,11 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{client::{createworkspace::create_workspace, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
+use common::{client::{createworkspace::create_workspace, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::{localconfig, serverconnection::ServerConnection}};
 
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
-use views::{intro::Intro, workspace::Workspace};
+use views::{home::Home, workspace::Workspace};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -66,11 +66,36 @@ impl Application for VCGUI {
                 }
                 Command::none()
             }
-            VCGUIMessage::Login((url, email, password)) => {
+            VCGUIMessage::ServerConnectionSelected(server_connection) => {
+                let mut config = localconfig::read(&localconfig::path()).unwrap();
+                config.last_server_connection = Some(server_connection);
+                let _ = localconfig::write(&localconfig::path(), &config);
+                
+                Command::none()
+            },
+            VCGUIMessage::ServerConnectionRemoved(server_connection) => {
+                //TODO
+                // if let Some(server_connection) = server_connection {
+                //     let mut config = localconfig::read(&localconfig::path()).unwrap();
+                //     config.server_connections.remove(&server_connection);
+                //     let _ = localconfig::write(&localconfig::path(), &config);
+                // }
+             
+                Command::none()
+            },
+            VCGUIMessage::Login(url, email, password) => {
                 Command::perform(async move {
-                    if let Err(err) = login(url, email, password).await {
+                    if let Err(err) = login(&url, &email, &password).await {
                         eprintln!("{:?}", err);
-                    } 
+                    }
+
+                    let server_connection = ServerConnection{ server_url: url, email };
+
+                    let mut config = localconfig::read(&localconfig::path()).unwrap();
+                    config.server_connections.push(server_connection.clone());
+                    config.last_server_connection = Some(server_connection);
+                    let _ = localconfig::write(&localconfig::path(), &config);
+
                 }, |_| VCGUIMessage::None)
             }
             VCGUIMessage::CreateWorkspace(args) => {
@@ -106,13 +131,16 @@ impl Application for VCGUI {
     fn view(&self) -> Element<Self::Message> {
         match &self.active_view {
             View::Intro => {
-                Intro::new(
+                Home::new(
+                    VCGUIMessage::ServerConnectionSelected,
+                    VCGUIMessage::ServerConnectionRemoved,
                     VCGUIMessage::OpenWorkspace,
                     VCGUIMessage::CreateWorkspace,
+                    VCGUIMessage::Login
                 ).into()
             },
             View::Workspace => {
-                Workspace::new(VCGUIMessage::Login, || VCGUIMessage::CloseWorkspace).into()
+                Workspace::new(|| VCGUIMessage::CloseWorkspace).into()
             },
         }        
     }

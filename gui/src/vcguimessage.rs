@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::client::createworkspace::CreateWorkspaceArgs;
+use common::{client::createworkspace::CreateWorkspaceArgs, localconfig::serverconnection::ServerConnection};
 use iced::font;
 use url::Url;
 
@@ -14,7 +14,11 @@ pub enum VCGUIMessage {
     OpenWorkspace(PathBuf),
 
     IPCEvent(ipc::IPCEvent),
-    Login((Url, String, String)),
+    
+    ServerConnectionSelected(ServerConnection),
+    ServerConnectionRemoved(Option<ServerConnection>),
+    
+    Login(Url, String, String),
     CreateWorkspace(CreateWorkspaceArgs),
     CloseWorkspace,
 }

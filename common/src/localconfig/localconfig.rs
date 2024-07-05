@@ -4,10 +4,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::{localconfig::root_dir, vcerror::VCError};
 
+use super::serverconnection::ServerConnection;
+
 #[derive(Serialize, Deserialize)]
 pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    pub last_opened_workspace: Option<PathBuf>,
+
+   pub server_connections: Vec<ServerConnection>,
+   pub last_server_connection: Option<ServerConnection>,
 }
 
 pub fn path() -> PathBuf {
@@ -28,7 +33,15 @@ pub fn write(config_path: &PathBuf, config: &LocalConfig) -> Result<(), VCError>
 
 pub fn ensure_exists(config_path: &PathBuf) -> Result<(), VCError> {
    if !config_path.try_exists()? {
-      write(config_path, &LocalConfig{ workspaces: HashSet::new(), last_opened_workspace: None, })?;
+      write(
+         config_path,
+         &LocalConfig{
+            workspaces: HashSet::new(),
+            last_opened_workspace: None,
+            server_connections: Vec::new(),
+            last_server_connection: None 
+         }
+      )?;
    }
    Ok(())
 }

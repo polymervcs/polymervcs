@@ -1,8 +1,5 @@
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text, Component}, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
-use url::Url;
-
-use crate::widgets::login::Login;
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum TabId {
@@ -15,7 +12,6 @@ pub enum TabId {
 #[derive(Debug, Clone)]
 pub enum Modal {
     None,
-    Login
 }
 
 #[derive(Clone)]
@@ -23,7 +19,6 @@ pub enum Event {
     OpenTab(TabId),
     CloseTab(TabId),
     SetModal(Modal),
-    Login((Url, String, String)),
     CloseWorkspace,
 }
 
@@ -31,20 +26,17 @@ pub struct Workspace<Message> {
     active_tab: TabId,
     modal: Modal,
  
-    on_login: Box<dyn Fn((Url, String, String)) -> Message>,
     on_close_workspace: Box<dyn Fn() -> Message>,
 }
 
 impl<Message> Workspace<Message> {
     pub fn new(
-        on_login: impl Fn((Url, String, String)) -> Message + 'static,
         on_close_workspace: impl Fn() -> Message + 'static,
     ) -> Self {
         Self { 
             active_tab: TabId::Home,
             modal: Modal::None,
 
-            on_login: Box::new(on_login),
             on_close_workspace: Box::new(on_close_workspace),
         }
     }
@@ -65,9 +57,6 @@ impl<Message> Component<Message> for Workspace<Message> {
                 self.modal = modal;
                 None
             },
-            Event::Login(args) => {
-                Some((self.on_login)(args))
-            }
             Event::CloseWorkspace => {
                 Some((self.on_close_workspace)())
             }
@@ -76,11 +65,6 @@ impl<Message> Component<Message> for Workspace<Message> {
 
     fn view(&self, _state: &Self::State) -> Element<Self::Event> {
         let home_container: Element<_> = column![
-            button(
-                text("Login")
-                .horizontal_alignment(Horizontal::Center)
-            )
-            .on_press(Event::SetModal(Modal::Login)),
             button(
                 text("Close Workspace")
                 .horizontal_alignment(Horizontal::Center)
@@ -106,7 +90,6 @@ impl<Message> Component<Message> for Workspace<Message> {
 
         let overlay: Option<Element<Event>> = match &self.modal {
             Modal::None => None,
-            Modal::Login => Some(Login::new(on_login).into()),         
         };
 
         modal(underlay, overlay)
@@ -123,8 +106,4 @@ impl<'a, Message> From<Workspace<Message>> for Element<'a, Message>
     fn from(item: Workspace<Message>) -> Self {
         iced::widget::component(item)
     }
-}
-
-fn on_login(args: (Url, String, String)) -> Event {
-    Event::Login(args)
 }

@@ -70,7 +70,7 @@ async fn run_command(command: &Command) -> Result<(), VCError> {
             lock(&db, &file_name)
         },
         Command::Login { url, email, password } => {
-            login( url.clone(), email.clone(), password.clone()).await
+            login( url, email, password).await
         },
         Command::Logout { url } => {
             logout(url).await

@@ -6,7 +6,7 @@ pub enum Event {
     RepositoryUrlChanged(String),
     EmailChanged(String),
     PasswordChanged(String),
-    LoginButtonPressed((Url, String, String))
+    LoginButtonPressed(Url, String, String)
 }
 
 pub struct Login<Message> {
@@ -14,11 +14,11 @@ pub struct Login<Message> {
     email: Option<String>,
     password: Option<String>,
 
-    on_login: Box<dyn Fn((Url, String, String)) -> Message>,
+    on_login: Box<dyn Fn(Url, String, String) -> Message>,
 }
 
 impl<Message> Login<Message> {
-    pub fn new(on_login: impl Fn((Url, String, String)) -> Message + 'static) -> Self {
+    pub fn new(on_login: impl Fn(Url, String, String) -> Message + 'static) -> Self {
         Self {
             repository_url: None,
             email: None,
@@ -46,8 +46,8 @@ impl<Message> Component<Message> for Login<Message> {
                 self.password = Some(password);
                 None
             }
-            Event::LoginButtonPressed(args) => {
-                Some((self.on_login)(args))
+            Event::LoginButtonPressed(repo_url, email, password) => {
+                Some((self.on_login)(repo_url, email, password))
             },
         }
     }
@@ -80,8 +80,7 @@ impl<Message> Component<Message> for Login<Message> {
 
         if let (Some(repository_url), Some(email), Some(password)) = (&self.repository_url, &self.email, &self.password) {
             if let Ok(repository_url) = Url::parse(&repository_url) {
-                let args = (repository_url.clone(), email.clone(), password.clone());
-                login_button = login_button.on_press(Event::LoginButtonPressed(args));
+                login_button = login_button.on_press(Event::LoginButtonPressed(repository_url.clone(), email.clone(), password.clone()));
             }
         }
 
