@@ -6,7 +6,7 @@ use iced_aw::modal;
 use native_dialog::FileDialog;
 use url::Url;
 
-use crate::widgets::{createworkspace::CreateWorkspace, login::Login, serverconnections::ServerConnections};
+use crate::widgets::{createworkspace::CreateWorkspace, login::Login, serverconnections::{server_connection, ServerConnectionState}};
 
 #[derive(Debug, Clone)]
 pub enum Modal {
@@ -30,6 +30,7 @@ pub enum Event {
 
 pub struct Home<Message> { 
     modal: Modal,
+    server_connection_state: ServerConnectionState,
     on_server_connection_selected: Box<dyn Fn(ServerConnection) -> Message>,
     on_server_connection_removed: Box<dyn Fn(Option<ServerConnection>) -> Message>,
     
@@ -47,13 +48,14 @@ impl<Message> Home<Message> {
         on_login: impl Fn(Url, String, String) -> Message + 'static,
     ) -> Self {
         Self { 
+            modal: Modal::None,
+            server_connection_state: ServerConnectionState { selected: None, },
+
             on_server_connection_selected: Box::new(on_server_connection_selected),
             on_server_connection_removed: Box::new(on_server_connection_removed),
             on_open_workspace: Box::new(on_open_workspace),
             on_create_workspace: Box::new(on_create_workspace),
             on_login: Box::new(on_login),
-
-            modal: Modal::None,
         }
     }
 }
@@ -116,8 +118,8 @@ impl<Message> Component<Message> for Home<Message> {
         }
 
         let underlay: Element<_> = column![
-            ServerConnections::new(
-                last_server_connection,
+            server_connection(
+                &self.server_connection_state,
                 Event::ServerConnectionSelected,
                 || Event::ServerConnectionAdd,
                 Event::ServerConnectionRemove
