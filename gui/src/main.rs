@@ -11,6 +11,7 @@ use common::{client::{createworkspace::create_workspace, login::login}, ipc::Wor
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
 use views::{home::Home, workspace::Workspace};
+use widgets::createworkspace::CreateWorkspaceState;
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -26,7 +27,8 @@ pub enum View {
 struct VCGUI {
     ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
 
-    active_view: View
+    active_view: View,
+    create_workspace_state: CreateWorkspaceState,
 }
 
 impl Application for VCGUI {
@@ -45,7 +47,8 @@ impl Application for VCGUI {
         (
             Self { 
                 ipc_tx: None,
-                active_view
+                active_view,
+                create_workspace_state: CreateWorkspaceState::Idle,
             },  
             font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(VCGUIMessage::IconFontLoaded),
         )
@@ -105,6 +108,10 @@ impl Application for VCGUI {
                     } 
                 }, |_| VCGUIMessage::None)
             },
+            VCGUIMessage::CreateWorkspaceStateChange(state) => {
+                self.create_workspace_state = state;
+                Command::none()
+            },
             VCGUIMessage::OpenWorkspace(workspace_path) => {
                 let mut config = localconfig::read(&localconfig::path()).unwrap();
                 config.last_opened_workspace = Some(workspace_path.clone());
@@ -132,9 +139,11 @@ impl Application for VCGUI {
         match &self.active_view {
             View::Intro => {
                 Home::new(
+                    self.create_workspace_state.clone(),
                     VCGUIMessage::ServerConnectionSelected,
                     VCGUIMessage::ServerConnectionRemoved,
                     VCGUIMessage::OpenWorkspace,
+                    VCGUIMessage::CreateWorkspaceStateChange,
                     VCGUIMessage::CreateWorkspace,
                     VCGUIMessage::Login
                 ).into()

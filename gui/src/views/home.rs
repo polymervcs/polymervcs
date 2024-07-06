@@ -6,7 +6,7 @@ use iced_aw::modal;
 use native_dialog::FileDialog;
 use url::Url;
 
-use crate::widgets::{createworkspace::CreateWorkspace, login::Login, serverconnections::ServerConnections};
+use crate::widgets::{createworkspace::{CreateWorkspace, CreateWorkspaceState}, login::Login, serverconnections::ServerConnections};
 
 #[derive(Debug, Clone)]
 pub enum Modal {
@@ -26,30 +26,40 @@ pub enum Event {
     OpenWorkspace,
     CreateNewWorkspace(CreateWorkspaceArgs),
     Login(Url, String, String),
+
+    CreateWorkspaceStateChange(CreateWorkspaceState),
 }
 
 pub struct Home<Message> { 
     modal: Modal,
+
+    create_workspace_state: CreateWorkspaceState,
+
     on_server_connection_selected: Box<dyn Fn(ServerConnection) -> Message>,
     on_server_connection_removed: Box<dyn Fn(Option<ServerConnection>) -> Message>,
     
     on_open_workspace: Box<dyn Fn(PathBuf) -> Message>,
+    on_create_workspace_state_change: Box<dyn Fn(CreateWorkspaceState) -> Message>,
     on_create_workspace: Box<dyn Fn(CreateWorkspaceArgs) -> Message>,
     on_login: Box<dyn Fn(Url, String, String) -> Message>,
 }
 
 impl<Message> Home<Message> {
     pub fn new(
+        create_workspace_state: CreateWorkspaceState,
         on_server_connection_selected: impl Fn(ServerConnection) -> Message + 'static,
         on_server_connection_removed: impl Fn(Option<ServerConnection>) -> Message + 'static,
         on_open_workspace: impl Fn(PathBuf) -> Message + 'static,
+        on_create_workspace_state_change: impl Fn(CreateWorkspaceState) -> Message + 'static,
         on_create_workspace: impl Fn(CreateWorkspaceArgs) -> Message + 'static,
         on_login: impl Fn(Url, String, String) -> Message + 'static,
     ) -> Self {
         Self { 
+            create_workspace_state,
             on_server_connection_selected: Box::new(on_server_connection_selected),
             on_server_connection_removed: Box::new(on_server_connection_removed),
             on_open_workspace: Box::new(on_open_workspace),
+            on_create_workspace_state_change: Box::new(on_create_workspace_state_change),
             on_create_workspace: Box::new(on_create_workspace),
             on_login: Box::new(on_login),
 
@@ -92,6 +102,9 @@ impl<Message> Component<Message> for Home<Message> {
                     None => None,
                 }
             }
+            Event::CreateWorkspaceStateChange(state) => {
+                Some((self.on_create_workspace_state_change)(state))
+            },
             Event::CreateNewWorkspace(args) => {
                 self.modal = Modal::None;
                 Some((self.on_create_workspace)(args))
@@ -131,7 +144,15 @@ impl<Message> Component<Message> for Home<Message> {
         let overlay: Option<Element<Event>> = match &self.modal {
             Modal::None => None,
             Modal::AddServerConnection => Some(Login::new(Event::Login).into()),         
-            Modal::CreateNewWorkspace(server_connection) => Some(CreateWorkspace::new(server_connection.clone(), Event::CreateNewWorkspace).into()),
+            Modal::CreateNewWorkspace(server_connection) =>{
+                Some(CreateWorkspace::new(
+                    self.create_workspace_state.clone(),
+                    server_connection.clone(),
+                    Event::CreateWorkspaceStateChange,
+                    Event::CreateNewWorkspace).into(),
+
+                )
+            }, 
         };
 
         modal(underlay, overlay)

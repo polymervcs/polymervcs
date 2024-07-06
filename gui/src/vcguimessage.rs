@@ -4,7 +4,7 @@ use common::{client::createworkspace::CreateWorkspaceArgs, localconfig::serverco
 use iced::font;
 use url::Url;
 
-use crate::ipc;
+use crate::{ipc, widgets::createworkspace::CreateWorkspaceState};
 
 #[derive(Debug, Clone)]
 pub enum VCGUIMessage {
@@ -19,6 +19,8 @@ pub enum VCGUIMessage {
     ServerConnectionRemoved(Option<ServerConnection>),
     
     Login(Url, String, String),
+    
+    CreateWorkspaceStateChange(CreateWorkspaceState),
     CreateWorkspace(CreateWorkspaceArgs),
     CloseWorkspace,
 }
