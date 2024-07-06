@@ -19,7 +19,7 @@ fn main() -> Result<(), iced::Error>{
 
 #[derive(Debug, Clone)]
 pub enum View {
-    Intro,
+    Home { create_workspace_state: CreateWorkspaceState },
     Workspace,
 }
 
@@ -28,7 +28,6 @@ struct VCGUI {
     ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
 
     active_view: View,
-    create_workspace_state: CreateWorkspaceState,
 }
 
 impl Application for VCGUI {
@@ -41,14 +40,13 @@ impl Application for VCGUI {
         let config = localconfig::read(&localconfig::path()).unwrap();
         let active_view = match config.last_opened_workspace {
             Some(_) => View::Workspace,
-            None => View::Intro,
+            None => View::Home{ create_workspace_state: CreateWorkspaceState::Idle},
         };        
         
         (
             Self { 
                 ipc_tx: None,
                 active_view,
-                create_workspace_state: CreateWorkspaceState::Idle,
             },  
             font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(VCGUIMessage::IconFontLoaded),
         )
@@ -109,7 +107,10 @@ impl Application for VCGUI {
                 }, |_| VCGUIMessage::None)
             },
             VCGUIMessage::CreateWorkspaceStateChange(state) => {
-                self.create_workspace_state = state;
+                if let View::Home{ create_workspace_state: _ } = &self.active_view {
+                    self.active_view = View::Home { create_workspace_state: state };
+                }
+
                 Command::none()
             },
             VCGUIMessage::OpenWorkspace(workspace_path) => {
@@ -125,7 +126,7 @@ impl Application for VCGUI {
                 config.last_opened_workspace = None;
                 let _ = localconfig::write(&localconfig::path(), &config);
 
-                self.active_view = View::Intro;
+                self.active_view = View::Home{ create_workspace_state: CreateWorkspaceState::Idle };
                 Command::none()
             },
         }   
@@ -137,9 +138,9 @@ impl Application for VCGUI {
 
     fn view(&self) -> Element<Self::Message> {
         match &self.active_view {
-            View::Intro => {
+            View::Home{ create_workspace_state } => {
                 Home::new(
-                    self.create_workspace_state.clone(),
+                    create_workspace_state.clone(),
                     VCGUIMessage::ServerConnectionSelected,
                     VCGUIMessage::ServerConnectionRemoved,
                     VCGUIMessage::OpenWorkspace,
