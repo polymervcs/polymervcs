@@ -1,7 +1,10 @@
 use iced::{alignment::Vertical, widget::{button, column, text}, Command, Element};
 use iced_aw::modal;
+use native_dialog::FileDialog;
 
 use crate::{vcguimessage::VCGUIMessage, widgets::{createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+
+use super::workspace::{WorkspaceModal, WorkspaceState};
 
 #[derive(Debug, Clone)]
 pub enum HomeMessage {
@@ -35,7 +38,22 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<VCGUIMessage> {
             home_state.modal = modal;
             vcgui.active_view = View::Home(home_state);
         },
-        HomeMessage::OpenWorkspace => todo!(),
+        HomeMessage::OpenWorkspace => {
+            let dir = FileDialog::new()
+                .set_location("~")
+                .show_open_single_dir()
+                .unwrap();
+
+            let Some(dir) = dir else {
+                return Command::none();
+            };
+            
+            vcgui.active_view = View::Workspace(WorkspaceState {
+                dir,
+                active_tab: super::workspace::WorkspaceTabId::Home,
+                modal: WorkspaceModal::None,
+            });
+        },
     }
 
     Command::none()

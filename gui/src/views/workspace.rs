@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use common::localconfig::localconfig;
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
@@ -28,7 +30,8 @@ pub enum WorkspaceModal {
 }
 
 #[derive(Debug, Clone)]
-pub struct WorkspaceState { 
+pub struct WorkspaceState {
+    pub dir: PathBuf,
     pub active_tab: WorkspaceTabId,
     pub modal: WorkspaceModal,
 }

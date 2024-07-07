@@ -40,7 +40,8 @@ impl Application for VCGUI {
         let config = localconfig::read(&localconfig::path()).unwrap();
         
         let active_view = match config.last_opened_workspace {
-            Some(_) => View::Workspace(WorkspaceState {
+            Some(last_opened_workspace) => View::Workspace(WorkspaceState {
+                dir: last_opened_workspace,
                 active_tab: workspace::WorkspaceTabId::Home,
                 modal: WorkspaceModal::None,
             }),
@@ -84,7 +85,9 @@ impl Application for VCGUI {
                     ipc::IPCEvent::Connected(ipc_tx) => {
                         self.ipc_tx = Some(ipc_tx);
                     },
-                    ipc::IPCEvent::WorkspaceUpdated => {},
+                    ipc::IPCEvent::WorkspaceUpdated => {
+                        println!("Workspace updated");
+                    },
                 }
                 Command::none()
             }
