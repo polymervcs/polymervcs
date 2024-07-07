@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{client::createworkspace::CreateWorkspaceArgs, localconfig::serverconnection::ServerConnection};
+use common::localconfig::serverconnection::ServerConnection;
 use iced::font;
 use url::Url;
 
@@ -20,7 +20,14 @@ pub enum VCGUIMessage {
     
     Login(Url, String, String),
     
-    CreateWorkspaceStateChange(CreateWorkspaceState),
-    CreateWorkspace(CreateWorkspaceArgs),
+    CreateWorkspace(CreateWorkspace),
     CloseWorkspace,
+}
+
+#[derive(Debug, Clone)]
+pub enum CreateWorkspace {
+    Name(String),
+    Path(PathBuf),
+    Dir,
+    Create,
 }

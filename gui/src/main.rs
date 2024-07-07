@@ -4,11 +4,13 @@ mod vcguimessage;
 mod views;
 mod widgets;
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
-use common::{client::{createworkspace::create_workspace, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::{localconfig, serverconnection::ServerConnection}};
+use common::{client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::{localconfig, serverconnection::ServerConnection}};
 
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
+use native_dialog::FileDialog;
+use tokio::fs::DirEntry;
 use vcguimessage::VCGUIMessage;
 use views::{home::Home, workspace::Workspace};
 use widgets::createworkspace::CreateWorkspaceState;
@@ -99,19 +101,47 @@ impl Application for VCGUI {
 
                 }, |_| VCGUIMessage::None)
             }
-            VCGUIMessage::CreateWorkspace(args) => {
-                Command::perform(async move {
-                    if let Err(err) = create_workspace(args).await {
-                        eprintln!("{:?}", err);
-                    } 
-                }, |_| VCGUIMessage::None)
-            },
-            VCGUIMessage::CreateWorkspaceStateChange(state) => {
-                if let View::Home{ create_workspace_state: _ } = &self.active_view {
-                    self.active_view = View::Home { create_workspace_state: state };
-                }
+            VCGUIMessage::CreateWorkspace(msg) => {
+                let View::Home{ create_workspace_state } = &self.active_view else {
+                    return Command::none();
+                }; 
 
-                Command::none()
+                match msg {
+                    vcguimessage::CreateWorkspace::Dir => {
+                        let mut state = create_workspace_state.clone();
+                        state.dir = FileDialog::new()
+                            .set_location("~")
+                            .show_open_single_dir()
+                            .unwrap();
+                        
+                        self.active_view = View::Home { create_workspace_state: state };
+                        Command::none()
+                    },
+                    vcguimessage::CreateWorkspace::Name(name) => {
+                        let mut state = create_workspace_state.clone();
+                        state.name = Some(name);                 
+                        self.active_view = View::Home { create_workspace_state: state };
+                        Command::none()
+                    },
+                    vcguimessage::CreateWorkspace::Path(dir) => {
+                        let mut state = create_workspace_state.clone();
+                        state.dir = Some(dir);                 
+                        self.active_view = View::Home { create_workspace_state: state };
+                        Command::none()
+                    },
+                    vcguimessage::CreateWorkspace::Create => {
+                        let (Some(dir), Some(name)) = (create_workspace_state.dir, create_workspace_state.name) else {
+                            return Command::none();
+                        };
+                        
+                        let repo_url = create_workspace_state.server_connection.server_url;
+                        Command::perform(async move {
+                            if let Err(err) = create_workspace(CreateWorkspaceArgs { dir, name, repo_url, }).await {
+                                eprintln!("{:?}", err);
+                            } 
+                        }, |_| VCGUIMessage::None)
+                    },
+                }
             },
             VCGUIMessage::OpenWorkspace(workspace_path) => {
                 let mut config = localconfig::read(&localconfig::path()).unwrap();

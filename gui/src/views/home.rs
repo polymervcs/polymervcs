@@ -6,7 +6,7 @@ use iced_aw::modal;
 use native_dialog::FileDialog;
 use url::Url;
 
-use crate::widgets::{createworkspace::{CreateWorkspace, CreateWorkspaceState}, login::Login, serverconnections::ServerConnections};
+use crate::widgets::{createworkspace::{CreateWorkspaceState}, login::Login, serverconnections::ServerConnections};
 
 #[derive(Debug, Clone)]
 pub enum Modal {
