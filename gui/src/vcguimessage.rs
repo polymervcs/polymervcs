@@ -1,26 +1,23 @@
 use std::path::PathBuf;
 
-use common::localconfig::serverconnection::{self, ServerConnection};
+use common::localconfig::serverconnection::ServerConnection;
 use iced::font;
 use url::Url;
 
-use crate::{ipc, views::home::HomeModal};
+use crate::{ipc, views::{home::HomeModal, workspace::{WorkspaceModal, WorkspaceTabId}}};
 
 #[derive(Debug, Clone)]
 pub enum VCGUIMessage {
     None,
 
     IconFontLoaded(Result<(), font::Error>),
-    OpenWorkspace(PathBuf),
-
     IPCEvent(ipc::IPCEvent),
     
     CreateWorkspace(CreateWorkspaceMessage),
     ServerConnectionMessage(ServerConnectionMessage),
     Home(HomeMessage),
     Login(LoginMessage),
-
-    CloseWorkspace,
+    Workspace(WorkspaceMessage),
 }
 
 
@@ -55,4 +52,12 @@ pub enum LoginMessage {
         email: String,
         password: String,
     },
+}
+
+#[derive(Debug, Clone)]
+pub enum WorkspaceMessage {
+    SetModal(WorkspaceModal),
+    OpenTab(WorkspaceTabId),
+    CloseTab(WorkspaceTabId),
+    Close,
 }

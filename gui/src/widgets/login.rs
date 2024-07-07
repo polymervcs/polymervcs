@@ -1,7 +1,8 @@
-use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Element, Length, Renderer, Theme};
+use common::{client::login::login, localconfig::{localconfig, serverconnection}};
+use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Command, Element, Length, Renderer, Theme};
 use url::Url;
 
-use crate::vcguimessage::{LoginMessage, VCGUIMessage};
+use crate::{vcguimessage::{LoginMessage, VCGUIMessage}, View, VCGUI};
 
 #[derive(Debug, Clone)]
 pub struct LoginState {
@@ -10,7 +11,43 @@ pub struct LoginState {
     pub password: Option<String>,
 }
 
-pub fn login(state: LoginState) -> Element<'static, VCGUIMessage> {
+pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<VCGUIMessage> {
+    match msg {
+        LoginMessage::RepositoryUrlChange(repository_url) => {
+            let View::Home(home_state) = &vcgui.active_view else {
+                return Command::none();
+            };
+
+            let mut home_state = home_state.clone();
+            home_state.login_state.repository_url = Some(repository_url);
+            vcgui.active_view = View::Home(home_state);
+            Command::none()
+        },
+        LoginMessage::EmailChange(_) => todo!(),
+        LoginMessage::PassowrdChange(_) => todo!(),
+        LoginMessage::LoginButtonPressed { repository_url, email, password } => {
+            let View::Home(home_state) = &vcgui.active_view else {
+                return Command::none();
+            };
+
+            Command::perform(async move {
+                if let Err(err) = login(&repository_url, &email, &password).await {
+                    eprintln!("{:?}", err);
+                }
+
+                let server_connection = serverconnection::ServerConnection{ server_url: repository_url, email };
+
+                let mut config = localconfig::read(&localconfig::path()).unwrap();
+                config.server_connections.push(server_connection.clone());
+                config.last_server_connection = Some(server_connection);
+                let _ = localconfig::write(&localconfig::path(), &config);
+
+            }, |_| VCGUIMessage::None)
+        },
+    }
+}
+
+pub fn view(state: &LoginState) -> Element<'static, VCGUIMessage> {
     let repository_url = match &state.repository_url {
         Some(repository_url) => repository_url.to_string(),
         None => "".to_owned(),

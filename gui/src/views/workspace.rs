@@ -1,8 +1,13 @@
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text, Component}, Element, Length};
+use common::localconfig::localconfig;
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text, Component}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
+use crate::{vcguimessage::{VCGUIMessage, WorkspaceMessage}, widgets::{createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, serverconnections::ServerConnectionsState}, View, VCGUI};
+
+use super::home::{HomeModal, HomeState};
+
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub enum TabId {
+pub enum WorkspaceTabId {
     Home,
     Repository,
     Branch,
@@ -10,100 +15,97 @@ pub enum TabId {
 }
 
 #[derive(Debug, Clone)]
-pub enum Modal {
+pub enum WorkspaceModal {
     None,
 }
 
-#[derive(Clone)]
-pub enum Event {
-    OpenTab(TabId),
-    CloseTab(TabId),
-    SetModal(Modal),
-    CloseWorkspace,
+#[derive(Debug, Clone)]
+pub struct WorkspaceState { 
+    pub active_tab: WorkspaceTabId,
+    pub modal: WorkspaceModal,
 }
 
-pub struct Workspace<Message> { 
-    active_tab: TabId,
-    modal: Modal,
- 
-    on_close_workspace: Box<dyn Fn() -> Message>,
-}
+pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage> {
+    let View::Workspace(workspace_state) = &vcgui.active_view else {
+        return Command::none();
+    };
+    
+    match msg {
+        WorkspaceMessage::SetModal(modal) => {
+            let mut workspace_state = workspace_state.clone();
+            workspace_state.modal = modal;
+            vcgui.active_view = View::Workspace(workspace_state);
+            Command::none()
+        },
+        WorkspaceMessage::OpenTab(tab_id) => {            
+            let mut workspace_state = workspace_state.clone();
+            workspace_state.active_tab = tab_id;
+            vcgui.active_view = View::Workspace(workspace_state);
+            Command::none()
+        },
+        WorkspaceMessage::CloseTab(_) => {
+            Command::none()
+        },
+        WorkspaceMessage::Close => {
+            let mut config = localconfig::read(&localconfig::path()).unwrap();
+            config.last_opened_workspace = None;
+            let _ = localconfig::write(&localconfig::path(), &config);
 
-impl<Message> Workspace<Message> {
-    pub fn new(
-        on_close_workspace: impl Fn() -> Message + 'static,
-    ) -> Self {
-        Self { 
-            active_tab: TabId::Home,
-            modal: Modal::None,
-
-            on_close_workspace: Box::new(on_close_workspace),
-        }
+            vcgui.active_view = View::Home(HomeState {
+                modal: HomeModal::None,
+                create_workspace_state: CreateWorkspaceState {
+                    dir: None,
+                    name: None,
+                    server_connection: None,
+                    view: CreateWorkspaceView::Idle,
+                },
+                login_state: LoginState {
+                    repository_url: None,
+                    email: None,
+                    password: None,
+                },
+                server_connections_state: ServerConnectionsState {
+                    selections: vec![],
+                    selected: None,
+                }
+            });
+            Command::none()
+        },
     }
 }
 
-impl<Message> Component<Message> for Workspace<Message> {
-    type State = ();
-    type Event = Event;
-
-    fn update(&mut self, _state: &mut Self::State, event: Self::Event) -> Option<Message> {
-        match event {
-            Event::OpenTab(tab_id) => {
-                self.active_tab = tab_id;
-                None
-            },
-            Event::CloseTab(_) => None,
-            Event::SetModal(modal) => {
-                self.modal = modal;
-                None
-            },
-            Event::CloseWorkspace => {
-                Some((self.on_close_workspace)())
-            }
-        }
-    }
-
-    fn view(&self, _state: &Self::State) -> Element<Self::Event> {
-        let home_container: Element<_> = column![
-            button(
-                text("Close Workspace")
-                .horizontal_alignment(Horizontal::Center)
-            )
-            .on_press(Event::CloseWorkspace),
-        ]
+pub fn view(state: &WorkspaceState) -> Element<'static, VCGUIMessage> {
+    let home_container: Element<_> = column![
+        button(
+            text("Close Workspace")
+            .horizontal_alignment(Horizontal::Center)
+        )
+        .on_press(VCGUIMessage::Workspace(WorkspaceMessage::Close)),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into();
+    
+    let underlay: Element<_> = Tabs::new(|tab_id| VCGUIMessage::Workspace(WorkspaceMessage::OpenTab(tab_id)))
+        .tab_icon_position(iced_aw::tabs::Position::Bottom)
+        .tab_bar_position(iced_aw::TabBarPosition::Top)
+        .on_close(|tab_id| VCGUIMessage::Workspace(WorkspaceMessage::CloseTab(tab_id)))
+        .push(WorkspaceTabId::Home, TabLabel::Text("Home".to_owned()), home_container)
+        .push(WorkspaceTabId::Repository, TabLabel::Text("Repository".to_owned()), container(text("")))
+        .push(WorkspaceTabId::Branch, TabLabel::Text("Branch".to_owned()), container(text("")))
+        .push(WorkspaceTabId::Settings, TabLabel::Text("Settings".to_owned()), container(text("")))
         .width(Length::Fill)
         .height(Length::Fill)
+        .set_active_tab(&state.active_tab)            
         .into();
-        
-        let underlay: Element<_> = Tabs::new(Event::OpenTab)
-            .tab_icon_position(iced_aw::tabs::Position::Bottom)
-            .tab_bar_position(iced_aw::TabBarPosition::Top)
-            .on_close(Event::CloseTab)
-            .push(TabId::Home, TabLabel::Text("Home".to_owned()), home_container)
-            .push(TabId::Repository, TabLabel::Text("Repository".to_owned()), container(text("")))
-            .push(TabId::Branch, TabLabel::Text("Branch".to_owned()), container(text("")))
-            .push(TabId::Settings, TabLabel::Text("Settings".to_owned()), container(text("")))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .set_active_tab(&self.active_tab)            
-            .into();
 
-        let overlay: Option<Element<Event>> = match &self.modal {
-            Modal::None => None,
-        };
+    let overlay: Option<Element<_>> = match &state.modal {
+        WorkspaceModal::None => None,
+    };
 
-        modal(underlay, overlay)
-            .backdrop(Event::SetModal(Modal::None))
-            .on_esc(Event::SetModal(Modal::None))
-            .align_y(Vertical::Center)
-            .into()
-    }
-}
-
-impl<'a, Message> From<Workspace<Message>> for Element<'a, Message>
-    where Message: 'a
-{
-    fn from(item: Workspace<Message>) -> Self {
-        iced::widget::component(item)
-    }
+    modal(underlay, overlay)
+        .backdrop(VCGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
+        .on_esc(VCGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
+        .align_y(Vertical::Center)
+        .into()
 }

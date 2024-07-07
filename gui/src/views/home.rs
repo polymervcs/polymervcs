@@ -1,8 +1,8 @@
 use common::localconfig::{localconfig, serverconnection::ServerConnection};
-use iced::{alignment::Vertical, widget::{button, column, text}, Element};
+use iced::{alignment::Vertical, widget::{button, column, text}, Command, Element};
 use iced_aw::modal;
 
-use crate::{vcguimessage::{HomeMessage, VCGUIMessage}, widgets::{createworkspace::{create_workspace, CreateWorkspaceState}, login::{login, LoginState}, serverconnections::{server_connections, ServerConnectionsState}}};
+use crate::{vcguimessage::{HomeMessage, VCGUIMessage}, widgets::{createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
 
 #[derive(Debug, Clone)]
 pub enum HomeModal {
@@ -11,6 +11,7 @@ pub enum HomeModal {
     AddServerConnection,
 }
 
+#[derive(Debug, Clone)]
 pub struct HomeState { 
     pub modal: HomeModal,
     pub login_state: LoginState,
@@ -18,8 +19,24 @@ pub struct HomeState {
     pub create_workspace_state: CreateWorkspaceState,
 }
 
+pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<VCGUIMessage> {
+    let View::Home(home_state) = &vcgui.active_view else {
+        return Command::none();
+    };
 
-pub fn home<'a>(state: HomeState) -> Element<'a, VCGUIMessage> {
+    match msg {
+        HomeMessage::SetModal(modal) => {
+            let mut home_state = home_state.clone();
+            home_state.modal = modal;
+            vcgui.active_view = View::Home(home_state);
+        },
+        HomeMessage::OpenWorkspace => todo!(),
+    }
+
+    Command::none()
+}
+
+pub fn view(state: &HomeState) -> Element<'static, VCGUIMessage> {
     let last_server_connection = localconfig::read(&localconfig::path()).unwrap().last_server_connection;
 
     let open_workspace_button = button(text("Open Workspace")
@@ -32,18 +49,18 @@ pub fn home<'a>(state: HomeState) -> Element<'a, VCGUIMessage> {
     }
 
     let underlay: Element<_> = column![
-        server_connections(state.server_connections_state),
+        serverconnections::view(&state.server_connections_state),
         open_workspace_button,
-        create_workspace_button,            
+        create_workspace_button,
     ]
     .padding(10)
     .into();
 
     let overlay = match &state.modal {
         HomeModal::None => None,
-        HomeModal::AddServerConnection => Some(login(state.login_state)),         
+        HomeModal::AddServerConnection => Some(login::view(&state.login_state)),         
         HomeModal::CreateNewWorkspace(server_connection) =>{
-            Some(create_workspace(state.create_workspace_state))
+            Some(createworkspace::view(&state.create_workspace_state))
         }, 
     };
 

@@ -1,9 +1,10 @@
 use std::path::PathBuf;
 
-use common::localconfig::serverconnection::ServerConnection;
-use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Element, Length};
+use common::{client::createworkspace::{create_workspace, CreateWorkspaceArgs}, localconfig::serverconnection::ServerConnection};
+use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Command, Element, Length};
+use native_dialog::FileDialog;
 
-use crate::vcguimessage::{CreateWorkspaceMessage, VCGUIMessage};
+use crate::{vcguimessage::{CreateWorkspaceMessage, VCGUIMessage}, View, VCGUI};
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceState {
@@ -21,8 +22,51 @@ pub enum CreateWorkspaceView {
     Success,
 }
 
-pub fn create_workspace<'a>(state: CreateWorkspaceState) -> Element<'a, VCGUIMessage> {
-    let repository_url = match state.server_connection {
+pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<VCGUIMessage> {
+    let View::Home(home_state) = &vcgui.active_view else {
+        return Command::none();
+    }; 
+
+    match msg {
+        CreateWorkspaceMessage::Dir => {
+            let mut home_state = home_state.clone();
+            home_state.create_workspace_state.dir = FileDialog::new()
+                .set_location("~")
+                .show_open_single_dir()
+                .unwrap();
+            
+            vcgui.active_view = View::Home(home_state);
+            Command::none()
+        },
+        CreateWorkspaceMessage::Name(name) => {
+            let mut home_state = home_state.clone();
+            home_state.create_workspace_state.name = Some(name);                 
+            vcgui.active_view = View::Home(home_state);
+            Command::none()
+        },
+        CreateWorkspaceMessage::Path(dir) => {
+            let mut home_state = home_state.clone();
+            home_state.create_workspace_state.dir = Some(dir);                 
+            vcgui.active_view = View::Home(home_state);
+            Command::none()
+        },
+        CreateWorkspaceMessage::Create => {
+            let (Some(dir), Some(name), Some(server_connection)) = (home_state.create_workspace_state.dir.clone(), home_state.create_workspace_state.name.clone(), home_state.create_workspace_state.server_connection.clone()) else {
+                return Command::none();
+            };
+            
+            let repo_url = server_connection.server_url;
+            Command::perform(async move {
+                if let Err(err) = create_workspace(CreateWorkspaceArgs { dir, name, repo_url, }).await {
+                    eprintln!("{:?}", err);
+                } 
+            }, |_| VCGUIMessage::None)
+        },
+    }
+}
+
+pub fn view(state: &CreateWorkspaceState) -> Element<'static, VCGUIMessage> {
+    let repository_url = match &state.server_connection {
         Some(server_connection) => server_connection.server_url.to_string(),
         None => "".to_owned(),
     };
@@ -63,7 +107,7 @@ pub fn create_workspace<'a>(state: CreateWorkspaceState) -> Element<'a, VCGUIMes
             .padding(10) 
     ];
 
-    let col = match state.view {
+    let col = match &state.view {
         CreateWorkspaceView::Idle => col,
         CreateWorkspaceView::InProgress => col.push(text("Creating Workspace").vertical_alignment(Vertical::Center)),
         CreateWorkspaceView::Error(err) => col.push(text(err).vertical_alignment(Vertical::Center)),
