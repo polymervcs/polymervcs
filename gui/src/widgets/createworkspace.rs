@@ -4,7 +4,15 @@ use common::{client::createworkspace::{create_workspace, CreateWorkspaceArgs}, l
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Command, Element, Length};
 use native_dialog::FileDialog;
 
-use crate::{vcguimessage::{CreateWorkspaceMessage, VCGUIMessage}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
+
+#[derive(Debug, Clone)]
+pub enum CreateWorkspaceMessage {
+    Name(String),
+    Path(PathBuf),
+    Dir,
+    Create,
+}
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceState {

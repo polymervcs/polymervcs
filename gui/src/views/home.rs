@@ -2,7 +2,13 @@ use common::localconfig::{localconfig, serverconnection::ServerConnection};
 use iced::{alignment::Vertical, widget::{button, column, text}, Command, Element};
 use iced_aw::modal;
 
-use crate::{vcguimessage::{HomeMessage, VCGUIMessage}, widgets::{createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, widgets::{createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+
+#[derive(Debug, Clone)]
+pub enum HomeMessage {
+    SetModal(HomeModal),
+    OpenWorkspace,
+}
 
 #[derive(Debug, Clone)]
 pub enum HomeModal {

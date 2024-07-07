@@ -2,7 +2,19 @@ use common::{client::login::login, localconfig::{localconfig, serverconnection}}
 use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Command, Element, Length, Renderer, Theme};
 use url::Url;
 
-use crate::{vcguimessage::{LoginMessage, VCGUIMessage}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
+
+#[derive(Debug, Clone)]
+pub enum LoginMessage {
+    RepositoryUrlChange(String),
+    EmailChange(String),
+    PassowrdChange(String),
+    LoginButtonPressed {
+        repository_url: Url,
+        email: String,
+        password: String,
+    },
+}
 
 #[derive(Debug, Clone)]
 pub struct LoginState {

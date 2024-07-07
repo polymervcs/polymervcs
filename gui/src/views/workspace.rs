@@ -1,10 +1,18 @@
 use common::localconfig::localconfig;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text, Component}, Command, Element, Length};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
-use crate::{vcguimessage::{VCGUIMessage, WorkspaceMessage}, widgets::{createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, serverconnections::ServerConnectionsState}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, widgets::{createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, serverconnections::ServerConnectionsState}, View, VCGUI};
 
 use super::home::{HomeModal, HomeState};
+
+#[derive(Debug, Clone)]
+pub enum WorkspaceMessage {
+    SetModal(WorkspaceModal),
+    OpenTab(WorkspaceTabId),
+    CloseTab(WorkspaceTabId),
+    Close,
+}
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum WorkspaceTabId {

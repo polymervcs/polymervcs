@@ -6,11 +6,11 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{client::{login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
+use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
-use vcguimessage::{VCGUIMessage, WorkspaceMessage};
-use views::{home::{self, view, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
+use vcguimessage::VCGUIMessage;
+use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
 use widgets::{createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, login::{self, LoginState}, serverconnections::{self, ServerConnectionsState}};
 
 fn main() -> Result<(), iced::Error>{

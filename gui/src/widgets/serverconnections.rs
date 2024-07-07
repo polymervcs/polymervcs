@@ -1,7 +1,14 @@
 use common::localconfig::{localconfig, serverconnection::ServerConnection};
 use iced::{widget::{button, pick_list, row, text}, Command, Element};
 
-use crate::{vcguimessage::{ServerConnectionMessage, VCGUIMessage}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
+
+#[derive(Debug, Clone)]
+pub enum ServerConnectionMessage {
+    Selected(ServerConnection),
+    Added,
+    Removed(Option<ServerConnection>),
+}
 
 #[derive(Debug, Clone)]
 pub struct ServerConnectionsState {
