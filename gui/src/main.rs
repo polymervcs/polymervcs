@@ -4,16 +4,15 @@ mod vcguimessage;
 mod views;
 mod widgets;
 
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
-use common::{client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::{localconfig, serverconnection::ServerConnection}};
+use common::{client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login}, ipc::WorkspaceWatcherIPCSender, localconfig::{localconfig, serverconnection}};
 
-use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
+use iced::{executor, font, widget::shader::wgpu::core::command::PassChannel, Application, Command, Element, Settings, Subscription, Theme};
 use native_dialog::FileDialog;
-use tokio::fs::DirEntry;
-use vcguimessage::VCGUIMessage;
-use views::{home::Home, workspace::Workspace};
-use widgets::createworkspace::CreateWorkspaceState;
+use vcguimessage::{HomeMessage, LoginMessage, ServerConnectionMessage, VCGUIMessage};
+use views::{home::{home, HomeState, HomeModal}, workspace::Workspace};
+use widgets::{createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, serverconnections::ServerConnectionsState};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -21,7 +20,12 @@ fn main() -> Result<(), iced::Error>{
 
 #[derive(Debug, Clone)]
 pub enum View {
-    Home { create_workspace_state: CreateWorkspaceState },
+    Home {
+        modal: HomeModal,
+        create_workspace_state: CreateWorkspaceState,
+        login_state: LoginState,
+        server_connections_state: ServerConnectionsState,
+    },
     Workspace,
 }
 
@@ -40,9 +44,27 @@ impl Application for VCGUI {
 
     fn new(_: Self::Flags) -> (Self, Command<VCGUIMessage>) {
         let config = localconfig::read(&localconfig::path()).unwrap();
+        
         let active_view = match config.last_opened_workspace {
             Some(_) => View::Workspace,
-            None => View::Home{ create_workspace_state: CreateWorkspaceState::Idle},
+            None => View::Home {
+                modal: HomeModal::None,
+                create_workspace_state: CreateWorkspaceState {
+                    name: None,
+                    dir: None,
+                    server_connection: config.last_server_connection.clone(),
+                    view: CreateWorkspaceView::Idle,
+                },
+                login_state: LoginState {
+                    repository_url: None,
+                    email: None,
+                    password: None,
+                },
+                server_connections_state: ServerConnectionsState {
+                    selections: config.server_connections,
+                    selected: config.last_server_connection,
+                },
+            },
         };        
         
         (
@@ -69,72 +91,101 @@ impl Application for VCGUI {
                 }
                 Command::none()
             }
-            VCGUIMessage::ServerConnectionSelected(server_connection) => {
-                let mut config = localconfig::read(&localconfig::path()).unwrap();
-                config.last_server_connection = Some(server_connection);
-                let _ = localconfig::write(&localconfig::path(), &config);
-                
+            VCGUIMessage::ServerConnectionMessage(msg) => {
+                let View::Home { modal, create_workspace_state, login_state, server_connections_state } = &self.active_view else {
+                    return Command::none();
+                };
+
+                match msg {
+                    ServerConnectionMessage::Selected(server_connection) => {
+                        let mut config = localconfig::read(&localconfig::path()).unwrap();
+                        config.last_server_connection = Some(server_connection.clone());
+                        let _ = localconfig::write(&localconfig::path(), &config);
+
+                        let mut create_workspace_state = create_workspace_state.clone();
+                        create_workspace_state.server_connection = Some(server_connection);
+
+                        self.active_view = View::Home {
+                            modal: modal.clone(),
+                            create_workspace_state: create_workspace_state,
+                            login_state: login_state.clone(),
+                            server_connections_state: server_connections_state.clone(),
+                        };
+                    },
+                    ServerConnectionMessage::Added => todo!(),
+                    ServerConnectionMessage::Removed(_) => todo!(),
+                }
+
                 Command::none()
             },
-            VCGUIMessage::ServerConnectionRemoved(server_connection) => {
-                //TODO
-                // if let Some(server_connection) = server_connection {
-                //     let mut config = localconfig::read(&localconfig::path()).unwrap();
-                //     config.server_connections.remove(&server_connection);
-                //     let _ = localconfig::write(&localconfig::path(), &config);
-                // }
-             
+            VCGUIMessage::Home(msg) => {
+                let View::Home { modal, create_workspace_state, login_state, server_connections_state } = &self.active_view else {
+                    return Command::none();
+                };
+
+                match msg {
+                    HomeMessage::SetModal(new_modal) => {
+                        self.active_view = View::Home {
+                            modal: new_modal,
+                            create_workspace_state: create_workspace_state.clone(),
+                            login_state: login_state.clone(),
+                             server_connections_state: server_connections_state.clone(),
+                        };
+                    },
+                    HomeMessage::OpenWorkspace => todo!(),
+                }
+
                 Command::none()
-            },
-            VCGUIMessage::Login(url, email, password) => {
-                Command::perform(async move {
-                    if let Err(err) = login(&url, &email, &password).await {
-                        eprintln!("{:?}", err);
-                    }
-
-                    let server_connection = ServerConnection{ server_url: url, email };
-
-                    let mut config = localconfig::read(&localconfig::path()).unwrap();
-                    config.server_connections.push(server_connection.clone());
-                    config.last_server_connection = Some(server_connection);
-                    let _ = localconfig::write(&localconfig::path(), &config);
-
-                }, |_| VCGUIMessage::None)
             }
             VCGUIMessage::CreateWorkspace(msg) => {
-                let View::Home{ create_workspace_state } = &self.active_view else {
+                let View::Home { modal, create_workspace_state, login_state, server_connections_state } = &self.active_view else {
                     return Command::none();
                 }; 
 
                 match msg {
-                    vcguimessage::CreateWorkspace::Dir => {
+                    vcguimessage::CreateWorkspaceMessage::Dir => {
                         let mut state = create_workspace_state.clone();
                         state.dir = FileDialog::new()
                             .set_location("~")
                             .show_open_single_dir()
                             .unwrap();
                         
-                        self.active_view = View::Home { create_workspace_state: state };
+                        self.active_view = View::Home {
+                            modal: modal.clone(),
+                            create_workspace_state: state,
+                            login_state: login_state.clone(),
+                            server_connections_state: server_connections_state.clone(),
+                        };
                         Command::none()
                     },
-                    vcguimessage::CreateWorkspace::Name(name) => {
+                    vcguimessage::CreateWorkspaceMessage::Name(name) => {
                         let mut state = create_workspace_state.clone();
                         state.name = Some(name);                 
-                        self.active_view = View::Home { create_workspace_state: state };
+                        self.active_view = View::Home {
+                            modal: modal.clone(),
+                            create_workspace_state: state,
+                            login_state: login_state.clone(),
+                            server_connections_state: server_connections_state.clone(),
+                        };
                         Command::none()
                     },
-                    vcguimessage::CreateWorkspace::Path(dir) => {
+                    vcguimessage::CreateWorkspaceMessage::Path(dir) => {
                         let mut state = create_workspace_state.clone();
                         state.dir = Some(dir);                 
-                        self.active_view = View::Home { create_workspace_state: state };
+                        self.active_view = View::Home { 
+                            modal: modal.clone(),
+                            create_workspace_state: state,
+                            login_state: login_state.clone(),
+                            server_connections_state: server_connections_state.clone(),
+                        };
                         Command::none()
                     },
-                    vcguimessage::CreateWorkspace::Create => {
-                        let (Some(dir), Some(name)) = (create_workspace_state.dir, create_workspace_state.name) else {
+                    vcguimessage::CreateWorkspaceMessage::Create => {
+                        let (Some(dir), Some(name), Some(server_connection)) = (create_workspace_state.dir.clone(), create_workspace_state.name.clone(), create_workspace_state.server_connection.clone()) else {
                             return Command::none();
                         };
                         
-                        let repo_url = create_workspace_state.server_connection.server_url;
+                        let repo_url = server_connection.server_url;
                         Command::perform(async move {
                             if let Err(err) = create_workspace(CreateWorkspaceArgs { dir, name, repo_url, }).await {
                                 eprintln!("{:?}", err);
@@ -156,8 +207,67 @@ impl Application for VCGUI {
                 config.last_opened_workspace = None;
                 let _ = localconfig::write(&localconfig::path(), &config);
 
-                self.active_view = View::Home{ create_workspace_state: CreateWorkspaceState::Idle };
+                self.active_view = View::Home{
+                    modal: HomeModal::None,
+                    create_workspace_state: CreateWorkspaceState {
+                        dir: None,
+                        name: None,
+                        server_connection: None,
+                        view: CreateWorkspaceView::Idle,
+                    },
+                    login_state: LoginState {
+                        repository_url: None,
+                        email: None,
+                        password: None,
+                    },
+                    server_connections_state: ServerConnectionsState {
+                        selections: vec![],
+                        selected: None,
+                    }
+                };
                 Command::none()
+            },
+            VCGUIMessage::Login(msg) => {
+                match msg {
+                    LoginMessage::RepositoryUrlChange(repository_url) => {
+                        let View::Home { modal, create_workspace_state, login_state, server_connections_state } = &self.active_view else {
+                            return Command::none();
+                        };
+
+                        self.active_view = View::Home{
+                            modal: modal.clone(),
+                            create_workspace_state: create_workspace_state.clone(),
+                            login_state: LoginState {
+                                repository_url: Some(repository_url),
+                                email: login_state.email.clone(),
+                                password: login_state.password.clone(),
+                            },
+                            server_connections_state: server_connections_state.clone(),
+                        };
+                        Command::none()
+                    },
+                    LoginMessage::EmailChange(_) => todo!(),
+                    LoginMessage::PassowrdChange(_) => todo!(),
+                    LoginMessage::LoginButtonPressed { repository_url, email, password } => {
+                        let View::Home { modal, create_workspace_state, login_state, server_connections_state } = &self.active_view else {
+                            return Command::none();
+                        }; 
+
+                        Command::perform(async move {
+                            if let Err(err) = login(&repository_url, &email, &password).await {
+                                eprintln!("{:?}", err);
+                            }
+        
+                            let server_connection = serverconnection::ServerConnection{ server_url: repository_url, email };
+        
+                            let mut config = localconfig::read(&localconfig::path()).unwrap();
+                            config.server_connections.push(server_connection.clone());
+                            config.last_server_connection = Some(server_connection);
+                            let _ = localconfig::write(&localconfig::path(), &config);
+        
+                        }, |_| VCGUIMessage::None)
+                    },
+                }
             },
         }   
     }
@@ -168,16 +278,13 @@ impl Application for VCGUI {
 
     fn view(&self) -> Element<Self::Message> {
         match &self.active_view {
-            View::Home{ create_workspace_state } => {
-                Home::new(
-                    create_workspace_state.clone(),
-                    VCGUIMessage::ServerConnectionSelected,
-                    VCGUIMessage::ServerConnectionRemoved,
-                    VCGUIMessage::OpenWorkspace,
-                    VCGUIMessage::CreateWorkspaceStateChange,
-                    VCGUIMessage::CreateWorkspace,
-                    VCGUIMessage::Login
-                ).into()
+            View::Home { modal, create_workspace_state, login_state, server_connections_state } => {
+                home(HomeState {
+                    modal: modal.clone(),
+                    create_workspace_state: create_workspace_state.clone(),
+                    login_state: login_state.clone(),
+                    server_connections_state: server_connections_state.clone(),
+                }).into()
             },
             View::Workspace => {
                 Workspace::new(|| VCGUIMessage::CloseWorkspace).into()
