@@ -11,7 +11,7 @@ pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    pub last_opened_workspace: Option<PathBuf>,
 
-   pub server_connections: Vec<ServerConnection>,
+   pub server_connections: HashSet<ServerConnection>,
    pub last_server_connection: Option<ServerConnection>,
 }
 
@@ -38,7 +38,7 @@ pub fn ensure_exists(config_path: &PathBuf) -> Result<(), VCError> {
          &LocalConfig{
             workspaces: HashSet::new(),
             last_opened_workspace: None,
-            server_connections: Vec::new(),
+            server_connections: HashSet::new(),
             last_server_connection: None 
          }
       )?;

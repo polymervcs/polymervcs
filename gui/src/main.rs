@@ -58,7 +58,7 @@ impl Application for VCGUI {
                     password: None,
                 },
                 server_connections_state: ServerConnectionsState {
-                    selections: config.server_connections,
+                    selections: Vec::from_iter(config.server_connections.into_iter()),
                     selected: config.last_server_connection,
                 },
             }),
@@ -88,7 +88,18 @@ impl Application for VCGUI {
                 }
                 Command::none()
             }
-            VCGUIMessage::ServerConnectionMessage(msg) => serverconnections::update(self, msg),
+            VCGUIMessage::ServerConnectionMessage(msg) =>{
+                let View::Home(home_state) = &self.active_view else {
+                    return Command::none();
+                };
+
+                let (create_workspace_state, command) = serverconnections::update(home_state.create_workspace_state.clone(), msg);
+                let mut home_state = home_state.clone();
+                home_state.create_workspace_state = create_workspace_state;
+                self.active_view = View::Home(home_state);
+
+                command
+            },
             VCGUIMessage::Home(msg) => home::update(self, msg),
             VCGUIMessage::CreateWorkspace(msg) => createworkspace::update(self, msg),
             VCGUIMessage::Login(msg) => login::update(self, msg),

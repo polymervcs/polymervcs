@@ -56,7 +56,7 @@ pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<VCGUIMessage> {
                 let server_connection = serverconnection::ServerConnection{ server_url: repository_url, email };
 
                 let mut config = localconfig::read(&localconfig::path()).unwrap();
-                config.server_connections.push(server_connection.clone());
+                config.server_connections.insert(server_connection.clone());
                 config.last_server_connection = Some(server_connection);
                 let _ = localconfig::write(&localconfig::path(), &config);
 
