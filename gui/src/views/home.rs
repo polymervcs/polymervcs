@@ -1,4 +1,3 @@
-use common::localconfig::{localconfig, serverconnection::ServerConnection};
 use iced::{alignment::Vertical, widget::{button, column, text}, Command, Element};
 use iced_aw::modal;
 
@@ -13,7 +12,7 @@ pub enum HomeMessage {
 #[derive(Debug, Clone)]
 pub enum HomeModal {
     None,
-    CreateNewWorkspace(ServerConnection),
+    CreateNewWorkspace,
     AddServerConnection,
 }
 
@@ -43,15 +42,13 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<VCGUIMessage> {
 }
 
 pub fn view(state: &HomeState) -> Element<'static, VCGUIMessage> {
-    let last_server_connection = localconfig::read(&localconfig::path()).unwrap().last_server_connection;
-
     let open_workspace_button = button(text("Open Workspace")
         .vertical_alignment(Vertical::Center),
     ).on_press(VCGUIMessage::Home(HomeMessage::OpenWorkspace));
 
     let mut create_workspace_button = button(text("Create Workspace").vertical_alignment(Vertical::Center));
-    if let Some(server_connection) = &last_server_connection {
-        create_workspace_button = create_workspace_button.on_press(VCGUIMessage::Home(HomeMessage::SetModal(HomeModal::CreateNewWorkspace(server_connection.clone()))));
+    if state.server_connections_state.selected.is_some() {
+        create_workspace_button = create_workspace_button.on_press(VCGUIMessage::Home(HomeMessage::SetModal(HomeModal::CreateNewWorkspace)));
     }
 
     let underlay: Element<_> = column![
@@ -65,7 +62,7 @@ pub fn view(state: &HomeState) -> Element<'static, VCGUIMessage> {
     let overlay = match &state.modal {
         HomeModal::None => None,
         HomeModal::AddServerConnection => Some(login::view(&state.login_state)),         
-        HomeModal::CreateNewWorkspace(server_connection) =>{
+        HomeModal::CreateNewWorkspace =>{
             Some(createworkspace::view(&state.create_workspace_state))
         }, 
     };

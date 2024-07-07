@@ -8,9 +8,8 @@ use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
 
 #[derive(Debug, Clone)]
 pub enum CreateWorkspaceMessage {
-    Name(String),
-    Path(PathBuf),
-    Dir,
+    NameChange(String),
+    PathButtonPressed,
     Create,
 }
 
@@ -36,7 +35,7 @@ pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<VCGUIMe
     }; 
 
     match msg {
-        CreateWorkspaceMessage::Dir => {
+        CreateWorkspaceMessage::PathButtonPressed => {
             let mut home_state = home_state.clone();
             home_state.create_workspace_state.dir = FileDialog::new()
                 .set_location("~")
@@ -46,15 +45,9 @@ pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<VCGUIMe
             vcgui.active_view = View::Home(home_state);
             Command::none()
         },
-        CreateWorkspaceMessage::Name(name) => {
+        CreateWorkspaceMessage::NameChange(name) => {
             let mut home_state = home_state.clone();
             home_state.create_workspace_state.name = Some(name);                 
-            vcgui.active_view = View::Home(home_state);
-            Command::none()
-        },
-        CreateWorkspaceMessage::Path(dir) => {
-            let mut home_state = home_state.clone();
-            home_state.create_workspace_state.dir = Some(dir);                 
             vcgui.active_view = View::Home(home_state);
             Command::none()
         },
@@ -81,7 +74,7 @@ pub fn view(state: &CreateWorkspaceState) -> Element<'static, VCGUIMessage> {
     let repository_url_text = text(repository_url);
     
     let name_input: Element<_> = text_input("Workspace Name", state.name.as_ref().unwrap_or(&"".to_owned()))
-        .on_input(|name| VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Name(name)))
+        .on_input(|name| VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::NameChange(name)))
         .into();
 
     let path_text = text(state.dir.as_ref().unwrap_or(&PathBuf::new()).to_str().unwrap())
@@ -91,7 +84,7 @@ pub fn view(state: &CreateWorkspaceState) -> Element<'static, VCGUIMessage> {
         text("Choose Workspace Directory")
             .vertical_alignment(Vertical::Center),
     )
-    .on_press( VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Dir));
+    .on_press(VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::PathButtonPressed));
 
     let create_button_msg = if state.name.is_some() && state.dir.is_some() {
         Some(VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Create))

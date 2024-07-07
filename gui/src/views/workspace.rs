@@ -10,7 +10,7 @@ use super::home::{HomeModal, HomeState};
 pub enum WorkspaceMessage {
     SetModal(WorkspaceModal),
     OpenTab(WorkspaceTabId),
-    CloseTab(WorkspaceTabId),
+    CloseTab,
     Close,
 }
 
@@ -51,7 +51,7 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage>
             vcgui.active_view = View::Workspace(workspace_state);
             Command::none()
         },
-        WorkspaceMessage::CloseTab(_) => {
+        WorkspaceMessage::CloseTab => {
             Command::none()
         },
         WorkspaceMessage::Close => {
@@ -97,7 +97,7 @@ pub fn view(state: &WorkspaceState) -> Element<'static, VCGUIMessage> {
     let underlay: Element<_> = Tabs::new(|tab_id| VCGUIMessage::Workspace(WorkspaceMessage::OpenTab(tab_id)))
         .tab_icon_position(iced_aw::tabs::Position::Bottom)
         .tab_bar_position(iced_aw::TabBarPosition::Top)
-        .on_close(|tab_id| VCGUIMessage::Workspace(WorkspaceMessage::CloseTab(tab_id)))
+        .on_close(|_| VCGUIMessage::Workspace(WorkspaceMessage::CloseTab))
         .push(WorkspaceTabId::Home, TabLabel::Text("Home".to_owned()), home_container)
         .push(WorkspaceTabId::Repository, TabLabel::Text("Repository".to_owned()), container(text("")))
         .push(WorkspaceTabId::Branch, TabLabel::Text("Branch".to_owned()), container(text("")))

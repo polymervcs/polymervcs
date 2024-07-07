@@ -24,24 +24,30 @@ pub struct LoginState {
 }
 
 pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<VCGUIMessage> {
+    let View::Home(home_state) = &vcgui.active_view else {
+        return Command::none();
+    };
+    
     match msg {
         LoginMessage::RepositoryUrlChange(repository_url) => {
-            let View::Home(home_state) = &vcgui.active_view else {
-                return Command::none();
-            };
-
             let mut home_state = home_state.clone();
             home_state.login_state.repository_url = Some(repository_url);
             vcgui.active_view = View::Home(home_state);
             Command::none()
         },
-        LoginMessage::EmailChange(_) => todo!(),
-        LoginMessage::PassowrdChange(_) => todo!(),
+        LoginMessage::EmailChange(email) => {
+            let mut home_state = home_state.clone();
+            home_state.login_state.email = Some(email);
+            vcgui.active_view = View::Home(home_state);
+            Command::none()
+        },
+        LoginMessage::PassowrdChange(password) => {
+            let mut home_state = home_state.clone();
+            home_state.login_state.password = Some(password);
+            vcgui.active_view = View::Home(home_state);
+            Command::none()
+        },
         LoginMessage::LoginButtonPressed { repository_url, email, password } => {
-            let View::Home(home_state) = &vcgui.active_view else {
-                return Command::none();
-            };
-
             Command::perform(async move {
                 if let Err(err) = login(&repository_url, &email, &password).await {
                     eprintln!("{:?}", err);

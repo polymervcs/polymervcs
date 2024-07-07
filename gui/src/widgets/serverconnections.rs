@@ -1,5 +1,5 @@
 use common::localconfig::{localconfig, serverconnection::ServerConnection};
-use iced::{widget::{button, pick_list, row, text}, Command, Element};
+use iced::{alignment::Vertical, widget::{button, pick_list, row, text}, Command, Element};
 
 use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
 
@@ -7,7 +7,7 @@ use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
 pub enum ServerConnectionMessage {
     Selected(ServerConnection),
     Added,
-    Removed(Option<ServerConnection>),
+    Removed(ServerConnection),
 }
 
 #[derive(Debug, Clone)]
@@ -46,10 +46,15 @@ pub fn view(state: &ServerConnectionsState) -> Element<'static, VCGUIMessage> {
     .placeholder("Servers")
     .into();
     
+    let add_button = button(text("+")).on_press(VCGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Added));
+
+    let remove_button_message = state.selected.as_ref().map(|server_connection| VCGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Removed(server_connection.clone())));
+    let remove_button = button(text("-").vertical_alignment(Vertical::Center)).on_press_maybe(remove_button_message);
+
     row![
         list,
-        button(text("+")).on_press(VCGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Added)),
-        button(text("-")).on_press(VCGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Removed(state.selected.clone()))),
+        add_button,
+        remove_button,
     ]
     .padding(10)
     .into()
