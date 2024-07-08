@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 
-use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
+use iced::{executor, font, widget::scrollable::{self, RelativeOffset}, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
 use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
-use widgets::{createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}};
+use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -47,6 +47,10 @@ impl Application for VCGUI {
                 pending_changes_state: PendingChangesState {
                     comment: "".to_owned(),
                 },
+                branches_state: BranchesState {
+                    scrollable_id: scrollable::Id::unique(),
+                    scroll_pos: RelativeOffset::START,
+                }
             }),
             None => View::Home(HomeState {
                 modal: HomeModal::None,

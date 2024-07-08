@@ -4,7 +4,7 @@ use common::localconfig::localconfig;
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
-use crate::{vcguimessage::VCGUIMessage, widgets::{branches, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, serverconnections::ServerConnectionsState, settings}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, serverconnections::ServerConnectionsState, settings}, View, VCGUI};
 
 use super::home::{HomeModal, HomeState};
 
@@ -14,6 +14,7 @@ pub enum WorkspaceMessage {
     OpenTab(WorkspaceTabId),
     CloseTab,
     PendingChanges(PendingChangesMessage),
+    Branches(BranchesMessage),
     Refresh,
     Commit,
     Close,
@@ -39,6 +40,7 @@ pub struct WorkspaceState {
     pub modal: WorkspaceModal,
 
     pub pending_changes_state: PendingChangesState,
+    pub branches_state: BranchesState,
 }
 
 pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage> {
@@ -69,6 +71,15 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage>
                 vcgui.active_view = View::Workspace(workspace_state);
                 Command::none()
             },
+        },
+        WorkspaceMessage::Branches(msg) => {
+            let (braches_state, command) = branches::update(&workspace_state.branches_state, msg);
+            
+            let mut workspace_state = workspace_state.clone();
+            workspace_state.branches_state = braches_state;
+            vcgui.active_view = View::Workspace(workspace_state);
+
+            command
         },
         WorkspaceMessage::Close => {
             let mut config = localconfig::read(&localconfig::path()).unwrap();
@@ -124,7 +135,7 @@ pub fn view(state: &WorkspaceState) -> Element<'static, VCGUIMessage> {
         .on_close(|_| VCGUIMessage::Workspace(WorkspaceMessage::CloseTab))
         .push(WorkspaceTabId::Home, TabLabel::Text("Home".to_owned()), home_container)
         .push(WorkspaceTabId::PendingChanges, TabLabel::Text("Pending Changes".to_owned()), pendingchanges::view(&state.pending_changes_state))
-        .push(WorkspaceTabId::Branch, TabLabel::Text("Branches".to_owned()), branches::view())
+        .push(WorkspaceTabId::Branch, TabLabel::Text("Branches".to_owned()), branches::view(&state.branches_state))
         .push(WorkspaceTabId::Settings, TabLabel::Text("Settings".to_owned()), settings::view())
         .width(Length::Fill)
         .height(Length::Fill)

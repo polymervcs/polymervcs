@@ -1,9 +1,9 @@
 use common::localconfig::localconfig;
-use iced::{alignment::Vertical, widget::{button, column, text}, Command, Element};
+use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, RelativeOffset}, text}, Command, Element};
 use iced_aw::modal;
 use native_dialog::FileDialog;
 
-use crate::{vcguimessage::VCGUIMessage, widgets::{createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
 
 use super::workspace::{WorkspaceModal, WorkspaceState};
 
@@ -59,6 +59,10 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<VCGUIMessage> {
                 modal: WorkspaceModal::None,
                 pending_changes_state: PendingChangesState {
                     comment: "".to_owned(),
+                },
+                branches_state: BranchesState {
+                    scrollable_id: scrollable::Id::unique(),
+                    scroll_pos: RelativeOffset::START,
                 },
             });
         },
