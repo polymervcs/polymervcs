@@ -4,7 +4,7 @@ use common::localconfig::localconfig;
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
-use crate::{vcguimessage::VCGUIMessage, widgets::{createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, serverconnections::ServerConnectionsState}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, widgets::{branches, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, serverconnections::ServerConnectionsState, settings}, View, VCGUI};
 
 use super::home::{HomeModal, HomeState};
 
@@ -13,13 +13,13 @@ pub enum WorkspaceMessage {
     SetModal(WorkspaceModal),
     OpenTab(WorkspaceTabId),
     CloseTab,
+    PendingChanges(PendingChangesMessage),
     Close,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum WorkspaceTabId {
-    Home,
-    Repository,
+    PendingChanges,
     Branch,
     Settings,
 }
@@ -34,6 +34,8 @@ pub struct WorkspaceState {
     pub dir: PathBuf,
     pub active_tab: WorkspaceTabId,
     pub modal: WorkspaceModal,
+
+    pub pending_changes_state: PendingChangesState,
 }
 
 pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage> {
@@ -56,6 +58,14 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage>
         },
         WorkspaceMessage::CloseTab => {
             Command::none()
+        },
+        WorkspaceMessage::PendingChanges(msg) => match msg {
+            PendingChangesMessage::CommentChanged(comment) => {
+                let mut workspace_state = workspace_state.clone();
+                workspace_state.pending_changes_state.comment = comment;
+                vcgui.active_view = View::Workspace(workspace_state);
+                Command::none()
+            },
         },
         WorkspaceMessage::Close => {
             let mut config = localconfig::read(&localconfig::path()).unwrap();
@@ -96,18 +106,17 @@ pub fn view(state: &WorkspaceState) -> Element<'static, VCGUIMessage> {
     .width(Length::Fill)
     .height(Length::Fill)
     .into();
-    
+
     let underlay: Element<_> = Tabs::new(|tab_id| VCGUIMessage::Workspace(WorkspaceMessage::OpenTab(tab_id)))
         .tab_icon_position(iced_aw::tabs::Position::Bottom)
         .tab_bar_position(iced_aw::TabBarPosition::Top)
         .on_close(|_| VCGUIMessage::Workspace(WorkspaceMessage::CloseTab))
-        .push(WorkspaceTabId::Home, TabLabel::Text("Home".to_owned()), home_container)
-        .push(WorkspaceTabId::Repository, TabLabel::Text("Repository".to_owned()), container(text("")))
-        .push(WorkspaceTabId::Branch, TabLabel::Text("Branch".to_owned()), container(text("")))
-        .push(WorkspaceTabId::Settings, TabLabel::Text("Settings".to_owned()), container(text("")))
+        .push(WorkspaceTabId::PendingChanges, TabLabel::Text("Pending Changes".to_owned()), pendingchanges::view(&state.pending_changes_state))
+        .push(WorkspaceTabId::Branch, TabLabel::Text("Branches".to_owned()), branches::view())
+        .push(WorkspaceTabId::Settings, TabLabel::Text("Settings".to_owned()), settings::view())
         .width(Length::Fill)
         .height(Length::Fill)
-        .set_active_tab(&state.active_tab)            
+        .set_active_tab(&state.active_tab)
         .into();
 
     let overlay: Option<Element<_>> = match &state.modal {

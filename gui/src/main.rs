@@ -11,7 +11,7 @@ use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 use iced::{executor, font, Application, Command, Element, Settings, Subscription, Theme};
 use vcguimessage::VCGUIMessage;
 use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
-use widgets::{createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, login::{self, LoginState}, serverconnections::{self, ServerConnectionsState}};
+use widgets::{createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -42,8 +42,11 @@ impl Application for VCGUI {
         let active_view = match config.last_opened_workspace {
             Some(last_opened_workspace) => View::Workspace(WorkspaceState {
                 dir: last_opened_workspace,
-                active_tab: workspace::WorkspaceTabId::Home,
+                active_tab: workspace::WorkspaceTabId::PendingChanges,
                 modal: WorkspaceModal::None,
+                pending_changes_state: PendingChangesState {
+                    comment: "".to_owned(),
+                },
             }),
             None => View::Home(HomeState {
                 modal: HomeModal::None,

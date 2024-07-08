@@ -1,8 +1,9 @@
+use common::localconfig::localconfig;
 use iced::{alignment::Vertical, widget::{button, column, text}, Command, Element};
 use iced_aw::modal;
 use native_dialog::FileDialog;
 
-use crate::{vcguimessage::VCGUIMessage, widgets::{createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+use crate::{vcguimessage::VCGUIMessage, widgets::{createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
 
 use super::workspace::{WorkspaceModal, WorkspaceState};
 
@@ -48,10 +49,17 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<VCGUIMessage> {
                 return Command::none();
             };
             
+            let mut config = localconfig::read(&localconfig::path()).unwrap();
+            config.last_opened_workspace = Some(dir.clone());
+            let _ = localconfig::write(&localconfig::path(), &config);
+
             vcgui.active_view = View::Workspace(WorkspaceState {
                 dir,
-                active_tab: super::workspace::WorkspaceTabId::Home,
+                active_tab: super::workspace::WorkspaceTabId::PendingChanges,
                 modal: WorkspaceModal::None,
+                pending_changes_state: PendingChangesState {
+                    comment: "".to_owned(),
+                },
             });
         },
     }
