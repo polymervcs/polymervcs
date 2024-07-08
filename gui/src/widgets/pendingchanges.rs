@@ -12,14 +12,14 @@ pub struct PendingChangesState {
     pub comment: String,
 }
 
-pub fn update(pending_changes_state: PendingChangesState, msg: PendingChangesMessage) -> (PendingChangesState, Command<VCGUIMessage>) {
+pub fn update(pending_changes_state: &PendingChangesState, msg: PendingChangesMessage) -> (PendingChangesState, Command<VCGUIMessage>) {
     let mut pending_changes_state = pending_changes_state.clone();
 
     match msg {
         PendingChangesMessage::CommentChanged(comment) => {
             pending_changes_state.comment = comment;
-        },    }
-
+        },   
+    }
 
     (pending_changes_state, Command::none())
 }

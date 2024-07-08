@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::localconfig::localconfig;
+use common::{localconfig::localconfig, workspace::op::refreshpending::refresh_pending};
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
@@ -64,13 +64,14 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage>
         WorkspaceMessage::CloseTab => {
             Command::none()
         },
-        WorkspaceMessage::PendingChanges(msg) => match msg {
-            PendingChangesMessage::CommentChanged(comment) => {
-                let mut workspace_state = workspace_state.clone();
-                workspace_state.pending_changes_state.comment = comment;
-                vcgui.active_view = View::Workspace(workspace_state);
-                Command::none()
-            },
+        WorkspaceMessage::PendingChanges(msg) => {
+            let (pending_changes_state, command) = pendingchanges::update(&workspace_state.pending_changes_state, msg);
+            
+            let mut workspace_state = workspace_state.clone();
+            workspace_state.pending_changes_state = pending_changes_state;
+            vcgui.active_view = View::Workspace(workspace_state);
+            
+            command
         },
         WorkspaceMessage::Branches(msg) => {
             let (braches_state, command) = branches::update(&workspace_state.branches_state, msg);
