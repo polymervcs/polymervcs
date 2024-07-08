@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use common::localconfig::localconfig;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, container, text}, Command, Element, Length};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
 use crate::{vcguimessage::VCGUIMessage, widgets::{branches, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, serverconnections::ServerConnectionsState, settings}, View, VCGUI};
@@ -14,11 +14,14 @@ pub enum WorkspaceMessage {
     OpenTab(WorkspaceTabId),
     CloseTab,
     PendingChanges(PendingChangesMessage),
+    Refresh,
+    Commit,
     Close,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum WorkspaceTabId {
+    Home,
     PendingChanges,
     Branch,
     Settings,
@@ -92,6 +95,14 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage>
             });
             Command::none()
         },
+        WorkspaceMessage::Refresh => {
+            Command::perform(async move {
+                
+            }, |_| VCGUIMessage::None)
+        },
+        WorkspaceMessage::Commit => {
+            Command::none()
+        },
     }
 }
 
@@ -111,6 +122,7 @@ pub fn view(state: &WorkspaceState) -> Element<'static, VCGUIMessage> {
         .tab_icon_position(iced_aw::tabs::Position::Bottom)
         .tab_bar_position(iced_aw::TabBarPosition::Top)
         .on_close(|_| VCGUIMessage::Workspace(WorkspaceMessage::CloseTab))
+        .push(WorkspaceTabId::Home, TabLabel::Text("Home".to_owned()), home_container)
         .push(WorkspaceTabId::PendingChanges, TabLabel::Text("Pending Changes".to_owned()), pendingchanges::view(&state.pending_changes_state))
         .push(WorkspaceTabId::Branch, TabLabel::Text("Branches".to_owned()), branches::view())
         .push(WorkspaceTabId::Settings, TabLabel::Text("Settings".to_owned()), settings::view())

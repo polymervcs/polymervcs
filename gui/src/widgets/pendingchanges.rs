@@ -1,4 +1,4 @@
-use iced::{widget::{column, text_input}, Command, Element};
+use iced::{alignment::Vertical, widget::{button, column, row, text, text_input}, Command, Element};
 
 use crate::{vcguimessage::VCGUIMessage, views::workspace::WorkspaceMessage};
 
@@ -25,11 +25,20 @@ pub fn update(pending_changes_state: PendingChangesState, msg: PendingChangesMes
 }
 
 pub fn view(state: &PendingChangesState) -> Element<'static, VCGUIMessage> {
+    let refresh_button = button(text("Refresh").vertical_alignment(Vertical::Center))
+        .on_press(VCGUIMessage::Workspace(WorkspaceMessage::Refresh));
+    
+    let commit_button = button(text("Commit").vertical_alignment(Vertical::Center))
+        .on_press(VCGUIMessage::Workspace(WorkspaceMessage::Commit));
+
     let comment_input: Element<_> = text_input("Comment", &state.comment)
         .on_input(|name| VCGUIMessage::Workspace(WorkspaceMessage::PendingChanges(PendingChangesMessage::CommentChanged(name))))
         .into();
     
     column![
+        row![
+            refresh_button, commit_button
+        ],
         comment_input
     ]
     .padding(10)
