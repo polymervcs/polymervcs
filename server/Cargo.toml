@@ -15,6 +15,7 @@ axum-login = "0.15.3"
 axum_typed_multipart = "0.11.1"
 bytes = "1.6.0"
 chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
+clap = { version = "4.5.4", features = ["derive"] }
 headers = "0.4.0"
 native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
 native_model = "0.4.19"
