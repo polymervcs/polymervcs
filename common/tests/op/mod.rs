@@ -1,5 +1,4 @@
 //mod commit;
-mod createworkspace;
 mod initserver;
-//mod findbranches;
+mod findbranches;
 //mod merge;

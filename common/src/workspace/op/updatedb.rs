@@ -20,7 +20,9 @@ pub async fn update_db<'a>(db_path: &'a PathBuf, workspace_path: &'a PathBuf) ->
 
     let server_last_updated = client::lastupdated::last_updated(&workspace.repository_url).await?;
     let client_last_updated = op::lastupdated::last_updated(db_path)?;
-    if client_last_updated < server_last_updated {
+    
+    // FIXME use saved "last updated" data in db itself as dbs are constantly(?) being written to disk
+    if client_last_updated > server_last_updated {
         return Ok((db, workspace_db));
     };
 

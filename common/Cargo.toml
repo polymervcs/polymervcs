@@ -37,7 +37,6 @@ reqwest_cookie_store = { version = "0.8.0", features = ["serde"] }
 serde = { version = "1.0.202", features = ["derive"] }
 serde_bytes = "0.11.15"
 serde_json = "1.0.120"
-tempfile = "3.10.1"
 thiserror = "1.0.61"
 tokio = { version = "1.37.0", features = ["full"] }
 toml = "0.8.14"

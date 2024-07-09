@@ -8,7 +8,8 @@ pub async fn last_updated<'a>(repo_url: &Url) -> Result<DateTime<Utc>, VCError> 
         .cookie_provider(cookie_store())
         .build()?;
 
-    let res = client.get(repo_url.join("last-updated/").unwrap())
+    let last_updated_url = repo_url.join("last-updated").unwrap();
+    let res = client.get(last_updated_url)
         .send()
         .await?
         .error_for_status();

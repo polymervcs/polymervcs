@@ -1,12 +1,7 @@
 use std::{path::PathBuf, process::{Child, Command}, thread::sleep, time::Duration};
 
-use assert_cmd::{assert::OutputAssertExt, cargo::CommandCargoExt};
-use tempfile::TempDir;
-
-struct Dirs {
-    pub server: TempDir,
-    pub local_workspace: TempDir,
-}
+use assert_cmd::prelude::*;
+use assert_fs::{fixture::PathChild, TempDir,};
 
 struct Server {
     cmd: Child,
@@ -29,32 +24,36 @@ impl Drop for Server {
     }
 }
 
-pub fn init_server<F>(func: F) -> Result<(), Box<dyn std::error::Error>> where F: FnOnce(&TempDir, &String) -> Result<(), Box<dyn std::error::Error>> {    
-    let dirs = Dirs {
-        server: tempfile::Builder::new().rand_bytes(32).tempdir()?,
-        local_workspace: tempfile::Builder::new().rand_bytes(32).tempdir()?,
-    };    
+pub fn init_server_and_workspace<F>(func: F) -> Result<(), Box<dyn std::error::Error>> where F: FnOnce(&PathBuf, &String) -> Result<(), Box<dyn std::error::Error>> {    
+    let workspace_name = "testing";
+    let server_dir = TempDir::new()?;
+    let workspace_dir = TempDir::new()?;  
 
     let port = 3002u16;
     let email = "test@test.com";
     let password = "test";
 
-    let _server = Server::new(&dirs.server.into_path(), port)?; 
+    let _server = Server::new(&server_dir.to_path_buf(), port)?; 
    
     sleep(Duration::from_secs(1));
 
     let url = format!("http://127.0.0.1:{}", port.to_string());
     Command::cargo_bin("cmd")?
-        .current_dir(&dirs.local_workspace)
+        .current_dir(&workspace_dir)
         .arg("register").arg(&url).arg(email).arg(password)
         .assert().success();
 
     Command::cargo_bin("cmd")?
-        .current_dir(&dirs.local_workspace)
+        .current_dir(&workspace_dir)
         .arg("login").arg(&url).arg(email).arg(password)
         .assert().success();
 
-    func(&dirs.local_workspace, &url)?;
+    Command::cargo_bin("cmd")?
+        .current_dir(&workspace_dir)
+        .arg("create-workspace").arg(&url).arg("testing")
+        .assert().success();
+
+    func(&workspace_dir.child(workspace_name).to_path_buf(), &url)?;
     
     Ok(())
 }
