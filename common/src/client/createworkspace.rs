@@ -40,13 +40,13 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), VCError> 
         Err(err) => { return Err(VCError::ReqwestError(err)); }
     };
 
-    download_db(&client, db_snapshot, args.repo_url, db_path).await?;
-    create_workspace_db(&workspace_path).await?;
+    download_db(&client, db_snapshot, &args.repo_url, db_path).await?;
+    create_workspace_db(&workspace_path, args.repo_url).await?;
 
     Ok(())
 }
 
-async fn download_db(client: &Client, db_snapshot: Bytes, repo_url: Url, db_path: &PathBuf) -> Result<(), VCError> {
+pub async fn download_db(client: &Client, db_snapshot: Bytes, repo_url: &Url, db_path: &PathBuf) -> Result<(), VCError> {
     tokio::fs::create_dir_all(&db_path.parent().unwrap()).await?;
     tokio::fs::write(&db_path, db_snapshot).await?;
 
@@ -92,7 +92,7 @@ async fn donwload_blob(client: Client, blob_id: BlobId, repo_url: Url, blobs_dir
     Ok(())
 }
 
-async fn create_workspace_db(workspace_path: &PathBuf) -> Result<(), VCError> {
+async fn create_workspace_db(workspace_path: &PathBuf, repository_url: Url) -> Result<(), VCError> {
     let workspace_db = open(workspace_path, &WORKSPACE_MODELS, workspace::createdefaults::create_defaults)?;
     
     let rw = workspace_db.rw_transaction()?;
@@ -100,6 +100,7 @@ async fn create_workspace_db(workspace_path: &PathBuf) -> Result<(), VCError> {
     rw.insert(Workspace {
         workspace_id: WorkspaceId::default(),
         name: "Workspace".to_owned(),
+        repository_url,
         repository_id: RepositoryId::default(),
         working_branch_id: BranchId::default(),
         working_commit_id: None,

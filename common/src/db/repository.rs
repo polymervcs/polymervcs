@@ -48,7 +48,7 @@ impl TryFromChunks for RepositoryId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 25, version = 1)]
+#[native_model(id = 1004, version = 1)]
 #[native_db]
 pub struct Repository {
     #[primary_key]

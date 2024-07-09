@@ -5,11 +5,10 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::{Database, ToInput};
 use reqwest::multipart::Part;
-use url::Url;
 
 use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, repository::Repository}, localconfig::cookiestore::cookie_store, vcerror::VCError, workspace::{manytomany::workingancestries::WorkingAncestries, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn commit<'a>(message: String, repo_url: Url, working_dir: &PathBuf, blob_path: &PathBuf, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), VCError> {
+pub async fn commit<'a>(message: String, working_dir: &PathBuf, blob_path: &PathBuf, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), VCError> {
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
@@ -90,7 +89,7 @@ pub async fn commit<'a>(message: String, repo_url: Url, working_dir: &PathBuf, b
         form = form.part("new_ancestries", Part::bytes(bytes));
     };
 
-    let res = client.post(repo_url.join("commit/").unwrap())
+    let res = client.post(workspace.repository_url.join("commit/").unwrap())
         .multipart(form)
         .send()
         .await?

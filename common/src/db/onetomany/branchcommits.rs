@@ -23,7 +23,7 @@ impl ToKey for BranchCommitsId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 12, version = 1)]
+#[native_model(id = 101, version = 1)]
 #[native_db]
 pub struct BranchCommits {
     #[primary_key]

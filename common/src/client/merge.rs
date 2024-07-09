@@ -1,10 +1,9 @@
 use native_db::Database;
 use reqwest::multipart::{Form, Part};
-use url::Url;
 
 use crate::{db::repository::Repository, localconfig::cookiestore::cookie_store, vcerror::VCError, workspace::workspace::{Workspace, WorkspaceId}};
 
-pub async fn merge<'a>(name: String, repo_url: Url, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), VCError> {
+pub async fn merge<'a>(name: String, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), VCError> {
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
     };
@@ -22,7 +21,7 @@ pub async fn merge<'a>(name: String, repo_url: Url, db: &Database<'a>, workspace
         .part("name", Part::text(name))
         .part("working_branch_id", Part::bytes(workspace.working_branch_id.0.as_bytes().to_vec()));
 
-    let res = client.post(repo_url.join("merge/").unwrap())
+    let res = client.post(workspace.repository_url.join("merge/").unwrap())
         .multipart(form)
         .send()
         .await?

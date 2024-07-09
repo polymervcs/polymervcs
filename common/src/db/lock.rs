@@ -31,7 +31,7 @@ impl ToKey for LockId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 24, version = 1)]
+#[native_model(id = 1003, version = 1)]
 #[native_db]
 pub struct Lock {
     #[primary_key]

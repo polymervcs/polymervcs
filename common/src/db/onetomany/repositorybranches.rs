@@ -27,7 +27,7 @@ impl ToKey for RepositoryBranchesId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 13, version = 1)]
+#[native_model(id = 102, version = 1)]
 #[native_db]
 pub struct RepositoryBranches {
     #[primary_key]

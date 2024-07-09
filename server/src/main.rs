@@ -32,6 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let blob_path = std::env::current_dir()?.join("blobs");
     
     let (auth, db) = init_databases();
+
     let state = AppState { auth: auth.clone(), db: db.clone() };
     
     let session_store = MemoryStore::default();

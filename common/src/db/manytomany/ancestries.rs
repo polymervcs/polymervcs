@@ -38,7 +38,7 @@ impl TryFromChunks for AncestriesId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, TryFromMultipart)]
-#[native_model(id = 0, version = 1)]
+#[native_model(id = 10, version = 1)]
 #[native_db(
     secondary_key(root_full_id)
 )]

@@ -24,7 +24,7 @@ impl ToKey for BranchBranchesId {
 
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 11, version = 1)]
+#[native_model(id = 100, version = 1)]
 #[native_db]
 pub struct BranchBranches {
     #[primary_key]

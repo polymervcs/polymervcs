@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
+use url::Url;
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::db::{branch::BranchId, commit::CommitId, file::FileId, repository::RepositoryId};
@@ -35,6 +36,7 @@ pub struct Workspace {
     #[primary_key]
     pub workspace_id: WorkspaceId,
     pub name: String,
+    pub repository_url: Url,
     pub repository_id: RepositoryId,
     pub working_branch_id: BranchId,
     pub working_commit_id: Option<CommitId>,

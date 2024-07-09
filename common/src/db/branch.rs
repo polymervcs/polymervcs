@@ -46,7 +46,7 @@ impl TryFromChunks for BranchId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 21, version = 1)]
+#[native_model(id = 1000, version = 1)]
 #[native_db]
 pub struct Branch {
     #[primary_key]
