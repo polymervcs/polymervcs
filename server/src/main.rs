@@ -3,14 +3,17 @@ mod error;
 mod routes;
 mod auth;
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use auth::AUTH_MODELS;
 use axum_login::{login_required, tower_sessions::MemoryStore, AuthManagerLayerBuilder};
-use common::{db::{self, MODELS}, open};
+use common::{db::{self, branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::ancestries::Ancestries, onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks}, repository::Repository, user::User, MODELS}, open, vcerror::VCError};
+use notify::{event::{MetadataKind, ModifyKind}, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use once_cell::sync::OnceCell;
 use routes::{login::login_router, logout::logout_router, protected::protected_router, register::register_router};
+use tokio::{spawn, sync::mpsc, task::{spawn_blocking, spawn_local}};
 use tower_sessions::{cookie::Key, Expiry, SessionManagerLayer};
+
 
 struct AuthInner(native_db::Database<'static>);
 struct DatabaseInner(native_db::Database<'static>);
@@ -29,9 +32,12 @@ static DATABASE: OnceCell<DatabaseInner> = OnceCell::new();
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let auth_path = std::env::current_dir().unwrap().join("vcauth.db");
+    let db_path = std::env::current_dir().unwrap().join("vc.db");
+
     let blob_path = std::env::current_dir()?.join("blobs");
     
-    let (auth, db) = init_databases();
+    let (auth, db) = init_databases(&db_path, &auth_path);
 
     let state = AppState { auth: auth.clone(), db: db.clone() };
     
@@ -45,7 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_signed(Key::generate());
 
     let auth_layer = AuthManagerLayerBuilder::new(
-        auth::backend::Backend::new(auth.clone(), db.clone(), blob_path.clone()),
+        auth::backend::Backend::new(auth.clone(), db.clone(), db_path.clone(), blob_path.clone()),
         session_layer
     ).build();
 
@@ -62,12 +68,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn init_databases() -> (Auth, Database) {
-    let auth_path = std::env::current_dir().unwrap().join("vcauth.db");
+fn init_databases(db_path: &PathBuf, auth_path: &PathBuf) -> (Auth, Database) {
     let auth = open(&auth_path, &AUTH_MODELS, auth::create_defaults).unwrap();
     let _ = AUTH.set(AuthInner(auth));
     
-    let db_path = std::env::current_dir().unwrap().join("vc.db");
     let db = open(&db_path, &MODELS, db::createdefaults::create_defaults).unwrap();
     let _ = DATABASE.set(DatabaseInner(db));
     

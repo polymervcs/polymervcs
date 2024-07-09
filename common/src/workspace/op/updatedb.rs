@@ -18,9 +18,9 @@ pub async fn update_db<'a>(db_path: &'a PathBuf, workspace_path: &'a PathBuf) ->
         return Err(VCError::SwitchError("Cannot switch branches with any pending changes".to_owned()));
     }
 
-    let server = client::lastupdated::last_updated(&workspace.repository_url).await?;
-    let client = op::lastupdated::last_updated(&db)?;
-    if client.last_updated_time < server.last_updated_time {
+    let server_last_updated = client::lastupdated::last_updated(&workspace.repository_url).await?;
+    let client_last_updated = op::lastupdated::last_updated(db_path)?;
+    if client_last_updated < server_last_updated {
         return Ok((db, workspace_db));
     };
 

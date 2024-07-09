@@ -13,12 +13,13 @@ use super::userpasswords::UserPassword;
 pub struct Backend {
     pub auth: Auth,
     pub db: Database,
+    pub db_path: PathBuf,
     pub blob_path: PathBuf,
 }
 
 impl Backend {
-    pub fn new(auth: Auth, db: Database, blob_path: PathBuf) -> Self {
-        Self { auth: auth.clone(), db: db.clone(), blob_path: blob_path.clone() }
+    pub fn new(auth: Auth, db: Database, db_path: PathBuf, blob_path: PathBuf) -> Self {
+        Self { auth, db, db_path, blob_path }
     }
 }
 

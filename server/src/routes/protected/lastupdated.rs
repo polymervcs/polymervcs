@@ -9,8 +9,8 @@ pub fn last_updated_router() -> Router<> {
 
 #[debug_handler]
 async fn get_last_updated(auth_session: AuthSession) -> Result<impl IntoResponse, Error> {
-    let db = auth_session.backend.db;
-    let last_updated = op::lastupdated::last_updated(&db.0).unwrap();
+    let db_path = auth_session.backend.db_path;
+    let last_updated = op::lastupdated::last_updated(&db_path).unwrap();
 
     Ok(Json(last_updated))
 }

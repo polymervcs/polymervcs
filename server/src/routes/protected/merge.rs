@@ -9,7 +9,7 @@ pub fn merge_router() -> Router<> {
 }
 
 #[debug_handler]
-async fn post_merge(auth_session: AuthSession, data: TypedMultipart<MergeArgs> ) -> Result<impl IntoResponse, Error> {
+async fn post_merge(auth_session: AuthSession, data: TypedMultipart<MergeArgs>) -> Result<impl IntoResponse, Error> {
     let db = auth_session.backend.db;
     let blob_path = auth_session.backend.blob_path;
 

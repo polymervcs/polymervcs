@@ -10,7 +10,6 @@ pub mod repository;
 pub mod user;
 
 pub mod manytomany;
-pub mod meta;
 pub mod onetomany;
 pub mod op;
 
@@ -19,7 +18,6 @@ use std::path::PathBuf;
 use branch::Branch;
 use commit::CommitId;
 use lock::Lock;
-use meta::lastupdated::LastUpdated;
 use once_cell::sync::Lazy;
 use bytes::{BufMut, BytesMut};
 use committedfile::CommittedFile;
@@ -35,9 +33,6 @@ use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancest
 
 pub static MODELS: Lazy<Models> = Lazy::new(|| {
     let mut models = Models::new();
-    
-    //Meta    
-    models.define::<LastUpdated>().unwrap();
     
     //Many to Many
     models.define::<Ancestries>().unwrap();
