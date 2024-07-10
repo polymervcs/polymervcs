@@ -3,7 +3,7 @@ use native_db::Database;
 
 use crate::vcerror::VCError;
 
-use super::{blobsize::BlobSize, branch::{Branch, BranchId}, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesId}, repository::{Repository, RepositoryId}};
+use super::{blobsize::BlobSize, branch::{Branch, BranchId}, metadata::{Metadata, MetadataId}, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesId}, repository::{Repository, RepositoryId}};
 
 pub fn create_defaults(db: &Database) -> Result<(), VCError> {
     let now = Utc::now();
@@ -35,6 +35,15 @@ pub fn create_defaults(db: &Database) -> Result<(), VCError> {
             repository_branches_id: RepositoryBranchesId::default(),
             repository_id: RepositoryId::default(),
             branch_id: BranchId::default(),
+        })?;
+        rw.commit()?;
+    }
+
+    if let None = db.r_transaction()?.get().primary::<Metadata>(MetadataId::default())? {
+        let rw = db.rw_transaction()?;
+        rw.insert(Metadata {
+            metadata_id: MetadataId::default(),
+            last_updated_time: now,
         })?;
         rw.commit()?;
     }

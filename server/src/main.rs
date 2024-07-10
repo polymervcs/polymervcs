@@ -6,25 +6,19 @@ mod routes;
 
 use std::{path::PathBuf, sync::Arc};
 
-use auth::AUTH_MODELS;
+use auth::{AuthInner, AuthWrapper, AUTH_MODELS};
 use axum_login::{login_required, tower_sessions::MemoryStore, AuthManagerLayerBuilder};
 use clap::Parser;
-use command::{Cli};
-use common::{db::{self, MODELS}, open};
+use command::Cli;
+use common::{db::{self, watchers::init_database_watchers, wrapper::{DatabaseInner, DatabaseWrapper}, MODELS}, open};
 use once_cell::sync::OnceCell;
 use routes::{login::login_router, logout::logout_router, protected::protected_router, register::register_router};
 use tower_sessions::{cookie::Key, Expiry, SessionManagerLayer};
 
-struct AuthInner(native_db::Database<'static>);
-struct DatabaseInner(native_db::Database<'static>);
-
-type Auth = Arc<&'static AuthInner>;
-type Database = Arc<&'static DatabaseInner>;
-
 #[derive(Clone)]
 struct AppState {
-    auth: Auth,
-    db: Database,
+    auth: AuthWrapper,
+    db: DatabaseWrapper,
 }
 
 static AUTH: OnceCell<AuthInner> = OnceCell::new();
@@ -40,6 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let blob_path = std::env::current_dir()?.join("blobs");
     
     let (auth, db) = init_databases(&db_path, &auth_path);
+    init_database_watchers(db.clone())?;
 
     let state = AppState { auth: auth.clone(), db: db.clone() };
     
@@ -53,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_signed(Key::generate());
 
     let auth_layer = AuthManagerLayerBuilder::new(
-        auth::backend::Backend::new(auth.clone(), db.clone(), db_path.clone(), blob_path.clone()),
+        auth::backend::Backend::new(auth.clone(), db.clone(), blob_path.clone()),
         session_layer
     ).build();
 
@@ -71,7 +66,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn init_databases(db_path: &PathBuf, auth_path: &PathBuf) -> (Auth, Database) {
+fn init_databases(db_path: &PathBuf, auth_path: &PathBuf) -> (AuthWrapper, DatabaseWrapper) {
     let auth = open(&auth_path, &AUTH_MODELS, auth::create_defaults).unwrap();
     let _ = AUTH.set(AuthInner(auth));
     
@@ -83,3 +78,4 @@ fn init_databases(db_path: &PathBuf, auth_path: &PathBuf) -> (Auth, Database) {
 
     (auth, db)
 }
+

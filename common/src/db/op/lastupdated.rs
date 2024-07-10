@@ -1,11 +1,12 @@
-use std::path::PathBuf;
-
 use chrono::{DateTime, Utc};
-use std::fs::metadata;
+use native_db::Database;
 
-use crate::vcerror::VCError;
+use crate::{db::metadata::{Metadata, MetadataId}, vcerror::VCError};
 
-pub fn last_updated(db_path: &PathBuf) -> Result<DateTime<Utc>, VCError> {
-    let metadata = metadata(db_path)?;
-    Ok(DateTime::from(metadata.modified()?))
+pub fn last_updated(db: &Database) -> Result<DateTime<Utc>, VCError> {
+    let Some(metadata) = db.r_transaction()?.get().primary::<Metadata>(MetadataId::default())? else {
+        return Err(VCError::DBMetadataError);
+    };
+
+    Ok(metadata.last_updated_time)
 }

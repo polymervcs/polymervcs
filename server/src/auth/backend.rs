@@ -3,23 +3,22 @@ use std::path::PathBuf;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::async_trait;
 use axum_login::{AuthnBackend, UserId};
-use common::client::login::LoginArgs;
+use common::{client::login::LoginArgs, db::wrapper::DatabaseWrapper};
 
-use crate::{error::Error, Auth, Database};
+use crate::{error::Error, AuthWrapper};
 
 use super::userpasswords::UserPassword;
 
 #[derive(Clone)]
 pub struct Backend {
-    pub auth: Auth,
-    pub db: Database,
-    pub db_path: PathBuf,
+    pub auth: AuthWrapper,
+    pub db: DatabaseWrapper,
     pub blob_path: PathBuf,
 }
 
 impl Backend {
-    pub fn new(auth: Auth, db: Database, db_path: PathBuf, blob_path: PathBuf) -> Self {
-        Self { auth, db, db_path, blob_path }
+    pub fn new(auth: AuthWrapper, db: DatabaseWrapper, blob_path: PathBuf) -> Self {
+        Self { auth, db, blob_path }
     }
 }
 

@@ -6,6 +6,8 @@ pub enum VCError {
     BlobError,
     #[error("DB Error")]
     DBError(#[from] native_db::db_type::Error),
+    #[error("DB Metadata Error")]
+    DBMetadataError,
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
     #[error("Notify Error")]

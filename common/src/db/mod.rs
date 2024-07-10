@@ -6,8 +6,11 @@ pub mod committedfile;
 pub mod createdefaults;
 pub mod file;
 pub mod lock;
+pub mod metadata;
 pub mod repository;
 pub mod user;
+pub mod watchers;
+pub mod wrapper;
 
 pub mod manytomany;
 pub mod onetomany;
@@ -18,6 +21,7 @@ use std::path::PathBuf;
 use branch::Branch;
 use commit::CommitId;
 use lock::Lock;
+use metadata::Metadata;
 use once_cell::sync::Lazy;
 use bytes::{BufMut, BytesMut};
 use committedfile::CommittedFile;
@@ -25,6 +29,7 @@ use file::FileId;
 use native_db::{transaction::RTransaction, Models};
 use onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks};
 use repository::Repository;
+
 use user::User;
 
 use crate::vcerror::VCError;
@@ -34,6 +39,9 @@ use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancest
 pub static MODELS: Lazy<Models> = Lazy::new(|| {
     let mut models = Models::new();
     
+    //Metadata
+    models.define::<Metadata>().unwrap();
+
     //Many to Many
     models.define::<Ancestries>().unwrap();
 
