@@ -4,19 +4,19 @@ use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::branch::BranchId;
+use crate::db::{branch::BranchId, commit::CommitId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
-pub struct BranchBranchesId(pub Uuid);
+pub struct BranchParentsId(pub Uuid);
 
-impl BranchBranchesId {
+impl BranchParentsId {
     pub fn new(time: DateTime<Utc>) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
-        BranchBranchesId(Uuid::new_v7(timestamp))
+        BranchParentsId(Uuid::new_v7(timestamp))
     }
 }
 
-impl ToKey for BranchBranchesId {
+impl ToKey for BranchParentsId {
     fn to_key(&self) -> native_db::Key {
         (&self.0).to_key()
     }
@@ -26,11 +26,11 @@ impl ToKey for BranchBranchesId {
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 100, version = 1)]
 #[native_db]
-pub struct BranchBranches {
+pub struct BranchParents {
     #[primary_key]
-    pub branch_branches_id: BranchBranchesId,
-    #[secondary_key]
-    pub parent_branch_id: BranchId,
+    pub branch_branches_id: BranchParentsId,
     #[secondary_key(unique)]
     pub branch_id: BranchId,
+    #[secondary_key]
+    pub parent_commit_id: CommitId,
 }

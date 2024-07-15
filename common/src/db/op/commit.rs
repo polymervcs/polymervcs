@@ -36,7 +36,7 @@ pub fn commit(db: &Database, blob_path: &PathBuf, args: CommitArgs) -> Result<()
             commit_id,
             creation_time,
             message: args.message.clone(),
-            root_win_file_id: args.root_file_id,
+            root_file_id: args.root_file_id,
         })?;
         rw.insert(BranchCommits {
             branch_commits_id: BranchCommitsId::new(creation_time),

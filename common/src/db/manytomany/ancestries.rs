@@ -10,7 +10,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::db::file::FileId;
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, Copy)]
 pub struct AncestriesId(pub Uuid);
 
 impl AncestriesId {
@@ -37,7 +37,7 @@ impl TryFromChunks for AncestriesId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, TryFromMultipart)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, TryFromMultipart)]
 #[native_model(id = 10, version = 1)]
 #[native_db(
     secondary_key(root_full_id)

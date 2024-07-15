@@ -11,6 +11,8 @@ use futures_util::stream::Stream;
 
 use crate::vcerror::VCError;
 
+use super::blob::BlobId;
+
 #[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct FileId(pub Uuid);
 
@@ -22,6 +24,12 @@ impl FileId {
 }
 
 impl ToKey for FileId {
+    fn to_key(&self) -> native_db::Key {
+        (&self.0).to_key()
+    }
+}
+
+impl ToKey for &FileId {
     fn to_key(&self) -> native_db::Key {
         (&self.0).to_key()
     }
@@ -39,8 +47,8 @@ impl TryFromChunks for FileId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-pub enum FileEntry<T> {
-	File(T),
+pub enum FileEntry {
+	File(Vec<BlobId>),
     Directory,
 }
 

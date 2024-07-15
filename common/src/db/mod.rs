@@ -27,7 +27,7 @@ use bytes::{BufMut, BytesMut};
 use committedfile::CommittedFile;
 use file::FileId;
 use native_db::{transaction::RTransaction, Models};
-use onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks};
+use onetomany::{branchparents::BranchParents, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks};
 use repository::Repository;
 
 use user::User;
@@ -46,7 +46,7 @@ pub static MODELS: Lazy<Models> = Lazy::new(|| {
     models.define::<Ancestries>().unwrap();
 
     //One to Many
-    models.define::<BranchBranches>().unwrap();
+    models.define::<BranchParents>().unwrap();
     models.define::<BranchCommits>().unwrap();
     models.define::<RepositoryBranches>().unwrap();
     models.define::<RepositoryLocks>().unwrap();
@@ -79,7 +79,7 @@ pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str, working_c
         return Ok(None)
     };
 
-    let ancestries_key = Ancestries::get_root_full_key(&working_commit.root_win_file_id, &file_name[..]);
+    let ancestries_key = Ancestries::get_root_full_key(&working_commit.root_file_id, &file_name[..]);
     let Some(ancestry) = r.get().secondary::<Ancestries>(AncestriesKey::root_full_id, ancestries_key)? else {
         return Ok(None);
     };

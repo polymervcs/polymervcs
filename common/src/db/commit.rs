@@ -49,14 +49,14 @@ impl TryFromChunks for CommitId {
 pub struct Commit {
     #[primary_key]
     pub commit_id: CommitId,
-    pub root_win_file_id: FileId,
+    pub root_file_id: FileId,
     pub message: String,
     pub creation_time: DateTime<Utc>
 }
 
 impl Commit {
     pub fn get_secondary_key_root_win_file_id(&self) -> Uuid {
-        self.root_win_file_id.0
+        self.root_file_id.0
     }
 
     pub fn get_secondary_key_creation_time(&self) -> String {

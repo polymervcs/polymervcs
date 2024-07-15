@@ -16,7 +16,7 @@ use super::{blob::{Blob, BlobId}, file::{File, FileEntry, FileId}};
 pub struct CommittedFile {
     #[primary_key]
     pub file_id: FileId,
-    pub entry: FileEntry<Vec<BlobId>>,
+    pub entry: FileEntry,
 }
 
 impl File for CommittedFile {    

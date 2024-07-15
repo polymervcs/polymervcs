@@ -3,7 +3,7 @@ use chrono::Utc;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::{Branch, BranchId}, onetomany::{branchbranches::{BranchBranches, BranchBranchesId}, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, repository::RepositoryId}, vcerror::VCError};
+use crate::{db::{branch::{Branch, BranchId}, onetomany::{branchparents::{BranchParents, BranchParentsId}, repositorybranches::{RepositoryBranches, RepositoryBranchesId}}, repository::RepositoryId}, vcerror::VCError};
 
 use super::get_child_branch;
 
@@ -34,9 +34,9 @@ pub fn branch(db: &Database, args: BranchArgs) -> Result<(), VCError> {
         name: args.name,
         creation_time: now,
     })?;
-    rw.insert(BranchBranches {
-        branch_branches_id: BranchBranchesId::new(now),
-        parent_branch_id: args.working_branch_id,
+    rw.insert(BranchParents {
+        branch_branches_id: BranchParentsId::new(now),
+        parent_commit_id: args.working_branch_id,
         branch_id: branch_id.clone(),
     })?;
     rw.insert(RepositoryBranches {

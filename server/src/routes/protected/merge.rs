@@ -10,9 +10,10 @@ pub fn merge_router() -> Router<> {
 
 #[debug_handler]
 async fn post_merge(auth_session: AuthSession, data: TypedMultipart<MergeArgs>) -> Result<impl IntoResponse, Error> {
-    let db = auth_session.backend.db;
+    let db = &auth_session.backend.db.0;
     let blob_path = auth_session.backend.blob_path;
+    let branch_name = &data.0.branch_name;
 
     //FIXME
-    Ok(op::merge::merge(&db.0, &blob_path, &data.0.branch_name).unwrap())
+    Ok(op::merge::merge(&db, &blob_path, &branch_name).unwrap())
 }

@@ -1,4 +1,4 @@
-pub mod branchbranches;
+pub mod branchparents;
 pub mod branchcommits;
 pub mod repositorybranches;
 pub mod repositorylocks;

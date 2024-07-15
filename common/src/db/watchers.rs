@@ -4,7 +4,7 @@ use tokio::{spawn, sync::mpsc::{self, Receiver, Sender}, task::spawn_blocking};
 
 use crate::vcerror::VCError;
 
-use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::ancestries::Ancestries, metadata::{self, Metadata, MetadataId}, onetomany::{branchbranches::BranchBranches, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks}, repository::Repository, user::User, wrapper::DatabaseWrapper};
+use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::ancestries::Ancestries, metadata::{self, Metadata, MetadataId}, onetomany::{branchparents::BranchParents, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks}, repository::Repository, user::User, wrapper::DatabaseWrapper};
 
 pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), VCError> {
     let (tx, rx) = mpsc::channel::<DateTime<Utc>>(16);
@@ -14,7 +14,7 @@ pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), VCError> {
     init_database_watcher::<Ancestries>(db.clone(), tx.clone())?;
 
     //One to Many
-    init_database_watcher::<BranchBranches>(db.clone(), tx.clone())?;
+    init_database_watcher::<BranchParents>(db.clone(), tx.clone())?;
     init_database_watcher::<BranchCommits>(db.clone(), tx.clone())?;
     init_database_watcher::<RepositoryBranches>(db.clone(), tx.clone())?;
     init_database_watcher::<RepositoryLocks>(db.clone(), tx.clone())?;

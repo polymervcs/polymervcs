@@ -15,7 +15,7 @@ pub struct LockArgs {
 pub fn lock(db: &Database, file_path: &String) -> Result<(), VCError> {
     let r = db.r_transaction()?;
 
-    if let Some(_) = get_lock(r, &RepositoryId::default(), &file_path)? {
+    if let Some(_) = get_lock(&r, &RepositoryId::default(), &file_path)? {
         return Err(VCError::LockError(format!("Lock already exists for file {}", &file_path)));
     }
 
