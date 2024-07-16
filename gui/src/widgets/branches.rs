@@ -2,7 +2,7 @@ use iced::widget::scrollable;
 use iced::{widget::{column, container, scrollable::{Direction, Properties, RelativeOffset}, text}, Command, Element, Length};
 
 use crate::workspace::WorkspaceMessage;
-use crate::vcguimessage::VCGUIMessage;
+use crate::pvcsmessage::PVCSGUIMessage;
 
 #[derive(Debug, Clone)]
 pub enum BranchesMessage {
@@ -15,7 +15,7 @@ pub struct BranchesState {
     pub scroll_pos: RelativeOffset,
 }
 
-pub fn update(branches_state: &BranchesState, msg: BranchesMessage) -> (BranchesState, Command<VCGUIMessage>) {
+pub fn update(branches_state: &BranchesState, msg: BranchesMessage) -> (BranchesState, Command<PVCSGUIMessage>) {
     let mut branches_state = branches_state.clone();
     match msg {
         BranchesMessage::Scrolled(viewport) => {
@@ -25,7 +25,7 @@ pub fn update(branches_state: &BranchesState, msg: BranchesMessage) -> (Branches
     }
 }
 
-pub fn view(state: &BranchesState) -> Element<'static, VCGUIMessage> {
+pub fn view(state: &BranchesState) -> Element<'static, PVCSGUIMessage> {
     let scrollable = scrollable(
         column![text("")]
     )
@@ -37,7 +37,7 @@ pub fn view(state: &BranchesState) -> Element<'static, VCGUIMessage> {
         .scroller_width(10)
         .alignment(scrollable::Alignment::Start)
     ))
-    .on_scroll(|viewport| VCGUIMessage::Workspace(WorkspaceMessage::Branches(BranchesMessage::Scrolled(viewport))));
+    .on_scroll(|viewport| PVCSGUIMessage::Workspace(WorkspaceMessage::Branches(BranchesMessage::Scrolled(viewport))));
 
     scrollable.into()    
 }

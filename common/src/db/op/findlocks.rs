@@ -1,16 +1,16 @@
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{lock::Lock, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksKey}, repository::RepositoryId}, vcerror::VCError, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::{lock::Lock, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksKey}, repository::RepositoryId}, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindLocksArgs {
     pub repository_id: RepositoryId,
 }
 
-pub fn find_locks(db: &Database, workspace_db: &Database) -> Result<Vec<String>, VCError> {    
+pub fn find_locks(db: &Database, workspace_db: &Database) -> Result<Vec<String>, PVCSError> {    
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
-        return Err(VCError::FindError("Active workspace does not exist".to_owned()));
+        return Err(PVCSError::FindError("Active workspace does not exist".to_owned()));
     };
 
     let r = db.r_transaction()?;

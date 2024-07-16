@@ -2,7 +2,7 @@ use common::{client::login::login, localconfig::{localconfig, serverconnection}}
 use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Command, Element, Length, Renderer, Theme};
 use url::Url;
 
-use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
 
 #[derive(Debug, Clone)]
 pub enum LoginMessage {
@@ -23,7 +23,7 @@ pub struct LoginState {
     pub password: Option<String>,
 }
 
-pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<VCGUIMessage> {
+pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<PVCSGUIMessage> {
     let View::Home(home_state) = &vcgui.active_view else {
         return Command::none();
     };
@@ -60,29 +60,29 @@ pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<VCGUIMessage> {
                 config.last_server_connection = Some(server_connection);
                 let _ = localconfig::write(&localconfig::path(), &config);
 
-            }, |_| VCGUIMessage::None)
+            }, |_| PVCSGUIMessage::None)
         },
     }
 }
 
-pub fn view(state: &LoginState) -> Element<'static, VCGUIMessage> {
+pub fn view(state: &LoginState) -> Element<'static, PVCSGUIMessage> {
     let repository_url = match &state.repository_url {
         Some(repository_url) => repository_url.to_string(),
         None => "".to_owned(),
     };
 
     let repository_url_text: Element<_>  = text_input("Repository URL", &repository_url)
-        .on_input(|x| VCGUIMessage::Login(LoginMessage::RepositoryUrlChange(x)))
+        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::RepositoryUrlChange(x)))
         .width(Length::Fill)
         .into();
 
     let email_text: Element<_> = text_input("email", state.email.as_deref().unwrap_or(""))
-        .on_input(|x| VCGUIMessage::Login(LoginMessage::EmailChange(x)))
+        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::EmailChange(x)))
         .width(Length::Fill)
         .into();
 
     let password_text: Element<_> = text_input("password", state.password.as_deref().unwrap_or(""))
-        .on_input(|x| VCGUIMessage::Login(LoginMessage::PassowrdChange(x)))
+        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::PassowrdChange(x)))
         .width(Length::Fill)
         .into();
 
@@ -93,7 +93,7 @@ pub fn view(state: &LoginState) -> Element<'static, VCGUIMessage> {
 
     if let (Some(repository_url), Some(email), Some(password)) = (&state.repository_url, &state.email, &state.password) {
         if let Ok(repository_url) = Url::parse(&repository_url) {
-            login_button = login_button.on_press(VCGUIMessage::Login(LoginMessage::LoginButtonPressed {
+            login_button = login_button.on_press(PVCSGUIMessage::Login(LoginMessage::LoginButtonPressed {
                 repository_url: repository_url.clone(), 
                 email: email.clone(),
                 password: password.clone(),

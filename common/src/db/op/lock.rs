@@ -2,7 +2,7 @@ use chrono::Utc;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{lock::{Lock, LockId, LockType}, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksId}, repository::RepositoryId}, vcerror::VCError};
+use crate::{db::{lock::{Lock, LockId, LockType}, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksId}, repository::RepositoryId}, pvcserror::PVCSError};
 
 use super::get_lock;
 
@@ -12,11 +12,11 @@ pub struct LockArgs {
     pub file_path: String,
 }
 
-pub fn lock(db: &Database, file_path: &String) -> Result<(), VCError> {
+pub fn lock(db: &Database, file_path: &String) -> Result<(), PVCSError> {
     let r = db.r_transaction()?;
 
     if let Some(_) = get_lock(&r, &RepositoryId::default(), &file_path)? {
-        return Err(VCError::LockError(format!("Lock already exists for file {}", &file_path)));
+        return Err(PVCSError::LockError(format!("Lock already exists for file {}", &file_path)));
     }
 
     let now = Utc::now();

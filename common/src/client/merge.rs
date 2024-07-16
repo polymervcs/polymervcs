@@ -1,15 +1,15 @@
 use native_db::Database;
 use reqwest::multipart::{Form, Part};
 
-use crate::{db::repository::Repository, localconfig::cookiestore::cookie_store, vcerror::VCError, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::repository::Repository, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
 
-pub async fn merge<'a>(name: String, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), VCError> {
+pub async fn merge<'a>(name: String, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), PVCSError> {
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
-        return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
+        return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
     
     let Some(repository) = db.r_transaction()?.get().primary::<Repository>(workspace.repository_id)? else {
-        return Err(VCError::FindError("Active workspace does not exist".to_owned()));
+        return Err(PVCSError::FindError("Active workspace does not exist".to_owned()));
     };
 
     let client = reqwest::Client::builder()
@@ -29,6 +29,6 @@ pub async fn merge<'a>(name: String, db: &Database<'a>, workspace_db: &Database<
 
     match res {
         Ok(_) => Ok(()),    
-        Err(err) => Err(VCError::ReqwestError(err)),
+        Err(err) => Err(PVCSError::ReqwestError(err)),
     }
 }

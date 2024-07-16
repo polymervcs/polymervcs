@@ -1,7 +1,7 @@
 use common::localconfig::{localconfig, serverconnection::ServerConnection};
 use iced::{alignment::Vertical, widget::{button, pick_list, row, text}, Command, Element};
 
-use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
 
 use super::createworkspace::CreateWorkspaceState;
 
@@ -18,7 +18,7 @@ pub struct ServerConnectionsState {
     pub selected: Option<ServerConnection>,
 }
 
-pub fn update(create_workspace_state: CreateWorkspaceState, msg: ServerConnectionMessage) -> (CreateWorkspaceState, Command<VCGUIMessage>) {
+pub fn update(create_workspace_state: CreateWorkspaceState, msg: ServerConnectionMessage) -> (CreateWorkspaceState, Command<PVCSGUIMessage>) {
     let mut create_workspace_state = create_workspace_state.clone();
     match msg {
         ServerConnectionMessage::Selected(server_connection) => {
@@ -43,20 +43,20 @@ pub fn update(create_workspace_state: CreateWorkspaceState, msg: ServerConnectio
     (create_workspace_state, Command::none())
 }
 
-pub fn view(state: &ServerConnectionsState) -> Element<'static, VCGUIMessage> {
+pub fn view(state: &ServerConnectionsState) -> Element<'static, PVCSGUIMessage> {
     let list: Element<_> = pick_list(
         state.selections.clone(), 
         state.selected.clone(),
-        |selected| VCGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Selected(selected)))
+        |selected| PVCSGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Selected(selected)))
     .placeholder("Servers")
     .into();
 
     row![
         list,
         button(text("+").vertical_alignment(Vertical::Center))
-            .on_press(VCGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Added)),
+            .on_press(PVCSGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Added)),
         button(text("-").vertical_alignment(Vertical::Center))
-            .on_press_maybe(state.selected.as_ref().map(|server_connection| VCGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Removed(server_connection.clone())))),
+            .on_press_maybe(state.selected.as_ref().map(|server_connection| PVCSGUIMessage::ServerConnectionMessage(ServerConnectionMessage::Removed(server_connection.clone())))),
     ]
     .padding(10)
     .into()

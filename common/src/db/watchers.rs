@@ -2,11 +2,11 @@
 use chrono::{DateTime, Utc};
 use tokio::{spawn, sync::mpsc::{self, Receiver, Sender}, task::spawn_blocking};
 
-use crate::vcerror::VCError;
+use crate::pvcserror::PVCSError;
 
 use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::ancestries::Ancestries, metadata::{self, Metadata, MetadataId}, onetomany::{branchparents::BranchParents, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks}, repository::Repository, user::User, wrapper::DatabaseWrapper};
 
-pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), VCError> {
+pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), PVCSError> {
     let (tx, rx) = mpsc::channel::<DateTime<Utc>>(16);
     spawn(update_time(db.clone(), rx));  
 
@@ -30,7 +30,7 @@ pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), VCError> {
     Ok(())
 }
 
-async fn update_time(db: DatabaseWrapper, mut rx: Receiver<DateTime<Utc>>) -> Result<(), VCError> {
+async fn update_time(db: DatabaseWrapper, mut rx: Receiver<DateTime<Utc>>) -> Result<(), PVCSError> {
     while let Some(update_time) = rx.recv().await {            
         let metadata = db.0.r_transaction()?.get().primary::<Metadata>(MetadataId::default())?.unwrap();
         if update_time > metadata.last_updated_time {
@@ -45,7 +45,7 @@ async fn update_time(db: DatabaseWrapper, mut rx: Receiver<DateTime<Utc>>) -> Re
     Ok(())
 }
 
-fn init_database_watcher<T>(db: DatabaseWrapper, tx: Sender<DateTime<Utc>>) -> Result<(), VCError> where T: native_db::ToInput {
+fn init_database_watcher<T>(db: DatabaseWrapper, tx: Sender<DateTime<Utc>>) -> Result<(), PVCSError> where T: native_db::ToInput {
     let (rx, _) = db.0.watch().scan().primary().all::<T>()?;
     spawn_blocking(move || {
         while let Some(_res) = rx.recv().ok() {

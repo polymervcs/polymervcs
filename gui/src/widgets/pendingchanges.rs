@@ -1,6 +1,6 @@
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input}, Command, Element};
 
-use crate::{vcguimessage::VCGUIMessage, views::workspace::WorkspaceMessage};
+use crate::{pvcsmessage::PVCSGUIMessage, views::workspace::WorkspaceMessage};
 
 #[derive(Debug, Clone)]
 pub enum PendingChangesMessage {
@@ -12,7 +12,7 @@ pub struct PendingChangesState {
     pub comment: String,
 }
 
-pub fn update(pending_changes_state: &PendingChangesState, msg: PendingChangesMessage) -> (PendingChangesState, Command<VCGUIMessage>) {
+pub fn update(pending_changes_state: &PendingChangesState, msg: PendingChangesMessage) -> (PendingChangesState, Command<PVCSGUIMessage>) {
     let mut pending_changes_state = pending_changes_state.clone();
 
     match msg {
@@ -24,15 +24,15 @@ pub fn update(pending_changes_state: &PendingChangesState, msg: PendingChangesMe
     (pending_changes_state, Command::none())
 }
 
-pub fn view(state: &PendingChangesState) -> Element<'static, VCGUIMessage> {
+pub fn view(state: &PendingChangesState) -> Element<'static, PVCSGUIMessage> {
     let refresh_button = button(text("Refresh").vertical_alignment(Vertical::Center))
-        .on_press(VCGUIMessage::Workspace(WorkspaceMessage::Refresh));
+        .on_press(PVCSGUIMessage::Workspace(WorkspaceMessage::Refresh));
     
     let commit_button = button(text("Commit").vertical_alignment(Vertical::Center))
-        .on_press(VCGUIMessage::Workspace(WorkspaceMessage::Commit));
+        .on_press(PVCSGUIMessage::Workspace(WorkspaceMessage::Commit));
 
     let comment_input: Element<_> = text_input("Comment", &state.comment)
-        .on_input(|name| VCGUIMessage::Workspace(WorkspaceMessage::PendingChanges(PendingChangesMessage::CommentChanged(name))))
+        .on_input(|name| PVCSGUIMessage::Workspace(WorkspaceMessage::PendingChanges(PendingChangesMessage::CommentChanged(name))))
         .into();
     
     column![

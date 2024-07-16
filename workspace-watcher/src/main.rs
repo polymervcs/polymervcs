@@ -3,13 +3,13 @@ mod command;
 mod watchers;
 
 use clap::Parser;
-use common::{ipc, localconfig::localconfig, vcerror::VCError};
+use common::{ipc, localconfig::localconfig, pvcserror::PVCSError};
 use notify::{event::ModifyKind, EventKind};
 use tokio::{join, task::JoinSet};
 use watchers::workspace;
 
 #[tokio::main]
-async fn main() -> Result<(), VCError> {
+async fn main() -> Result<(), PVCSError> {
     let cli = command::Cli::parse();
 
     if let Some(command) = cli.command {

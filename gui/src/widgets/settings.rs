@@ -1,7 +1,7 @@
 use iced::{widget::{container, text}, Element};
 
-use crate::vcguimessage::VCGUIMessage;
+use crate::pvcsmessage::PVCSGUIMessage;
 
-pub fn view() -> Element<'static, VCGUIMessage> {
+pub fn view() -> Element<'static, PVCSGUIMessage> {
     container(text("")).into()
 }

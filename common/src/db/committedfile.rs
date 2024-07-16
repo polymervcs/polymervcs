@@ -4,7 +4,7 @@ use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 
-use crate::vcerror::VCError;
+use crate::pvcserror::PVCSError;
 
 use super::{blob::{Blob, BlobId}, file::{File, FileEntry, FileId}};
 
@@ -24,13 +24,13 @@ impl File for CommittedFile {
         &self.file_id
     }
     
-    fn size(&self, path_buf: &PathBuf) -> Result<usize, VCError> {
+    fn size(&self, path_buf: &PathBuf) -> Result<usize, PVCSError> {
         match &self.entry { // FIXME: directory sizes
             FileEntry::File(blob_ids) => {
                 let mut size = 0usize;
                 for blob_id in blob_ids {
                     let Some(blob) = Blob::read(path_buf, blob_id) else {
-                        return Err(VCError::BlobError);
+                        return Err(PVCSError::BlobError);
                     };
                     size = size + blob.bytes.len();
                 }

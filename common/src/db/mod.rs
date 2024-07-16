@@ -32,7 +32,7 @@ use repository::Repository;
 
 use user::User;
 
-use crate::vcerror::VCError;
+use crate::pvcserror::PVCSError;
 
 use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancestries, AncestriesKey}};
 
@@ -62,7 +62,7 @@ pub static MODELS: Lazy<Models> = Lazy::new(|| {
     models
 });
 
-pub fn get_committed(r: &RTransaction, win_file_id: &FileId) -> Result<Option<(CommittedFile, Ancestries)>, VCError> {
+pub fn get_committed(r: &RTransaction, win_file_id: &FileId) -> Result<Option<(CommittedFile, Ancestries)>, PVCSError> {
     let Some(committed) = r.get().primary::<CommittedFile>(*win_file_id)? else {
         return Ok(None);
     };
@@ -74,7 +74,7 @@ pub fn get_committed(r: &RTransaction, win_file_id: &FileId) -> Result<Option<(C
     Ok(Some((committed, ancestry)))
 } 
 
-pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str, working_commit_id: &CommitId) -> Result<Option<(CommittedFile, Ancestries)>, VCError> {
+pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str, working_commit_id: &CommitId) -> Result<Option<(CommittedFile, Ancestries)>, PVCSError> {
     let Some(working_commit) = r.get().primary::<Commit>(working_commit_id)? else {
         return Ok(None)
     };
@@ -109,11 +109,11 @@ pub fn file_name(full_path: &str) -> &str {
     full_path.split_at(index + 1).1
 }
 
-pub fn to_bytes(blob_ids: &Vec<BlobId>, blob_path: &PathBuf) -> Result<BytesMut, VCError> {
+pub fn to_bytes(blob_ids: &Vec<BlobId>, blob_path: &PathBuf) -> Result<BytesMut, PVCSError> {
     let mut bytes = BytesMut::new();
     for blob_id in blob_ids {
         let Some(blob) = Blob::read(blob_path, blob_id) else {
-            return Err(VCError::BlobError);
+            return Err(PVCSError::BlobError);
         };
         bytes.put(blob.bytes)
     }

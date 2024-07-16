@@ -4,13 +4,13 @@ use chrono::{DateTime, Utc};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, Database};
 
-use crate::{db::{commit::Commit, file::FileId}, vcerror::VCError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}}};
+use crate::{db::{commit::Commit, file::FileId}, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}}};
 
-pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), VCError> {
+pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), PVCSError> {
     let now = Utc::now();
     
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
-        return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
+        return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
 
     let working_commit_time = match workspace.working_commit_id {
@@ -50,7 +50,7 @@ pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), VCE
         },
     }
 
-    pending_children.remove(&PathBuf::from("vc.db"));
+    pending_children.remove(&PathBuf::from("pvcs.db"));
     pending_children.remove(&PathBuf::from("workspace.db"));
     let mut pending_children = pending_children.into_iter().collect::<Vec<_>>();
     pending_children.sort_unstable();
@@ -62,7 +62,7 @@ pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), VCE
     Ok(())
 }
 
-fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime<Utc>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), VCError> {
+fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime<Utc>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), PVCSError> {
     for path in fs::read_dir(current_path)? {
         let path = path?.path();
         let meta = fs::metadata(&path)?;
@@ -83,7 +83,7 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
     Ok(())
 }
 
-fn collect_all_children(set: &mut HashSet::<PathBuf>, full_path: &PathBuf) -> Result<(), VCError> {
+fn collect_all_children(set: &mut HashSet::<PathBuf>, full_path: &PathBuf) -> Result<(), PVCSError> {
     for child_full_path in fs::read_dir(&full_path)? {
         
         let child_full_path = child_full_path?.path();
@@ -112,7 +112,7 @@ fn collect_pending_parents(set: &mut HashSet::<PathBuf>, root_path: &PathBuf, fu
     set.insert(relative_path);
 }
 
-fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: DateTime<Utc>) -> Result<(), VCError> {
+fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: DateTime<Utc>) -> Result<(), PVCSError> {
     for relative_path in sorted_paths {
         match rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::path, relative_path.to_str())? {
             Some(working_ancestry) => {

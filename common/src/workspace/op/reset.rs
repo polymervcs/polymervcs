@@ -1,9 +1,9 @@
 use chrono::{DateTime, Utc};
 use native_db::transaction::RwTransaction;
 
-use crate::{db::file::FileId, vcerror::VCError, workspace::manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}};
+use crate::{db::file::FileId, pvcserror::PVCSError, workspace::manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}};
 
-pub fn reset(rw: &RwTransaction, now: DateTime<Utc>) -> Result<FileId, VCError> {
+pub fn reset(rw: &RwTransaction, now: DateTime<Utc>) -> Result<FileId, PVCSError> {
     let working_ancestries = rw.scan().primary::<WorkingAncestries>()?.all().collect::<Vec<_>>();
 
     for working_ancestry in working_ancestries {

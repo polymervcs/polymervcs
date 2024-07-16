@@ -1,8 +1,8 @@
 use url::Url;
 
-use crate::{localconfig::cookiestore::{cookie_store, save_cookies}, vcerror::VCError};
+use crate::{localconfig::cookiestore::{cookie_store, save_cookies}, pvcserror::PVCSError};
 
-pub async fn logout(repo_url: &Url) -> Result<(), VCError> {
+pub async fn logout(repo_url: &Url) -> Result<(), PVCSError> {
     let cookie_store = cookie_store();
     let client = reqwest::Client::builder()
         .cookie_provider(cookie_store.clone())
@@ -19,6 +19,6 @@ pub async fn logout(repo_url: &Url) -> Result<(), VCError> {
 
     match res.error_for_status() {
         Ok(_) => Ok(()),
-        Err(err) => Err(VCError::ReqwestError(err))
+        Err(err) => Err(PVCSError::ReqwestError(err))
     }
 }

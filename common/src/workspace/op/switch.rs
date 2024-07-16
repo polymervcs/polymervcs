@@ -1,17 +1,17 @@
 use chrono::Utc;
 use native_db::Database;
 
-use crate::{db::op::{get_branch, get_latest_commit}, vcerror::VCError, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::op::{get_branch, get_latest_commit}, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
 
 use super::reset::reset;
 
-pub async fn switch<'a>(db: &Database<'a>, workspace_db: &Database<'a>, branch_name: &String) -> Result<(), VCError>{
+pub async fn switch<'a>(db: &Database<'a>, workspace_db: &Database<'a>, branch_name: &String) -> Result<(), PVCSError>{
     let Some(switch_branch) = get_branch(&db.r_transaction()?, &branch_name)? else {
-        return Err(VCError::SwitchError(format!("Branch {} not found", &branch_name)));
+        return Err(PVCSError::SwitchError(format!("Branch {} not found", &branch_name)));
     };
 
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())? else {
-        return Err(VCError::SwitchError("workspace not found".to_owned()));
+        return Err(PVCSError::SwitchError("workspace not found".to_owned()));
     };
 
     let mut new_workspace = workspace.clone();

@@ -3,7 +3,7 @@ use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, Rela
 use iced_aw::modal;
 use native_dialog::FileDialog;
 
-use crate::{vcguimessage::VCGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
 
 use super::workspace::{WorkspaceModal, WorkspaceState};
 
@@ -28,7 +28,7 @@ pub struct HomeState {
     pub create_workspace_state: CreateWorkspaceState,
 }
 
-pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<VCGUIMessage> {
+pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<PVCSGUIMessage> {
     let View::Home(home_state) = &vcgui.active_view else {
         return Command::none();
     };
@@ -71,14 +71,14 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<VCGUIMessage> {
     Command::none()
 }
 
-pub fn view(state: &HomeState) -> Element<'static, VCGUIMessage> {
+pub fn view(state: &HomeState) -> Element<'static, PVCSGUIMessage> {
     let open_workspace_button = button(text("Open Workspace")
         .vertical_alignment(Vertical::Center),
-    ).on_press(VCGUIMessage::Home(HomeMessage::OpenWorkspace));
+    ).on_press(PVCSGUIMessage::Home(HomeMessage::OpenWorkspace));
 
     let mut create_workspace_button = button(text("Create Workspace").vertical_alignment(Vertical::Center));
     if state.server_connections_state.selected.is_some() {
-        create_workspace_button = create_workspace_button.on_press(VCGUIMessage::Home(HomeMessage::SetModal(HomeModal::CreateNewWorkspace)));
+        create_workspace_button = create_workspace_button.on_press(PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::CreateNewWorkspace)));
     }
 
     let underlay: Element<_> = column![
@@ -98,8 +98,8 @@ pub fn view(state: &HomeState) -> Element<'static, VCGUIMessage> {
     };
 
     modal(underlay, overlay)
-        .backdrop(VCGUIMessage::Home(HomeMessage::SetModal(HomeModal::None)))
-        .on_esc(VCGUIMessage::Home(HomeMessage::SetModal(HomeModal::None)))
+        .backdrop(PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::None)))
+        .on_esc(PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::None)))
         .align_y(Vertical::Center)
         .into()
 }

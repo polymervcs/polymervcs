@@ -6,15 +6,15 @@ use fastcdc::v2020::StreamCDC;
 use native_db::{Database, ToInput};
 use reqwest::multipart::Part;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, repository::Repository}, localconfig::cookiestore::cookie_store, vcerror::VCError, workspace::{manytomany::workingancestries::WorkingAncestries, workspace::{Workspace, WorkspaceId}}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, repository::Repository}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn commit<'a>(message: String, working_dir: &PathBuf, blob_path: &PathBuf, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), VCError> {
+pub async fn commit<'a>(message: String, working_dir: &PathBuf, blob_path: &PathBuf, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), PVCSError> {
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
-        return Err(VCError::CommitError("Active workspace does not exist".to_owned()));
+        return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
     
     let Some(repository) = db.r_transaction()?.get().primary::<Repository>(workspace.repository_id)? else {
-        return Err(VCError::FindError("Active workspace does not exist".to_owned()));
+        return Err(PVCSError::FindError("Active workspace does not exist".to_owned()));
     };
 
     let mut new_files = vec![];
@@ -97,7 +97,7 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, blob_path: &Path
 
     match res {
         Ok(_) => Ok(()),    
-        Err(err) => Err(VCError::ReqwestError(err)),
+        Err(err) => Err(PVCSError::ReqwestError(err)),
     }
 }
 

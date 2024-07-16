@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::{localconfig::cookiestore::cookie_store, vcerror::VCError};
+use crate::{localconfig::cookiestore::cookie_store, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct RegisterArgs {
@@ -9,7 +9,7 @@ pub struct RegisterArgs {
     pub password: String,
 }
 
-pub async fn register(register_args: RegisterArgs, repo_url: &Url) -> Result<(), VCError> {
+pub async fn register(register_args: RegisterArgs, repo_url: &Url) -> Result<(), PVCSError> {
     let client = reqwest::Client::builder()
         .cookie_provider(cookie_store())
         .build()?;
@@ -28,6 +28,6 @@ pub async fn register(register_args: RegisterArgs, repo_url: &Url) -> Result<(),
             Ok(())
         }
         ,
-        Err(err) => Err(VCError::ReqwestError(err))
+        Err(err) => Err(PVCSError::ReqwestError(err))
     }
 }

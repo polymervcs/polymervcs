@@ -1,7 +1,7 @@
 use std::env;
 
 use clap::{Parser, Subcommand};
-use common::vcerror::VCError;
+use common::pvcserror::PVCSError;
 use service_manager::*;
 
 #[derive(Parser)]
@@ -19,7 +19,7 @@ pub enum Command {
     Stop,
 }
 
-pub fn run(command: &Command) -> Result<(), VCError>  {
+pub fn run(command: &Command) -> Result<(), PVCSError>  {
     let manager = <dyn ServiceManager>::native()
         .expect("Failed to detect service management platform");
 

@@ -1,7 +1,7 @@
 use native_db::Database;
 
-use crate::vcerror::VCError;
+use crate::pvcserror::PVCSError;
 
-pub fn create_defaults(_: &Database) -> Result<(), VCError> {
+pub fn create_defaults(_: &Database) -> Result<(), PVCSError> {
     Ok(())
 }

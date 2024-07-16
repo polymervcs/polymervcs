@@ -4,7 +4,7 @@ use axum_typed_multipart::TryFromMultipart;
 use native_db::{transaction::RTransaction, Database};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, commit::{Commit, CommitId}, committedfile::{CommittedFile, CommittedFileKey}, file::{File, FileEntry, FileId}, manytomany::ancestries::{Ancestries, AncestriesKey}, repository::RepositoryId, to_bytes}, vcerror::VCError};
+use crate::{db::{branch::Branch, commit::{Commit, CommitId}, committedfile::{CommittedFile, CommittedFileKey}, file::{File, FileEntry, FileId}, manytomany::ancestries::{Ancestries, AncestriesKey}, repository::RepositoryId, to_bytes}, pvcserror::PVCSError};
 
 use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_commit, get_parent_commit};
 
@@ -14,33 +14,33 @@ pub struct MergeArgs {
     pub branch_name: String,
 }
 
-pub fn merge(db: &Database, blob_path: &PathBuf, from_commit_id: &CommitId, to_branch_name: &String) -> Result<(), VCError> {
+pub fn merge(db: &Database, blob_path: &PathBuf, from_commit_id: &CommitId, to_branch_name: &String) -> Result<(), PVCSError> {
     let r = db.r_transaction()?;
 
     let Some(from_commit) = r.get().primary::<Commit>(from_commit_id)? else {
-        return Err(VCError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
+        return Err(PVCSError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
     };
 
     let Some(from_branch) = get_commit_branch(&r, &from_commit_id)? else {
-        return Err(VCError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
+        return Err(PVCSError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
     };
 
     let Some(from_branch_parent_commit) = get_parent_commit(&r, &from_branch.branch_id)? else {
-        return Err(VCError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
+        return Err(PVCSError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
     };
 
     let Some(to_branch) = get_branch(&r, &to_branch_name)? else {
-        return Err(VCError::FindError(format!("Branch named {} does not exist", to_branch_name)));
+        return Err(PVCSError::FindError(format!("Branch named {} does not exist", to_branch_name)));
     };
 
     let Some(to_branch_latest_commit) = get_latest_commit(&r, &to_branch)? else {
-        return Err(VCError::FindError(format!("Branch named {} does not exist", to_branch_name)));
+        return Err(PVCSError::FindError(format!("Branch named {} does not exist", to_branch_name)));
     };
 
     // Find conflicting files
     // Start at the roots of the from, to, and common-ancestor commits and recursively work down
 
-    find_possible_conflics(&r,&from_commit.root_file_id, &from_branch_parent_commit.root_file_id, &to_branch_latest_commit.root_file_id);
+    find_possible_conflics(&r,&from_commit.root_file_id, &from_branch_parent_commit.root_file_id, &to_branch_latest_commit.root_file_id)?;
 
     
     
@@ -70,7 +70,7 @@ pub fn merge(db: &Database, blob_path: &PathBuf, from_commit_id: &CommitId, to_b
     Ok(())
 }
 
-fn find_possible_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId) -> Result<(), VCError> {
+fn find_possible_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId) -> Result<(), PVCSError> {
     let mut from_file_entries = HashMap::new();
     get_all_file_entries(r, &mut from_file_entries, from)?;
     

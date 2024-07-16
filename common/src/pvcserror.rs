@@ -1,7 +1,7 @@
 use thiserror::Error;
 
 #[derive(Debug, Error)]
-pub enum VCError {
+pub enum PVCSError {
     #[error("Blob Error")]
     BlobError,
     #[error("DB Error")]

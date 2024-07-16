@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 use futures_util::stream::Stream;
 
-use crate::vcerror::VCError;
+use crate::pvcserror::PVCSError;
 
 use super::blob::BlobId;
 
@@ -54,5 +54,5 @@ pub enum FileEntry {
 
 pub trait File {
     fn file_id(&self) -> &FileId;
-    fn size(&self, blob_path: &PathBuf) -> Result<usize, VCError>;
+    fn size(&self, blob_path: &PathBuf) -> Result<usize, PVCSError>;
 }

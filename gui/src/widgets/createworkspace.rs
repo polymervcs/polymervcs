@@ -4,7 +4,7 @@ use common::{client::createworkspace::{create_workspace, CreateWorkspaceArgs}, l
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Command, Element, Length};
 use native_dialog::FileDialog;
 
-use crate::{vcguimessage::VCGUIMessage, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
 
 #[derive(Debug, Clone)]
 pub enum CreateWorkspaceMessage {
@@ -29,7 +29,7 @@ pub enum CreateWorkspaceView {
     Success,
 }
 
-pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<VCGUIMessage> {
+pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<PVCSGUIMessage> {
     let View::Home(home_state) = &vcgui.active_view else {
         return Command::none();
     }; 
@@ -61,12 +61,12 @@ pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<VCGUIMe
                 if let Err(err) = create_workspace(CreateWorkspaceArgs { dir, name, repo_url, }).await {
                     eprintln!("{:?}", err);
                 } 
-            }, |_| VCGUIMessage::None)
+            }, |_| PVCSGUIMessage::None)
         },
     }
 }
 
-pub fn view(state: &CreateWorkspaceState) -> Element<'static, VCGUIMessage> {
+pub fn view(state: &CreateWorkspaceState) -> Element<'static, PVCSGUIMessage> {
     let repository_url = match &state.server_connection {
         Some(server_connection) => server_connection.server_url.to_string(),
         None => "".to_owned(),
@@ -74,7 +74,7 @@ pub fn view(state: &CreateWorkspaceState) -> Element<'static, VCGUIMessage> {
     let repository_url_text = text(repository_url);
     
     let name_input: Element<_> = text_input("Workspace Name", state.name.as_ref().unwrap_or(&"".to_owned()))
-        .on_input(|name| VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::NameChange(name)))
+        .on_input(|name| PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::NameChange(name)))
         .into();
 
     let path_text = text(state.dir.as_ref().unwrap_or(&PathBuf::new()).to_str().unwrap())
@@ -84,10 +84,10 @@ pub fn view(state: &CreateWorkspaceState) -> Element<'static, VCGUIMessage> {
         text("Choose Workspace Directory")
             .vertical_alignment(Vertical::Center),
     )
-    .on_press(VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::PathButtonPressed));
+    .on_press(PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::PathButtonPressed));
 
     let create_button_msg = if state.name.is_some() && state.dir.is_some() {
-        Some(VCGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Create))
+        Some(PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Create))
     } else {
         None
     };

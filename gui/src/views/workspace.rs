@@ -4,7 +4,7 @@ use common::{localconfig::localconfig, workspace::op::refreshpending::refresh_pe
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
-use crate::{vcguimessage::VCGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, serverconnections::ServerConnectionsState, settings}, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, login::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, serverconnections::ServerConnectionsState, settings}, View, VCGUI};
 
 use super::home::{HomeModal, HomeState};
 
@@ -43,7 +43,7 @@ pub struct WorkspaceState {
     pub branches_state: BranchesState,
 }
 
-pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage> {
+pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<PVCSGUIMessage> {
     let View::Workspace(workspace_state) = &vcgui.active_view else {
         return Command::none();
     };
@@ -110,7 +110,7 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage>
         WorkspaceMessage::Refresh => {
             Command::perform(async move {
                 
-            }, |_| VCGUIMessage::None)
+            }, |_| PVCSGUIMessage::None)
         },
         WorkspaceMessage::Commit => {
             Command::none()
@@ -118,22 +118,22 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<VCGUIMessage>
     }
 }
 
-pub fn view(state: &WorkspaceState) -> Element<'static, VCGUIMessage> {
+pub fn view(state: &WorkspaceState) -> Element<'static, PVCSGUIMessage> {
     let home_container: Element<_> = column![
         button(
             text("Close Workspace")
             .horizontal_alignment(Horizontal::Center)
         )
-        .on_press(VCGUIMessage::Workspace(WorkspaceMessage::Close)),
+        .on_press(PVCSGUIMessage::Workspace(WorkspaceMessage::Close)),
     ]
     .width(Length::Fill)
     .height(Length::Fill)
     .into();
 
-    let underlay: Element<_> = Tabs::new(|tab_id| VCGUIMessage::Workspace(WorkspaceMessage::OpenTab(tab_id)))
+    let underlay: Element<_> = Tabs::new(|tab_id| PVCSGUIMessage::Workspace(WorkspaceMessage::OpenTab(tab_id)))
         .tab_icon_position(iced_aw::tabs::Position::Bottom)
         .tab_bar_position(iced_aw::TabBarPosition::Top)
-        .on_close(|_| VCGUIMessage::Workspace(WorkspaceMessage::CloseTab))
+        .on_close(|_| PVCSGUIMessage::Workspace(WorkspaceMessage::CloseTab))
         .push(WorkspaceTabId::Home, TabLabel::Text("Home".to_owned()), home_container)
         .push(WorkspaceTabId::PendingChanges, TabLabel::Text("Pending Changes".to_owned()), pendingchanges::view(&state.pending_changes_state))
         .push(WorkspaceTabId::Branch, TabLabel::Text("Branches".to_owned()), branches::view(&state.branches_state))
@@ -148,8 +148,8 @@ pub fn view(state: &WorkspaceState) -> Element<'static, VCGUIMessage> {
     };
 
     modal(underlay, overlay)
-        .backdrop(VCGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
-        .on_esc(VCGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
+        .backdrop(PVCSGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
+        .on_esc(PVCSGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
         .align_y(Vertical::Center)
         .into()
 }

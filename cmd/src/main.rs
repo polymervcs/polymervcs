@@ -5,23 +5,23 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, merge::merge, register::{register, RegisterArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, MODELS}, open, vcerror::VCError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch, updatedb::update_db}, WORKSPACE_MODELS}};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, merge::merge, register::{register, RegisterArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, MODELS}, open, pvcserror::PVCSError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch, updatedb::update_db}, WORKSPACE_MODELS}};
 use find::FindCommands;
 
 #[tokio::main]
-async fn main() -> Result<(), VCError> {
+async fn main() -> Result<(), PVCSError> {
     let cli = command::Cli::parse();
 
     if let Some(command) = cli.command {
         run_command(&command).await
     } else {
-        Err(VCError::CommitError("No Commands Run!".to_owned()))
+        Err(PVCSError::CommitError("No Commands Run!".to_owned()))
     }
 }
 
-async fn run_command(command: &Command) -> Result<(), VCError> {
+async fn run_command(command: &Command) -> Result<(), PVCSError> {
     let current_dir = env::current_dir()?;
-    let db_path = current_dir.join("vc.db");
+    let db_path = current_dir.join("pvcs.db");
     let workspace_path = current_dir.join("workspace.db");
     let blob_path = current_dir.join("blobs");
     

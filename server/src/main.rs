@@ -28,8 +28,8 @@ static DATABASE: OnceCell<DatabaseInner> = OnceCell::new();
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let command = Cli::parse();
 
-    let auth_path = std::env::current_dir().unwrap().join("vcauth.db");
-    let db_path = std::env::current_dir().unwrap().join("vc.db");
+    let auth_path = std::env::current_dir().unwrap().join("pvcsauth.db");
+    let db_path = std::env::current_dir().unwrap().join("pvcs.db");
 
     let blob_path = std::env::current_dir()?.join("blobs");
     

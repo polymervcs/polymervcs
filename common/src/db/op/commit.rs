@@ -5,7 +5,7 @@ use bytes::Bytes;
 use chrono::Utc;
 use native_db::Database;
 
-use crate::{db::{branch::BranchId, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestries::Ancestries, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}}, vcerror::VCError};
+use crate::{db::{branch::BranchId, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestries::Ancestries, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
 
 #[derive(Debug, TryFromMultipart)]
 pub struct CommitArgs {
@@ -18,7 +18,7 @@ pub struct CommitArgs {
     pub new_ancestries: Vec<Ancestries>,
 }
 
-pub fn commit(db: &Database, blob_path: &PathBuf, args: CommitArgs) -> Result<(), VCError> {
+pub fn commit(db: &Database, blob_path: &PathBuf, args: CommitArgs) -> Result<(), PVCSError> {
     let r = db.r_transaction()?;
 
     let blob_size = r.get().primary::<Repository>(RepositoryId::default())?.unwrap().blob_size;

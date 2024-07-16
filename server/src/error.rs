@@ -8,6 +8,8 @@ pub enum Error {
     DBError(#[from] native_db::db_type::Error),
     #[error(transparent)]
     IOError(#[from] std::io::Error),
+    #[error("Find Error")]
+    FindError(String),
     #[error("User already exists credentials")]
     UserAlreadyExistsError,
     #[error("wrong credentials")]
@@ -26,6 +28,7 @@ impl IntoResponse for Error {
         let (status, message) = match self {
             Error::DBError(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
             Error::IOError(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()),
+            Error::FindError(err) => (StatusCode::NOT_FOUND, err.to_string()),
             Error::UserAlreadyExistsError => (StatusCode::CONFLICT, "user aleady exists".to_owned()),
             Error::WrongCredentialsError => (StatusCode::FORBIDDEN, "incorrect credentials".to_owned()),
             Error::PasswordError => (StatusCode::INTERNAL_SERVER_ERROR, "password could not be processed".to_owned()),

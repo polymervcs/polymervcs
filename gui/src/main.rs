@@ -1,5 +1,5 @@
 mod ipc;
-mod vcguimessage;
+mod pvcsmessage;
 
 mod views;
 mod widgets;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig};
 
 use iced::{executor, font, widget::scrollable::{self, RelativeOffset}, Application, Command, Element, Settings, Subscription, Theme};
-use vcguimessage::VCGUIMessage;
+use pvcsmessage::PVCSGUIMessage;
 use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
 use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}};
 
@@ -31,12 +31,12 @@ struct VCGUI {
 }
 
 impl Application for VCGUI {
-    type Message = VCGUIMessage;
+    type Message = PVCSGUIMessage;
     type Theme = Theme;
     type Executor = executor::Default;
     type Flags = ();
 
-    fn new(_: Self::Flags) -> (Self, Command<VCGUIMessage>) {
+    fn new(_: Self::Flags) -> (Self, Command<PVCSGUIMessage>) {
         let config = localconfig::read(&localconfig::path()).unwrap();
         
         let active_view = match config.last_opened_workspace {
@@ -77,17 +77,17 @@ impl Application for VCGUI {
                 ipc_tx: None,
                 active_view,
             },  
-            font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(VCGUIMessage::IconFontLoaded),
+            font::load(iced_aw::BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),
         )
     }
 
     fn title(&self) -> String { "VCGUI".to_owned() }
 
-    fn update(&mut self, msg: VCGUIMessage) -> Command<VCGUIMessage> {
+    fn update(&mut self, msg: PVCSGUIMessage) -> Command<PVCSGUIMessage> {
         match msg {
-            VCGUIMessage::None => Command::none(),
-            VCGUIMessage::IconFontLoaded(_) => Command::none(),
-            VCGUIMessage::IPCEvent(evt) => {
+            PVCSGUIMessage::None => Command::none(),
+            PVCSGUIMessage::IconFontLoaded(_) => Command::none(),
+            PVCSGUIMessage::IPCEvent(evt) => {
                 match evt {
                     ipc::IPCEvent::Connected(ipc_tx) => {
                         self.ipc_tx = Some(ipc_tx);
@@ -98,7 +98,7 @@ impl Application for VCGUI {
                 }
                 Command::none()
             }
-            VCGUIMessage::ServerConnectionMessage(msg) =>{
+            PVCSGUIMessage::ServerConnectionMessage(msg) =>{
                 let View::Home(home_state) = &self.active_view else {
                     return Command::none();
                 };
@@ -110,15 +110,15 @@ impl Application for VCGUI {
 
                 command
             },
-            VCGUIMessage::Home(msg) => home::update(self, msg),
-            VCGUIMessage::CreateWorkspace(msg) => createworkspace::update(self, msg),
-            VCGUIMessage::Login(msg) => login::update(self, msg),
-            VCGUIMessage::Workspace(msg) => workspace::update(self, msg),
+            PVCSGUIMessage::Home(msg) => home::update(self, msg),
+            PVCSGUIMessage::CreateWorkspace(msg) => createworkspace::update(self, msg),
+            PVCSGUIMessage::Login(msg) => login::update(self, msg),
+            PVCSGUIMessage::Workspace(msg) => workspace::update(self, msg),
         }   
     }
 
     fn subscription(&self) -> Subscription<Self::Message> {
-        ipc::subscription().map(VCGUIMessage::IPCEvent)
+        ipc::subscription().map(PVCSGUIMessage::IPCEvent)
     }
 
     fn view(&self) -> Element<Self::Message> {

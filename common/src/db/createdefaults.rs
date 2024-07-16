@@ -1,11 +1,11 @@
 use chrono::Utc;
 use native_db::Database;
 
-use crate::vcerror::VCError;
+use crate::pvcserror::PVCSError;
 
 use super::{blobsize::BlobSize, branch::{Branch, BranchId}, metadata::{Metadata, MetadataId}, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesId}, repository::{Repository, RepositoryId}};
 
-pub fn create_defaults(db: &Database) -> Result<(), VCError> {
+pub fn create_defaults(db: &Database) -> Result<(), PVCSError> {
     let now = Utc::now();
 
     if let None = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default())? {

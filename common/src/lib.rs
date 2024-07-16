@@ -1,4 +1,4 @@
-pub mod vcerror;
+pub mod pvcserror;
 
 pub mod client;
 pub mod db;
@@ -10,17 +10,17 @@ use std::{fs, io, path::PathBuf};
 
 use native_db::{Builder, Database, Models};
 
-use crate::vcerror::VCError;
+use crate::pvcserror::PVCSError;
 
-pub fn open<'a, F>(db_path: &PathBuf, models: &'a Models, create_defaults: F) -> Result<Database<'a>, VCError> 
-    where F: FnOnce(&Database<'a>) -> Result<(), VCError> {
+pub fn open<'a, F>(db_path: &PathBuf, models: &'a Models, create_defaults: F) -> Result<Database<'a>, PVCSError> 
+    where F: FnOnce(&Database<'a>) -> Result<(), PVCSError> {
     let builder = Builder::new();
     if let Ok(db) = builder.open(&models, db_path) {
         return Ok(db)
     };
 
     let Some(parent) = db_path.parent() else {
-        return Err(VCError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, format!("Cannot create directory at {:?}", &db_path))));
+        return Err(PVCSError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, format!("Cannot create directory at {:?}", &db_path))));
     };
 
     fs::create_dir_all(parent)?;    
@@ -29,6 +29,6 @@ pub fn open<'a, F>(db_path: &PathBuf, models: &'a Models, create_defaults: F) ->
             create_defaults(&db)?;
             Ok(db)
         },
-        Err(err) => return Err(VCError::DBError(err)),
+        Err(err) => return Err(PVCSError::DBError(err)),
     }
 }

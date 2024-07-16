@@ -7,6 +7,24 @@
         {
             "type": "lldb",
             "request": "launch",
+            "name": "Debug Server",
+            "cargo": {
+                "args": [
+                    "build",
+                    "--bin=server",
+                    "--package=server"
+                ],
+                "filter": {
+                    "name": "server",
+                    "kind": "bin"
+                }
+            },
+            "args": [],
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "type": "lldb",
+            "request": "launch",
             "name": "Debug CMD",
             "cargo": {
                 "args": [
@@ -19,8 +37,8 @@
                     "kind": "bin"
                 }
             },
-            "args": [],
-            "cwd": "${workspaceFolder}"
+            "args": ["find", "branches"],
+            "cwd": "${workspaceFolder}/workspace/testing"
         },
         {
             "type": "lldb",
@@ -43,16 +61,16 @@
         {
             "type": "lldb",
             "request": "launch",
-            "name": "Debug unit tests in executable 'version-control'",
+            "name": "Debug unit test",
             "cargo": {
                 "args": [
                     "test",
                     "--no-run",
-                    "--bin=version-control",
-                    "--package=version-control"
+                    "--bin=polymervcs",
+                    "--package=polymervcs"
                 ],
                 "filter": {
-                    "name": "version-control",
+                    "name": "polymervcs",
                     "kind": "bin"
                 }
             },
