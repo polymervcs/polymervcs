@@ -84,7 +84,7 @@ pub fn get_lock(r: &RTransaction, repository_id: &RepositoryId, file_path: &Stri
     )
 }
 
-pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String, Vec<BlobId>>, root_file_id: &FileId) -> Result<(), PVCSError> {
+pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String, CommittedFile>, root_file_id: &FileId) -> Result<(), PVCSError> {
     let ancestries_scan = r.scan().secondary::<Ancestries>(AncestriesKey::parent_file_id)?;
     let ancestries = ancestries_scan
         .start_with(*root_file_id)
@@ -96,8 +96,8 @@ pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String,
         };
 
         match file.entry {
-            FileEntry::File(blob_list) => {
-                let _ = file_entries.insert(ancestry.path.clone(), blob_list);
+            FileEntry::File(_) => {
+                let _ = file_entries.insert(ancestry.path.clone(), file);
             },
             FileEntry::Directory => {
                  get_all_file_entries(r, file_entries, &file.file_id)?;

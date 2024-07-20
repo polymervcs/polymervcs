@@ -4,7 +4,7 @@ use axum_typed_multipart::TryFromMultipart;
 use native_db::{transaction::RTransaction, Database};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, commit::{Commit, CommitId}, committedfile::{CommittedFile, CommittedFileKey}, file::{File, FileEntry, FileId}, manytomany::ancestries::{Ancestries, AncestriesKey}, repository::RepositoryId, to_bytes}, pvcserror::PVCSError};
+use crate::{db::{blob::BlobId, branch::Branch, commit::{Commit, CommitId}, committedfile::{CommittedFile, CommittedFileKey}, file::{File, FileEntry, FileId}, manytomany::ancestries::{Ancestries, AncestriesKey}, repository::RepositoryId, to_bytes}, pvcserror::PVCSError};
 
 use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_commit, get_parent_commit};
 
@@ -12,6 +12,12 @@ use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_comm
 pub struct MergeArgs {
     pub repository_id: RepositoryId,
     pub branch_name: String,
+}
+
+pub struct MergeConflict {
+    pub from: FileId,
+    pub ancestor: FileId,
+    pub to: FileId,
 }
 
 pub fn merge(db: &Database, blob_path: &PathBuf, from_commit_id: &CommitId, to_branch_name: &String) -> Result<(), PVCSError> {
@@ -39,12 +45,10 @@ pub fn merge(db: &Database, blob_path: &PathBuf, from_commit_id: &CommitId, to_b
 
     // Find conflicting files
     // Start at the roots of the from, to, and common-ancestor commits and recursively work down
-
-    find_possible_conflics(&r,&from_commit.root_file_id, &from_branch_parent_commit.root_file_id, &to_branch_latest_commit.root_file_id)?;
-
-    
-    
-    //TODO: implement merge resolving
+    let conflicts = find_conflics(&r,&from_commit.root_file_id, &from_branch_parent_commit.root_file_id, &to_branch_latest_commit.root_file_id)?;
+    if conflicts.len() > 0 {
+        return Err(PVCSError::MergeError("Merge Conflicts Found".to_owned()));
+    };
     
     
     
@@ -70,7 +74,10 @@ pub fn merge(db: &Database, blob_path: &PathBuf, from_commit_id: &CommitId, to_b
     Ok(())
 }
 
-fn find_possible_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId) -> Result<(), PVCSError> {
+fn find_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId)
+-> Result<Vec<MergeConflict>, PVCSError> {
+    let mut conflicts  = vec![];
+    
     let mut from_file_entries = HashMap::new();
     get_all_file_entries(r, &mut from_file_entries, from)?;
     
@@ -80,34 +87,41 @@ fn find_possible_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to
     let mut to_file_entries = HashMap::new();
     get_all_file_entries(r, &mut to_file_entries, to)?;
 
-
-    for (from_path, from_blobs) in from_file_entries {
-        let Some(to_blobs) = to_file_entries.get(&from_path) else {
+    for (from_path, from_file) in from_file_entries {
+        let FileEntry::File(from_blobs) = &from_file.entry else {
+            continue;
+        };
+        
+        let Some(to_file) = to_file_entries.get(&from_path) else {
             continue;  
         };
 
-        if let Some(ancestor_blobs) = ancestor_file_entries.get(&from_path) {
-            if to_blobs == ancestor_blobs && to_blobs != &from_blobs {
-                //self.update_entry(merge_entry, &files_db)?;
-            }
+        let FileEntry::File(to_blobs) = &to_file.entry else {
+            continue;
+        };
 
+        if let Some(ancestor_file) = ancestor_file_entries.get(&from_path) {
+            let FileEntry::File(ancestor_blobs) = &ancestor_file.entry else {
+                continue;
+            };
+            
             // If all three are different, mark as conflict
-            if &from_blobs != ancestor_blobs && ancestor_blobs != to_blobs && to_blobs != &from_blobs {
-                // conflicts.push(MergeConflict {
-                //     lca_entry: lca_entry.to_owned(),
-                //     base_entry: to_blobs.to_owned(),
-                //     merge_entry: merge_entry.to_owned(),
-                // });
+            if from_blobs != ancestor_blobs && ancestor_blobs != to_blobs && to_blobs != from_blobs {
+                conflicts.push(MergeConflict {
+                    from: from_file.file_id,
+                    ancestor: ancestor_file.file_id,
+                    to: to_file.file_id,
+                });
             }
         // merge entry doesn't exist in LCA, so just check if it's different from base
-        } else if to_blobs != &from_blobs {
-            // conflicts.push(MergeConflict {
-            //     lca_entry: to_blobs.to_owned(),
-            //     base_entry: to_blobs.to_owned(),
-            //     merge_entry: merge_entry.to_owned(),
-            // });
+        } else if to_blobs != from_blobs {
+            conflicts.push(MergeConflict {
+                from: from_file.file_id,
+                ancestor: to_file.file_id,
+                to: to_file.file_id,
+            });
         }
     }
 
-    Ok(())
+    Ok(conflicts)
 }
