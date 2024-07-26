@@ -1,18 +1,17 @@
-use std::{path::PathBuf, process::{Child, Command}, thread::sleep, time::Duration};
+use std::{path::PathBuf, thread::sleep, time::Duration};
 
-use assert_cmd::prelude::*;
-use assert_fs::{fixture::PathChild, TempDir,};
+use assert_fs::{fixture::{ChildPath, PathChild}, TempDir,};
+use duct::{cmd, Handle};
 
 struct Server {
-    cmd: Child,
+    cmd: Handle,
 }
 
 impl Server {
     pub fn new(dir: &PathBuf, port: u16) -> Result<Self, Box<dyn std::error::Error>>{
-        let cmd = Command::cargo_bin("server")?
-            .current_dir(dir)
-            .arg("--port").arg(port.to_string())
-            .spawn()?;
+        let cmd = cmd!("server", "--port", port.to_string())
+            .dir(dir)
+            .start()?;
 
         Ok(Self { cmd, })
     }
@@ -24,36 +23,41 @@ impl Drop for Server {
     }
 }
 
-pub fn init_server_and_workspace<F>(func: F) -> Result<(), Box<dyn std::error::Error>> where F: FnOnce(&PathBuf, &String) -> Result<(), Box<dyn std::error::Error>> {    
+pub fn init_server_and_workspace<F>(func: F) -> Result<(), Box<dyn std::error::Error>> where F: FnOnce(&ChildPath, &String) -> Result<(), Box<dyn std::error::Error>> {    
     let workspace_name = "testing";
     let server_dir = TempDir::new()?;
     let workspace_dir = TempDir::new()?;  
 
-    let port = 3002u16;
+    let port = 3000u16;
     let email = "test@test.com";
     let password = "test";
+    let url = format!("http://127.0.0.1:{}", port.to_string());
 
+    println!("server_dir: {:#?}", server_dir.canonicalize().unwrap());
+    println!("workspace_dir: {:#?}", workspace_dir.canonicalize().unwrap());
+
+    println!("Creating Server");    
     let _server = Server::new(&server_dir.to_path_buf(), port)?; 
    
     sleep(Duration::from_secs(1));
+   
+    println!("Registering");    
+    cmd!("cmd", "register", &url, email, password)
+        .dir(&workspace_dir.path())
+        .run()?;
 
-    let url = format!("http://127.0.0.1:{}", port.to_string());
-    Command::cargo_bin("cmd")?
-        .current_dir(&workspace_dir)
-        .arg("register").arg(&url).arg(email).arg(password)
-        .assert().success();
+    println!("Logging In");    
+    cmd!("cmd", "login", &url, email, password)
+        .dir(&workspace_dir.path())
+        .run()?;
 
-    Command::cargo_bin("cmd")?
-        .current_dir(&workspace_dir)
-        .arg("login").arg(&url).arg(email).arg(password)
-        .assert().success();
+    println!("Creating Workspace");
+    cmd!("cmd", "create-workspace", &url, workspace_name)
+        .dir(&workspace_dir.path())
+        .run()?;
 
-    Command::cargo_bin("cmd")?
-        .current_dir(&workspace_dir)
-        .arg("create-workspace").arg(&url).arg("testing")
-        .assert().success();
-
-    func(&workspace_dir.child(workspace_name).to_path_buf(), &url)?;
+    println!("Running Test");
+    func(&workspace_dir.child(workspace_name), &url)?;
     
     Ok(())
 }

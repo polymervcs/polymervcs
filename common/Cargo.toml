@@ -7,7 +7,6 @@ edition = "2021"
 
 [dependencies]
 assert_fs = "1.1.1"
-assert_cmd = "2.0.14"
 argon2 = {version = "0.5.3" }
 atomic-take = "1.1.0"
 axum = { version = "0.7.5", features = ["macros"]}
@@ -44,3 +43,4 @@ tray-item = "0.10.0"
 url = { version = "2.5.2", features = ["serde"]}
 uuid = { version = "1.9.1", features = ["v7", "fast-rng", "serde"] }
 winapi = { version = "0.3", features = ["winuser"] }
+duct = "0.13.7"

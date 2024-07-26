@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, merge::merge, register::{register, RegisterArgs}}, db::{self, op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, MODELS}, open, pvcserror::PVCSError, workspace::{self, op::{refreshpending::refresh_pending, status::status, switch::switch, updatedb::update_db}, WORKSPACE_MODELS}};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, merge::merge, register::{register, RegisterArgs}}, db::op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch, updatedb::update_db}};
 use find::FindCommands;
 
 #[tokio::main]
