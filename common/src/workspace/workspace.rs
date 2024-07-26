@@ -7,6 +7,8 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::db::{branch::BranchId, commit::CommitId, file::FileId, repository::RepositoryId};
 
+use super::activemerge::ActiveMerge;
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct WorkspaceId(pub Uuid);
 
@@ -40,7 +42,7 @@ pub struct Workspace {
     pub repository_id: RepositoryId,
     pub working_branch_id: BranchId,
     pub working_commit_id: Option<CommitId>,
-    pub merge: Option<(BranchId, CommitId)>,
+    pub active_merge: Option<ActiveMerge>,
     pub root_file_id: FileId, 
 }
 

@@ -1,3 +1,4 @@
+pub mod activemerge;
 pub mod createdefaults;
 pub mod workspace;
 

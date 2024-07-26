@@ -104,7 +104,7 @@ async fn create_workspace_db(workspace_path: &PathBuf, repository_url: Url) -> R
         repository_id: RepositoryId::default(),
         working_branch_id: BranchId::default(),
         working_commit_id: None,
-        merge: None,
+        active_merge: None,
         root_file_id,
     })?;
     rw.commit()?;
