@@ -46,8 +46,8 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
                 Ok(())
             },
             FindCommands::Commits => { 
-                let (db, workspace_db) = update_db(&db_path, &workspace_path).await?;
-                for file_path in find_locks(&db, &workspace_db)? {
+                let (db, _) = update_db(&db_path, &workspace_path).await?;
+                for file_path in find_locks(&db)? {
                     println!("\t{}", file_path);
                 }
                 Ok(())

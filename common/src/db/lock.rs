@@ -36,6 +36,7 @@ impl ToKey for LockId {
 pub struct Lock {
     #[primary_key]
     pub lock_id: LockId,
+    #[secondary_key(unique)]
     pub file_path: String,
     pub lock_type: LockType,
     pub creation_time: DateTime<Utc>

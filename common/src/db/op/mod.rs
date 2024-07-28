@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use native_db::transaction::RTransaction;
 
 use crate::pvcserror::PVCSError;
-use super::{blob::BlobId, branch::{Branch, BranchId, BranchKey}, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, lock::Lock, manytomany::ancestries::{self, Ancestries, AncestriesKey}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey}, repositorylocks::{RepositoryLocks, RepositoryLocksKey}}, repository::RepositoryId};
+use super::{branch::{Branch, BranchId, BranchKey}, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, lock::{Lock, LockKey}, manytomany::ancestries::{Ancestries, AncestriesKey}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey}}, repository::RepositoryId};
 
 pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
     Ok(r.scan().secondary::<BranchParents>(BranchParentsKey::branch_id)?
@@ -73,14 +73,6 @@ pub fn get_latest_commit(r: &RTransaction, branch: &Branch) -> Result<Option<Com
         .start_with(&branch.branch_id)
         .filter_map(|bc| r.get().primary::<Commit>(bc.unwrap().commit_id).unwrap())
         .max_by_key(|c| c.creation_time)
-    )
-}
-
-pub fn get_lock(r: &RTransaction, repository_id: &RepositoryId, file_path: &String) -> Result<Option<Lock>, PVCSError> {
-    Ok(r.scan().secondary::<RepositoryLocks>(RepositoryLocksKey::repository_id)?
-        .start_with(*repository_id)
-        .filter_map(|rl| r.get().primary::<Lock>(rl.unwrap().lock_id).unwrap())
-        .find(|l| l.file_path == *file_path)
     )
 }
 

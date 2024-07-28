@@ -3,7 +3,7 @@ use native_db::Database;
 
 use crate::pvcserror::PVCSError;
 
-use super::{blobsize::BlobSize, branch::{Branch, BranchId}, metadata::{Metadata, MetadataId}, onetomany::repositorybranches::{RepositoryBranches, RepositoryBranchesId}, repository::{Repository, RepositoryId}};
+use super::{blobsize::BlobSize, branch::{Branch, BranchId}, repository::{Repository, RepositoryId}};
 
 pub fn create_defaults(db: &Database) -> Result<(), PVCSError> {
     let now = Utc::now();
@@ -15,6 +15,7 @@ pub fn create_defaults(db: &Database) -> Result<(), PVCSError> {
             name: "Repository".to_owned(),
             creation_time: now,
             blob_size: BlobSize { min: 128, average: 512, max: 2048 },
+            last_updated_time: now,
         })?;
         rw.commit()?;
     };
@@ -25,25 +26,6 @@ pub fn create_defaults(db: &Database) -> Result<(), PVCSError> {
             branch_id: BranchId::default(),
             name: "main".to_owned(),
             creation_time: now,
-        })?;
-        rw.commit()?;
-    }
-
-    if let None = db.r_transaction()?.get().primary::<RepositoryBranches>(RepositoryBranchesId::default())? {
-        let rw = db.rw_transaction()?;
-        rw.insert(RepositoryBranches {
-            repository_branches_id: RepositoryBranchesId::default(),
-            repository_id: RepositoryId::default(),
-            branch_id: BranchId::default(),
-        })?;
-        rw.commit()?;
-    }
-
-    if let None = db.r_transaction()?.get().primary::<Metadata>(MetadataId::default())? {
-        let rw = db.rw_transaction()?;
-        rw.insert(Metadata {
-            metadata_id: MetadataId::default(),
-            last_updated_time: now,
         })?;
         rw.commit()?;
     }

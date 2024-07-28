@@ -4,7 +4,7 @@ use tokio::{spawn, sync::mpsc::{self, Receiver, Sender}, task::spawn_blocking};
 
 use crate::pvcserror::PVCSError;
 
-use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::ancestries::Ancestries, metadata::{self, Metadata, MetadataId}, onetomany::{branchparents::BranchParents, branchcommits::BranchCommits, repositorybranches::RepositoryBranches, repositorylocks::RepositoryLocks}, repository::Repository, user::User, wrapper::DatabaseWrapper};
+use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::ancestries::Ancestries, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{self, Repository, RepositoryId}, user::User, wrapper::DatabaseWrapper};
 
 pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), PVCSError> {
     let (tx, rx) = mpsc::channel::<DateTime<Utc>>(16);
@@ -16,8 +16,6 @@ pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), PVCSError> {
     //One to Many
     init_database_watcher::<BranchParents>(db.clone(), tx.clone())?;
     init_database_watcher::<BranchCommits>(db.clone(), tx.clone())?;
-    init_database_watcher::<RepositoryBranches>(db.clone(), tx.clone())?;
-    init_database_watcher::<RepositoryLocks>(db.clone(), tx.clone())?;
 
     //Basic
     init_database_watcher::<Branch>(db.clone(), tx.clone())?;
@@ -32,12 +30,12 @@ pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), PVCSError> {
 
 async fn update_time(db: DatabaseWrapper, mut rx: Receiver<DateTime<Utc>>) -> Result<(), PVCSError> {
     while let Some(update_time) = rx.recv().await {            
-        let metadata = db.0.r_transaction()?.get().primary::<Metadata>(MetadataId::default())?.unwrap();
-        if update_time > metadata.last_updated_time {
+        let repository = db.0.r_transaction()?.get().primary::<Repository>(RepositoryId::default())?.unwrap();
+        if update_time > repository.last_updated_time {
             let rw = db.0.rw_transaction()?;
-            let mut new_metadata = metadata.clone();
+            let mut new_metadata = repository.clone();
             new_metadata.last_updated_time = update_time;
-            rw.update(metadata, new_metadata)?;
+            rw.update(repository, new_metadata)?;
             rw.commit()?
         }
     }

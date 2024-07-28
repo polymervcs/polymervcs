@@ -17,11 +17,6 @@ impl RepositoryId {
     pub fn default() -> Self {
         RepositoryId(Uuid::from_u128(0))
     }
-
-    pub fn new(time: DateTime<Utc>) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
-        RepositoryId(Uuid::new_v7(timestamp))
-    }
 }
 
 impl ToKey for RepositoryId {
@@ -56,5 +51,6 @@ pub struct Repository {
     #[secondary_key]
     pub name: String,
     pub creation_time: DateTime<Utc>,
-    pub blob_size: BlobSize
+    pub blob_size: BlobSize,
+    pub last_updated_time: DateTime<Utc>
 }

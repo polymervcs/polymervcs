@@ -7,7 +7,7 @@ pub enum PVCSError {
     #[error("DB Error")]
     DBError(#[from] native_db::db_type::Error),
     #[error("DB Metadata Error")]
-    DBMetadataError,
+    RepositoryError,
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
     #[error("Notify Error")]

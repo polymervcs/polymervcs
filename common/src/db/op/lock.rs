@@ -2,9 +2,7 @@ use chrono::Utc;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{lock::{Lock, LockId, LockType}, onetomany::repositorylocks::{RepositoryLocks, RepositoryLocksId}, repository::RepositoryId}, pvcserror::PVCSError};
-
-use super::get_lock;
+use crate::{db::{lock::{Lock, LockId, LockKey, LockType}, repository::RepositoryId}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LockArgs {
@@ -13,9 +11,7 @@ pub struct LockArgs {
 }
 
 pub fn lock(db: &Database, file_path: &String) -> Result<(), PVCSError> {
-    let r = db.r_transaction()?;
-
-    if let Some(_) = get_lock(&r, &RepositoryId::default(), &file_path)? {
+    if let Some(_) = db.r_transaction()?.get().secondary::<Lock>(LockKey::file_path, file_path)? {
         return Err(PVCSError::LockError(format!("Lock already exists for file {}", &file_path)));
     }
 
@@ -28,11 +24,6 @@ pub fn lock(db: &Database, file_path: &String) -> Result<(), PVCSError> {
         file_path: file_path.clone(),
         lock_type: LockType::Active,
         creation_time: now,
-    })?;
-    rw.insert(RepositoryLocks {
-        repository_locks_id: RepositoryLocksId::new(now),
-        repository_id: RepositoryId::default(),
-        lock_id: lock_id.clone(),
     })?;
     rw.commit()?;
 
