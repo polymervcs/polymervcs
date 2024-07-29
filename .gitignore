@@ -14,5 +14,4 @@ Cargo.lock
 *.pdb
 
 # Polymer VCS databases
-pvcs.db
-pvcsauth.db
+.pvcs/
