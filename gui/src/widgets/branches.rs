@@ -1,5 +1,5 @@
 use iced::widget::scrollable;
-use iced::{widget::{column, container, scrollable::{Direction, Properties, RelativeOffset}, text}, Command, Element, Length};
+use iced::{widget::{column, scrollable::{Direction, Properties, RelativeOffset}, text}, Command, Element, Length};
 
 use crate::workspace::WorkspaceMessage;
 use crate::pvcsmessage::PVCSGUIMessage;
@@ -25,7 +25,7 @@ pub fn update(branches_state: &BranchesState, msg: BranchesMessage) -> (Branches
     }
 }
 
-pub fn view(state: &BranchesState) -> Element<'static, PVCSGUIMessage> {
+pub fn view(_state: &BranchesState) -> Element<'static, PVCSGUIMessage> {
     let scrollable = scrollable(
         column![text("")]
     )

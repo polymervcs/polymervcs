@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::async_trait;
 use axum_login::{AuthnBackend, UserId};
-use common::{client::login::LoginArgs, db::wrapper::DatabaseWrapper};
+use common::{client::login::LoginArgs, db::{user::User, wrapper::DatabaseWrapper}};
 
 use crate::{error::Error, AuthWrapper};
 
@@ -32,7 +32,7 @@ impl AuthnBackend for Backend {
         &self,
         credentials: Self::Credentials,
     ) -> Result<Option<Self::User>, Self::Error> {
-        let Some(user) = common::db::user::User::get(&self.db.0, &credentials.email) else {
+        let Some(user) = User::get(&self.db.0, &credentials.email) else {
             return Ok(None)
         };
 

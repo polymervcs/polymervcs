@@ -22,7 +22,6 @@ pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), PVCSError> {
     init_database_watcher::<Commit>(db.clone(), tx.clone())?;
     init_database_watcher::<CommittedFile>(db.clone(), tx.clone())?;
     init_database_watcher::<Lock>(db.clone(), tx.clone())?;
-    init_database_watcher::<Repository>(db.clone(), tx.clone())?;
     init_database_watcher::<User>(db.clone(), tx.clone())?;
 
     Ok(())

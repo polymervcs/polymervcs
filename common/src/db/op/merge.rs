@@ -1,10 +1,10 @@
-use std::{collections::{HashMap, HashSet}, env, fs, path::PathBuf};
+use std::{collections::HashMap, path::PathBuf};
 
 use axum_typed_multipart::TryFromMultipart;
 use native_db::{transaction::RTransaction, Database};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{blob::BlobId, branch::Branch, commit::{Commit, CommitId}, committedfile::{CommittedFile, CommittedFileKey}, file::{File, FileEntry, FileId}, manytomany::ancestries::{Ancestries, AncestriesKey}, repository::RepositoryId, to_bytes}, pvcserror::PVCSError};
+use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, repository::RepositoryId}, pvcserror::PVCSError};
 
 use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_commit, get_parent_commit};
 
@@ -20,7 +20,7 @@ pub struct MergeConflict {
     pub to: FileId,
 }
 
-pub fn merge(db: &Database, blob_path: &PathBuf, from_commit_id: &CommitId, to_branch_name: &String) -> Result<(), PVCSError> {
+pub fn merge(db: &Database, _blob_path: &PathBuf, from_commit_id: &CommitId, to_branch_name: &String) -> Result<(), PVCSError> {
     let r = db.r_transaction()?;
 
     let Some(from_commit) = r.get().primary::<Commit>(from_commit_id)? else {

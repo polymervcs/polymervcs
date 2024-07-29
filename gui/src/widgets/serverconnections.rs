@@ -1,7 +1,7 @@
 use common::localconfig::{localconfig, serverconnection::ServerConnection};
 use iced::{alignment::Vertical, widget::{button, pick_list, row, text}, Command, Element};
 
-use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
+use crate::pvcsmessage::PVCSGUIMessage;
 
 use super::createworkspace::CreateWorkspaceState;
 

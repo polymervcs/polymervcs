@@ -50,6 +50,7 @@ pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), PVC
         },
     }
 
+    //TODO: Remove me
     pending_children.remove(&PathBuf::from("pvcs.db"));
     pending_children.remove(&PathBuf::from("workspace.db"));
     let mut pending_children = pending_children.into_iter().collect::<Vec<_>>();

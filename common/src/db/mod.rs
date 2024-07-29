@@ -3,7 +3,6 @@ pub mod blobsize;
 pub mod branch;
 pub mod commit;
 pub mod committedfile;
-pub mod createdefaults;
 pub mod file;
 pub mod lock;
 pub mod repository;

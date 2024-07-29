@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{localconfig::localconfig, workspace::op::refreshpending::refresh_pending};
+use common::localconfig::localconfig;
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 

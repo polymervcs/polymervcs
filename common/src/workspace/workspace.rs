@@ -39,7 +39,6 @@ pub struct Workspace {
     pub workspace_id: WorkspaceId,
     pub name: String,
     pub repository_url: Url,
-    pub repository_id: RepositoryId,
     pub working_branch_id: BranchId,
     pub working_commit_id: Option<CommitId>,
     pub active_merge: Option<ActiveMerge>,

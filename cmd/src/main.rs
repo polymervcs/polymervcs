@@ -27,8 +27,8 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
     
     match command {
         Command::Branch { name } => { 
-            let (db, workspace_db) = update_db(&db_path, &workspace_path).await?;
-            branch(name.clone(), &db, &workspace_db).await
+            let (_, workspace_db) = update_db(&db_path, &workspace_path).await?;
+            branch(name.clone(), &workspace_db).await
         },
         Command::Commit { message } => {
             let (db, workspace_db) = update_db(&db_path, &workspace_path).await?;
@@ -65,7 +65,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Merge { branch_name } => { 
             let (db, workspace_db) = update_db(&db_path, &workspace_path).await?;
-            merge(branch_name.clone(), &db, &workspace_db).await?;
+            merge(branch_name.clone(), &workspace_db).await?;
             Ok(refresh_pending(&db, &workspace_db)?)
         },
         Command::RefreshPending => { 
