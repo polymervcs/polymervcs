@@ -10,7 +10,7 @@ common = { path = "../common/" }
 
 clap = { version = "4.5.4", features = ["derive"] }
 filetime = "0.2"
-native_db = { version = "0.7.0", features = ["uuid", "chrono"] }
+native_db = { version = "0.7.1", features = ["uuid", "chrono"] }
 native_model = "0.4.19"
 tokio = { version = "1.37.0", features = ["full"] }
 url = { version = "2.5.2", features = ["serde"]}
