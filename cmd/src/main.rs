@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, merge::merge, register::{register, RegisterArgs}}, db::op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch, updatedb::update_db}};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, merge::merge, register::{register, RegisterArgs}}, db::op::{findbranches::find_branches, findlocks::find_locks, lock::lock}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch, updatedb::update_db}, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -21,9 +21,9 @@ async fn main() -> Result<(), PVCSError> {
 
 async fn run_command(command: &Command) -> Result<(), PVCSError> {
     let current_dir = env::current_dir()?;
-    let db_path = current_dir.join("pvcs.db");
-    let workspace_path = current_dir.join("workspace.db");
-    let blob_path = current_dir.join("blobs");
+    let db_path = current_dir.join(ROOT_DIR).join(DB_PATH);
+    let workspace_path = current_dir.join(ROOT_DIR).join(WORKSPACE_DB_PATH);
+    let blob_dir = current_dir.join(ROOT_DIR).join(BLOBS_DIR);
     
     match command {
         Command::Branch { name } => { 
@@ -32,7 +32,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Commit { message } => {
             let (db, workspace_db) = update_db(&db_path, &workspace_path).await?;
-            commit(message.clone(), &current_dir, &blob_path, &db, &workspace_db).await
+            commit(message.clone(), &current_dir, &blob_dir, &db, &workspace_db).await
         },
         Command::CreateWorkspace { repository_url: repo_url, name } => {
              create_workspace(CreateWorkspaceArgs{ repo_url: repo_url.clone(), name: name.clone(), dir: current_dir }).await
