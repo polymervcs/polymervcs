@@ -34,8 +34,9 @@ async fn post_branch(auth_session: AuthSession, Json(args): Json<BranchArgs>) ->
     })?;
     rw.insert(BranchParents {
         branch_branches_id: BranchParentsId::new(now),
-        parent_commit_id: parent_commit.map(|pc| pc.commit_id),
         branch_id: branch_id.clone(),
+        parent_branch_id: working_branch.branch_id.clone(),
+        parent_commit_id: parent_commit.map(|pc| pc.commit_id),
     })?;
     rw.commit()?;
 

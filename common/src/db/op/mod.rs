@@ -57,16 +57,8 @@ pub fn get_full_branch_name(r: &RTransaction, branch_id: &BranchId) -> Result<St
     let Some(branch_parent) = r.get().secondary::<BranchParents>(BranchParentsKey::branch_id, branch_id)? else {
         return Ok(branch.name.to_owned())
     };
-
-    let Some(parent_commit_id) = branch_parent.parent_commit_id else {
-        return Ok(branch.name.to_owned())
-    };
-
-    let Some(parent_branch) = r.get().secondary::<BranchCommits>(BranchCommitsKey::commit_id, parent_commit_id)? else {
-        return Err(PVCSError::FindError(format!("BranchCommit with commit id {} doesn't exist", parent_commit_id.0.to_string())));
-    };
     
-    let parent_name = get_full_branch_name(r, &parent_branch.branch_id)?;
+    let parent_name = get_full_branch_name(r, &branch_parent.parent_branch_id)?;
     Ok(format!("{}/{}", parent_name, branch.name))
 }
 

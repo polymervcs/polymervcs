@@ -26,7 +26,7 @@ fn find_branches_child() -> Result<(), Box<dyn std::error::Error>>{
             .read()?;
 
         println!("{}", stdout);
-        assert_eq!(stdout, "\tmain\n\tmain/testing\n");        
+        assert_eq!(stdout, "\tmain\n\tmain/testing");        
         Ok(())
     })
 }
