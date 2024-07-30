@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, Builder};
 
-use crate::{db::{commit::Commit, file::FileId}, localconfig::cookiestore::cookie_store, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{commit::Commit, file::FileId, onetomany::branchparents::Parent}, localconfig::cookiestore::cookie_store, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
@@ -28,14 +28,16 @@ pub async  fn refresh_pending(db_path: &PathBuf, workspace_db_path: &PathBuf, bl
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
     
-    let working_commit_time = match workspace.working_commit_id {
-        Some(working_commit_id) => {
-            match db.r_transaction()?.get().primary::<Commit>(working_commit_id)? {
-                Some(commit) => Some(commit.creation_time),
+    // TODO: cleanup nesting
+    let working_commit_time = match workspace.working_parent {
+        None => None,
+        Some(working_parent) => match working_parent {
+            Parent::Branch(_) => None,
+            Parent::Commit(commit_id) => match db.r_transaction()?.get().primary::<Commit>(commit_id)? {
                 None => None,
+                Some(commit) => Some(commit.creation_time),
             }
-        },
-        None => None
+        }
     };
 
     // Recursively look for WorkingFile that are no longer present

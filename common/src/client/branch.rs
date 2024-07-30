@@ -19,8 +19,11 @@ pub async fn branch<'a>(name: String, db_path: &PathBuf, workspace_db_path: &Pat
     }
 
     let res = client.post(workspace.repository_url.join("branch").unwrap())
-        .json(&BranchArgs {name: name.clone(), working_branch_id: workspace.working_branch_id.clone() })
-        .send()
+        .json(&BranchArgs {
+            name: name.clone(),
+            working_branch_id: workspace.working_branch_id.clone(),
+            working_parent: workspace.working_parent.clone()
+        }).send()
         .await?
         .error_for_status();
     

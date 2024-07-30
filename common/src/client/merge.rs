@@ -1,7 +1,6 @@
 use native_db::Database;
-use reqwest::multipart::{Form, Part};
 
-use crate::{localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::op::merge::MergeArgs, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
 
 pub async fn merge<'a>(name: String, workspace_db: &Database<'a>) -> Result<(), PVCSError> {
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
@@ -12,12 +11,8 @@ pub async fn merge<'a>(name: String, workspace_db: &Database<'a>) -> Result<(), 
         .cookie_provider(cookie_store())
         .build()?;
 
-    let form = Form::new()
-        .part("name", Part::text(name))
-        .part("working_branch_id", Part::bytes(workspace.working_branch_id.0.as_bytes().to_vec()));
-
     let res = client.post(workspace.repository_url.join("merge/").unwrap())
-        .multipart(form)
+        .json(&MergeArgs { branch_name: name, working_parent: workspace.working_parent.clone() })
         .send()
         .await?
         .error_for_status();

@@ -6,6 +6,12 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::db::{branch::BranchId, commit::CommitId};
 
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+pub enum Parent {
+    Branch(BranchId),
+    Commit(CommitId),
+}
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct BranchParentsId(pub Uuid);
 
@@ -31,8 +37,5 @@ pub struct BranchParents {
     pub branch_branches_id: BranchParentsId,
     #[secondary_key(unique)]
     pub branch_id: BranchId,
-    #[secondary_key]
-    pub parent_branch_id: BranchId,
-    #[secondary_key]
-    pub parent_commit_id: Option<CommitId>,
+    pub parent: Parent
 }

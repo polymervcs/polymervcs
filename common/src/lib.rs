@@ -9,7 +9,7 @@ pub mod workspace;
 use std::{fs, io, path::PathBuf};
 
 use chrono::Utc;
-use db::{blobsize::BlobSize, branch::{Branch, BranchId}, file::FileId, repository::{Repository, RepositoryId}, MODELS};
+use db::{blobsize::BlobSize, branch::{Branch, BranchId}, file::FileId, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}, MODELS};
 use native_db::{Builder, Database};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
@@ -84,7 +84,7 @@ pub fn new_workspace<'a>(workspace_path: &PathBuf, repository_url: &Url) -> Resu
         name: "Workspace".to_owned(),
         repository_url: repository_url.clone(),
         working_branch_id: BranchId::default(),
-        working_commit_id: None,
+        working_parent: None,
         active_merge: None,
         root_file_id: FileId::new(now),
     })?;

@@ -1,17 +1,16 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use axum_typed_multipart::TryFromMultipart;
 use native_db::{transaction::RTransaction, Database};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, repository::RepositoryId}, pvcserror::PVCSError};
+use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, onetomany::branchparents::Parent}, pvcserror::PVCSError};
 
 use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_commit, get_parent_commit};
 
-#[derive(Debug, Deserialize, Serialize, Clone, TryFromMultipart)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
-    pub repository_id: RepositoryId,
     pub branch_name: String,
+    pub working_parent: Option<Parent>,
 }
 
 pub struct MergeConflict {

@@ -1,6 +1,6 @@
 use axum::{debug_handler, response::IntoResponse, routing::post, Json, Router};
 use chrono::Utc;
-use common::{db::{branch::{Branch, BranchId}, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{self, branch::BranchArgs, get_child_branch, get_parent_commit}}, pvcserror::PVCSError};
+use common::{db::{branch::{Branch, BranchId}, onetomany::branchparents::{BranchParents, BranchParentsId, Parent}, op::{self, branch::BranchArgs, get_child_branch, get_parent_commit}}, pvcserror::PVCSError};
 
 use crate::auth::backend::AuthSession;
 
@@ -32,12 +32,13 @@ async fn post_branch(auth_session: AuthSession, Json(args): Json<BranchArgs>) ->
         name: args.name,
         creation_time: now,
     })?;
-    rw.insert(BranchParents {
-        branch_branches_id: BranchParentsId::new(now),
-        branch_id: branch_id.clone(),
-        parent_branch_id: working_branch.branch_id.clone(),
-        parent_commit_id: parent_commit.map(|pc| pc.commit_id),
-    })?;
+    if let Some(parent) = args.working_parent {
+        rw.insert(BranchParents {
+            branch_branches_id: BranchParentsId::new(now),
+            branch_id: branch_id.clone(),
+            parent,
+        })?;
+    }
     rw.commit()?;
 
     Ok(())

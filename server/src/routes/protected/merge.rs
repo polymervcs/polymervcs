@@ -1,5 +1,4 @@
-use axum::{debug_handler, response::IntoResponse, routing::post, Router};
-use axum_typed_multipart::TypedMultipart;
+use axum::{debug_handler, response::IntoResponse, routing::post, Json, Router};
 use common::{db::op::{self, get_branch, get_parent_commit, merge::MergeArgs}, pvcserror::PVCSError};
 
 use crate::auth::backend::AuthSession;
@@ -9,10 +8,10 @@ pub fn merge_router() -> Router<> {
 }
 
 #[debug_handler]
-async fn post_merge(auth_session: AuthSession, data: TypedMultipart<MergeArgs>) -> Result<impl IntoResponse, PVCSError> {
+async fn post_merge(auth_session: AuthSession, Json(data): Json<MergeArgs>) -> Result<impl IntoResponse, PVCSError> {
     let db = &auth_session.backend.db.0;
     let blob_path = auth_session.backend.blob_path;
-    let branch_name = &data.0.branch_name;
+    let branch_name = &data.branch_name;
 
     let Some(branch) = get_branch(&db.r_transaction()?, &branch_name).unwrap() else {
         return Err(PVCSError::FindError(format!("Could not find brnach {}", &branch_name)));
