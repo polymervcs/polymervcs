@@ -1,3 +1,6 @@
+use axum::{response::{IntoResponse, Response}, Json};
+use reqwest::StatusCode;
+use serde::Serialize;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -18,20 +21,44 @@ pub enum PVCSError {
     BranchError(String),
     #[error("Commit Error")]
     CommitError(String),
+    #[error("Command Error")]
+    CommandError(String),
     #[error("Find Error")]
     FindError(String),
     #[error("Lock Error")]
     LockError(String),
     #[error("Merge Error")]
     MergeError(String),
-    #[error("Password Error")]
-    PasswordError(String),
     #[error("Switch Error")]
     SwitchError(String),
-    #[error("User Error")]
-    UserError(String),
+    #[error("User Already Exists Error")]
+    UserAlreadyExistsError,
+    #[error("User Credentials Error")]
+    UserCredentialsError,
+    #[error("User Password Error")]
+    UserPasswordError,   
     #[error("Workspace Watcher Error")]
     WorkspaceWatcherError(String),
     #[error(transparent)]
     ReqwestError(#[from] reqwest::Error),
+}
+
+impl IntoResponse for PVCSError {
+    fn into_response(self) -> Response {
+        #[derive(Serialize)]
+        struct ErrorResponse {
+            message: String,
+        }
+
+        let (status, message) = match self {
+            PVCSError::BranchError(err) => (StatusCode::CONFLICT, err.to_string()),
+            PVCSError::FindError(err) => (StatusCode::NOT_FOUND, err.to_string()),
+            PVCSError::UserAlreadyExistsError => (StatusCode::CONFLICT, "user aleady exists".to_owned()),
+            PVCSError::UserCredentialsError => (StatusCode::FORBIDDEN, "incorrect credentials".to_owned()),
+            PVCSError::UserPasswordError => (StatusCode::INTERNAL_SERVER_ERROR, "password could not be processed".to_owned()),
+            _ => (StatusCode::INTERNAL_SERVER_ERROR, "interal server error".to_owned()),            
+        };
+
+        (status, Json(ErrorResponse{ message })).into_response()
+    }
 }

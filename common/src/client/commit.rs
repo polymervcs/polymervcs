@@ -9,6 +9,9 @@ use reqwest::multipart::Part;
 use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, repository::{Repository, RepositoryId}}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: String, working_dir: &PathBuf, blob_path: &PathBuf, db: &Database<'a>, workspace_db: &Database<'a>) -> Result<(), PVCSError> {
+    // FIXME
+    //let (db, workspace_db) = update_db(&db_path, &workspace_path, &blobs_dir).await?; 
+    
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };

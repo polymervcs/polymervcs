@@ -1,16 +1,17 @@
-use axum::{response::IntoResponse, routing::post, Router};
-use axum_typed_multipart::TypedMultipart;
-use common::db::op::{self, branch::BranchArgs};
+use axum::{debug_handler, response::IntoResponse, routing::post, Json, Router};
+use common::{db::op::{self, branch::BranchArgs}, pvcserror::PVCSError};
 
-use crate::{auth::backend::AuthSession, error::Error};
+use crate::auth::backend::AuthSession;
 
 pub fn branch_router() -> Router<> {
     Router::new().route("/branch", post(post_branch))
 }
 
-async fn post_branch(auth_session: AuthSession, data: TypedMultipart<BranchArgs> ) -> Result<impl IntoResponse, Error> {
+#[debug_handler]
+async fn post_branch(auth_session: AuthSession, Json(args): Json<BranchArgs>) -> Result<impl IntoResponse, PVCSError> {
     let db = auth_session.backend.db;
+    
+    op::branch::branch(&db.0, args)?;
 
-    //FIXME
-    Ok(op::branch::branch(&db.0, data.0).unwrap())
+    Ok(())
 }

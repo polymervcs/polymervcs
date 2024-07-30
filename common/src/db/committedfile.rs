@@ -6,7 +6,7 @@ use serde::{Serialize, Deserialize};
 
 use crate::pvcserror::PVCSError;
 
-use super::{blob::{Blob, BlobId}, file::{File, FileEntry, FileId}};
+use super::{blob::Blob, file::{File, FileEntry, FileId}};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 1002, version = 1)]

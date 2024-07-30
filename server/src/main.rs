@@ -1,5 +1,4 @@
 mod command;
-mod error;
 
 mod auth;
 mod routes;

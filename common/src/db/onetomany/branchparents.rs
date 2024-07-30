@@ -32,5 +32,5 @@ pub struct BranchParents {
     #[secondary_key(unique)]
     pub branch_id: BranchId,
     #[secondary_key]
-    pub parent_commit_id: CommitId,
+    pub parent_commit_id: Option<CommitId>,
 }

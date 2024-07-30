@@ -1,11 +1,11 @@
 use std::{collections::HashSet, path::PathBuf};
 
-use bytes::Bytes;
+use native_db::{Builder, Database};
 use reqwest::Client;
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry}, localconfig::cookiestore::cookie_store, new_workspace, open_db, pvcserror::PVCSError, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, MODELS}, localconfig::cookiestore::cookie_store, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceArgs {
@@ -18,6 +18,7 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), PVCSError
     let root_dir = &args.dir.join(&args.name).join(ROOT_DIR);
     let db_path =  &root_dir.join(DB_PATH);
     let workspace_path = &root_dir.join(WORKSPACE_DB_PATH);
+    let blobs_dir = &root_dir.join(BLOBS_DIR);
 
     if db_path.try_exists()? {
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
@@ -43,20 +44,18 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), PVCSError
         Err(err) => { return Err(PVCSError::ReqwestError(err)); }
     };
 
-    download_db(&client, db_snapshot, &args.repo_url, db_path).await?;
+    tokio::fs::create_dir_all(&db_path.parent().unwrap()).await?;
+    tokio::fs::write(&db_path, db_snapshot).await?;
+
+    let db = Builder::new().open(&MODELS, db_path)?;
+    download_blobs(&client, &create_workspace_url, &db, &blobs_dir).await?;
     new_workspace(&workspace_path, &args.repo_url)?;
 
     Ok(())
 }
 
-pub async fn download_db(client: &Client, db_snapshot: Bytes, repo_url: &Url, db_path: &PathBuf) -> Result<(), PVCSError> {
-    tokio::fs::create_dir_all(&db_path.parent().unwrap()).await?;
-    tokio::fs::write(&db_path, db_snapshot).await?;
-
-    let blobs_dir = db_path.parent().unwrap().join("blobs");
+pub async fn download_blobs<'a>(client: &Client, repo_url: &Url, db: &Database<'a>, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     tokio::fs::create_dir_all(&blobs_dir).await?;
-
-    let db = open_db(&db_path)?;
 
     let mut blob_ids = HashSet::<BlobId>::new();
     let mut join_set = JoinSet::new();

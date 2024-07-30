@@ -4,8 +4,9 @@ use argon2::{Argon2, PasswordHash, PasswordVerifier};
 use axum::async_trait;
 use axum_login::{AuthnBackend, UserId};
 use common::{client::login::LoginArgs, db::{user::User, wrapper::DatabaseWrapper}};
+use thiserror::Error;
 
-use crate::{error::Error, AuthWrapper};
+use crate::AuthWrapper;
 
 use super::userpasswords::UserPassword;
 
@@ -22,11 +23,19 @@ impl Backend {
     }
 }
 
+#[derive(Debug, Error)]
+pub enum AuthnBackendError{
+    #[error("Password Parsing")]
+    PasswordParsing,
+    #[error("User Credentials")]
+    UserCredentials
+}
+
 #[async_trait]
 impl AuthnBackend for Backend {
     type User = UserPassword;
     type Credentials = LoginArgs;
-    type Error = Error;
+    type Error = AuthnBackendError;
 
     async fn authenticate(
         &self,
@@ -41,7 +50,7 @@ impl AuthnBackend for Backend {
         };
 
         let Ok(parsed_hash) = PasswordHash::new(&user_password.hashed_password) else {
-            return Err(Error::PasswordError);
+            return Err(AuthnBackendError::PasswordParsing);
         };
 
         if Argon2::default().verify_password(credentials.password.as_bytes(), &parsed_hash).is_err() {
@@ -56,7 +65,7 @@ impl AuthnBackend for Backend {
         user_id: &UserId<Self>,
     ) -> Result<Option<Self::User>, Self::Error> {
         let Some(user_password) = UserPassword::get(&self.auth.0, user_id) else {
-            return Err(Error::WrongCredentialsError)
+            return Err(AuthnBackendError::UserCredentials)
         };
 
         Ok(Some(user_password))

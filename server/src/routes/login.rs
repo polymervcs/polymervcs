@@ -1,7 +1,8 @@
 use axum::{debug_handler, extract::Json, http::StatusCode, response::IntoResponse, routing::post, Router};
+use common::pvcserror::PVCSError;
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::backend::{AuthCredentials, AuthSession}, error::Error};
+use crate::auth::backend::{AuthCredentials, AuthSession};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginResponse {
@@ -13,20 +14,20 @@ pub fn login_router() -> Router<()> {
 }
 
 #[debug_handler]
-async fn post_login(mut auth_session: AuthSession, Json(creds): Json<AuthCredentials>) -> impl IntoResponse {
+async fn post_login(mut auth_session: AuthSession, Json(creds): Json<AuthCredentials>) -> Result<impl IntoResponse, PVCSError> {
     let user_password = match auth_session.authenticate(creds.clone()).await {
         Ok(Some(user_password)) => user_password,
         Ok(None) => {
-            return Error::WrongCredentialsError.into_response();
+            return Err(PVCSError::UserCredentialsError);
         },
         Err(_) => {
-            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+            return Ok(StatusCode::INTERNAL_SERVER_ERROR);
         }
     };
 
     if auth_session.login(&user_password).await.is_err() {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        return Ok(StatusCode::INTERNAL_SERVER_ERROR);
     }
 
-    StatusCode::ACCEPTED.into_response()
+    Ok(StatusCode::ACCEPTED)
 }

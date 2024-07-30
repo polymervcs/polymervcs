@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use native_db::transaction::RTransaction;
 
 use crate::pvcserror::PVCSError;
-use super::{branch::{Branch, BranchId, BranchKey}, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, lock::{Lock, LockKey}, manytomany::ancestries::{Ancestries, AncestriesKey}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey}}, repository::RepositoryId};
+use super::{branch::{Branch, BranchId, BranchKey}, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestries::{Ancestries, AncestriesKey}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey}}};
 
 pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
     Ok(r.scan().secondary::<BranchParents>(BranchParentsKey::branch_id)?
@@ -43,7 +43,7 @@ pub fn get_commit_branch(r: &RTransaction, commit_id: &CommitId) -> Result<Optio
 
 pub fn get_parent_commit(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {
     let Some(branch_commit) = r.get().secondary::<BranchParents>(BranchParentsKey::branch_id, branch_id)? else {
-        return Err(PVCSError::FindError(format!("BranchParent with \"branch_id\" {} does not exist", branch_id.0.to_string() )));
+        return Ok(None);
     };
 
     Ok(r.get().primary::<Commit>( branch_commit.parent_commit_id)?)    
@@ -54,18 +54,20 @@ pub fn get_full_branch_name(r: &RTransaction, branch_id: &BranchId) -> Result<St
         return Err(PVCSError::FindError("Branch doesn't exist".to_owned()));
     };
 
-    let name = if let Some(bb) = r.get().secondary::<BranchParents>(BranchParentsKey::branch_id, branch_id)? {
-        let Some(parent_branch) = r.get().secondary::<BranchCommits>(BranchCommitsKey::commit_id, bb.parent_commit_id)? else {
-            return Err(PVCSError::FindError(format!("BranchCommit with commit id {} doesn't exist", bb.parent_commit_id.0.to_string())));
-        };
-        
-        let parent_name = get_full_branch_name(r, &parent_branch.branch_id)?;
-        format!("{}/{}", parent_name, branch.name)
-    } else {
-        branch.name.to_owned()
+    let Some(branch_parent) = r.get().secondary::<BranchParents>(BranchParentsKey::branch_id, branch_id)? else {
+        return Ok(branch.name.to_owned())
     };
 
-    Ok(name)
+    let Some(parent_commit_id) = branch_parent.parent_commit_id else {
+        return Ok(branch.name.to_owned())
+    };
+
+    let Some(parent_branch) = r.get().secondary::<BranchCommits>(BranchCommitsKey::commit_id, parent_commit_id)? else {
+        return Err(PVCSError::FindError(format!("BranchCommit with commit id {} doesn't exist", parent_commit_id.0.to_string())));
+    };
+    
+    let parent_name = get_full_branch_name(r, &parent_branch.branch_id)?;
+    Ok(format!("{}/{}", parent_name, branch.name))
 }
 
 pub fn get_latest_commit(r: &RTransaction, branch: &Branch) -> Result<Option<Commit>, PVCSError> {

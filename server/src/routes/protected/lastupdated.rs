@@ -1,14 +1,14 @@
 use axum::{debug_handler, response::IntoResponse, routing::get, Json, Router};
-use common::db::op;
+use common::{db::op, pvcserror::PVCSError};
 
-use crate::{auth::backend::AuthSession, error::Error};
+use crate::auth::backend::AuthSession;
 
 pub fn last_updated_router() -> Router<> {
     Router::new().route("/last-updated", get(get_last_updated))
 }
 
 #[debug_handler]
-async fn get_last_updated(auth_session: AuthSession) -> Result<impl IntoResponse, Error> {
+async fn get_last_updated(auth_session: AuthSession) -> Result<impl IntoResponse, PVCSError> {
     let db = auth_session.backend.db;
     let last_updated = op::lastupdated::last_updated(&db.0).unwrap();
 

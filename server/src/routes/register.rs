@@ -1,21 +1,21 @@
 
 use argon2::{password_hash::{rand_core::OsRng, PasswordHasher, SaltString}, Argon2 };
-use axum::{debug_handler, extract::{Json, State}, http::StatusCode, routing::post, Router};
+use axum::{debug_handler, extract::{Json, State}, http::StatusCode, response::IntoResponse, routing::post, Router};
 use chrono::Utc;
-use common::{client::register::RegisterArgs, db::user::{User, UserId}};
+use common::{client::register::RegisterArgs, db::user::{User, UserId}, pvcserror::PVCSError};
 
-use crate::{auth::userpasswords::UserPassword, error::Error, AppState};
+use crate::{auth::userpasswords::UserPassword, AppState};
 
 pub fn register_router(state: AppState) -> Router<()> {
     Router::new().route("/register", post(post_register)).with_state(state)
 }
 
 #[debug_handler]
-async fn post_register(State(state): State<AppState>, Json(register_args): Json<RegisterArgs>) -> Result<StatusCode, Error> {
+async fn post_register(State(state): State<AppState>, Json(register_args): Json<RegisterArgs>) -> Result<impl IntoResponse, PVCSError> {
     let (auth, db) = (state.auth, state.db);
     
     if let Some(_) = User::get(&db.0, &register_args.email) {
-        return Err(Error::UserAlreadyExistsError);
+        return Err(PVCSError::UserAlreadyExistsError);
     }
 
     let now = Utc::now();

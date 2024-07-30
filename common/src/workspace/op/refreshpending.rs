@@ -2,17 +2,32 @@ use std::{collections::HashSet, env, fs, path::PathBuf};
 
 use chrono::{DateTime, Utc};
 use filetime::FileTime;
-use native_db::{transaction::RwTransaction, Database};
+use native_db::{transaction::RwTransaction, Builder};
 
-use crate::{db::{commit::Commit, file::FileId}, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}}};
+use crate::{db::{commit::Commit, file::FileId}, localconfig::cookiestore::cookie_store, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
-pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), PVCSError> {
-    let now = Utc::now();
+use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
+
+pub async  fn refresh_pending(db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
+    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
+        return Err(PVCSError::SwitchError("Active workspace does not exist".to_owned()));
+    };
+
+    let client = reqwest::Client::builder()
+        .cookie_provider(cookie_store())
+        .build()?;
+
+    let db = if should_update_db(&workspace_db, &db_path).await? {
+        download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?
+    } else {
+        open_db(&db_path)?
+    };
     
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
-
+    
     let working_commit_time = match workspace.working_commit_id {
         Some(working_commit_id) => {
             match db.r_transaction()?.get().primary::<Commit>(working_commit_id)? {
@@ -50,14 +65,14 @@ pub fn refresh_pending(db: &Database, workspace_db: &Database) -> Result<(), PVC
         },
     }
 
-    //TODO: Remove me
+    //TODO: remove or ignore pvcs folder properly
     pending_children.remove(&PathBuf::from("pvcs.db"));
     pending_children.remove(&PathBuf::from("workspace.db"));
     let mut pending_children = pending_children.into_iter().collect::<Vec<_>>();
     pending_children.sort_unstable();
 
     let rw = workspace_db.rw_transaction()?;
-    update_ancestries(&rw, &pending_children, now)?;           
+    update_ancestries(&rw, &pending_children, Utc::now())?;           
     rw.commit()?;
 
     Ok(())
