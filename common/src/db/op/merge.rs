@@ -38,7 +38,7 @@ pub fn merge(db: &Database, _blob_path: &PathBuf, from_commit_id: &CommitId, to_
         return Err(PVCSError::FindError(format!("Branch named {} does not exist", to_branch_name)));
     };
 
-    let Some(to_branch_latest_commit) = get_latest_commit(&r, &to_branch)? else {
+    let Some(to_branch_latest_commit) = get_latest_commit(&r, &to_branch.branch_id)? else {
         return Err(PVCSError::FindError(format!("Branch named {} does not exist", to_branch_name)));
     };
 

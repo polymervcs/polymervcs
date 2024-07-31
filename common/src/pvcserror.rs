@@ -11,6 +11,8 @@ pub enum PVCSError {
     BlobError,
     #[error("DB Error")]
     DBError(#[from] native_db::db_type::Error),
+    #[error("Bincode Error")]
+    BincodeError(#[from] Box<bincode::ErrorKind>),
     #[error("DB Metadata Error")]
     RepositoryError,
     #[error("IO Error")]

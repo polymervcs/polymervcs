@@ -4,6 +4,8 @@ use base64::{engine::general_purpose::URL_SAFE, Engine as _};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
+use crate::pvcserror::PVCSError;
+
 #[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct BlobId(blake3::Hash);
 
@@ -20,7 +22,7 @@ impl BlobId {
         let (c, base64) = base64.split_at(2);
         let (d, base64) = base64.split_at(2);
 
-        [a, b, c, d, base64, ".blob"].iter().collect()
+        [a, b, c, d, base64].iter().collect()
     }
 }
 
@@ -40,10 +42,11 @@ impl Blob {
         bincode::deserialize(&bytes).ok()
     }
 
-    pub fn write(path: &PathBuf, blob: Blob) {
+    pub fn write(path: &PathBuf, blob: &Blob) -> Result<(), PVCSError> {
         let blob_path = path.join(blob.blob_id.path());
-        fs::create_dir_all(blob_path.parent().unwrap()).unwrap();
-        let bytes = bincode::serialize(&blob).unwrap();
-        fs::write(blob_path, bytes).unwrap();
+        fs::create_dir_all(blob_path.parent().unwrap())?;
+        let bytes = bincode::serialize(&blob)?;
+        fs::write(blob_path, bytes)?;
+        Ok(())
     }
 }

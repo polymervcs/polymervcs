@@ -1,12 +1,11 @@
 use chrono::{DateTime, Utc};
-use fake::Opt;
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
 use url::Url;
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, commit::CommitId, file::FileId, onetomany::branchparents::Parent, repository::RepositoryId};
+use crate::db::{branch::BranchId, file::FileId, onetomany::branchparents::Parent};
 
 use super::activemerge::ActiveMerge;
 
