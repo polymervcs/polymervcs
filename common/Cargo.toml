@@ -44,3 +44,4 @@ url = { version = "2.5.2", features = ["serde"]}
 uuid = { version = "1.9.1", features = ["v7", "fast-rng", "serde"] }
 winapi = { version = "0.3", features = ["winuser"] }
 duct = "0.13.7"
+derive_builder = "0.20.0"

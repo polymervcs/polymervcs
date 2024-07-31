@@ -1,7 +1,9 @@
-use axum::{response::{IntoResponse, Response}, Json};
+use axum::{extract::multipart::MultipartError, response::{IntoResponse, Response}, Json};
 use reqwest::StatusCode;
 use serde::Serialize;
 use thiserror::Error;
+
+use crate::db::op::commit::CommitArgsBuilderError;
 
 #[derive(Debug, Error)]
 pub enum PVCSError {
@@ -21,6 +23,8 @@ pub enum PVCSError {
     BranchError(String),
     #[error("Commit Error")]
     CommitError(String),
+    #[error(transparent)]
+    CommitArgsBuilderError(#[from] CommitArgsBuilderError),
     #[error("Command Error")]
     CommandError(String),
     #[error("Find Error")]
@@ -41,6 +45,10 @@ pub enum PVCSError {
     WorkspaceWatcherError(String),
     #[error(transparent)]
     ReqwestError(#[from] reqwest::Error),
+    #[error(transparent)]
+    SerdeJsonError(#[from] serde_json::Error),
+    #[error(transparent)]
+    MultipartError(#[from] MultipartError),
 }
 
 impl IntoResponse for PVCSError {

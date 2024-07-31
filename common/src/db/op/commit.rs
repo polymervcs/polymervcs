@@ -1,53 +1,97 @@
-use std::path::PathBuf;
+use axum::extract::Multipart;
+use chrono::{DateTime, Utc};
+use derive_builder::Builder;
+use reqwest::multipart::{Form, Part};
+use serde::{Deserialize, Serialize};
 
-use axum_typed_multipart::TryFromMultipart;
-use bytes::Bytes;
-use chrono::Utc;
-use native_db::Database;
+use crate::{db::{blob::Blob, branch::BranchId, committedfile::CommittedFile, file::FileId, manytomany::ancestries::Ancestries, onetomany::branchparents::Parent}, pvcserror::PVCSError};
 
-use crate::{db::{branch::BranchId, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestries::Ancestries, onetomany::branchcommits::{BranchCommits, BranchCommitsId}, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
-
-#[derive(Debug, TryFromMultipart)]
+#[derive(Debug, Deserialize, Serialize, Builder)]
+#[builder(pattern = "owned")]
 pub struct CommitArgs {
     pub message: String,
+    pub creation_time: DateTime<Utc>,
     pub branch_id: BranchId,
-    pub base_commit_id: Option<CommitId>,
+    pub parent: Option<Parent>,
     pub root_file_id: FileId,
-
-    pub new_blobs: Vec<Bytes>,
+    pub new_blobs: Vec<Blob>,
     pub new_ancestries: Vec<Ancestries>,
+    pub new_files: Vec<CommittedFile>,
 }
 
-pub fn commit(db: &Database, blob_path: &PathBuf, args: CommitArgs) -> Result<(), PVCSError> {
-    let r = db.r_transaction()?;
+impl CommitArgs {
+    pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSError> {
+        let mut builder = CommitArgsBuilder::default();
+        let mut new_blobs = vec![];
+        let mut new_ancestries = vec![];
+        let mut new_files = vec![];
+        
+        while let Some(field) = multipart.next_field().await? {
+            let name = field.name().unwrap();
+            match name {
+                "message" => {
+                    let message = field.text().await?;
+                    builder = builder.message(message);
+                },
+                "creation_time" => {
+                    let creation_time = serde_json::from_str(&field.text().await?)?;
+                    builder = builder.creation_time(creation_time);
+                },
+                "branch_id" => {
+                    let branch_id = serde_json::from_str(&field.text().await?)?;
+                    builder = builder.branch_id(branch_id);
+                },
+                "parent" => {
+                    let parent = serde_json::from_str(&field.text().await?)?;
+                    builder = builder.parent(parent);
+                },
+                "root_file_id" => {
+                    let root_file_id = serde_json::from_str(&field.text().await?)?;
+                    builder = builder.root_file_id(root_file_id);
+                }
+                "new_blobs" => {
+                    let new_blob = serde_json::from_str(&field.text().await?)?;
+                    new_blobs.push(new_blob);
+                }
+                "new_ancestries" => {
+                    let new_ancestry = serde_json::from_str(&field.text().await?)?;
+                    new_ancestries.push(new_ancestry);
+                },
+                "new_files" => {
+                    let new_file = serde_json::from_str(&field.text().await?)?;
+                    new_files.push(new_file);
+                },
+                _ => {}
+            };
+        };
+        
+        builder = builder.new_ancestries(new_ancestries);
+        builder = builder.new_blobs(new_blobs);
+        builder = builder.new_files(new_files);
 
-    let blob_size = r.get().primary::<Repository>(RepositoryId::default())?.unwrap().blob_size;
+        Ok(builder.build()?)
+    }
 
-    let root_file = CommittedFile {
-        file_id: args.root_file_id,
-        entry: FileEntry::Directory,
-    };
-    
-    let creation_time = Utc::now();
-    let commit_id = CommitId::new(creation_time);
+    pub fn to_form(&self) -> Form {
+        let mut form = Form::new()
+            .part("message", Part::text(self.message.clone()))
+            .part("creation_time", Part::text(serde_json::to_string(&self.creation_time).unwrap()))
+            .part("branch_id", Part::text(serde_json::to_string(&self.branch_id).unwrap()))
+            .part("parent", Part::text(serde_json::to_string(&self.parent).unwrap()))
+            .part("root_file_id", Part::text(serde_json::to_string(&self.root_file_id).unwrap()));
 
-    let rw = db.rw_transaction()?;{
-        rw.insert(Commit {
-            commit_id,
-            creation_time,
-            message: args.message.clone(),
-            root_file_id: args.root_file_id,
-        })?;
-        rw.insert(BranchCommits {
-            branch_commits_id: BranchCommitsId::new(creation_time),
-            branch_id: args.branch_id.clone(),
-            commit_id,
-        })?;
-        for ancestry in args.new_ancestries {
-            rw.insert(ancestry)?;
-        }
-    }   
-    rw.commit()?;
+        for new_blob in &self.new_blobs {
+            form = form.part("new_blobs", Part::text(serde_json::to_string(&new_blob).unwrap()));
+        };
 
-    Ok(())
+        for new_ancestry in &self.new_ancestries {
+            form = form.part("new_ancestries", Part::text(serde_json::to_string(&new_ancestry).unwrap()));
+        };
+
+        for new_file in &self.new_files {
+            form = form.part("new_files", Part::text(serde_json::to_string(&new_file).unwrap()));
+        };
+
+        form 
+    }
 }

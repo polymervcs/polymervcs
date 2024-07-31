@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, register::{register, RegisterArgs}}, db::op::findbranches::find_branches, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, register::{register, RegisterArgs}}, db::op::findbranches::find_branches, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -29,9 +29,8 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         Command::Branch { name } => { 
             branch(name.clone(), &db_path, &workspace_path, &blobs_dir).await
         },
-        Command::Commit { message: _ } => {
-            //commit(message.clone(), &current_dir, &blobs_dir, &db, &workspace_db).await
-            Ok(())
+        Command::Commit { message } => {
+            commit(message.clone(), &current_dir, &db_path, &workspace_path, &blobs_dir).await
         },
         Command::CreateWorkspace { repository_url: repo_url, name } => {
             create_workspace(CreateWorkspaceArgs{ repo_url: repo_url.clone(), name: name.clone(), dir: current_dir }).await
