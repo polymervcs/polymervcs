@@ -1,34 +1,50 @@
-use assert_cmd::prelude::*;
-use assert_fs::{fixture::PathChild, TempDir};
+use assert_fs::fixture::PathChild;
+use duct::cmd;
 use fake::Fake;
-use std::{fs, os::windows::process::CommandExt, process::Command};
+use std::fs;
+
+use super::initserver::init_server_and_workspace;
 
 #[test]
-fn commit() -> Result<(), Box<dyn std::error::Error>>{
-    let dir = TempDir::new()?;
-    let testing_dir = &dir.child("testing");
-    let test_file_path = testing_dir.child("testing.txt");
-    let test_file_data = (1024..2048).fake::<String>();
+fn commit_main() -> Result<(), Box<dyn std::error::Error>>{
+    init_server_and_workspace(|local_workspace_dir, _url| {
+        let test_file_path = local_workspace_dir.child("testing.txt");
+        let test_file_data = (1024..2048).fake::<String>();
 
-    Command::cargo_bin("cmd")?
-        .current_dir(&dir)
-        .arg("create").arg("testing")
-        .assert().success();
+        fs::write(&test_file_path, &test_file_data)?;
 
-    fs::write(&test_file_path, &test_file_data)?;
+        cmd!("cmd", "refresh-pending")
+            .dir(local_workspace_dir.to_path_buf())
+            .run()?;
 
-    Command::cargo_bin("cmd")?
-        .current_dir(testing_dir)
-        .arg("refresh-pending")
-        .assert().success();
+        cmd!("cmd", "commit", "Initial Commit")
+            .dir(local_workspace_dir.to_path_buf())
+            .run()?;
 
-    Command::cargo_bin("cmd")?
-        .current_dir(testing_dir)
-        .arg("commit").raw_arg("\"Initial (Test) Commit\"")
-        .assert().success();
+        Ok(())
+    })
+}
 
-    assert_eq!(fs::read_to_string(&test_file_path)?, test_file_data);
+#[test]
+fn commit_to_branch_off_main() -> Result<(), Box<dyn std::error::Error>>{
+    init_server_and_workspace(|local_workspace_dir, _url| {
+        cmd!("cmd", "branch", "testing")
+            .dir(local_workspace_dir.to_path_buf())
+            .run()?;
+        
+        let test_file_path = local_workspace_dir.child("testing.txt");
+        let test_file_data = (1024..2048).fake::<String>();
 
-    dir.close()?;
-    Ok(())
+        fs::write(&test_file_path, &test_file_data)?;
+
+        cmd!("cmd", "refresh-pending")
+            .dir(local_workspace_dir.to_path_buf())
+            .run()?;
+
+        cmd!("cmd", "commit", "Commit to testing branch")
+            .dir(local_workspace_dir.to_path_buf())
+            .run()?;
+
+        Ok(())
+    })
 }
