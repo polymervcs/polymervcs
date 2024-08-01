@@ -91,13 +91,12 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
         .cookie_provider(cookie_store())
         .build()?;
 
-    let res = client.post(workspace.repository_url.join("commit/").unwrap())
+    let res = client.post(workspace.repository_url.join("commit").unwrap())
         .multipart(commit_args_builder.build()?.to_form())
         .send()
-        .await?
-        .error_for_status();
+        .await?;
 
-    match res {
+    match res.error_for_status() {
         Ok(_) => Ok(()),    
         Err(err) => Err(PVCSError::ReqwestError(err)),
     }
