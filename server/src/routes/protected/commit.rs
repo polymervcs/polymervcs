@@ -1,4 +1,4 @@
-use axum::{extract::Multipart, response::IntoResponse, routing::post, Router};
+use axum::{extract::Multipart, response::IntoResponse, routing::post, Json, Router};
 use common::{db::{blob::Blob, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::{commit::CommitArgs, get_latest_commit, get_parent}}, pvcserror::PVCSError};
 
 use crate::auth::backend::AuthSession;
@@ -53,5 +53,5 @@ async fn post_commit(auth_session: AuthSession, mut multipart: Multipart) -> Res
     }
     rw.commit()?;
 
-    Ok(())
+    Ok(Json(commit_id).into_response())
 }

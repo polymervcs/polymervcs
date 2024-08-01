@@ -3,7 +3,7 @@ use native_db::Database;
 
 use crate::{db::{onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}}, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
 
-use super::reset::reset;
+use super::reset::reset_working_ancestries;
 
 pub async fn switch<'a>(db: &Database<'a>, workspace_db: &Database<'a>, branch_name: &String) -> Result<(), PVCSError>{
     let r = &db.r_transaction()?;
@@ -29,7 +29,7 @@ pub async fn switch<'a>(db: &Database<'a>, workspace_db: &Database<'a>, branch_n
 
     let rw = workspace_db.rw_transaction()?;
     rw.update(workspace, new_workspace)?;
-    reset(&rw, Utc::now())?;
+    reset_working_ancestries(&rw, Utc::now())?;
     rw.commit()?;
 
     Ok(())

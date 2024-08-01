@@ -5,7 +5,7 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Builder;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::{cookiestore::cookie_store, localconfig}, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::{cookiestore::cookie_store, localconfig}, pvcserror::PVCSError, workspace::{self, manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
@@ -37,9 +37,9 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
         .message(message)
         .user_id(last_server_connection.user.user_id)
         .creation_time(creation_time.clone())
-        .branch_id(workspace.working_branch_id)
-        .parent(workspace.working_parent)
-        .root_file_id(workspace.root_file_id);
+        .branch_id(workspace.working_branch_id.clone())
+        .parent(workspace.working_parent.clone())
+        .root_file_id(workspace.root_file_id.clone());
 
     let mut new_files = vec![];
     let mut new_ancestries = vec![];
@@ -83,7 +83,7 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
         });    
     }
 
-    commit_args_builder = commit_args_builder.new_ancestries(new_ancestries);
+    commit_args_builder = commit_args_builder.new_ancestries(new_ancestries.clone());
     commit_args_builder = commit_args_builder.new_blobs(new_blobs);
     commit_args_builder = commit_args_builder.new_files(new_files);
 
@@ -94,12 +94,25 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
     let res = client.post(workspace.repository_url.join("commit").unwrap())
         .multipart(commit_args_builder.build()?.to_form())
         .send()
-        .await?;
+        .await?
+        .error_for_status();
 
-    match res.error_for_status() {
-        Ok(_) => Ok(()),    
-        Err(err) => Err(PVCSError::ReqwestError(err)),
-    }
+    let commit_id = match res {
+        Ok(res) => res.json::<CommitId>().await?,
+        Err(err) => return Err(PVCSError::ReqwestError(err)),
+    };
+
+    let workspace_rw = workspace_db.rw_transaction()?;
+    reset_working_ancestries(&workspace_rw, Utc::now())?;
+    
+    let mut new_workspace = workspace.clone();
+    new_workspace.active_merge = None;
+    new_workspace.working_parent = Some(Parent::Commit(commit_id));
+
+    workspace_rw.update(workspace, new_workspace)?;
+    workspace_rw.commit()?;
+
+    Ok(())
 }
 
 fn to_blobs(path: &PathBuf, blob_size: &BlobSize) -> Vec<Blob> {
