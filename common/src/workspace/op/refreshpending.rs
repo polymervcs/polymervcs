@@ -1,4 +1,4 @@
-use std::{collections::HashSet, env, fs, path::PathBuf};
+use std::{collections::HashSet, env, ffi::OsStr, fs, path::PathBuf};
 
 use chrono::{DateTime, Utc};
 use filetime::FileTime;
@@ -68,8 +68,6 @@ pub async  fn refresh_pending(db_path: &PathBuf, workspace_db_path: &PathBuf, bl
     }
 
     //TODO: remove or ignore pvcs folder properly
-    pending_children.remove(&PathBuf::from("pvcs.db"));
-    pending_children.remove(&PathBuf::from("workspace.db"));
     let mut pending_children = pending_children.into_iter().collect::<Vec<_>>();
     pending_children.sort_unstable();
 
@@ -85,6 +83,10 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
         let path = path?.path();
         let meta = fs::metadata(&path)?;
         if meta.is_dir() {
+            if path.file_name().unwrap() == OsStr::new(".pvcs") {
+                continue;
+            }
+
             return collect_newer_children(set, working_commit_time, &root_path, &path);
         }
 
@@ -106,6 +108,10 @@ fn collect_all_children(set: &mut HashSet::<PathBuf>, full_path: &PathBuf) -> Re
         
         let child_full_path = child_full_path?.path();
         if child_full_path.is_dir() {
+            if child_full_path.file_name().unwrap() == OsStr::new(".pvcs") {
+                continue;
+            }
+
             return collect_all_children(set, &child_full_path);
         }
 
