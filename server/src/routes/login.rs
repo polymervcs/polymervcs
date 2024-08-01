@@ -1,8 +1,8 @@
 use axum::{debug_handler, extract::Json, http::StatusCode, response::IntoResponse, routing::post, Router};
-use common::pvcserror::PVCSError;
+use common::{db::user::User, pvcserror::PVCSError};
 use serde::{Deserialize, Serialize};
 
-use crate::auth::backend::{AuthCredentials, AuthSession};
+use crate::auth::{self, backend::{AuthCredentials, AuthSession}};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LoginResponse {
@@ -21,13 +21,17 @@ async fn post_login(mut auth_session: AuthSession, Json(creds): Json<AuthCredent
             return Err(PVCSError::UserCredentialsError);
         },
         Err(_) => {
-            return Ok(StatusCode::INTERNAL_SERVER_ERROR);
+            return Ok(StatusCode::INTERNAL_SERVER_ERROR.into_response());
         }
     };
 
     if auth_session.login(&user_password).await.is_err() {
-        return Ok(StatusCode::INTERNAL_SERVER_ERROR);
+        return Ok(StatusCode::INTERNAL_SERVER_ERROR.into_response());
     }
 
-    Ok(StatusCode::ACCEPTED)
+    let Some(user) = User::get(&auth_session.backend.db.0, &creds.email)? else {
+        return Ok(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+    };
+    
+    Ok(Json(user).into_response())
 }

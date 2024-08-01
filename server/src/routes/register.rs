@@ -14,7 +14,7 @@ pub fn register_router(state: AppState) -> Router<()> {
 async fn post_register(State(state): State<AppState>, Json(register_args): Json<RegisterArgs>) -> Result<impl IntoResponse, PVCSError> {
     let (auth, db) = (state.auth, state.db);
     
-    if let Some(_) = User::get(&db.0, &register_args.email) {
+    if let Some(_) = User::get(&db.0, &register_args.email)? {
         return Err(PVCSError::UserAlreadyExistsError);
     }
 

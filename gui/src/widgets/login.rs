@@ -1,4 +1,4 @@
-use common::{client::login::login, localconfig::{localconfig, serverconnection}};
+use common::client::login::login;
 use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Command, Element, Length, Renderer, Theme};
 use url::Url;
 
@@ -6,11 +6,11 @@ use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
 
 #[derive(Debug, Clone)]
 pub enum LoginMessage {
-    RepositoryUrlChange(String),
+    ServerUrlChange(String),
     EmailChange(String),
-    PassowrdChange(String),
+    PasswordChange(String),
     LoginButtonPressed {
-        repository_url: Url,
+        server_url: Url,
         email: String,
         password: String,
     },
@@ -18,7 +18,7 @@ pub enum LoginMessage {
 
 #[derive(Debug, Clone)]
 pub struct LoginState {
-    pub repository_url: Option<String>,
+    pub server_url: Option<String>,
     pub email: Option<String>,
     pub password: Option<String>,
 }
@@ -29,9 +29,9 @@ pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<PVCSGUIMessage> {
     };
     
     match msg {
-        LoginMessage::RepositoryUrlChange(repository_url) => {
+        LoginMessage::ServerUrlChange(server_url) => {
             let mut home_state = home_state.clone();
-            home_state.login_state.repository_url = Some(repository_url);
+            home_state.login_state.server_url = Some(server_url);
             vcgui.active_view = View::Home(home_state);
             Command::none()
         },
@@ -41,38 +41,31 @@ pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<PVCSGUIMessage> {
             vcgui.active_view = View::Home(home_state);
             Command::none()
         },
-        LoginMessage::PassowrdChange(password) => {
+        LoginMessage::PasswordChange(password) => {
             let mut home_state = home_state.clone();
             home_state.login_state.password = Some(password);
             vcgui.active_view = View::Home(home_state);
             Command::none()
         },
-        LoginMessage::LoginButtonPressed { repository_url, email, password } => {
+        LoginMessage::LoginButtonPressed { server_url, email, password } => {
             Command::perform(async move {
-                if let Err(err) = login(&repository_url, &email, &password).await {
-                    eprintln!("{:?}", err);
+                match login(&server_url, &email, &password).await {
+                    Ok(_) => {},
+                    Err(err) => eprintln!("{err}"),
                 }
-
-                let server_connection = serverconnection::ServerConnection{ server_url: repository_url, email };
-
-                let mut config = localconfig::read(&localconfig::path()).unwrap();
-                config.server_connections.insert(server_connection.clone());
-                config.last_server_connection = Some(server_connection);
-                let _ = localconfig::write(&localconfig::path(), &config);
-
             }, |_| PVCSGUIMessage::None)
         },
     }
 }
 
 pub fn view(state: &LoginState) -> Element<'static, PVCSGUIMessage> {
-    let repository_url = match &state.repository_url {
-        Some(repository_url) => repository_url.to_string(),
+    let server_url = match &state.server_url {
+        Some(server_url) => server_url.to_string(),
         None => "".to_owned(),
     };
 
-    let repository_url_text: Element<_>  = text_input("Repository URL", &repository_url)
-        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::RepositoryUrlChange(x)))
+    let server_url_text: Element<_>  = text_input("Server URL", &server_url)
+        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::ServerUrlChange(x)))
         .width(Length::Fill)
         .into();
 
@@ -82,7 +75,7 @@ pub fn view(state: &LoginState) -> Element<'static, PVCSGUIMessage> {
         .into();
 
     let password_text: Element<_> = text_input("password", state.password.as_deref().unwrap_or(""))
-        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::PassowrdChange(x)))
+        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::PasswordChange(x)))
         .width(Length::Fill)
         .into();
 
@@ -91,10 +84,10 @@ pub fn view(state: &LoginState) -> Element<'static, PVCSGUIMessage> {
             .vertical_alignment(Vertical::Center),
     ).into();
 
-    if let (Some(repository_url), Some(email), Some(password)) = (&state.repository_url, &state.email, &state.password) {
-        if let Ok(repository_url) = Url::parse(&repository_url) {
+    if let (Some(server_url), Some(email), Some(password)) = (&state.server_url, &state.email, &state.password) {
+        if let Ok(server_url) = Url::parse(&server_url) {
             login_button = login_button.on_press(PVCSGUIMessage::Login(LoginMessage::LoginButtonPressed {
-                repository_url: repository_url.clone(), 
+                server_url: server_url.clone(), 
                 email: email.clone(),
                 password: password.clone(),
             }));
@@ -102,7 +95,7 @@ pub fn view(state: &LoginState) -> Element<'static, PVCSGUIMessage> {
     }
 
     column![
-        repository_url_text,
+        server_url_text,
         email_text,
         password_text,
         login_button,

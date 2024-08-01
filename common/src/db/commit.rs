@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 use futures_util::stream::Stream;
 
-use super::file::FileId;
+use super::{file::FileId, user::UserId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct CommitId(pub Uuid);
@@ -51,7 +51,8 @@ pub struct Commit {
     pub commit_id: CommitId,
     pub root_file_id: FileId,
     pub message: String,
-    pub creation_time: DateTime<Utc>
+    pub creation_time: DateTime<Utc>,
+    pub user_id: UserId,
 }
 
 impl Commit {

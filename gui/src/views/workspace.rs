@@ -96,7 +96,7 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<PVCSGUIMessag
                     view: CreateWorkspaceView::Idle,
                 },
                 login_state: LoginState {
-                    repository_url: None,
+                    server_url: None,
                     email: None,
                     password: None,
                 },

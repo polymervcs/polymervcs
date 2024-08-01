@@ -41,7 +41,7 @@ impl AuthnBackend for Backend {
         &self,
         credentials: Self::Credentials,
     ) -> Result<Option<Self::User>, Self::Error> {
-        let Some(user) = User::get(&self.db.0, &credentials.email) else {
+        let Ok(Some(user)) = User::get(&self.db.0, &credentials.email) else {
             return Ok(None)
         };
 

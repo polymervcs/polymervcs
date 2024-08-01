@@ -6,7 +6,9 @@ use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
+use crate::pvcserror::PVCSError;
+
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash)]
 pub struct UserId(pub Uuid);
 
 impl UserId {
@@ -38,7 +40,7 @@ impl ToKey for &UserId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Hash)]
 #[native_model(id = 1005, version = 1)]
 #[native_db]
 pub struct User {
@@ -50,7 +52,7 @@ pub struct User {
 }
 
 impl User {
-    pub fn get(db: &Database, email: &String) -> Option<User> {
-        db.r_transaction().unwrap().get().secondary::<User>(UserKey::email, email).unwrap()
+    pub fn get(db: &Database, email: &String) -> Result<Option<User>, PVCSError> {
+        Ok(db.r_transaction().unwrap().get().secondary::<User>(UserKey::email, email)?)
     }
 }

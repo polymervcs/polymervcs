@@ -1,6 +1,8 @@
 pub mod branch;
 pub mod commit;
 pub mod createworkspace;
+pub mod findbranches;
+pub mod findcommits;
 pub mod lastupdated;
 pub mod login;
 pub mod logout;

@@ -1,6 +1,5 @@
 pub mod branch;
 pub mod commit;
-pub mod findbranches;
 pub mod findlocks;
 pub mod lastupdated;
 pub mod lock;
@@ -92,6 +91,14 @@ pub fn get_full_branch_name(r: &RTransaction, branch_id: &BranchId) -> Result<St
 
     
     Ok(format!("{}/{}", parent_name, branch.name))
+}
+
+pub fn print_commit(r: &RTransaction, commit_id: &CommitId) -> Result<String, PVCSError> {
+    let Some(commit) = r.get().primary::<Commit>(commit_id)? else {
+        return Err(PVCSError::FindError("Commit doesn't exist".to_owned()));
+    };
+
+    Ok(format!("{}/{}", commit.commit_id.0.to_string(), commit.message))
 }
 
 pub fn get_latest_commit(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {

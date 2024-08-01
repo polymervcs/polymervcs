@@ -37,6 +37,7 @@ async fn post_commit(auth_session: AuthSession, mut multipart: Multipart) -> Res
         creation_time: commit_args.creation_time,
         message: commit_args.message,
         root_file_id: commit_args.root_file_id,
+        user_id: commit_args.user_id,
     })?;
     rw.insert(BranchCommits {
         branch_commits_id: BranchCommitsId::new(commit_args.creation_time),

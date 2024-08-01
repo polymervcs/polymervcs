@@ -61,7 +61,7 @@ impl Application for VCGUI {
                     view: CreateWorkspaceView::Idle,
                 },
                 login_state: LoginState {
-                    repository_url: None,
+                    server_url: None,
                     email: None,
                     password: None,
                 },

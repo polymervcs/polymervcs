@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, login::login, logout::logout, register::{register, RegisterArgs}}, db::op::findbranches::find_branches, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, login::login, logout::logout, register::{register, RegisterArgs}}, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -44,10 +44,10 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
                 Ok(())
             },
             FindCommands::Commits => { 
-                // let (db, _) = update_db(&db_path, &workspace_path, &blobs_dir).await?;
-                // for file_path in find_locks(&db)? {
-                //     println!("\t{}", file_path);
-                // }
+                let commits = find_commits(&db_path, &workspace_path, &blobs_dir).await?;
+                for commit in commits {
+                    println!("\t{}", commit);
+                }
                 Ok(())
             },
         }},

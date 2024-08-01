@@ -4,12 +4,13 @@ use derive_builder::Builder;
 use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{blob::Blob, branch::BranchId, committedfile::CommittedFile, file::FileId, manytomany::ancestries::Ancestries, onetomany::branchparents::Parent}, pvcserror::PVCSError};
+use crate::{db::{blob::Blob, branch::BranchId, committedfile::CommittedFile, file::FileId, manytomany::ancestries::Ancestries, onetomany::branchparents::Parent, user::UserId}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Builder)]
 #[builder(pattern = "owned")]
 pub struct CommitArgs {
     pub message: String,
+    pub user_id: UserId,
     pub creation_time: DateTime<Utc>,
     pub branch_id: BranchId,
     pub parent: Option<Parent>,
@@ -32,6 +33,10 @@ impl CommitArgs {
                 "message" => {
                     let message = field.text().await?;
                     builder = builder.message(message);
+                },
+                "user_id" => {
+                    let user_id = serde_json::from_str(&field.text().await?)?;
+                    builder = builder.user_id(user_id);
                 },
                 "creation_time" => {
                     let creation_time = serde_json::from_str(&field.text().await?)?;
@@ -75,6 +80,7 @@ impl CommitArgs {
     pub fn to_form(&self) -> Form {
         let mut form = Form::new()
             .part("message", Part::text(self.message.clone()))
+            .part("user_id", Part::text(serde_json::to_string(&self.user_id).unwrap()))
             .part("creation_time", Part::text(serde_json::to_string(&self.creation_time).unwrap()))
             .part("branch_id", Part::text(serde_json::to_string(&self.branch_id).unwrap()))
             .part("parent", Part::text(serde_json::to_string(&self.parent).unwrap()))

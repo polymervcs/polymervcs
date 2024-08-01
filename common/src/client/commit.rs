@@ -5,14 +5,14 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Builder;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::{cookiestore::cookie_store, localconfig}, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())? else {
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
-            
+    
     let client = reqwest::Client::builder()
         .cookie_provider(cookie_store())
         .build()?;
@@ -26,10 +26,16 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
     let Some(repository) = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default())? else {
         return Err(PVCSError::CommitError("repository does not exist".to_owned()));
     };
+    
+    let config = localconfig::read(&localconfig::path())?;
+    let Some(last_server_connection) = config.last_server_connection else {
+        return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
+    };
 
     let creation_time = Utc::now();
     let mut commit_args_builder = CommitArgsBuilder::default()
         .message(message)
+        .user_id(last_server_connection.user.user_id)
         .creation_time(creation_time.clone())
         .branch_id(workspace.working_branch_id)
         .parent(workspace.working_parent)
