@@ -30,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root_path = std::env::current_dir().unwrap().join(ROOT_DIR);
     let auth_path = root_path.join(AUTH_DB_PATH);
     let db_path = root_path.join(DB_PATH);
-    let blob_path = std::env::current_dir()?.join(BLOBS_DIR);
+    let blob_path = root_path.join(BLOBS_DIR);
     
     let (auth, db) = init_databases(&auth_path, &db_path);
     init_database_watchers(db.clone())?;
