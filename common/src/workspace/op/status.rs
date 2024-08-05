@@ -1,12 +1,24 @@
-use native_db::Database;
+use std::path::PathBuf;
 
-use crate::{db::branch::Branch, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, workspace::{Workspace, WorkspaceId}}};
+use native_db::Builder;
 
-pub fn status(db: &Database, workspace_db: &Database) -> Result<(), PVCSError> {
-    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
+use crate::{db::{branch::Branch, MODELS}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+
+pub async fn status(db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
+    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())? else {
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
+    
+    let client = reqwest::Client::builder()
+        .cookie_provider(cookie_store())
+        .build()?;
 
+    let db = if should_update_db(&workspace_db, &db_path).await? {
+        download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?
+    } else {
+        Builder::new().open(&MODELS, db_path)?
+    };
     let branch_name = match db.r_transaction()?.get().primary::<Branch>(&workspace.working_branch_id)? {
         Some(branch) => branch.name,
         None => "(none)".to_owned(),
@@ -15,11 +27,17 @@ pub fn status(db: &Database, workspace_db: &Database) -> Result<(), PVCSError> {
     println!("workspace: {}", workspace.name);
     println!("branch: {}", branch_name);
 
-    let mut files = db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all().map(|w| w.unwrap().path).collect::<Vec<_>>();
+    let mut files = workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all().map(|w| w.unwrap().path).collect::<Vec<_>>();
     files.sort();
-    for file in files {
-        println!("\t{}", file);
+
+    if files.len() > 0 {
+        for file in files {
+            println!("\t{}", file);
+        }
+    } else {
+        println!("\nNo changes detected");
     }
+    
 
     Ok(())
 }

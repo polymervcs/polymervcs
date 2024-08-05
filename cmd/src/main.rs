@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, login::login, logout::logout, register::{register, RegisterArgs}}, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, login::login, logout::logout, register::{register, RegisterArgs}}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status}, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -75,9 +75,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             register( RegisterArgs { email: email.clone(), password: password.clone()}, &url).await
         },
         Command::Status => { 
-            // let (db, workspace_db) = update_db(&db_path, &workspace_path, &blobs_dir).await?;
-            // status(&db, &workspace_db)
-            Ok(())
+            status(&db_path, &workspace_path, &blobs_dir).await
         },
         Command::Switch { branch_name: _ } => {             
             // let (db, workspace_db) = update_db(&db_path, &workspace_path, &blobs_dir).await?;

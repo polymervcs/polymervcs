@@ -5,7 +5,7 @@ use serde::{Serialize, Deserialize};
 use url::Url;
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, file::FileId, onetomany::branchparents::Parent, user::UserId};
+use crate::db::{branch::BranchId, file::FileId, onetomany::branchparents::Parent};
 
 use super::activemerge::ActiveMerge;
 
