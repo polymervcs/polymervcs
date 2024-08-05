@@ -1,4 +1,4 @@
-use common::localconfig::localconfig;
+use common::{localconfig::localconfig, DB_PATH, ROOT_DIR};
 use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, RelativeOffset}, text}, Command, Element};
 use iced_aw::modal;
 use native_dialog::FileDialog;
@@ -54,13 +54,15 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<PVCSGUIMessage> {
             let _ = localconfig::write(&localconfig::path(), &config);
 
             vcgui.active_view = View::Workspace(WorkspaceState {
-                dir,
+                dir: dir.clone(),
                 active_tab: super::workspace::WorkspaceTabId::PendingChanges,
                 modal: WorkspaceModal::None,
                 pending_changes_state: PendingChangesState {
                     comment: "".to_owned(),
                 },
                 branches_state: BranchesState {
+                    db_path: dir.join(ROOT_DIR).join(DB_PATH),
+                    branches: vec![],
                     scrollable_id: scrollable::Id::unique(),
                     scroll_pos: RelativeOffset::START,
                 },

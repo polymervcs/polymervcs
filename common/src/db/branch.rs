@@ -3,10 +3,12 @@ use axum_typed_multipart::{FieldMetadata, TryFromChunks, TypedMultipartError};
 use bytes::Buf;
 use chrono::prelude::*;
 use futures_util::stream::Stream;
-use native_db::{native_db, ToKey};
+use native_db::{native_db, transaction::RTransaction, ToKey};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
+
+use crate::pvcserror::PVCSError;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct BranchId(pub Uuid);
@@ -55,4 +57,10 @@ pub struct Branch {
     pub name: String,
     #[secondary_key]
     pub creation_time: DateTime<Utc>
+}
+
+impl Branch {
+    pub fn get_all(r: &RTransaction) -> Result<Vec<Branch>, PVCSError> {
+        Ok(r.scan().primary::<Branch>()?.all().filter_map(|b| b.ok()).collect())
+    }
 }
