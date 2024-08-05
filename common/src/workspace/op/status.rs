@@ -19,6 +19,7 @@ pub async fn status(db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &
     } else {
         Builder::new().open(&MODELS, db_path)?
     };
+    
     let branch_name = match db.r_transaction()?.get().primary::<Branch>(&workspace.working_branch_id)? {
         Some(branch) => branch.name,
         None => "(none)".to_owned(),

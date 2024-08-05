@@ -1,23 +1,37 @@
+use std::path::PathBuf;
+
 use chrono::Utc;
-use native_db::Database;
+use native_db::Builder;
 
-use crate::{db::{onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}}, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::{onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}, MODELS}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
-use super::reset::reset_working_ancestries;
+use super::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db};
 
-pub async fn switch<'a>(db: &Database<'a>, workspace_db: &Database<'a>, branch_name: &String) -> Result<(), PVCSError>{
-    let r = &db.r_transaction()?;
-    let Some(switch_branch) = get_branch(&r, &branch_name)? else {
+pub async fn switch<'a>(branch_name: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError>{
+    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
+    let workspace_r = workspace_db.r_transaction()?;
+    let Some(workspace) = workspace_r.get().primary::<Workspace>(WorkspaceId::default())? else {
+        return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
+    };
+    
+    let client = reqwest::Client::builder()
+        .cookie_provider(cookie_store())
+        .build()?;
+
+    let db = if should_update_db(&workspace_db, &db_path).await? {
+        download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?
+    } else {
+        Builder::new().open(&MODELS, db_path)?
+    };
+    let db_r = db.r_transaction()?;
+
+    let Some(switch_branch) = get_branch(&db_r, &branch_name)? else {
         return Err(PVCSError::SwitchError(format!("Branch {} not found", &branch_name)));
     };
 
-    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())? else {
-        return Err(PVCSError::SwitchError("workspace not found".to_owned()));
-    };
-
-    let parent = match get_latest_commit(&r, &switch_branch.branch_id)? {
+    let parent = match get_latest_commit(&db_r, &switch_branch.branch_id)? {
         Some(latest_commit) => Some(Parent::Commit(latest_commit.commit_id)),
-        None => match get_parent_branch(&r, &switch_branch)? {
+        None => match get_parent_branch(&db_r, &switch_branch)? {
             Some(parent_branch) => Some(Parent::Branch(parent_branch.branch_id)),
             None => None,
         }
