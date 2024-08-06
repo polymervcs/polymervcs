@@ -66,7 +66,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             merge(branch_name, &db_path, &workspace_path, &blobs_dir).await
         },
         Command::MergeResolve => {
-            merge_resolve(&db_path, &workspace_path, &blobs_dir).await
+            merge_resolve(&current_dir, &db_path, &workspace_path, &blobs_dir).await
         }
         Command::RefreshPending => { 
             refresh_pending(&db_path, &workspace_path, &blobs_dir).await
