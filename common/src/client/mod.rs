@@ -7,4 +7,5 @@ pub mod lastupdated;
 pub mod login;
 pub mod logout;
 pub mod merge;
+pub mod mergeresolve;
 pub mod register;

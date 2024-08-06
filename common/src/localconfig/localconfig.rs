@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{localconfig::root_dir, pvcserror::PVCSError};
 
-use super::serverconnection::ServerConnection;
+use super::{mergetool::MergeTool, serverconnection::ServerConnection};
 
 #[derive(Serialize, Deserialize)]
 pub struct LocalConfig {
@@ -13,6 +13,8 @@ pub struct LocalConfig {
 
    pub server_connections: HashSet<ServerConnection>,
    pub last_server_connection: Option<ServerConnection>,
+
+   pub merge_tool: Option<MergeTool>,
 }
 
 pub fn path() -> PathBuf {
@@ -39,7 +41,8 @@ pub fn ensure_exists(config_path: &PathBuf) -> Result<(), PVCSError> {
             workspaces: HashSet::new(),
             last_opened_workspace: None,
             server_connections: HashSet::new(),
-            last_server_connection: None 
+            last_server_connection: None,
+            merge_tool: None, 
          }
       )?;
    }

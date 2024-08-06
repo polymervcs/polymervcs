@@ -54,8 +54,8 @@ pub static MODELS: Lazy<Models> = Lazy::new(|| {
     models
 });
 
-pub fn get_committed(r: &RTransaction, win_file_id: &FileId) -> Result<Option<(CommittedFile, Ancestries)>, PVCSError> {
-    let Some(committed) = r.get().primary::<CommittedFile>(*win_file_id)? else {
+pub fn get_committed(r: &RTransaction, file_id: &FileId) -> Result<Option<(CommittedFile, Ancestries)>, PVCSError> {
+    let Some(committed) = r.get().primary::<CommittedFile>(*file_id)? else {
         return Ok(None);
     };
 

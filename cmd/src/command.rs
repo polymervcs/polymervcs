@@ -20,6 +20,7 @@ pub enum Command {
     Login { url: Url, email: String, password: String },
     Logout { url: Url },
     Merge { branch_name: String },
+    MergeResolve,
     RefreshPending,
     Register { url: Url, email: String, password: String },
     Status,
