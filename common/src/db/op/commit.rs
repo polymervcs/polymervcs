@@ -4,7 +4,7 @@ use derive_builder::Builder;
 use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{blob::Blob, branch::BranchId, committedfile::CommittedFile, file::FileId, manytomany::ancestries::Ancestries, onetomany::branchparents::Parent, user::UserId}, pvcserror::PVCSError};
+use crate::{db::{blob::Blob, branch::BranchId, commit::CommitId, committedfile::CommittedFile, file::FileId, manytomany::ancestries::Ancestries, onetomany::branchparents::Parent, user::UserId}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Builder)]
 #[builder(pattern = "owned")]
@@ -14,6 +14,7 @@ pub struct CommitArgs {
     pub creation_time: DateTime<Utc>,
     pub branch_id: BranchId,
     pub parent: Option<Parent>,
+    pub merge: Option<CommitId>,
     pub root_file_id: FileId,
     pub new_blobs: Vec<Blob>,
     pub new_ancestries: Vec<Ancestries>,
@@ -50,6 +51,10 @@ impl CommitArgs {
                     let parent = serde_json::from_str(&field.text().await?)?;
                     builder = builder.parent(parent);
                 },
+                "merge" => {
+                    let merge = serde_json::from_str(&field.text().await?)?;
+                    builder = builder.merge(merge);
+                },
                 "root_file_id" => {
                     let root_file_id = serde_json::from_str(&field.text().await?)?;
                     builder = builder.root_file_id(root_file_id);
@@ -84,6 +89,7 @@ impl CommitArgs {
             .part("creation_time", Part::text(serde_json::to_string(&self.creation_time).unwrap()))
             .part("branch_id", Part::text(serde_json::to_string(&self.branch_id).unwrap()))
             .part("parent", Part::text(serde_json::to_string(&self.parent).unwrap()))
+            .part("merge", Part::text(serde_json::to_string(&self.merge).unwrap()))
             .part("root_file_id", Part::text(serde_json::to_string(&self.root_file_id).unwrap()));
 
         for new_blob in &self.new_blobs {

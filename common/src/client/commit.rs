@@ -9,10 +9,18 @@ use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, com
 
 pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
-    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())? else {
+    let workspace_r = workspace_db.r_transaction()?;
+    
+    let Some(workspace) = workspace_r.get().primary::<Workspace>(WorkspaceId::default())? else {
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
     
+    if let Some(active_merge) = &workspace.active_merge {
+        if active_merge.conflicts.len() > 0 {
+            return Err(PVCSError::CommitError("Commit has an active merge with conflicts.".to_owned()));
+        }
+    }
+
     let client = reqwest::Client::builder()
         .cookie_provider(cookie_store())
         .build()?;
@@ -22,8 +30,9 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
     } else {
         Builder::new().open(&MODELS, db_path)?
     };
+    let db_r = db.r_transaction()?;
 
-    let Some(repository) = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default())? else {
+    let Some(repository) = db_r.get().primary::<Repository>(RepositoryId::default())? else {
         return Err(PVCSError::CommitError("repository does not exist".to_owned()));
     };
     
@@ -41,12 +50,16 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
         .parent(workspace.working_parent.clone())
         .root_file_id(workspace.root_file_id.clone());
 
+    commit_args_builder = commit_args_builder.merge(match &workspace.active_merge {
+        Some(active_merge) => Some(active_merge.commit_id),
+        None => None
+    });
+
     let mut new_files = vec![];
     let mut new_ancestries = vec![];
     let mut new_blobs = vec![];
     
-
-    for working_ancestry in workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all() {
+    for working_ancestry in workspace_r.scan().primary::<WorkingAncestries>()?.all() {
         let working_ancestry = working_ancestry.unwrap();
         let full_path = working_dir.join(working_ancestry.path.clone());
         if !Path::try_exists(&full_path)? {

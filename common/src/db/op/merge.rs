@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 use native_db::{transaction::RTransaction, Database};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, onetomany::branchparents::Parent}, pvcserror::PVCSError};
+use crate::{db::{branch::BranchId, commit::{Commit, CommitId}, file::{FileEntry, FileId}, onetomany::branchparents::Parent}, pvcserror::PVCSError};
 
 use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_commit, get_parent_commit};
 
@@ -13,64 +13,38 @@ pub struct MergeArgs {
     pub working_parent: Option<Parent>,
 }
 
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct MergeConflict {
     pub from: FileId,
     pub ancestor: FileId,
     pub to: FileId,
 }
 
-pub fn merge(db: &Database, _blob_path: &PathBuf, from_commit_id: &CommitId, to_branch_name: &String) -> Result<(), PVCSError> {
-    let r = db.r_transaction()?;
-
-    let Some(from_commit) = r.get().primary::<Commit>(from_commit_id)? else {
-        return Err(PVCSError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
+pub fn merge(r: &RTransaction, to_commit_id: &CommitId, from_branch_name: &String) -> Result<Vec<MergeConflict>, PVCSError> {    
+    let Some(to_commit) = r.get().primary::<Commit>(to_commit_id)? else {
+        return Err(PVCSError::FindError(format!("Commit {} does not exist", to_commit_id.0.to_string())));
     };
 
-    let Some(from_branch) = get_commit_branch(&r, &from_commit_id)? else {
-        return Err(PVCSError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
+    let Some(to_branch) = get_commit_branch(&r, &to_commit_id)? else {
+        return Err(PVCSError::FindError(format!("Commit {} does not exist", to_commit_id.0.to_string())));
     };
 
-    let Some(from_branch_parent_commit) = get_parent_commit(&r, &from_branch.branch_id)? else {
-        return Err(PVCSError::FindError(format!("Commit {} does not exist", from_commit_id.0.to_string())));
+    let Some(to_branch_parent_commit) = get_parent_commit(&r, &to_branch.branch_id)? else {
+        return Err(PVCSError::FindError(format!("Commit {} does not exist", to_commit_id.0.to_string())));
     };
 
-    let Some(to_branch) = get_branch(&r, &to_branch_name)? else {
-        return Err(PVCSError::FindError(format!("Branch named {} does not exist", to_branch_name)));
+    let Some(from_branch) = get_branch(&r, &from_branch_name)? else {
+        return Err(PVCSError::FindError(format!("Branch named {} does not exist", from_branch_name)));
     };
 
-    let Some(to_branch_latest_commit) = get_latest_commit(&r, &to_branch.branch_id)? else {
-        return Err(PVCSError::FindError(format!("Branch named {} does not exist", to_branch_name)));
+    let Some(from_branch_latest_commit) = get_latest_commit(&r, &from_branch.branch_id)? else {
+        return Err(PVCSError::FindError(format!("Branch named {} does not exist", from_branch_name)));
     };
 
     // Find conflicting files
     // Start at the roots of the from, to, and common-ancestor commits and recursively work down
-    let conflicts = find_conflics(&r,&from_commit.root_file_id, &from_branch_parent_commit.root_file_id, &to_branch_latest_commit.root_file_id)?;
-    if conflicts.len() > 0 {
-        return Err(PVCSError::MergeError("Merge Conflicts Found".to_owned()));
-    };
-    
-    
-    
-    // write files from merge
-    // for ancestry in r.scan().secondary::<Ancestries>(AncestriesKey::root_full_id)?.start_with(latest_commit.root_win_file_id) {
-    //     let ancestry = ancestry.unwrap();
-    //     let committed_file = r.get().primary::<CommittedFile>(ancestry.file_id)?.unwrap();
-    //     let full_path = env::current_dir()?.join(ancestry.path);
-    //     match committed_file.entry {
-    //         FileEntry::File(bytes) => {
-    //             let bytes = to_bytes(&bytes, blob_path)?;
-    //             if let Some(parent) = full_path.parent() {
-    //                 fs::create_dir_all(parent)?;
-    //             }                
-    //             fs::write(full_path, bytes)?;
-    //         },
-    //         FileEntry::Directory => {
-    //             fs::create_dir_all(full_path)?; 
-    //         },
-    //     }
-    // }    
-
-    Ok(())
+    let conflicts = find_conflics(&r, &to_commit.root_file_id, &to_branch_parent_commit.root_file_id, &from_branch_latest_commit.root_file_id)?;      
+    Ok(conflicts)
 }
 
 fn find_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId)
