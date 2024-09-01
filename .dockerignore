@@ -1,0 +1,10 @@
+.github
+**/.git
+**/target
+Cargo.lock
+Dockerfile
+justfile
+k8s
+LICENSE
+README.md
+release.toml
