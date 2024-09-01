@@ -25,7 +25,7 @@ jobs:
         with:
           token_format: 'access_token'
           project_id: ${{ secrets.PROJECT_ID }}
-          service_account: ${{ secrets.SERVICE_ACCOUNT }}@${{ secrets.PROJECT_ID }}.iam.gserviceaccount.com
+          service_account: ${{ secrets.SERVICE_ACCOUNT }}
           workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
 
       - name: Docker Auth
