@@ -23,18 +23,15 @@ jobs:
         id: auth
         uses: 'google-github-actions/auth@v2'
         with:
-          token_format: 'access_token'
-          project_id: ${{ secrets.PROJECT_ID }}
-          service_account: ${{ secrets.SERVICE_ACCOUNT }}
-          workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+          credentials_json: '${{ secrets.GOOGLE_CREDENTIALS }}'
 
       - name: Docker Auth
         id: docker-auth
-        uses: 'docker/login-action@v1'
+        uses: 'docker/login-action@v3'
         with:
-          username: 'oauth2accesstoken'
-          password: '${{ steps.auth.outputs.access_token }}'
           registry: '${{ secrets.REPOSITORY }}'
+          username: '_json_key'
+          password: '${{ secrets.GOOGLE_CREDENTIALS }}'
 
       - name: Build and Push Container
         run: |-
