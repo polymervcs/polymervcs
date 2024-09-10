@@ -1,21 +1,21 @@
-use axum::{body::Body, debug_handler, http::header, response::IntoResponse, routing::get, Router};
+use axum::{body::Body, debug_handler, extract::State, http::header, response::IntoResponse, routing::get, Router};
 use common::{db::MODELS, pvcserror::PVCSError};
 use tokio_util::io::ReaderStream;
 
-use crate::auth::backend::AuthSession;
+use crate::AppState;
 
-pub fn create_workspace_router() -> Router<> {
-    Router::new().route("/create-workspace", get(get_create_workspace))
+pub fn create_workspace_router(state: AppState) -> Router<> {
+    Router::new().route("/create-workspace", get(get_create_workspace)).with_state(state)
 }
 
 #[debug_handler]
-async fn get_create_workspace(auth_session: AuthSession) -> Result<impl IntoResponse, PVCSError> {
-    let db = auth_session.backend.db;
+async fn get_create_workspace(State(state): State<AppState>) -> Result<impl IntoResponse, PVCSError> {
+    let db = &state.db.0;
 
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("snapshot");
 
-    let _ = db.0.snapshot(&MODELS, &path)?;
+    let _ = db.snapshot(&MODELS, &path)?;
 
     let file = tokio::fs::File::open(path).await?;
     let stream = ReaderStream::new(file);

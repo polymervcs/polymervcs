@@ -1,7 +1,7 @@
 use std::{io::BufRead, path::PathBuf};
 
 use duct::cmd;
-use native_db::{transaction::{RTransaction, RwTransaction}, Builder, Database};
+use native_db::{transaction::RTransaction, Builder, Database};
 use tokio::fs::{create_dir_all, remove_dir_all, write};
 use uuid::Uuid;
 

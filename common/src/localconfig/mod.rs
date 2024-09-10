@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-pub mod cookiestore;
 pub mod localconfig;
 pub mod mergetool;
 pub mod serverconnection;

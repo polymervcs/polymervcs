@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use chrono::Utc;
 use native_db::Builder;
 
-use crate::{db::{onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}, MODELS}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}, MODELS}, pvcserror::PVCSError, workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 use super::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db};
 
@@ -14,12 +14,8 @@ pub async fn switch<'a>(branch_name: &String, db_path: &PathBuf, workspace_db_pa
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
     
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
-        .build()?;
-
     let db = if should_update_db(&workspace_db, &db_path).await? {
-        download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?
+        download_db(&workspace.repository_url, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?
     };

@@ -1,15 +1,14 @@
-use axum::{extract::Multipart, response::IntoResponse, routing::post, Json, Router};
+use axum::{extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
 use common::{db::{blob::Blob, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::{commit::CommitArgs, get_latest_commit, get_parent}}, pvcserror::PVCSError};
 
-use crate::auth::backend::AuthSession;
+use crate::AppState;
 
-pub fn commit_router() -> Router<> {
-    Router::new().route("/commit", post(post_commit))
+pub fn commit_router(state: AppState) -> Router<> {
+    Router::new().route("/commit", post(post_commit)).with_state(state)
 }
 
-async fn post_commit(auth_session: AuthSession, mut multipart: Multipart) -> Result<impl IntoResponse, PVCSError> {
-    let blob_path = &auth_session.backend.blob_path;
-    let db = &auth_session.backend.db.0;
+async fn post_commit(State(state): State<AppState>, mut multipart: Multipart) -> Result<impl IntoResponse, PVCSError> {
+    let db = &state.db.0;
     let r = db.r_transaction()?;
 
     let commit_args = CommitArgs::from_multipart(&mut multipart).await?;
@@ -27,7 +26,7 @@ async fn post_commit(auth_session: AuthSession, mut multipart: Multipart) -> Res
     
     // TODO: Parallelize
     for new_blob in &commit_args.new_blobs {
-        let new_blob_path = blob_path.join(new_blob.blob_id.path());
+        let new_blob_path = state.blobs_path.join(new_blob.blob_id.path());
         Blob::write(&new_blob_path, new_blob)?;
     }
 

@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, login::login, logout::logout, merge::merge, mergeresolve::merge_resolve, register::{register, RegisterArgs}}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, signin::signin, logout::logout, merge::merge, mergeresolve::merge_resolve, register::{register, RegisterArgs}}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -56,8 +56,8 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             // lock(&db, &file_name)
             Ok(())
         },
-        Command::Login { url, email, password } => {
-            login( url, email, password).await
+        Command::Signin { url, email, password } => {
+            signin( url, email, password).await
         },
         Command::Logout { url } => {
             logout(url).await

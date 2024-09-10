@@ -4,7 +4,7 @@ use chrono::{DateTime, Utc};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, Builder};
 
-use crate::{db::{commit::Commit, file::FileId, onetomany::branchparents::Parent}, localconfig::cookiestore::cookie_store, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{commit::Commit, file::FileId, onetomany::branchparents::Parent}, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
@@ -14,12 +14,8 @@ pub async  fn refresh_pending(db_path: &PathBuf, workspace_db_path: &PathBuf, bl
         return Err(PVCSError::SwitchError("Active workspace does not exist".to_owned()));
     };
 
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
-        .build()?;
-
     let db = if should_update_db(&workspace_db, &db_path).await? {
-        download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?
+        download_db(&workspace.repository_url, &db_path, &blobs_dir).await?
     } else {
         open_db(&db_path)?
     };

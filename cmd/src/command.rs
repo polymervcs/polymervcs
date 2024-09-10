@@ -17,12 +17,12 @@ pub enum Command {
     CreateWorkspace { repository_url: Url, name: String, },
     Find(FindArgs),
     Lock { file_name: String },
-    Login { url: Url, email: String, password: String },
     Logout { url: Url },
     Merge { branch_name: String },
     MergeResolve,
     RefreshPending,
     Register { url: Url, email: String, password: String },
+    Signin { url: Url, email: String, password: String },
     Status,
     Switch { branch_name: String }
 }

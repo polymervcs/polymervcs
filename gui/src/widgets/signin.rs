@@ -1,4 +1,4 @@
-use common::client::login::login;
+use common::client::signin::signin;
 use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Command, Element, Length, Renderer, Theme};
 use url::Url;
 
@@ -49,7 +49,7 @@ pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<PVCSGUIMessage> {
         },
         LoginMessage::LoginButtonPressed { server_url, email, password } => {
             Command::perform(async move {
-                match login(&server_url, &email, &password).await {
+                match signin(&server_url, &email, &password).await {
                     Ok(_) => {},
                     Err(err) => eprintln!("{err}"),
                 }

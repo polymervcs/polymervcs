@@ -1,12 +1,10 @@
 use chrono::{DateTime, Utc};
 use url::Url;
 
-use crate::{localconfig::cookiestore::cookie_store, pvcserror::PVCSError};
+use crate::pvcserror::PVCSError;
 
 pub async fn last_updated<'a>(repo_url: &Url) -> Result<DateTime<Utc>, PVCSError> {
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
-        .build()?;
+    let client = reqwest::Client::builder().build()?;
 
     let last_updated_url = repo_url.join("last-updated").unwrap();
     let res = client.get(last_updated_url)

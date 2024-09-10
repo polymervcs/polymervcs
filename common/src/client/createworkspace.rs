@@ -1,11 +1,10 @@
 use std::{collections::HashSet, path::PathBuf};
 
 use native_db::{Builder, Database};
-use reqwest::Client;
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, MODELS}, localconfig::cookiestore::cookie_store, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, MODELS}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceArgs {
@@ -28,10 +27,7 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), PVCSError
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
     }
 
-    let cookie_store = cookie_store();
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store)
-        .build()?;
+    let client = reqwest::Client::builder().build()?;
     
     let create_workspace_url = args.repo_url.join("create-workspace").unwrap();
     
@@ -48,13 +44,13 @@ pub async fn create_workspace(args: CreateWorkspaceArgs) -> Result<(), PVCSError
     tokio::fs::write(&db_path, db_snapshot).await?;
 
     let db = Builder::new().open(&MODELS, db_path)?;
-    download_blobs(&client, &create_workspace_url, &db, &blobs_dir).await?;
+    download_blobs(&create_workspace_url, &db, &blobs_dir).await?;
     new_workspace(&workspace_path, &args.repo_url)?;
 
     Ok(())
 }
 
-pub async fn download_blobs<'a>(client: &Client, repo_url: &Url, db: &Database<'a>, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn download_blobs<'a>(repo_url: &Url, db: &Database<'a>, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     tokio::fs::create_dir_all(&blobs_dir).await?;
 
     let mut blob_ids = HashSet::<BlobId>::new();
@@ -73,7 +69,7 @@ pub async fn download_blobs<'a>(client: &Client, repo_url: &Url, db: &Database<'
     }
 
     for blob_id in blob_ids {
-        join_set.spawn(donwload_blob(client.clone(), blob_id, repo_url.clone(), blobs_dir.clone()));
+        join_set.spawn(donwload_blob(blob_id, repo_url.clone(), blobs_dir.clone()));
     }
 
     while let Some(_) = join_set.join_next().await { }
@@ -81,11 +77,12 @@ pub async fn download_blobs<'a>(client: &Client, repo_url: &Url, db: &Database<'
     Ok(())  
 }
 
-async fn donwload_blob(client: Client, blob_id: BlobId, repo_url: Url, blobs_dir: PathBuf) -> Result<(), PVCSError> {
+async fn donwload_blob(blob_id: BlobId, repo_url: Url, blobs_dir: PathBuf) -> Result<(), PVCSError> {
     let blob_path = blob_id.path();
             
     let blob_url = repo_url.join(blob_path.to_str().unwrap()).unwrap();
-    let bytes = client.get(blob_url)
+    let bytes = reqwest::Client::new()
+        .get(blob_url)
         .send().await?
         .bytes().await?;
 

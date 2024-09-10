@@ -3,7 +3,7 @@ use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, Rela
 use iced_aw::modal;
 use native_dialog::FileDialog;
 
-use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, signin::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
 
 use super::workspace::{WorkspaceModal, WorkspaceState};
 
@@ -93,7 +93,7 @@ pub fn view(state: &HomeState) -> Element<'static, PVCSGUIMessage> {
 
     let overlay = match &state.modal {
         HomeModal::None => None,
-        HomeModal::AddServerConnection => Some(login::view(&state.login_state)),         
+        HomeModal::AddServerConnection => Some(signin::view(&state.login_state)),         
         HomeModal::CreateNewWorkspace =>{
             Some(createworkspace::view(&state.create_workspace_state))
         }, 

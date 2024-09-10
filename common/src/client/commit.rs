@@ -5,7 +5,7 @@ use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Builder;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::{cookiestore::cookie_store, localconfig}, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::localconfig, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
@@ -21,12 +21,8 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
         }
     }
 
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
-        .build()?;
-
     let db = if should_update_db(&workspace_db, &db_path).await? {
-        download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?
+        download_db(&workspace.repository_url, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?
     };
@@ -44,7 +40,7 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
     let creation_time = Utc::now();
     let mut commit_args_builder = CommitArgsBuilder::default()
         .message(message)
-        .user_id(last_server_connection.user.user_id)
+        .user_id(last_server_connection.user_id)
         .creation_time(creation_time.clone())
         .branch_id(workspace.working_branch_id.clone())
         .parent(workspace.working_parent.clone())
@@ -100,9 +96,7 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
     commit_args_builder = commit_args_builder.new_blobs(new_blobs);
     commit_args_builder = commit_args_builder.new_files(new_files);
 
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
-        .build()?;
+    let client = reqwest::Client::builder().build()?;
 
     let res = client.post(workspace.repository_url.join("commit").unwrap())
         .multipart(commit_args_builder.build()?.to_form())

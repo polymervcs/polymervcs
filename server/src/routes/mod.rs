@@ -1,5 +1,3 @@
-pub mod login;
-pub mod logout;
-pub mod register;
+pub mod signin;
 
 pub mod protected;

@@ -11,7 +11,7 @@ use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig, DB_PATH, 
 use iced::{executor, font, widget::scrollable::{self, RelativeOffset}, Application, Command, Element, Settings, Subscription, Theme};
 use pvcsmessage::PVCSGUIMessage;
 use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
-use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, login::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}};
+use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, signin::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -114,7 +114,7 @@ impl Application for VCGUI {
             },
             PVCSGUIMessage::Home(msg) => home::update(self, msg),
             PVCSGUIMessage::CreateWorkspace(msg) => createworkspace::update(self, msg),
-            PVCSGUIMessage::Login(msg) => login::update(self, msg),
+            PVCSGUIMessage::Login(msg) => signin::update(self, msg),
             PVCSGUIMessage::Workspace(msg) => workspace::update(self, msg),
         }   
     }

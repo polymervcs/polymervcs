@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use native_db::Builder;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, op::get_full_branch_name, repository::RepositoryId, MODELS}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{branch::Branch, op::get_full_branch_name, repository::RepositoryId, MODELS}, pvcserror::PVCSError, workspace::{op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindBranchesArgs {
@@ -16,12 +16,8 @@ pub async fn find_branches<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, b
         return Err(PVCSError::SwitchError("Active workspace does not exist".to_owned()));
     };
             
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
-        .build()?;
-
     if should_update_db(&workspace_db, &db_path).await? {
-        let _ = download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?;
+        let _ = download_db(&workspace.repository_url, &db_path, &blobs_dir).await?;
     }
 
     let db = Builder::new().open(&MODELS, db_path)?;   

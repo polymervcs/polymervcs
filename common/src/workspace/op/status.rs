@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use native_db::Builder;
 
-use crate::{db::{branch::Branch, MODELS}, localconfig::cookiestore::cookie_store, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{branch::Branch, MODELS}, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 pub async fn status(db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
@@ -10,12 +10,8 @@ pub async fn status(db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
     
-    let client = reqwest::Client::builder()
-        .cookie_provider(cookie_store())
-        .build()?;
-
     let db = if should_update_db(&workspace_db, &db_path).await? {
-        download_db(&client, &workspace.repository_url, &db_path, &blobs_dir).await?
+        download_db(&workspace.repository_url, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?
     };
