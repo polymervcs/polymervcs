@@ -6,9 +6,9 @@ use uuid::Uuid;
 use crate::{auth::{session::Session, user::EmailAndPassword}, db::user::UserId, localconfig::{localconfig, serverconnection}, pvcserror::PVCSError};
 
 pub async fn signin(server_url: &Url, email: &String, password: &String) -> Result<(), PVCSError> {
-    let login_url = server_url.join("login").unwrap();
+    let signin_url = server_url.join("signin").unwrap();
     let session = reqwest::Client::new()
-        .post(login_url)
+        .post(signin_url)
         .json(&EmailAndPassword { email: email.clone(), password: password.clone() })
         .send().await?
         .json::<Session>().await?;

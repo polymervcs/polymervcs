@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct LoginResponse {
+pub struct SigninResponse {
     pub session_key: u128
 }
 
