@@ -11,7 +11,7 @@ pub fn watch(config_path: &PathBuf) -> Result<Receiver<Result<Event, notify::Err
         notify::Config::default(),
     )?;
 
-    localconfig::ensure_exists(config_path)?;
+    localconfig::LocalConfig::ensure_exists(config_path)?;
 
     watcher.watch(&config_path, RecursiveMode::NonRecursive).unwrap();
 

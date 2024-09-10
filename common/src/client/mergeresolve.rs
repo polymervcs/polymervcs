@@ -5,7 +5,7 @@ use native_db::{transaction::RTransaction, Builder, Database};
 use tokio::fs::{create_dir_all, remove_dir_all, write};
 use uuid::Uuid;
 
-use crate::{db::{file::{FileEntry, FileId}, get_committed, to_bytes, MODELS}, localconfig::localconfig, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{file::{FileEntry, FileId}, get_committed, to_bytes, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 pub async fn merge_resolve(working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;
@@ -46,7 +46,7 @@ pub async fn merge_resolve(working_dir: &PathBuf, db_path: &PathBuf, workspace_d
             pop_conflict(&workspace_db, active_merge, &workspace)?;
         },
         "3" => {
-            let config = localconfig::read(&localconfig::path())?;
+            let config = LocalConfig::read(&LocalConfig::path())?;
             let Some(merge_tool) = config.merge_tool else {
                 return Err(PVCSError::MergeResolveError("Merge tool not set in config".to_owned()));
             };

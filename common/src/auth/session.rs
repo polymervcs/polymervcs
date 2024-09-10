@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::user::User;
 
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Session {
     pub access_token: String,
     pub token_type: String,

@@ -1,30 +1,21 @@
-use std::str::FromStr;
-
 use url::Url;
-use uuid::Uuid;
 
-use crate::{auth::{session::Session, user::EmailAndPassword}, db::user::UserId, localconfig::{localconfig, serverconnection}, pvcserror::PVCSError};
+use crate::{auth::{session::Session, user::EmailAndPassword}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
 
 pub async fn signin(server_url: &Url, email: &String, password: &String) -> Result<(), PVCSError> {
     let signin_url = server_url.join("signin").unwrap();
     let session = reqwest::Client::new()
-        .post(signin_url)
+        .post(signin_url.clone())
         .json(&EmailAndPassword { email: email.clone(), password: password.clone() })
         .send().await?
         .json::<Session>().await?;
 
     println!("Signed in as {}", email.to_string());
 
-    let server_connection = serverconnection::ServerConnection{
-        server_url: server_url.clone(),
-        email: email.clone(),
-        user_id: UserId(Uuid::from_str(&session.user.id).unwrap()),
-    };
-
-    let mut config = localconfig::read(&localconfig::path()).unwrap();
-    config.server_connections.insert(server_connection.clone());
-    config.last_server_connection = Some(server_connection);
-    let _ = localconfig::write(&localconfig::path(), &config);
+    let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+    config.sessions.insert(signin_url.clone(), session.clone());
+    config.last_session = Some((signin_url, session));
+    let _ = config.write(&LocalConfig::path());
     
     Ok(())
 }

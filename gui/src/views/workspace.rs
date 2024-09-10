@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use common::localconfig::localconfig;
+use common::localconfig::localconfig::LocalConfig;
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text}, Command, Element, Length};
 use iced_aw::{modal, TabLabel, Tabs};
 
-use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, signin::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, serverconnections::ServerConnectionsState, settings}, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, signin::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, sessions::ServerConnectionsState, settings}, View, VCGUI};
 
 use super::home::{HomeModal, HomeState};
 
@@ -83,16 +83,16 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<PVCSGUIMessag
             command
         },
         WorkspaceMessage::Close => {
-            let mut config = localconfig::read(&localconfig::path()).unwrap();
+            let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
             config.last_opened_workspace = None;
-            let _ = localconfig::write(&localconfig::path(), &config);
+            let _ = config.write(&LocalConfig::path());
 
             vcgui.active_view = View::Home(HomeState {
                 modal: HomeModal::None,
                 create_workspace_state: CreateWorkspaceState {
                     dir: None,
                     name: None,
-                    server_connection: None,
+                    session: None,
                     view: CreateWorkspaceView::Idle,
                 },
                 login_state: LoginState {

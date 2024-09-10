@@ -37,6 +37,8 @@ pub enum PVCSError {
     MergeError(String),
     #[error("Merge Resolve Error")]
     MergeResolveError(String),
+    #[error("Session Error")]
+    SessionError,
     #[error("Switch Error")]
     SwitchError(String),
     #[error("User Already Exists Error")]

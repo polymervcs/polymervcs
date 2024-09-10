@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
-use common::{client::createworkspace::{create_workspace, CreateWorkspaceArgs}, localconfig::serverconnection::ServerConnection};
+use common::{auth::session::Session, client::createworkspace::{create_workspace, CreateWorkspaceArgs}, localconfig::localconfig::*};
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Command, Element, Length};
 use native_dialog::FileDialog;
+use url::Url;
 
 use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
 
@@ -17,7 +18,7 @@ pub enum CreateWorkspaceMessage {
 pub struct CreateWorkspaceState {
     pub name: Option<String>,
     pub dir: Option<PathBuf>,
-    pub server_connection: Option<ServerConnection>,
+    pub session: Option<(Url, Session)>,
     pub view: CreateWorkspaceView,
 }
 
@@ -52,13 +53,13 @@ pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<PVCSGUI
             Command::none()
         },
         CreateWorkspaceMessage::Create => {
-            let (Some(dir), Some(name), Some(server_connection)) = (home_state.create_workspace_state.dir.clone(), home_state.create_workspace_state.name.clone(), home_state.create_workspace_state.server_connection.clone()) else {
+            let (Some(dir), Some(name), Some((repo_url, _))) = (home_state.create_workspace_state.dir.clone(), home_state.create_workspace_state.name.clone(), home_state.create_workspace_state.session.clone()) else {
                 return Command::none();
             };
             
-            let repo_url = server_connection.server_url;
             Command::perform(async move {
-                if let Err(err) = create_workspace(CreateWorkspaceArgs { dir, name, repo_url, }).await {
+                let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                if let Err(err) = create_workspace(&local_config, CreateWorkspaceArgs { dir, name, repo_url, }).await {
                     eprintln!("{:?}", err);
                 } 
             }, |_| PVCSGUIMessage::None)
@@ -67,9 +68,9 @@ pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<PVCSGUI
 }
 
 pub fn view(state: &CreateWorkspaceState) -> Element<'static, PVCSGUIMessage> {
-    let repository_url = match &state.server_connection {
-        Some(server_connection) => server_connection.server_url.to_string(),
-        None => "".to_owned(),
+    let repository_url = match &state.session {
+        Some((repository_url, _)) => repository_url.to_string(),
+        None => "".to_string(),
     };
     let repository_url_text = text(repository_url);
     

@@ -1,9 +1,9 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
-use native_db::{transaction::RTransaction, Database};
+use native_db::transaction::RTransaction;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::BranchId, commit::{Commit, CommitId}, file::{FileEntry, FileId}, onetomany::branchparents::Parent}, pvcserror::PVCSError};
+use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, onetomany::branchparents::Parent}, pvcserror::PVCSError};
 
 use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_commit, get_parent_commit};
 

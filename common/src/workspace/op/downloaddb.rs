@@ -5,7 +5,7 @@ use url::Url;
 
 use crate::{client::createworkspace::download_blobs, db::MODELS, pvcserror::PVCSError};
 
-pub async fn download_db<'a>(repo_url: &Url, db_path: &'a PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub async fn download_db<'a>(repo_url: &Url, bearer_token: &String, db_path: &'a PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
     let create_workspace_url = repo_url.join("create-workspace").unwrap();
     let db_snapshot = reqwest::Client::new()
         .get(create_workspace_url.as_str())
@@ -20,7 +20,7 @@ pub async fn download_db<'a>(repo_url: &Url, db_path: &'a PathBuf, blobs_dir: &P
     tokio::fs::rename(new_db_path, db_path).await?;
 
     let db = Builder::new().open(&MODELS, db_path)?;
-    download_blobs(&repo_url, &db, blobs_dir).await?;
+    download_blobs(&repo_url, bearer_token, &db, blobs_dir).await?;
 
     Ok(db)
 }

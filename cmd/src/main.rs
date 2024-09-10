@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, signin::signin, logout::logout, merge::merge, mergeresolve::merge_resolve, register::{register, RegisterArgs}}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, signout::signout, merge::merge, mergeresolve::merge_resolve, signin::signin}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -25,26 +25,28 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
     let workspace_path = current_dir.join(ROOT_DIR).join(WORKSPACE_DB_PATH);
     let blobs_dir = current_dir.join(ROOT_DIR).join(BLOBS_DIR);
     
+    let local_config = LocalConfig::read(&LocalConfig::path())?;
+
     match command {
         Command::Branch { name } => { 
-            branch(name.clone(), &db_path, &workspace_path, &blobs_dir).await
+            branch(&local_config, name.clone(), &db_path, &workspace_path, &blobs_dir).await
         },
         Command::Commit { message } => {
-            commit(message.clone(), &current_dir, &db_path, &workspace_path, &blobs_dir).await
+            commit(&local_config, message.clone(), &current_dir, &db_path, &workspace_path, &blobs_dir).await
         },
         Command::CreateWorkspace { repository_url: repo_url, name } => {
-            create_workspace(CreateWorkspaceArgs{ repo_url: repo_url.clone(), name: name.clone(), dir: current_dir }).await
+            create_workspace(&local_config, CreateWorkspaceArgs{ repo_url: repo_url.clone(), name: name.clone(), dir: current_dir }).await
         },
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
-                let branches = find_branches(&db_path, &workspace_path, &blobs_dir).await?;
+                let branches = find_branches(&local_config, &db_path, &workspace_path, &blobs_dir).await?;
                 for branch_name in branches {
                     println!("\t{}", branch_name);
                 }
                 Ok(())
             },
             FindCommands::Commits => { 
-                let commits = find_commits(&db_path, &workspace_path, &blobs_dir).await?;
+                let commits = find_commits(&local_config, &db_path, &workspace_path, &blobs_dir).await?;
                 for commit in commits {
                     println!("\t{}", commit);
                 }
@@ -56,29 +58,27 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             // lock(&db, &file_name)
             Ok(())
         },
-        Command::Signin { url, email, password } => {
-            signin( url, email, password).await
-        },
         Command::Logout { url } => {
-            logout(url).await
+            let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+            signout(&mut local_config, url).await
         },
         Command::Merge { branch_name } => { 
-            merge(branch_name, &db_path, &workspace_path, &blobs_dir).await
+            merge(&local_config, branch_name, &db_path, &workspace_path, &blobs_dir).await
         },
         Command::MergeResolve => {
             merge_resolve(&current_dir, &db_path, &workspace_path, &blobs_dir).await
         }
         Command::RefreshPending => { 
-            refresh_pending(&db_path, &workspace_path, &blobs_dir).await
+            refresh_pending(&local_config, &db_path, &workspace_path, &blobs_dir).await
         },
-        Command::Register { url, email, password } => {
-            register( RegisterArgs { email: email.clone(), password: password.clone()}, &url).await
+        Command::Signin { url, email, password } => {
+            signin(url, email, password).await
         },
         Command::Status => { 
-            status(&db_path, &workspace_path, &blobs_dir).await
+            status(&local_config, &db_path, &workspace_path, &blobs_dir).await
         },
         Command::Switch { branch_name } => {             
-            switch(branch_name, &db_path, &workspace_path, &blobs_dir).await
+            switch(&local_config, branch_name, &db_path, &workspace_path, &blobs_dir).await
         },
     }
 }

@@ -4,7 +4,7 @@ use std::usize;
 use common::open_db;
 use common::db::branch::Branch;
 use iced::alignment::Vertical;
-use iced::widget::{button, keyed_column, scrollable};
+use iced::widget::{button, scrollable};
 use iced::Element;
 use iced::{widget::{column, scrollable::{Direction, Properties, RelativeOffset}, text}, Command, Length};
 

@@ -1,9 +1,9 @@
-use common::{localconfig::localconfig, DB_PATH, ROOT_DIR};
+use common::{localconfig::localconfig::LocalConfig, DB_PATH, ROOT_DIR};
 use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, RelativeOffset}, text}, Command, Element};
 use iced_aw::modal;
 use native_dialog::FileDialog;
 
-use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, signin::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}}, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, signin::{self, LoginState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}}, View, VCGUI};
 
 use super::workspace::{WorkspaceModal, WorkspaceState};
 
@@ -49,9 +49,9 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<PVCSGUIMessage> {
                 return Command::none();
             };
             
-            let mut config = localconfig::read(&localconfig::path()).unwrap();
+            let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
             config.last_opened_workspace = Some(dir.clone());
-            let _ = localconfig::write(&localconfig::path(), &config);
+            let _ =config.write(&LocalConfig::path());
 
             vcgui.active_view = View::Workspace(WorkspaceState {
                 dir: dir.clone(),
@@ -84,7 +84,7 @@ pub fn view(state: &HomeState) -> Element<'static, PVCSGUIMessage> {
     }
 
     let underlay: Element<_> = column![
-        serverconnections::view(&state.server_connections_state),
+        sessions::view(&state.server_connections_state),
         open_workspace_button,
         create_workspace_button,
     ]

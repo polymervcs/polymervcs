@@ -1,13 +1,14 @@
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, str::FromStr};
 
 use bytes::Bytes;
 use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Builder;
+use uuid::Uuid;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::localconfig, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, user::UserId, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
-pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
     let workspace_r = workspace_db.r_transaction()?;
     
@@ -21,8 +22,9 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
         }
     }
 
-    let db = if should_update_db(&workspace_db, &db_path).await? {
-        download_db(&workspace.repository_url, &db_path, &blobs_dir).await?
+    let bearer_token = local_config.get_session_access_token(&workspace.repository_url)?;
+    let db = if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
+        download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?
     };
@@ -32,15 +34,15 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
         return Err(PVCSError::CommitError("repository does not exist".to_owned()));
     };
     
-    let config = localconfig::read(&localconfig::path())?;
-    let Some(last_server_connection) = config.last_server_connection else {
+    let config = LocalConfig::read(&LocalConfig::path())?;
+    let Some((_, last_session)) = config.last_session else {
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 
     let creation_time = Utc::now();
     let mut commit_args_builder = CommitArgsBuilder::default()
         .message(message)
-        .user_id(last_server_connection.user_id)
+        .user_id(UserId(Uuid::from_str(&last_session.user.id).unwrap()))
         .creation_time(creation_time.clone())
         .branch_id(workspace.working_branch_id.clone())
         .parent(workspace.working_parent.clone())
@@ -96,18 +98,13 @@ pub async fn commit<'a>(message: String, working_dir: &PathBuf, db_path: &PathBu
     commit_args_builder = commit_args_builder.new_blobs(new_blobs);
     commit_args_builder = commit_args_builder.new_files(new_files);
 
-    let client = reqwest::Client::builder().build()?;
-
-    let res = client.post(workspace.repository_url.join("commit").unwrap())
+    let commit_id = reqwest::Client::new()
+        .post(workspace.repository_url.join("commit").unwrap())
+        .bearer_auth(local_config.get_last_session_access_token()?)
         .multipart(commit_args_builder.build()?.to_form())
-        .send()
-        .await?
-        .error_for_status();
-
-    let commit_id = match res {
-        Ok(res) => res.json::<CommitId>().await?,
-        Err(err) => return Err(PVCSError::ReqwestError(err)),
-    };
+        .send().await?
+        .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
+        .json::<CommitId>().await?;
 
     let workspace_rw = workspace_db.rw_transaction()?;
     reset_working_ancestries(&workspace_rw, Utc::now())?;

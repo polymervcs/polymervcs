@@ -43,7 +43,7 @@ pub async fn receive(mut ipc_rx: WorkspaceWatcherIPCReceiver, config_path: PathB
 }
 
 fn add_workspace(config_path: PathBuf, workspace_path: PathBuf) -> Result<(), PVCSError>{
-    let mut config = localconfig::read(&config_path)?;
+    let mut config = localconfig::LocalConfig::read(&config_path)?;
     config.workspaces.insert(workspace_path);
-    localconfig::write(&config_path, &config)
+    config.write(&config_path)
 }

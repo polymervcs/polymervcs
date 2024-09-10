@@ -2,9 +2,9 @@ use std::path::PathBuf;
 
 use native_db::Builder;
 
-use crate::{db::{self, op::get_latest_commit, MODELS}, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{self, op::get_latest_commit, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
-pub async fn merge(from_branch_name: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn merge(local_config: &LocalConfig, from_branch_name: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;
     let workspace_r = workspace_db.r_transaction()?;
 
@@ -20,8 +20,9 @@ pub async fn merge(from_branch_name: &String, db_path: &PathBuf, workspace_db_pa
         return Err(PVCSError::MergeError("Merge already in progress".to_owned()));
     };
     
-    let db = if should_update_db(&workspace_db, &db_path).await? {
-        download_db(&workspace.repository_url, &db_path, &blobs_dir).await?
+    let bearer_token = local_config.get_session_access_token(&workspace.repository_url)?;
+    let db = if should_update_db(&workspace.repository_url, &bearer_token,  &workspace_db, &db_path).await? {
+        download_db(&workspace.repository_url, &bearer_token,  &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, &db_path)?
     };

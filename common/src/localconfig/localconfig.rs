@@ -1,50 +1,64 @@
-use std::{collections::HashSet, fs, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
+use url::Url;
 
-use crate::{localconfig::root_dir, pvcserror::PVCSError};
+use crate::{auth::session::Session, localconfig::root_dir, pvcserror::PVCSError};
 
-use super::{mergetool::MergeTool, serverconnection::ServerConnection};
+use super::mergetool::MergeTool;
 
 #[derive(Serialize, Deserialize)]
 pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    pub last_opened_workspace: Option<PathBuf>,
 
-   pub server_connections: HashSet<ServerConnection>,
-   pub last_server_connection: Option<ServerConnection>,
+   pub sessions: HashMap<Url, Session>,
+   pub last_session: Option<(Url, Session)>,
 
    pub merge_tool: Option<MergeTool>,
 }
 
-pub fn path() -> PathBuf {
-   root_dir().join("config.toml")
-}
+impl LocalConfig {
+   pub fn path() -> PathBuf {
+      root_dir().join("config.toml")
+   }
 
-pub fn read(config_path: &PathBuf) -> Result<LocalConfig, PVCSError> {
-   ensure_exists(config_path)?;
-   let config_str = fs::read_to_string(config_path)?;
-   Ok(toml::from_str::<LocalConfig>(&config_str)?)
-}
-
-pub fn write(config_path: &PathBuf, config: &LocalConfig) -> Result<(), PVCSError> {
-   fs::create_dir_all(config_path.parent().unwrap())?;  
-   let config_str = toml::to_string_pretty(config).unwrap();
-   Ok(fs::write(config_path, config_str)?)
-}
-
-pub fn ensure_exists(config_path: &PathBuf) -> Result<(), PVCSError> {
-   if !config_path.try_exists()? {
-      write(
-         config_path,
-         &LocalConfig{
+   pub fn read(config_path: &PathBuf) -> Result<Self, PVCSError> {
+      Self::ensure_exists(config_path)?;
+      let config_str = fs::read_to_string(config_path)?;
+      Ok(toml::from_str::<Self>(&config_str)?)
+   }
+   
+   pub fn write(&self, config_path: &PathBuf) -> Result<(), PVCSError> {
+      fs::create_dir_all(config_path.parent().unwrap())?;  
+      let config_str = toml::to_string_pretty(self).unwrap();
+      Ok(fs::write(config_path, config_str)?)
+   }
+   
+   pub fn ensure_exists(config_path: &PathBuf) -> Result<(), PVCSError> {
+      if !config_path.try_exists()? {
+         LocalConfig{
             workspaces: HashSet::new(),
             last_opened_workspace: None,
-            server_connections: HashSet::new(),
-            last_server_connection: None,
+            sessions: HashMap::new(),
+            last_session: None,
             merge_tool: None, 
-         }
-      )?;
+         }.write(config_path)?;
+      }
+      Ok(())
    }
-   Ok(())
+
+   pub fn get_session_access_token(&self, url: &Url) -> Result<String, PVCSError> {
+      match self.sessions.get(url) {
+        Some(session) => Ok(session.access_token.clone()),
+        None => Err(PVCSError::SessionError),
+      }
+   }
+
+   pub fn get_last_session_access_token(&self) -> Result<String, PVCSError> {
+      match &self.last_session {
+        Some(session) => Ok(session.1.access_token.clone()),
+        None => Err(PVCSError::SessionError),
+      }
+   }
 }

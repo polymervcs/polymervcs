@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::{ipc::{self, workspacewatcheripcmessage::WorkspaceWatcherIPCMessage, WorkspaceWatcherIPCSender}, localconfig::localconfig};
+use common::{ipc::{self, workspacewatcheripcmessage::WorkspaceWatcherIPCMessage, WorkspaceWatcherIPCSender}, localconfig::localconfig::LocalConfig};
 use iced::{futures::SinkExt, subscription};
 
 #[derive(Debug, Clone)]
@@ -15,7 +15,7 @@ pub fn subscription() -> iced::Subscription<IPCEvent>{
 		std::any::TypeId::of::<Connect>(),
 		100,
 		|mut output| async move {
-			let (conn, ipc_tx, mut ipc_rx) = match ipc::init_client(&localconfig::path()).await {
+			let (conn, ipc_tx, mut ipc_rx) = match ipc::init_client(&LocalConfig::path()).await {
 				Ok((conn, ipc_tx, ipc_rx)) => (conn, ipc_tx, ipc_rx),
 				Err(err) => {
 					eprintln!("{:?}", err);

@@ -3,7 +3,7 @@ mod command;
 mod watchers;
 
 use clap::Parser;
-use common::{ipc, localconfig::localconfig, pvcserror::PVCSError};
+use common::{ipc, localconfig::localconfig::{self, LocalConfig}, pvcserror::PVCSError};
 use notify::{event::ModifyKind, EventKind};
 use tokio::{join, task::JoinSet};
 use watchers::workspace;
@@ -21,7 +21,7 @@ async fn main() -> Result<(), PVCSError> {
     let mut workspace_recv_join = JoinSet::new();
 
     loop {
-        let Some(Ok(config_event)) = watchers::config::watch(&localconfig::path())?.recv().await else {
+        let Some(Ok(config_event)) = watchers::config::watch(&LocalConfig::path())?.recv().await else {
             continue
         };
 
@@ -33,7 +33,7 @@ async fn main() -> Result<(), PVCSError> {
             continue;  
         };
 
-        let config = localconfig::read(&localconfig::path())?;
+        let config = localconfig::LocalConfig::read(&LocalConfig::path())?;
         
         join!(
             workspace_conn_join.shutdown(),
@@ -46,7 +46,7 @@ async fn main() -> Result<(), PVCSError> {
 
             workspace_conn_join.spawn(conn);
             workspace_watch_join.spawn(workspace::watch(workspace, ipc_tx));
-            workspace_recv_join.spawn(workspace::receive(ipc_rx, localconfig::path()));
+            workspace_recv_join.spawn(workspace::receive(ipc_rx, LocalConfig::path()));
         }
     } 
 }

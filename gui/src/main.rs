@@ -6,12 +6,12 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig, DB_PATH, ROOT_DIR};
+use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DB_PATH, ROOT_DIR};
 
 use iced::{executor, font, widget::scrollable::{self, RelativeOffset}, Application, Command, Element, Settings, Subscription, Theme};
 use pvcsmessage::PVCSGUIMessage;
 use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
-use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, signin::{self, LoginState}, pendingchanges::PendingChangesState, serverconnections::{self, ServerConnectionsState}};
+use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, signin::{self, LoginState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}};
 
 fn main() -> Result<(), iced::Error>{
     VCGUI::run(Settings::default())
@@ -37,7 +37,7 @@ impl Application for VCGUI {
     type Flags = ();
 
     fn new(_: Self::Flags) -> (Self, Command<PVCSGUIMessage>) {
-        let config = localconfig::read(&localconfig::path()).unwrap();
+        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
         
         let active_view = match config.last_opened_workspace {
             Some(last_opened_workspace) => View::Workspace(WorkspaceState {
@@ -59,7 +59,7 @@ impl Application for VCGUI {
                 create_workspace_state: CreateWorkspaceState {
                     name: None,
                     dir: None,
-                    server_connection: config.last_server_connection.clone(),
+                    session: config.last_session.clone(),
                     view: CreateWorkspaceView::Idle,
                 },
                 login_state: LoginState {
@@ -68,8 +68,8 @@ impl Application for VCGUI {
                     password: None,
                 },
                 server_connections_state: ServerConnectionsState {
-                    selections: Vec::from_iter(config.server_connections.into_iter()),
-                    selected: config.last_server_connection,
+                    selections: Vec::from_iter(config.sessions.into_iter().map(|session| session.0)),
+                    selected: config.last_session.map(|session| session.0),
                 },
             }),
         };        
@@ -105,7 +105,7 @@ impl Application for VCGUI {
                     return Command::none();
                 };
 
-                let (create_workspace_state, command) = serverconnections::update(home_state.create_workspace_state.clone(), msg);
+                let (create_workspace_state, command) = sessions::update(home_state.create_workspace_state.clone(), msg);
                 let mut home_state = home_state.clone();
                 home_state.create_workspace_state = create_workspace_state;
                 self.active_view = View::Home(home_state);
