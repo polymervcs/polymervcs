@@ -1,13 +1,18 @@
-use axum::{extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
+use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
+use axum_extra::TypedHeader;
 use common::{db::{blob::Blob, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::{commit::CommitArgs, get_latest_commit, get_parent}}, pvcserror::PVCSError};
+use headers::{authorization::Bearer, Authorization};
 
-use crate::AppState;
+use crate::{util::auth, AppState};
 
 pub fn commit_router(state: AppState) -> Router<> {
     Router::new().route("/commit", post(post_commit)).with_state(state)
 }
 
-async fn post_commit(State(state): State<AppState>, mut multipart: Multipart) -> Result<impl IntoResponse, PVCSError> {
+#[debug_handler]
+async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>, mut multipart: Multipart) -> Result<impl IntoResponse, PVCSError> {
+    let _ = auth::get_user(bearer.token()).await?;
+    
     let db = &state.db.0;
     let r = db.r_transaction()?;
 

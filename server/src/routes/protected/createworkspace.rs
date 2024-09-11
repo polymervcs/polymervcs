@@ -1,15 +1,18 @@
 use axum::{body::Body, debug_handler, extract::State, http::header, response::IntoResponse, routing::get, Router};
+use axum_extra::TypedHeader;
 use common::{db::MODELS, pvcserror::PVCSError};
+use headers::{authorization::Bearer, Authorization};
 use tokio_util::io::ReaderStream;
 
-use crate::AppState;
+use crate::{util::auth, AppState};
 
 pub fn create_workspace_router(state: AppState) -> Router<> {
     Router::new().route("/create-workspace", get(get_create_workspace)).with_state(state)
 }
 
 #[debug_handler]
-async fn get_create_workspace(State(state): State<AppState>) -> Result<impl IntoResponse, PVCSError> {
+async fn get_create_workspace(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>) -> Result<impl IntoResponse, PVCSError> {
+    let _ = auth::get_user(bearer.token()).await?;
     let db = &state.db.0;
 
     let dir = tempfile::tempdir()?;

@@ -12,7 +12,7 @@ use once_cell::sync::OnceCell;
 use routes::{signin::signin_router, protected::protected_router};
 
 #[derive(Clone)]
-struct AppState {
+pub struct AppState {
     blobs_path: PathBuf,
     db: DatabaseWrapper,
 }
@@ -28,8 +28,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     
     let db = init_database(&db_path);
     init_database_watchers(db.clone())?;
-    
-    //FIXME: delete expired tokens
 
     let state = AppState { blobs_path: root_path.join(BLOBS_DIR), db: db.clone() };
 

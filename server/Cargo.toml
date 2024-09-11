@@ -11,7 +11,6 @@ common = { path = "../common/" }
 argon2 = {version = "0.5.3" }
 axum = { version = "0.7.5", features = ["macros"]}
 axum-extra = { version = "0.9.3", features = ["typed-header"] }
-axum-login = "0.15.3"
 axum_typed_multipart = "0.11.1"
 bytes = "1.6.0"
 chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
