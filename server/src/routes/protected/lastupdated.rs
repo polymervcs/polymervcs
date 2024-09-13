@@ -3,7 +3,7 @@ use axum_extra::TypedHeader;
 use common::{db::op, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
-use crate::{util::auth, AppState};
+use crate::{routes::protected::user::user, AppState};
 
 pub fn last_updated_router(state: AppState) -> Router<> {
     Router::new().route("/last-updated", get(get_last_updated)).with_state(state)
@@ -11,7 +11,7 @@ pub fn last_updated_router(state: AppState) -> Router<> {
 
 #[debug_handler]
 async fn get_last_updated(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,  State(state): State<AppState>) -> Result<impl IntoResponse, PVCSError> {
-    let _ = auth::get_user(bearer.token()).await?;
+    let _ = user(bearer.token()).await?;
     let db = &state.db.0;
     let last_updated = op::lastupdated::last_updated(db).unwrap();
 

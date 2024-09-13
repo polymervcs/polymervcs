@@ -4,7 +4,7 @@ use common::{db::MODELS, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 use tokio_util::io::ReaderStream;
 
-use crate::{util::auth, AppState};
+use crate::{routes::protected::user::user, AppState};
 
 pub fn create_workspace_router(state: AppState) -> Router<> {
     Router::new().route("/create-workspace", get(get_create_workspace)).with_state(state)
@@ -12,7 +12,7 @@ pub fn create_workspace_router(state: AppState) -> Router<> {
 
 #[debug_handler]
 async fn get_create_workspace(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>) -> Result<impl IntoResponse, PVCSError> {
-    let _ = auth::get_user(bearer.token()).await?;
+    let _ = user(bearer.token()).await?;
     let db = &state.db.0;
 
     let dir = tempfile::tempdir()?;

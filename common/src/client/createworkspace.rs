@@ -27,11 +27,10 @@ pub async fn create_workspace(local_config: &LocalConfig, args: CreateWorkspaceA
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
     }
     
-    let create_workspace_url = args.repo_url.join("create-workspace").unwrap();
-    let bearer_token = local_config.get_session_access_token(&create_workspace_url)?;
-
+    let bearer_token = local_config.get_session_access_token(&args.repo_url)?;
+    
     let db_snapshot = reqwest::Client::new()
-        .get(create_workspace_url.as_str())
+        .get(args.repo_url.join("create-workspace").unwrap().as_str())
         .bearer_auth(&bearer_token)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
@@ -41,7 +40,7 @@ pub async fn create_workspace(local_config: &LocalConfig, args: CreateWorkspaceA
     tokio::fs::write(&db_path, db_snapshot).await?;
 
     let db = Builder::new().open(&MODELS, db_path)?;
-    download_blobs(&create_workspace_url, &bearer_token, &db, &blobs_dir).await?;
+    download_blobs(&args.repo_url, &bearer_token, &db, &blobs_dir).await?;
     new_workspace(&workspace_path, &args.repo_url)?;
 
     Ok(())

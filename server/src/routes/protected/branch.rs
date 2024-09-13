@@ -4,7 +4,7 @@ use chrono::Utc;
 use common::{db::{branch::{Branch, BranchId}, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{branch::BranchArgs, get_child_branch}}, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
-use crate::{util::auth, AppState};
+use crate::{routes::protected::user::user, AppState};
 
 pub fn branch_router(state: AppState) -> Router<> {
     Router::new().route("/branch", post(post_branch)).with_state(state)
@@ -12,7 +12,7 @@ pub fn branch_router(state: AppState) -> Router<> {
 
 #[debug_handler]
 async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>, Json(args): Json<BranchArgs>) -> Result<impl IntoResponse, PVCSError> {
-    let _ = auth::get_user(bearer.token()).await?;
+    let _ = user(bearer.token()).await?;
     
     let db = &state.db.0;
     let r = db.r_transaction()?;

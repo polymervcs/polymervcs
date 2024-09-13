@@ -1,7 +1,6 @@
 mod command;
 
 mod routes;
-mod util;
 
 use std::{path::PathBuf, sync::Arc};
 
