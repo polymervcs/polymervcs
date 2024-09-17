@@ -31,4 +31,4 @@ RUN cargo test --release --verbose
 FROM alpine:latest
 RUN rm -rf /var/lib/apt/lists/*
 COPY --from=builder /target/release/server .
-CMD ["./server"]
+ENTRYPOINT [ "./server" ]

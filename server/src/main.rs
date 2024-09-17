@@ -34,7 +34,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .merge(heartbeat_router())
         .merge(signin_router(state.clone()));
 
-    let url = format!("127.0.0.1:{}", command.port.to_string());
+    let url = format!("0.0.0.0:{}", command.port.to_string());
     println!("Polymer VCS Server ({})", &url.to_string());    
     let listener = tokio::net::TcpListener::bind(url).await.unwrap();
     axum::serve(listener, app.into_make_service()).await?;
