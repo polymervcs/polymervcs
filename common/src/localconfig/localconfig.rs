@@ -1,16 +1,18 @@
 use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json_any_key::*;
 
 use crate::{auth::session::Session, localconfig::root_dir, pvcserror::PVCSError};
 
 use super::{mergetool::MergeTool, repotype::RepoType};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    pub last_opened_workspace: Option<PathBuf>,
 
+   #[serde(with = "any_key_map")]
    pub sessions: HashMap<RepoType, Session>,
    pub last_session: Option<(RepoType, Session)>,
 
@@ -29,8 +31,8 @@ impl LocalConfig {
    }
    
    pub fn write(&self, config_path: &PathBuf) -> Result<(), PVCSError> {
-      fs::create_dir_all(config_path.parent().unwrap())?;  
-      let config_str = serde_json::to_string_pretty(self)?;
+      fs::create_dir_all(config_path.parent().unwrap())?;
+      let config_str = serde_json::to_string_pretty(self).unwrap();
       Ok(fs::write(config_path, config_str)?)
    }
    

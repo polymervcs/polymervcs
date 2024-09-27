@@ -37,6 +37,7 @@ reqwest = { version = "0.12.7", default-features = false, features = ["json", "m
 serde = { version = "1.0.202", features = ["derive"] }
 serde_bytes = "0.11.15"
 serde_json = "1.0.120"
+serde_json_any_key = "2.0.0"
 thiserror = "1.0.61"
 tokio = { version = "1.37.0", features = ["full"] }
 url = { version = "2.5.2", features = ["serde"]}
