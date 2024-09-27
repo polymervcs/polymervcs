@@ -19,18 +19,18 @@ pub struct LocalConfig {
 
 impl LocalConfig {
    pub fn path() -> PathBuf {
-      root_dir().join("config.toml")
+      root_dir().join("config.json")
    }
 
    pub fn read(config_path: &PathBuf) -> Result<Self, PVCSError> {
       Self::ensure_exists(config_path)?;
       let config_str = fs::read_to_string(config_path)?;
-      Ok(toml::from_str::<Self>(&config_str)?)
+      Ok(serde_json::from_str::<Self>(&config_str)?)
    }
    
    pub fn write(&self, config_path: &PathBuf) -> Result<(), PVCSError> {
       fs::create_dir_all(config_path.parent().unwrap())?;  
-      let config_str = toml::to_string_pretty(self).unwrap();
+      let config_str = serde_json::to_string_pretty(self)?;
       Ok(fs::write(config_path, config_str)?)
    }
    
