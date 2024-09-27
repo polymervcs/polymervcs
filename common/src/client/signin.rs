@@ -23,7 +23,7 @@ pub async fn signin(server_url: &Url, email: &String, password: &String) -> Resu
 
 fn parse_signin_url(repo: &RepoType) -> Url {
     match repo {
-        RepoType::PolymerVCSHosted { owner: _, name: _ } => Url::parse("https://polymervcs.com/signin").unwrap(),
-        RepoType::Other(url) => url.join("signin").unwrap()
+        RepoType::PolymerVCSHosted { owner: _, name: _ } => Url::parse("https://polymervcs.com/api/v1/signin").unwrap(),
+        RepoType::Other(url) => url.join("api/v1/signin").unwrap()
     }
 }

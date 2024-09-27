@@ -41,15 +41,15 @@ impl RepoType {
             return Ok(RepoType::Other(url.clone()))
         }
 
-        let path_segments = url.path_segments().into_iter().collect::<Vec<_>>();
-        if path_segments.len() != 2 {
-            return Err(PVCSError::PolymerVCSUrlError("malformed polymervcs.com url".to_owned()))
+        let mut path_segments = url.path_segments().ok_or_else(|| PVCSError::PolymerVCSUrlError("malformed polymervcs.com url".to_owned()))?;
+        let Some(owner) = path_segments.next() else { 
+            return Err(PVCSError::PolymerVCSUrlError("malformed polymervcs.com url: owner not found".to_owned()));
+        };
+        let Some(name) = path_segments.next() else { 
+            return Err(PVCSError::PolymerVCSUrlError("malformed polymervcs.com url: repo name not found".to_owned()));
         };
 
-        Ok(RepoType::PolymerVCSHosted {
-            owner: path_segments[0].clone().collect(),
-            name: path_segments[1].clone().collect(),
-        })
+        Ok(RepoType::PolymerVCSHosted { owner: owner.to_owned(), name: name.to_owned() })
     }
 }
 
