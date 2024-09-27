@@ -69,6 +69,6 @@ pub fn view(state: &BranchesState) -> Element<'static, PVCSGUIMessage> {
     ].into()    
 }
 
-fn branch_view((i, branch): (usize, &Branch)) -> Element<'static, PVCSGUIMessage> {
+fn branch_view((_i, branch): (usize, &Branch)) -> Element<'static, PVCSGUIMessage> {
     text(&branch.name).into()
 }

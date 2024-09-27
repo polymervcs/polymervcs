@@ -20,9 +20,11 @@ pub async fn merge(local_config: &LocalConfig, from_branch_name: &String, db_pat
         return Err(PVCSError::MergeError("Merge already in progress".to_owned()));
     };
     
-    let bearer_token = local_config.get_session_access_token(&workspace.repository_url)?;
-    let db = if should_update_db(&workspace.repository_url, &bearer_token,  &workspace_db, &db_path).await? {
-        download_db(&workspace.repository_url, &bearer_token,  &db_path, &blobs_dir).await?
+    let bearer_token = local_config.get_session_access_token(&workspace.repository)?;
+    let server_url = &workspace.repository.get_server_url(&bearer_token).await?;
+
+    let db = if should_update_db(&workspace.repository, &bearer_token,  &workspace_db, &db_path).await? {
+        download_db(&server_url, &bearer_token,  &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, &db_path)?
     };

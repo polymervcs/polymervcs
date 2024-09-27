@@ -22,9 +22,11 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
         }
     }
 
-    let bearer_token = local_config.get_session_access_token(&workspace.repository_url)?;
-    let db = if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
-        download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
+    let bearer_token = local_config.get_session_access_token(&workspace.repository)?;
+    let server_url = &workspace.repository.get_server_url(&bearer_token).await?;
+
+    let db = if should_update_db(&workspace.repository, &bearer_token, &workspace_db, &db_path).await? {
+        download_db(&server_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?
     };
@@ -98,9 +100,11 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     commit_args_builder = commit_args_builder.new_blobs(new_blobs);
     commit_args_builder = commit_args_builder.new_files(new_files);
 
+    let token = local_config.get_last_session_access_token()?;
+    let commit_url = workspace.repository.get_server_url(&token).await?.join("commit")?; 
     let commit_id = reqwest::Client::new()
-        .post(workspace.repository_url.join("commit").unwrap())
-        .bearer_auth(local_config.get_last_session_access_token()?)
+        .post(commit_url)
+        .bearer_auth(&token)
         .multipart(commit_args_builder.build()?.to_form())
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?

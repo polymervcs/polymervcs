@@ -10,14 +10,18 @@ pub async fn branch<'a>(local_config: &LocalConfig, name: String, db_path: &Path
         return Err(PVCSError::SwitchError("Active workspace does not exist".to_owned()));
     };
 
-    let bearer_token = local_config.get_session_access_token(&workspace.repository_url)?;    
-    if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
-        let _ = download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?;
+    let bearer_token = local_config.get_session_access_token(&workspace.repository)?;  
+    let server_url = &workspace.repository.get_server_url(&bearer_token).await?;
+
+    if should_update_db(&workspace.repository, &bearer_token, &workspace_db, &db_path).await? {
+        let _ = download_db(&server_url, &bearer_token, &db_path, &blobs_dir).await?;
     }
 
+    let token = local_config.get_last_session_access_token()?;
+    let branch_url = workspace.repository.get_server_url(&token).await?.join("branch")?;
     reqwest::Client::new()
-        .post(workspace.repository_url.join("branch").unwrap())
-        .bearer_auth(local_config.get_last_session_access_token()?)
+        .post(branch_url)
+        .bearer_auth(token)
         .json(&BranchArgs {
             name: name.clone(),
             working_branch_id: workspace.working_branch_id.clone(),
@@ -26,6 +30,6 @@ pub async fn branch<'a>(local_config: &LocalConfig, name: String, db_path: &Path
         .send().await?
         .error_for_status()?;
 
-    let _ = download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?;
+    let _ = download_db(&server_url, &bearer_token, &db_path, &blobs_dir).await?;
     Ok(())
 }

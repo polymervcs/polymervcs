@@ -1,6 +1,5 @@
-use common::localconfig::localconfig::LocalConfig;
+use common::localconfig::{localconfig::LocalConfig, repotype::RepoType};
 use iced::{alignment::Vertical, widget::{button, pick_list, row, text}, Command, Element};
-use url::Url;
 
 use crate::pvcsmessage::PVCSGUIMessage;
 
@@ -8,15 +7,15 @@ use super::createworkspace::CreateWorkspaceState;
 
 #[derive(Debug, Clone)]
 pub enum SessionMessage {
-    Selected(Url),
+    Selected(RepoType),
     Added,
-    Removed(Url),
+    Removed(RepoType),
 }
 
 #[derive(Debug, Clone)]
 pub struct ServerConnectionsState {
-    pub selections: Vec<Url>,
-    pub selected: Option<Url>,
+    pub selections: Vec<RepoType>,
+    pub selected: Option<RepoType>,
 }
 
 pub fn update(create_workspace_state: CreateWorkspaceState, msg: SessionMessage) -> (CreateWorkspaceState, Command<PVCSGUIMessage>) {

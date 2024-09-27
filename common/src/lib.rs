@@ -11,8 +11,8 @@ use std::{fs, io, path::PathBuf};
 
 use chrono::Utc;
 use db::{blobsize::BlobSize, branch::{Branch, BranchId}, file::FileId, repository::{Repository, RepositoryId}, MODELS};
+use localconfig::repotype::RepoType;
 use native_db::{Builder, Database};
-use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
 use crate::pvcserror::PVCSError;
@@ -66,7 +66,7 @@ pub fn open_workspace<'a>(workspace_path: &PathBuf) -> Result<Database<'a>, PVCS
     }
 }
 
-pub fn new_workspace<'a>(workspace_path: &PathBuf, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
+pub fn new_workspace<'a>(workspace_path: &PathBuf, repository: &RepoType) -> Result<Database<'a>, PVCSError> {
     let Some(parent) = workspace_path.parent() else {
         return Err(PVCSError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, format!("Cannot create directory at {:?}", &workspace_path))));
     };
@@ -83,7 +83,7 @@ pub fn new_workspace<'a>(workspace_path: &PathBuf, repository_url: &Url) -> Resu
     rw.insert(Workspace {
         workspace_id: WorkspaceId::default(),
         name: "Workspace".to_owned(),
-        repository_url: repository_url.clone(),
+        repository: repository.clone(),
         working_branch_id: BranchId::default(),
         working_parent: None,
         active_merge: None,

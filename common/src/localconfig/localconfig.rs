@@ -1,19 +1,18 @@
 use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
-use url::Url;
 
 use crate::{auth::session::Session, localconfig::root_dir, pvcserror::PVCSError};
 
-use super::mergetool::MergeTool;
+use super::{mergetool::MergeTool, repotype::RepoType};
 
 #[derive(Serialize, Deserialize)]
 pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    pub last_opened_workspace: Option<PathBuf>,
 
-   pub sessions: HashMap<Url, Session>,
-   pub last_session: Option<(Url, Session)>,
+   pub sessions: HashMap<RepoType, Session>,
+   pub last_session: Option<(RepoType, Session)>,
 
    pub merge_tool: Option<MergeTool>,
 }
@@ -48,8 +47,8 @@ impl LocalConfig {
       Ok(())
    }
 
-   pub fn get_session_access_token(&self, url: &Url) -> Result<String, PVCSError> {
-      match self.sessions.get(url) {
+   pub fn get_session_access_token(&self, repo_type: &RepoType) -> Result<String, PVCSError> {
+      match self.sessions.get(repo_type) {
         Some(session) => Ok(session.access_token.clone()),
         None => Err(PVCSError::SessionError),
       }

@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
-use common::{auth::session::Session, client::createworkspace::{create_workspace, CreateWorkspaceArgs}, localconfig::localconfig::*};
+use common::{auth::session::Session, client::createworkspace::{create_workspace, CreateWorkspaceArgs}, localconfig::{localconfig::*, repotype::RepoType}};
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Command, Element, Length};
 use native_dialog::FileDialog;
-use url::Url;
 
 use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
 
@@ -18,7 +17,7 @@ pub enum CreateWorkspaceMessage {
 pub struct CreateWorkspaceState {
     pub name: Option<String>,
     pub dir: Option<PathBuf>,
-    pub session: Option<(Url, Session)>,
+    pub session: Option<(RepoType, Session)>,
     pub view: CreateWorkspaceView,
 }
 
@@ -53,13 +52,13 @@ pub fn update(vcgui: &mut VCGUI, msg: CreateWorkspaceMessage) -> Command<PVCSGUI
             Command::none()
         },
         CreateWorkspaceMessage::Create => {
-            let (Some(dir), Some(name), Some((repo_url, _))) = (home_state.create_workspace_state.dir.clone(), home_state.create_workspace_state.name.clone(), home_state.create_workspace_state.session.clone()) else {
+            let (Some(dir), Some(name), Some((repo, _))) = (home_state.create_workspace_state.dir.clone(), home_state.create_workspace_state.name.clone(), home_state.create_workspace_state.session.clone()) else {
                 return Command::none();
             };
             
             Command::perform(async move {
                 let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                if let Err(err) = create_workspace(&local_config, CreateWorkspaceArgs { dir, name, repo_url, }).await {
+                if let Err(err) = create_workspace(&local_config, CreateWorkspaceArgs { dir, name, repo, }).await {
                     eprintln!("{:?}", err);
                 } 
             }, |_| PVCSGUIMessage::None)

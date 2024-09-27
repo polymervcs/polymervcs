@@ -2,10 +2,9 @@ use chrono::{DateTime, Utc};
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
-use url::Url;
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, file::FileId, onetomany::branchparents::Parent};
+use crate::{db::{branch::BranchId, file::FileId, onetomany::branchparents::Parent}, localconfig::repotype::RepoType};
 
 use super::activemerge::ActiveMerge;
 
@@ -38,7 +37,7 @@ pub struct Workspace {
     #[primary_key]
     pub workspace_id: WorkspaceId,
     pub name: String,
-    pub repository_url: Url,
+    pub repository: RepoType,
     pub working_branch_id: BranchId,
     pub working_parent: Option<Parent>,
     pub active_merge: Option<ActiveMerge>,

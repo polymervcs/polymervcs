@@ -55,6 +55,10 @@ pub enum PVCSError {
     SerdeJsonError(#[from] serde_json::Error),
     #[error(transparent)]
     MultipartError(#[from] MultipartError),
+    #[error("Polymer VCS URL Error: {0}")]
+    PolymerVCSUrlError(String),
+    #[error(transparent)]
+    URLParseError(#[from] url::ParseError)
 }
 
 impl IntoResponse for PVCSError {
