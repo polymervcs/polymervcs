@@ -1,5 +1,5 @@
 use axum::{debug_handler, extract::Json, routing::post, Router};
-use common::{auth::{session::Session, user::EmailAndPassword}, pvcserror::PVCSError};
+use common::{auth::{session::Session, user::Signin}, pvcserror::PVCSError};
 use serde::{Deserialize, Serialize};
 
 use crate::{routes::protected::map_credentials_error, AppState};
@@ -14,7 +14,7 @@ pub fn signin_router(_: AppState) -> Router<> {
 }
 
 #[debug_handler]
-async fn post_signin(Json(email_and_password): Json<EmailAndPassword>) -> Result<Json<Session>, PVCSError> {
+async fn post_signin(Json(email_and_password): Json<Signin>) -> Result<Json<Session>, PVCSError> {
     Ok(Json(reqwest::Client::new()
         .post("https://polymervcs.com/api/v1/signin")
         .json(&email_and_password)
