@@ -30,6 +30,7 @@ pub async fn create_workspace(local_config: &LocalConfig, args: CreateWorkspaceA
     let token = local_config.get_session_access_token(&args.repo)?;
     let server_url = &args.repo.get_server_url(&token).await?;
 
+    println!("Downloading...");
     let db_snapshot = reqwest::Client::new()
         .get(server_url.join("create-workspace")?)
         .bearer_auth(&token)
