@@ -20,13 +20,13 @@ impl RepoType {
     pub async fn get_server_url(&self, token: &String) -> Result<Url, PVCSError> {
         match self {
             RepoType::PolymerVCSHosted { owner, name,} => {
-                let ip_addr = reqwest::Client::new()
-                    .get(format!("https://polymervcs.com/{owner}/{name}"))
+                let url = reqwest::Client::new()
+                    .get(Url::parse(&format!("https://polymervcs.com/{owner}/{name}"))?)
                     .bearer_auth(token)
                     .send().await?
                     .json::<String>().await?;
                 
-                Ok(Url::parse(&ip_addr)?)
+                Ok(Url::parse(&url)?)
             },
             RepoType::Other(url) => Ok(url.clone()),
         }
