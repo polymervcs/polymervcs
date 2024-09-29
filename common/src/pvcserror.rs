@@ -9,22 +9,12 @@ use crate::db::op::commit::CommitArgsBuilderError;
 pub enum PVCSError {
     #[error("Blob Error")]
     BlobError,
-    #[error("DB Error")]
-    DBError(#[from] native_db::db_type::Error),
-    #[error("Bincode Error")]
-    BincodeError(#[from] Box<bincode::ErrorKind>),
-    #[error("DB Metadata Error")]
-    RepositoryError,
-    #[error("IO Error")]
-    IOError(#[from] std::io::Error),
-    #[error("Notify Error")]
-    NotifyError(#[from] notify::Error),
+    #[error("Repo Error :{0}")]
+    RepositoryError(String),
     #[error("Branch Error")]
     BranchError(String),
     #[error("Commit Error")]
     CommitError(String),
-    #[error(transparent)]
-    CommitArgsBuilderError(#[from] CommitArgsBuilderError),
     #[error("Command Error")]
     CommandError(String),
     #[error("Find Error")]
@@ -47,14 +37,25 @@ pub enum PVCSError {
     UserPasswordError,   
     #[error("Workspace Watcher Error")]
     WorkspaceWatcherError(String),
+    #[error("Polymer VCS URL Error: {0}")]
+    PolymerVCSUrlError(String),
+    
+    #[error("IO Error")]
+    IOError(#[from] std::io::Error),
+    #[error("Notify Error")]
+    NotifyError(#[from] notify::Error),
+    #[error("DB Error")]
+    DBError(#[from] native_db::db_type::Error),
+    #[error("Bincode Error")]
+    BincodeError(#[from] Box<bincode::ErrorKind>),
+    #[error(transparent)]
+    CommitArgsBuilderError(#[from] CommitArgsBuilderError),
     #[error(transparent)]
     ReqwestError(#[from] reqwest::Error),
     #[error(transparent)]
     SerdeJsonError(#[from] serde_json::Error),
     #[error(transparent)]
     MultipartError(#[from] MultipartError),
-    #[error("Polymer VCS URL Error: {0}")]
-    PolymerVCSUrlError(String),
     #[error(transparent)]
     URLParseError(#[from] url::ParseError)
 }
