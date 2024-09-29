@@ -25,7 +25,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     let bearer_token = local_config.get_session_access_token(&workspace.repository)?;
     let server_url = &workspace.repository.get_server_url(&bearer_token).await?;
 
-    let db = if should_update_db(&workspace.repository, &bearer_token, &workspace_db, &db_path).await? {
+    let db = if should_update_db(&server_url, &bearer_token, &workspace_db, &db_path).await? {
         download_db(&server_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?

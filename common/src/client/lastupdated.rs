@@ -1,9 +1,10 @@
 use chrono::{DateTime, Utc};
+use url::Url;
 
-use crate::{localconfig::repotype::RepoType, pvcserror::PVCSError};
+use crate::pvcserror::PVCSError;
 
-pub async fn last_updated<'a>(repo: &RepoType, bearer_token: &String) -> Result<DateTime<Utc>, PVCSError> {
-    let url = repo.get_url().join("last-updated").unwrap();
+pub async fn last_updated(server_url: &Url, bearer_token: &String) -> Result<DateTime<Utc>, PVCSError> {
+    let url = server_url.join("last-updated").unwrap();
     Ok(reqwest::Client::new()
         .get(url)
         .bearer_auth(bearer_token)

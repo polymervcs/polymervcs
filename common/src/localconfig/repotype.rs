@@ -10,13 +10,6 @@ pub enum RepoType {
 }
 
 impl RepoType {
-    pub fn get_url(&self) -> Url {
-        match self {
-            RepoType::PolymerVCSHosted { owner, name,} => Url::parse(&format!("https://polymervcs.com/{owner}/{name}")).expect("Could not parse polymervcs.com url"),
-            RepoType::Other(url) => url.clone(),
-        }
-    }
-
     pub async fn get_server_url(&self, token: &String) -> Result<Url, PVCSError> {
         match self {
             RepoType::PolymerVCSHosted { owner, name,} => {
