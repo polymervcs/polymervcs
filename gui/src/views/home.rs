@@ -1,4 +1,4 @@
-use common::{localconfig::localconfig::LocalConfig, DB_PATH, ROOT_DIR};
+use common::{localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
 use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, RelativeOffset}, text}, Command, Element};
 use iced_aw::modal;
 use native_dialog::FileDialog;
@@ -61,7 +61,7 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<PVCSGUIMessage> {
                     comment: "".to_owned(),
                 },
                 branches_state: BranchesState {
-                    db_path: dir.join(ROOT_DIR).join(DB_PATH),
+                    db_path: dir.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
                     branches: vec![],
                     scrollable_id: scrollable::Id::unique(),
                     scroll_pos: RelativeOffset::START,

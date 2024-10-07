@@ -6,7 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use clap::Parser;
 use command::Cli;
-use common::{db::{watchers::init_database_watchers, wrapper::{DatabaseInner, DatabaseWrapper}}, open_db, BLOBS_DIR, DB_PATH, ROOT_DIR};
+use common::{db::{watchers::init_database_watchers, wrapper::{DatabaseInner, DatabaseWrapper}}, open_db, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR};
 use once_cell::sync::OnceCell;
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
 
@@ -23,7 +23,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let command = Cli::parse();
 
     let root_path = std::env::current_dir().unwrap().join(ROOT_DIR);
-    let db_path = root_path.join(DB_PATH);
+    let db_path = root_path.join(DATABASE_DIR).join(DB_PATH);
     
     let db = init_database(&db_path);
     init_database_watchers(db.clone())?;

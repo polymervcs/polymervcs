@@ -4,7 +4,7 @@ use native_db::{Builder, Database};
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, MODELS}, localconfig::{localconfig::LocalConfig, repotype::RepoType}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, MODELS}, localconfig::{localconfig::LocalConfig, repotype::RepoType}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceArgs {
@@ -15,8 +15,8 @@ pub struct CreateWorkspaceArgs {
 
 pub async fn create_workspace(local_config: &LocalConfig, args: CreateWorkspaceArgs) -> Result<(), PVCSError> {
     let root_dir = &args.dir.join(&args.name).join(ROOT_DIR);
-    let db_path =  &root_dir.join(DB_PATH);
-    let workspace_path = &root_dir.join(WORKSPACE_DB_PATH);
+    let db_path =  &root_dir.join(DATABASE_DIR).join(DB_PATH);
+    let workspace_path = &root_dir.join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
     let blobs_dir = &root_dir.join(BLOBS_DIR);
 
     if db_path.try_exists()? {

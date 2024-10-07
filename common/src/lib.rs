@@ -21,6 +21,8 @@ pub const ROOT_DIR: &str = ".pvcs/";
 pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const AUTH_DB_PATH: &str = "auth.db";
+
+pub const DATABASE_DIR: &str = "dbs/";
 pub const BLOBS_DIR: &str = "blobs/";
 
 pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {

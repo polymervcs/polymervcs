@@ -6,7 +6,7 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DB_PATH, ROOT_DIR};
+use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
 
 use iced::{executor, font, widget::scrollable::{self, RelativeOffset}, Application, Command, Element, Settings, Subscription, Theme};
 use pvcsmessage::PVCSGUIMessage;
@@ -48,7 +48,7 @@ impl Application for VCGUI {
                     comment: "".to_owned(),
                 },
                 branches_state: BranchesState {
-                    db_path: last_opened_workspace.join(ROOT_DIR).join(DB_PATH),
+                    db_path: last_opened_workspace.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
                     branches: vec![],
                     scrollable_id: scrollable::Id::unique(),
                     scroll_pos: RelativeOffset::START,

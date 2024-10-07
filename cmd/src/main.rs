@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, localconfig::{localconfig::LocalConfig, repotype::RepoType}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, localconfig::{localconfig::LocalConfig, repotype::RepoType}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -21,8 +21,8 @@ async fn main() -> Result<(), PVCSError> {
 
 async fn run_command(command: &Command) -> Result<(), PVCSError> {
     let current_dir = env::current_dir()?;
-    let db_path = current_dir.join(ROOT_DIR).join(DB_PATH);
-    let workspace_path = current_dir.join(ROOT_DIR).join(WORKSPACE_DB_PATH);
+    let db_path = current_dir.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
+    let workspace_path = current_dir.join(ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
     let blobs_dir = current_dir.join(ROOT_DIR).join(BLOBS_DIR);
     
     let local_config = LocalConfig::read(&LocalConfig::path())?;
