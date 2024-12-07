@@ -18,7 +18,6 @@ pub mod op;
 use std::path::PathBuf;
 
 use branch::Branch;
-use commit::CommitId;
 use lock::Lock;
 use once_cell::sync::Lazy;
 use bytes::{BufMut, BytesMut};

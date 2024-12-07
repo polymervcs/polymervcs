@@ -8,10 +8,10 @@ common = { path = "../common/" }
 
 iced = { version = "0.12.1", features = ["advanced", "debug", "lazy", "svg", "tokio"]}
 iced_aw = { version = "0.9.3", default-features = false, features = ["icons", "modal", "tabs"] }
-interprocess = { version = "2.1.1", features = ["tokio"]}
+interprocess = { version = "2.2.2", features = ["tokio"]}
 native-dialog = { version = "0.7.0", features = ["windows_dpi_awareness", "windows_visual_styles"]}
 notify = { version = "6.1.1", default-features = false, features = ["macos_kqueue"] }
-remoc = {version = "0.13.0", features = ["serde", "rch", "codec-bincode"]}
-serde = { version = "1.0.202", features = ["derive"] }
-tokio = { version = "1.37.0", features = ["full"] }
-url = { version = "2.5.2", features = ["serde"]}
+remoc = {version = "0.13.1", features = ["serde", "rch", "codec-bincode"]}
+serde = { version = "1.0.215", features = ["derive"] }
+tokio = { version = "1.42.0", features = ["full"] }
+url = { version = "2.5.4", features = ["serde"]}
