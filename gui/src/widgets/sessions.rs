@@ -1,5 +1,5 @@
 use common::localconfig::{localconfig::LocalConfig, repotype::RepoType};
-use iced::{alignment::Vertical, widget::{button, pick_list, row, text}, Command, Element};
+use iced::{alignment::Vertical, widget::{button, pick_list, row, text}, Task, Element};
 
 use crate::pvcsmessage::PVCSGUIMessage;
 
@@ -18,7 +18,7 @@ pub struct ServerConnectionsState {
     pub selected: Option<RepoType>,
 }
 
-pub fn update(create_workspace_state: CreateWorkspaceState, msg: SessionMessage) -> (CreateWorkspaceState, Command<PVCSGUIMessage>) {
+pub fn update(create_workspace_state: CreateWorkspaceState, msg: SessionMessage) -> (CreateWorkspaceState, Task<PVCSGUIMessage>) {
     let mut create_workspace_state = create_workspace_state.clone();
     match msg {
         SessionMessage::Selected(url) => {
@@ -44,10 +44,10 @@ pub fn update(create_workspace_state: CreateWorkspaceState, msg: SessionMessage)
         },
     }
 
-    (create_workspace_state, Command::none())
+    (create_workspace_state, Task::none())
 }
 
-pub fn view(state: &ServerConnectionsState) -> Element<'static, PVCSGUIMessage> {    
+pub fn view(state: &ServerConnectionsState) -> Element<PVCSGUIMessage> {    
     
     let list: Element<_> = pick_list(
         state.selections.clone(), 
@@ -58,9 +58,9 @@ pub fn view(state: &ServerConnectionsState) -> Element<'static, PVCSGUIMessage> 
 
     row![
         list,
-        button(text("+").vertical_alignment(Vertical::Center))
+        button(text("+").align_y(Vertical::Center))
             .on_press(PVCSGUIMessage::ServerConnectionMessage(SessionMessage::Added)),
-        button(text("-").vertical_alignment(Vertical::Center))
+        button(text("-").align_y(Vertical::Center))
             .on_press_maybe(state.selected.as_ref().map(|server_connection| PVCSGUIMessage::ServerConnectionMessage(SessionMessage::Removed(server_connection.clone())))),
     ]
     .padding(10)

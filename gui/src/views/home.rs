@@ -1,9 +1,8 @@
 use common::{localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
-use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, RelativeOffset}, text}, Command, Element};
-use iced_aw::modal;
+use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, RelativeOffset}, stack, text}, Element, Task};
 use native_dialog::FileDialog;
 
-use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, signin::{self, LoginState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}}, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, signin::{self, LoginState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}}, View, PVCSGUI};
 
 use super::workspace::{WorkspaceModal, WorkspaceState};
 
@@ -28,9 +27,9 @@ pub struct HomeState {
     pub create_workspace_state: CreateWorkspaceState,
 }
 
-pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<PVCSGUIMessage> {
+pub fn update(vcgui: &mut PVCSGUI, msg :HomeMessage) -> Task<PVCSGUIMessage> {
     let View::Home(home_state) = &vcgui.active_view else {
-        return Command::none();
+        return Task::none();
     };
 
     match msg {
@@ -46,7 +45,7 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<PVCSGUIMessage> {
                 .unwrap();
 
             let Some(dir) = dir else {
-                return Command::none();
+                return Task::none();
             };
             
             let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -70,15 +69,14 @@ pub fn update(vcgui: &mut VCGUI, msg :HomeMessage) -> Command<PVCSGUIMessage> {
         },
     }
 
-    Command::none()
+    Task::none()
 }
 
-pub fn view(state: &HomeState) -> Element<'static, PVCSGUIMessage> {
-    let open_workspace_button = button(text("Open Workspace")
-        .vertical_alignment(Vertical::Center),
+pub fn view(state: &HomeState) -> Element<PVCSGUIMessage> {
+    let open_workspace_button = button(text("Open Workspace").align_y(Vertical::Center),
     ).on_press(PVCSGUIMessage::Home(HomeMessage::OpenWorkspace));
 
-    let mut create_workspace_button = button(text("Create Workspace").vertical_alignment(Vertical::Center));
+    let mut create_workspace_button = button(text("Create Workspace").align_y(Vertical::Center));
     if state.server_connections_state.selected.is_some() {
         create_workspace_button = create_workspace_button.on_press(PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::CreateNewWorkspace)));
     }
@@ -91,7 +89,7 @@ pub fn view(state: &HomeState) -> Element<'static, PVCSGUIMessage> {
     .padding(10)
     .into();
 
-    let overlay = match &state.modal {
+    let overlay: Option<Element<_>> = match &state.modal {
         HomeModal::None => None,
         HomeModal::AddServerConnection => Some(signin::view(&state.login_state)),         
         HomeModal::CreateNewWorkspace =>{
@@ -99,9 +97,8 @@ pub fn view(state: &HomeState) -> Element<'static, PVCSGUIMessage> {
         }, 
     };
 
-    modal(underlay, overlay)
-        .backdrop(PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::None)))
-        .on_esc(PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::None)))
-        .align_y(Vertical::Center)
-        .into()
+    let stack = stack![underlay];
+    let stack = stack.push_maybe(overlay);
+
+    stack.into()
 }

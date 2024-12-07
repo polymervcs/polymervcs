@@ -1,8 +1,8 @@
 use common::client::signin::signin;
-use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Command, Element, Length, Renderer, Theme};
+use iced::{alignment::Vertical, widget::{button, column, text, text_input, Button}, Task, Element, Length, Renderer, Theme};
 use url::Url;
 
-use crate::{pvcsmessage::PVCSGUIMessage, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, View, PVCSGUI};
 
 #[derive(Debug, Clone)]
 pub enum LoginMessage {
@@ -23,9 +23,9 @@ pub struct LoginState {
     pub password: Option<String>,
 }
 
-pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<PVCSGUIMessage> {
+pub fn update(vcgui: &mut PVCSGUI, msg: LoginMessage) -> Task<PVCSGUIMessage> {
     let View::Home(home_state) = &vcgui.active_view else {
-        return Command::none();
+        return Task::none();
     };
     
     match msg {
@@ -33,22 +33,22 @@ pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<PVCSGUIMessage> {
             let mut home_state = home_state.clone();
             home_state.login_state.server_url = Some(server_url);
             vcgui.active_view = View::Home(home_state);
-            Command::none()
+            Task::none()
         },
         LoginMessage::EmailChange(email) => {
             let mut home_state = home_state.clone();
             home_state.login_state.email = Some(email);
             vcgui.active_view = View::Home(home_state);
-            Command::none()
+            Task::none()
         },
         LoginMessage::PasswordChange(password) => {
             let mut home_state = home_state.clone();
             home_state.login_state.password = Some(password);
             vcgui.active_view = View::Home(home_state);
-            Command::none()
+            Task::none()
         },
         LoginMessage::LoginButtonPressed { server_url, email, password } => {
-            Command::perform(async move {
+            Task::perform(async move {
                 match signin(&server_url, &email, &password).await {
                     Ok(_) => {},
                     Err(err) => eprintln!("{err}"),
@@ -58,7 +58,7 @@ pub fn update(vcgui: &mut VCGUI, msg: LoginMessage) -> Command<PVCSGUIMessage> {
     }
 }
 
-pub fn view(state: &LoginState) -> Element<'static, PVCSGUIMessage> {
+pub fn view(state: &LoginState) -> Element<PVCSGUIMessage> {
     let server_url = match &state.server_url {
         Some(server_url) => server_url.to_string(),
         None => "".to_owned(),
@@ -80,8 +80,7 @@ pub fn view(state: &LoginState) -> Element<'static, PVCSGUIMessage> {
         .into();
 
     let mut login_button: Button<_, Theme, Renderer> = button(
-        text("Login")
-            .vertical_alignment(Vertical::Center),
+        text("Login").align_y(Vertical::Center),
     ).into();
 
     if let (Some(server_url), Some(email), Some(password)) = (&state.server_url, &state.email, &state.password) {

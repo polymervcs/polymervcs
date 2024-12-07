@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use common::localconfig::localconfig::LocalConfig;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, column, text}, Command, Element, Length};
-use iced_aw::{modal, TabLabel, Tabs};
+use iced::{alignment::Horizontal, widget::{button, column, stack, text}, Element, Length, Task};
+use iced_aw::{TabLabel, Tabs};
 
-use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, signin::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, sessions::ServerConnectionsState, settings}, View, VCGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, signin::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, sessions::ServerConnectionsState, settings}, View, PVCSGUI};
 
 use super::home::{HomeModal, HomeState};
 
@@ -43,9 +43,9 @@ pub struct WorkspaceState {
     pub branches_state: BranchesState,
 }
 
-pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<PVCSGUIMessage> {
+pub fn update(vcgui: &mut PVCSGUI, msg: WorkspaceMessage) -> Task<PVCSGUIMessage> {
     let View::Workspace(workspace_state) = &vcgui.active_view else {
-        return Command::none();
+        return Task::none();
     };
     
     match msg {
@@ -53,16 +53,16 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<PVCSGUIMessag
             let mut workspace_state = workspace_state.clone();
             workspace_state.modal = modal;
             vcgui.active_view = View::Workspace(workspace_state);
-            Command::none()
+            Task::none()
         },
         WorkspaceMessage::OpenTab(tab_id) => {            
             let mut workspace_state = workspace_state.clone();
             workspace_state.active_tab = tab_id;
             vcgui.active_view = View::Workspace(workspace_state);
-            Command::none()
+            Task::none()
         },
         WorkspaceMessage::CloseTab => {
-            Command::none()
+            Task::none()
         },
         WorkspaceMessage::PendingChanges(msg) => {
             let (pending_changes_state, command) = pendingchanges::update(&workspace_state.pending_changes_state, msg);
@@ -105,24 +105,23 @@ pub fn update(vcgui: &mut VCGUI, msg: WorkspaceMessage) -> Command<PVCSGUIMessag
                     selected: None,
                 }
             });
-            Command::none()
+            Task::none()
         },
         WorkspaceMessage::Refresh => {
-            Command::perform(async move {
+            Task::perform(async move {
                 
             }, |_| PVCSGUIMessage::None)
         },
         WorkspaceMessage::Commit => {
-            Command::none()
+            Task::none()
         },
     }
 }
 
-pub fn view(state: &WorkspaceState) -> Element<'static, PVCSGUIMessage> {
+pub fn view(state: &WorkspaceState) -> Element<PVCSGUIMessage> {
     let home_container: Element<_> = column![
         button(
-            text("Close Workspace")
-            .horizontal_alignment(Horizontal::Center)
+            text("Close Workspace").align_x(Horizontal::Center)
         )
         .on_press(PVCSGUIMessage::Workspace(WorkspaceMessage::Close)),
     ]
@@ -147,9 +146,8 @@ pub fn view(state: &WorkspaceState) -> Element<'static, PVCSGUIMessage> {
         WorkspaceModal::None => None,
     };
 
-    modal(underlay, overlay)
-        .backdrop(PVCSGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
-        .on_esc(PVCSGUIMessage::Workspace(WorkspaceMessage::SetModal(WorkspaceModal::None)))
-        .align_y(Vertical::Center)
-        .into()
+    let stack = stack![underlay];
+    let stack = stack.push_maybe(overlay);
+
+    stack.into()
 }
