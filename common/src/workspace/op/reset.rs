@@ -1,12 +1,10 @@
-use chrono::{DateTime, Utc};
 use native_db::transaction::RwTransaction;
 
-use crate::{db::file::FileId, pvcserror::PVCSError, workspace::manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}};
+use crate::{db::{datetime::DateTime,file::FileId}, pvcserror::PVCSError, workspace::manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId}};
 
-pub fn reset_working_ancestries(rw: &RwTransaction, now: DateTime<Utc>) -> Result<FileId, PVCSError> {
-    let working_ancestries = rw.scan().primary::<WorkingAncestries>()?.all().collect::<Vec<_>>();
-    for working_ancestry in working_ancestries {
-        rw.remove(working_ancestry.unwrap())?;
+pub fn reset_working_ancestries(rw: &RwTransaction, now: &DateTime) -> Result<FileId, PVCSError> {
+    for working_ancestry in rw.scan().primary::<WorkingAncestries>()?.all()?.filter_map(|w| w.ok()) {
+        rw.remove(working_ancestry)?;
     }
 
     let root_file_id = FileId::new(now);
@@ -16,7 +14,7 @@ pub fn reset_working_ancestries(rw: &RwTransaction, now: DateTime<Utc>) -> Resul
         parent_file_id: None,
         path: "\\".to_owned(),
         file_id: root_file_id,
-        last_write_time: now,       
+        last_write_time: now.clone(),       
     })?;
 
     Ok(root_file_id)

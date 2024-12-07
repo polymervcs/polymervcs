@@ -19,7 +19,7 @@ pub async fn find_commits<'a>(local_config: &LocalConfig, db_path: &PathBuf, wor
 
     let db = Builder::new().open(&MODELS, db_path)?;   
     let r = db.r_transaction()?;
-    Ok(r.scan().primary::<Commit>()?.all()
+    Ok(r.scan().primary::<Commit>()?.all()?
         .filter_map(|b| b.ok())
         .map(|c| print_commit(&r, &c.commit_id).unwrap())
         .collect()

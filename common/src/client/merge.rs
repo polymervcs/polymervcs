@@ -8,7 +8,7 @@ pub async fn merge(local_config: &LocalConfig, from_branch_name: &String, db_pat
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;
     let workspace_r = workspace_db.r_transaction()?;
 
-    if workspace_r.scan().primary::<WorkingAncestries>()?.all().count() > 1 {
+    if workspace_r.scan().primary::<WorkingAncestries>()?.all()?.count() > 1 {
         return Err(PVCSError::MergeError("Workspace appears to have pending changes".to_owned()));
     };
 

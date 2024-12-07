@@ -9,7 +9,7 @@ pub struct FindLocksArgs {
 }
 
 pub fn find_locks(db: &Database) -> Result<Vec<String>, PVCSError> {    
-    Ok(db.r_transaction()?.scan().primary::<Lock>()?.all()
+    Ok(db.r_transaction()?.scan().primary::<Lock>()?.all()?
         .filter_map(|lock|lock.ok())
         .map(|l| l.file_path)
         .collect()

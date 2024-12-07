@@ -1,24 +1,27 @@
-use chrono::prelude::*;
-use native_db::{native_db, ToKey};
+use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, commit::CommitId};
+use crate::db::{branch::BranchId, commit::CommitId, datetime::DateTime};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct BranchCommitsId(pub Uuid);
 
 impl BranchCommitsId {
-    pub fn new(time: DateTime<Utc>) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
+    pub fn new(time: &DateTime) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
         BranchCommitsId(Uuid::new_v7(timestamp))
     }
 }
 
 impl ToKey for BranchCommitsId {
     fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["BranchCommitsId".to_string()]
     }
 }
 

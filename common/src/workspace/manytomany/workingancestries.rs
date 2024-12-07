@@ -1,24 +1,27 @@
-use chrono::prelude::*;
-use native_db::{native_db, ToKey};
+use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::file::FileId;
+use crate::db::{datetime::DateTime,file::FileId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct WorkingAncestriesId(pub Uuid);
 
 impl WorkingAncestriesId {
-    pub fn new(time: DateTime<Utc>) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
+    pub fn new(time: &DateTime) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
         WorkingAncestriesId(Uuid::new_v7(timestamp))
     }
 }
 
 impl ToKey for WorkingAncestriesId {
     fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["uuid".to_string()]
     }
 }
 
@@ -34,5 +37,5 @@ pub struct WorkingAncestries {
     pub path: String,
     #[secondary_key(unique)]
     pub file_id: FileId,
-    pub last_write_time: DateTime<Utc>,
+    pub last_write_time: DateTime,
 }

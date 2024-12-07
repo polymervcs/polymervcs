@@ -1,12 +1,11 @@
 use std::{path::{Path, PathBuf}, str::FromStr};
 
 use bytes::Bytes;
-use chrono::Utc;
 use fastcdc::v2020::StreamCDC;
 use native_db::Builder;
 use uuid::Uuid;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, user::UserId, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, datetime::DateTime, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, user::UserId, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
@@ -41,7 +40,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 
-    let creation_time = Utc::now();
+    let creation_time = DateTime(chrono::Utc::now());
     let mut commit_args_builder = CommitArgsBuilder::default()
         .message(message)
         .user_id(UserId(Uuid::from_str(&last_session.user.id).unwrap()))
@@ -59,7 +58,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     let mut new_ancestries = vec![];
     let mut new_blobs = vec![];
     
-    for working_ancestry in workspace_r.scan().primary::<WorkingAncestries>()?.all() {
+    for working_ancestry in workspace_r.scan().primary::<WorkingAncestries>()?.all()? {
         let working_ancestry = working_ancestry.unwrap();
         let full_path = working_dir.join(working_ancestry.path.clone());
         if !Path::try_exists(&full_path)? {
@@ -83,7 +82,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
         };
 
         new_ancestries.push(Ancestries {
-            ancestries_id: AncestriesId::new(creation_time),
+            ancestries_id: AncestriesId::new(&creation_time),
             parent_file_id: working_ancestry.parent_file_id,
             file_id: working_ancestry.file_id.clone(),
             root_file_id: workspace.root_file_id,
@@ -111,7 +110,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
         .json::<CommitId>().await?;
 
     let workspace_rw = workspace_db.rw_transaction()?;
-    reset_working_ancestries(&workspace_rw, Utc::now())?;
+    reset_working_ancestries(&workspace_rw, &DateTime(chrono::Utc::now()))?;
     
     let mut new_workspace = workspace.clone();
     new_workspace.active_merge = None;

@@ -1,8 +1,7 @@
-use chrono::Utc;
 use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{lock::{Lock, LockId, LockKey, LockType}, repository::RepositoryId}, pvcserror::PVCSError};
+use crate::{db::{datetime::DateTime, lock::{Lock, LockId, LockKey, LockType}, repository::RepositoryId}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LockArgs {
@@ -11,12 +10,12 @@ pub struct LockArgs {
 }
 
 pub fn lock(db: &Database, file_path: &String) -> Result<(), PVCSError> {
-    if let Some(_) = db.r_transaction()?.get().secondary::<Lock>(LockKey::file_path, file_path)? {
+    if let Some(_) = db.r_transaction()?.get().secondary::<Lock>(LockKey::file_path, file_path.clone())? {
         return Err(PVCSError::LockError(format!("Lock already exists for file {}", &file_path)));
     }
 
-    let now = Utc::now();
-    let lock_id = LockId::new(now);
+    let now = DateTime(chrono::Utc::now());
+    let lock_id = LockId::new(&now);
 
     let rw = db.rw_transaction()?;
     rw.insert(Lock {

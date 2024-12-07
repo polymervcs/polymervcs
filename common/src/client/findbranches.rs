@@ -25,7 +25,7 @@ pub async fn find_branches<'a>(local_config: &LocalConfig, db_path: &PathBuf, wo
 
     let db = Builder::new().open(&MODELS, db_path)?;   
     let r = db.r_transaction()?;
-    Ok(r.scan().primary::<Branch>()?.all()
+    Ok(r.scan().primary::<Branch>()?.all()?
         .filter_map(|b| b.ok())
         .map(|b| get_full_branch_name(&r, &b.branch_id).unwrap())
         .collect()

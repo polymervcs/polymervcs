@@ -1,10 +1,9 @@
 use std::{collections::HashSet, env, ffi::OsStr, fs, path::PathBuf};
 
-use chrono::{DateTime, Utc};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, Builder};
 
-use crate::{db::{commit::Commit, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
@@ -41,8 +40,7 @@ pub async  fn refresh_pending(local_config: &LocalConfig, db_path: &PathBuf, wor
 
     // Recursively look for WorkingFile that are no longer present
     let mut old_working = Vec::<WorkingAncestries>::new();
-    for working in workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all() {
-        let working = working.unwrap();
+    for working in workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all()?.filter_map(|w| w.ok()) {
         let path = env::current_dir()?.join(&working.path);
         if !path.exists() {
             old_working.push(working);
@@ -71,13 +69,13 @@ pub async  fn refresh_pending(local_config: &LocalConfig, db_path: &PathBuf, wor
     pending_children.sort_unstable();
 
     let rw = workspace_db.rw_transaction()?;
-    update_ancestries(&rw, &pending_children, Utc::now())?;           
+    update_ancestries(&rw, &pending_children, DateTime(chrono::Utc::now()))?;           
     rw.commit()?;
 
     Ok(())
 }
 
-fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime<Utc>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), PVCSError> {
+fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), PVCSError> {
     for path in fs::read_dir(current_path)? {
         let path = path?.path();
         let meta = fs::metadata(&path)?;
@@ -90,8 +88,8 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
         }
 
         let last_write_time = FileTime::from_last_modification_time(&meta);
-        let last_write_time = DateTime::from_timestamp(last_write_time.seconds(), last_write_time.nanoseconds()).unwrap();
-        if last_write_time > working_commit_time {
+        let last_write_time = chrono::DateTime::from_timestamp(last_write_time.seconds(), last_write_time.nanoseconds()).unwrap();
+        if last_write_time > working_commit_time.0 {
             let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
             set.insert(relative_path.to_path_buf());
 
@@ -135,12 +133,12 @@ fn collect_pending_parents(set: &mut HashSet::<PathBuf>, root_path: &PathBuf, fu
     set.insert(relative_path);
 }
 
-fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: DateTime<Utc>) -> Result<(), PVCSError> {
+fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: DateTime) -> Result<(), PVCSError> {
     for relative_path in sorted_paths {
         match rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::path, relative_path.to_str())? {
             Some(working_ancestry) => {
                 let mut new = working_ancestry.clone();
-                new.last_write_time = now;
+                new.last_write_time = now.clone();
                 rw.update(working_ancestry, new)?;
             },
             None => {
@@ -153,11 +151,11 @@ fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: Dat
                 };
 
                 rw.insert(WorkingAncestries {
-                    working_ancestries_id: WorkingAncestriesId::new(now),
+                    working_ancestries_id: WorkingAncestriesId::new(&now),
                     parent_file_id,
                     path: relative_path.to_str().unwrap().to_owned(),
-                    file_id: FileId::new(now),
-                    last_write_time: now,
+                    file_id: FileId::new(&now),
+                    last_write_time: now.clone(),
                 })?;
             },
         };

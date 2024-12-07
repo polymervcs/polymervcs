@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
-use chrono::Utc;
 use native_db::Builder;
 
-use crate::{db::{onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{datetime::DateTime, onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 use super::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db};
 
@@ -42,7 +41,7 @@ pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, db_pat
 
     let rw = workspace_db.rw_transaction()?;
     rw.update(workspace, new_workspace)?;
-    reset_working_ancestries(&rw, Utc::now())?;
+    reset_working_ancestries(&rw, &DateTime(chrono::Utc::now()))?;
     rw.commit()?;
 
     Ok(())

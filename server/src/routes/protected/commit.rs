@@ -17,6 +17,7 @@ async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
     let r = db.r_transaction()?;
 
     let commit_args = CommitArgs::from_multipart(&mut multipart).await?;
+    let creation_time = commit_args.creation_time.clone();
 
     // Check if there's a later commit
     if let Some(Parent::Commit(parent_commit_id)) = get_parent(&r, &commit_args.branch_id)? {
@@ -27,7 +28,7 @@ async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
         }
     }    
     
-    let commit_id = CommitId::new(commit_args.creation_time);
+    let commit_id = CommitId::new(&commit_args.creation_time);
     
     // TODO: Parallelize
     for new_blob in &commit_args.new_blobs {
@@ -44,7 +45,7 @@ async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
         user_id: commit_args.user_id,
     })?;
     rw.insert(BranchCommits {
-        branch_commits_id: BranchCommitsId::new(commit_args.creation_time),
+        branch_commits_id: BranchCommitsId::new(&creation_time),
         branch_id: commit_args.branch_id.clone(),
         commit_id,
     })?;

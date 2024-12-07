@@ -1,7 +1,6 @@
 use axum::{debug_handler, extract::State, response::IntoResponse, routing::post, Json, Router};
 use axum_extra::TypedHeader;
-use chrono::Utc;
-use common::{db::{branch::{Branch, BranchId}, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{branch::BranchArgs, get_child_branch}}, pvcserror::PVCSError};
+use common::{db::{branch::{Branch, BranchId}, datetime::DateTime, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{branch::BranchArgs, get_child_branch}}, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
 use crate::{routes::protected::user::user, AppState};
@@ -25,18 +24,18 @@ async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
         return Err(PVCSError::BranchError(format!("A branch named {} is already a child branch of {}", &args.name, &working_branch.name)));
     };
     
-    let now = Utc::now();
-    let branch_id = BranchId::new(now);
+    let now = DateTime(chrono::Utc::now());
+    let branch_id = BranchId::new(&now);
 
     let rw = db.rw_transaction()?;
     rw.insert(Branch {
         branch_id: branch_id.clone(),
         name: args.name,
-        creation_time: now,
+        creation_time: now.clone(),
     })?;
     if let Some(parent) = args.working_parent {
         rw.insert(BranchParents {
-            branch_branches_id: BranchParentsId::new(now),
+            branch_branches_id: BranchParentsId::new(&now),
             branch_id: branch_id.clone(),
             parent,
         })?;

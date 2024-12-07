@@ -1,13 +1,11 @@
-
-use chrono::{DateTime, Utc};
 use tokio::{spawn, sync::mpsc::{self, Receiver, Sender}, task::spawn_blocking};
 
 use crate::pvcserror::PVCSError;
 
-use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, lock::Lock, manytomany::ancestries::Ancestries, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}, user::User, wrapper::DatabaseWrapper};
+use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, datetime::DateTime, lock::Lock, manytomany::ancestries::Ancestries, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}, user::User, wrapper::DatabaseWrapper};
 
 pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), PVCSError> {
-    let (tx, rx) = mpsc::channel::<DateTime<Utc>>(16);
+    let (tx, rx) = mpsc::channel::<DateTime>(16);
     spawn(update_time(db.clone(), rx));  
 
     //Many to many
@@ -27,10 +25,10 @@ pub fn init_database_watchers(db: DatabaseWrapper) -> Result<(), PVCSError> {
     Ok(())
 }
 
-async fn update_time(db: DatabaseWrapper, mut rx: Receiver<DateTime<Utc>>) -> Result<(), PVCSError> {
+async fn update_time(db: DatabaseWrapper, mut rx: Receiver<DateTime>) -> Result<(), PVCSError> {
     while let Some(update_time) = rx.recv().await {            
         let repository = db.0.r_transaction()?.get().primary::<Repository>(RepositoryId::default())?.unwrap();
-        if update_time > repository.last_updated_time {
+        if update_time.0 > repository.last_updated_time.0 {
             let rw = db.0.rw_transaction()?;
             let mut new_metadata = repository.clone();
             new_metadata.last_updated_time = update_time;
@@ -42,11 +40,11 @@ async fn update_time(db: DatabaseWrapper, mut rx: Receiver<DateTime<Utc>>) -> Re
     Ok(())
 }
 
-fn init_database_watcher<T>(db: DatabaseWrapper, tx: Sender<DateTime<Utc>>) -> Result<(), PVCSError> where T: native_db::ToInput {
+fn init_database_watcher<T>(db: DatabaseWrapper, tx: Sender<DateTime>) -> Result<(), PVCSError> where T: native_db::ToInput {
     let (rx, _) = db.0.watch().scan().primary().all::<T>()?;
     spawn_blocking(move || {
         while let Some(_res) = rx.recv().ok() {
-            tx.try_send(Utc::now()).unwrap();
+            tx.try_send(DateTime(chrono::Utc::now())).unwrap();
         }
     });
 

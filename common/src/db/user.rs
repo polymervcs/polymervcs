@@ -1,12 +1,12 @@
 use std::fmt::Display;
 
-use chrono::prelude::*;
-use native_db::{native_db, Database, ToKey};
+use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::pvcserror::PVCSError;
+use crate::db::datetime::DateTime;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash)]
 pub struct UserId(pub Uuid);
@@ -16,8 +16,8 @@ impl UserId {
         UserId(Uuid::from_u128(0))
     }
 
-    pub fn new(time: DateTime<Utc>) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
+    pub fn new(time: DateTime) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
         UserId(Uuid::new_v7(timestamp))
     }
 }
@@ -29,14 +29,22 @@ impl Display for UserId {
 }
 
 impl ToKey for UserId {
-    fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+    fn to_key(&self) -> Key {
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["Uuid".to_string()]
     }
 }
 
 impl ToKey for &UserId {
-    fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+    fn to_key(&self) -> Key {
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["UserId".to_string()]
     }
 }
 
@@ -48,11 +56,11 @@ pub struct User {
     pub user_id: UserId,
     #[secondary_key(unique)]
     pub email: String,
-    pub creation_time: DateTime<Utc>,
+    pub creation_time: DateTime,
 }
 
 impl User {
-    pub fn get(db: &Database, email: &String) -> Result<Option<User>, PVCSError> {
+    pub fn get(db: &Database, email: String) -> Result<Option<User>, PVCSError> {
         Ok(db.r_transaction().unwrap().get().secondary::<User>(UserKey::email, email)?)
     }
 }

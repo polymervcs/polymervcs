@@ -9,8 +9,7 @@ pub mod workspace;
 
 use std::{fs, io, path::PathBuf};
 
-use chrono::Utc;
-use db::{blobsize::BlobSize, branch::{Branch, BranchId}, file::FileId, repository::{Repository, RepositoryId}, MODELS};
+use db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, file::FileId, repository::{Repository, RepositoryId}, MODELS};
 use localconfig::repotype::RepoType;
 use native_db::{Builder, Database};
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
@@ -41,14 +40,14 @@ pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
         Err(err) => return Err(PVCSError::DBError(err)),
     };
 
-    let now = Utc::now();
+    let now = DateTime(chrono::Utc::now());
     let rw = db.rw_transaction()?;
     rw.insert(Repository {
         repository_id: RepositoryId::default(),
         name: "Repository".to_owned(),
-        creation_time: now,
+        creation_time: now.clone(),
         blob_size: BlobSize { min: 128, average: 512, max: 2048 },
-        last_updated_time: now,
+        last_updated_time: now.clone(),
     })?;
     rw.insert(Branch {
         branch_id: BranchId::default(),
@@ -80,7 +79,7 @@ pub fn new_workspace<'a>(workspace_path: &PathBuf, repository: &RepoType) -> Res
         Err(err) => return Err(PVCSError::DBError(err)),
     };
 
-    let now = Utc::now();
+    let now = DateTime(chrono::Utc::now());
     let rw = workspace_db.rw_transaction()?;
     rw.insert(Workspace {
         workspace_id: WorkspaceId::default(),
@@ -89,7 +88,7 @@ pub fn new_workspace<'a>(workspace_path: &PathBuf, repository: &RepoType) -> Res
         working_branch_id: BranchId::default(),
         working_parent: None,
         active_merge: None,
-        root_file_id: FileId::new(now),
+        root_file_id: FileId::new(&now),
     })?;
     rw.commit()?;
 

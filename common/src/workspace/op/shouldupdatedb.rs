@@ -15,12 +15,12 @@ pub async fn should_update_db<'a>(server_url: &Url, bearer_token: &String, works
         return Err(PVCSError::SwitchError("Workspace does not exist".to_owned()));
     };
 
-    if r_workspace.scan().primary::<WorkingAncestries>()?.all().count() > 1 {
+    if r_workspace.scan().primary::<WorkingAncestries>()?.all()?.count() > 1 {
         return Err(PVCSError::SwitchError("Workspace appears to have pending changes".to_owned()));
     }
 
     let server_last_updated = lastupdated::last_updated(&server_url, &bearer_token).await?;
     let client_last_updated = op::lastupdated::last_updated(&db)?;
     
-    Ok(client_last_updated < server_last_updated)
+    Ok(client_last_updated.0 < server_last_updated.0)
 }

@@ -10,9 +10,7 @@ use super::{blob::Blob, file::{File, FileEntry, FileId}};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 1002, version = 1)]
-#[native_db(
-    primary_key(get_primary_key),
-)]
+#[native_db]
 pub struct CommittedFile {
     #[primary_key]
     pub file_id: FileId,

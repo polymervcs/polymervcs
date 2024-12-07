@@ -1,9 +1,8 @@
-use chrono::{DateTime, Utc};
 use url::Url;
 
-use crate::pvcserror::PVCSError;
+use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
-pub async fn last_updated(server_url: &Url, bearer_token: &String) -> Result<DateTime<Utc>, PVCSError> {
+pub async fn last_updated(server_url: &Url, bearer_token: &String) -> Result<DateTime, PVCSError> {
     let url = server_url.join("last-updated").unwrap();
     Ok(reqwest::Client::new()
         .get(url)

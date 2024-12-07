@@ -1,14 +1,14 @@
 use axum::async_trait;
 use axum_typed_multipart::{FieldMetadata, TryFromChunks, TypedMultipartError};
 use bytes::{Buf, Bytes};
-use chrono::prelude::*;
 use futures_util::Stream;
-use native_db::{native_db, ToKey};
+use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::blobsize::BlobSize;
+use crate::db::datetime::DateTime;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct RepositoryId(pub Uuid);
@@ -20,14 +20,22 @@ impl RepositoryId {
 }
 
 impl ToKey for RepositoryId {
-    fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+    fn to_key(&self) -> Key {
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["RepositoryId".to_string()]
     }
 }
 
 impl ToKey for &RepositoryId {
-    fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+    fn to_key(&self) -> Key {
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["Uuid".to_string()]
     }
 }
 
@@ -50,7 +58,7 @@ pub struct Repository {
     pub repository_id: RepositoryId,
     #[secondary_key]
     pub name: String,
-    pub creation_time: DateTime<Utc>,
+    pub creation_time: DateTime,
     pub blob_size: BlobSize,
-    pub last_updated_time: DateTime<Utc>
+    pub last_updated_time: DateTime
 }

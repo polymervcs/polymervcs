@@ -1,8 +1,9 @@
-use chrono::prelude::*;
-use native_db::{native_db, ToKey};
+use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
+
+use crate::db::datetime::DateTime;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub enum LockType {
@@ -18,15 +19,19 @@ impl LockId {
         LockId(Uuid::from_u128(0))
     }
 
-    pub fn new(time: DateTime<Utc>) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
+    pub fn new(time: &DateTime) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
         LockId(Uuid::new_v7(timestamp))
     }
 }
 
 impl ToKey for LockId {
-    fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+    fn to_key(&self) -> Key {
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["LockId".to_string()]
     }
 }
 
@@ -39,15 +44,5 @@ pub struct Lock {
     #[secondary_key(unique)]
     pub file_path: String,
     pub lock_type: LockType,
-    pub creation_time: DateTime<Utc>
-}
-
-impl Lock {
-    pub fn get_secondary_key_file_path(&self) -> &str {
-        &self.file_path
-    }
-
-    pub fn get_secondary_key_creation_time(&self) -> DateTime<Utc> {
-        self.creation_time
-    }
+    pub creation_time: DateTime
 }

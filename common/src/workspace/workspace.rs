@@ -23,19 +23,22 @@ impl WorkspaceId {
 }
 
 impl ToKey for WorkspaceId {
-    fn to_key(&self) -> native_db::Key {
-        (&self.0).to_key()
+    fn to_key(&self) -> Key {
+        Key::new(self.0.as_bytes().to_vec())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["uuid".to_string()]
     }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 26, version = 1)]
-#[native_db(
-    secondary_key(get_secondary_key_name),
-)]
+#[native_db]
 pub struct Workspace {
     #[primary_key]
     pub workspace_id: WorkspaceId,
+    #[secondary_key]
     pub name: String,
     pub repository: RepoType,
     pub working_branch_id: BranchId,
@@ -43,10 +46,3 @@ pub struct Workspace {
     pub active_merge: Option<ActiveMerge>,
     pub root_file_id: FileId, 
 }
-
-impl Workspace {
-    pub fn get_secondary_key_name(&self) -> &String {
-        &self.name
-    }
-}
-

@@ -56,7 +56,7 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, db: &Da
     let r = db.r_transaction()?;
 
     // FIXME: parallelize
-    for committed_file in r.scan().primary::<CommittedFile>()?.all().filter_map(|cf| cf.ok()) {
+    for committed_file in r.scan().primary::<CommittedFile>()?.all()?.filter_map(|cf| cf.ok()) {
         let FileEntry::File(file_blob_ids) = committed_file.entry else {
             continue;
         };

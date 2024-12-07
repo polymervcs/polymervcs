@@ -30,7 +30,10 @@ pub async fn status(local_config: &LocalConfig, db_path: &PathBuf, workspace_db_
     println!("workspace: {}", workspace.name);
     println!("branch: {}", branch_name);
 
-    let mut files = workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all().map(|w| w.unwrap().path).collect::<Vec<_>>();
+    let mut files = workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all()?
+        .filter_map(|w| w.ok())
+        .map(|w| w.path)
+        .collect::<Vec<_>>();
     files.sort();
 
     if files.len() > 0 {

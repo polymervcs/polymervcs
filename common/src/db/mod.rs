@@ -3,6 +3,7 @@ pub mod blobsize;
 pub mod branch;
 pub mod commit;
 pub mod committedfile;
+pub mod datetime;
 pub mod file;
 pub mod lock;
 pub mod repository;
@@ -65,23 +66,6 @@ pub fn get_committed(r: &RTransaction, file_id: &FileId) -> Result<Option<(Commi
 
     Ok(Some((committed, ancestry)))
 } 
-
-pub fn get_committed_from_file_name(r: &RTransaction, file_name: &str, working_commit_id: &CommitId) -> Result<Option<(CommittedFile, Ancestries)>, PVCSError> {
-    let Some(working_commit) = r.get().primary::<Commit>(working_commit_id)? else {
-        return Ok(None)
-    };
-
-    let ancestries_key = Ancestries::get_root_full_key(&working_commit.root_file_id, &file_name[..]);
-    let Some(ancestry) = r.get().secondary::<Ancestries>(AncestriesKey::root_full_id, ancestries_key)? else {
-        return Ok(None);
-    };
-
-    let Some(committed) = r.get().primary::<CommittedFile>(ancestry.file_id)? else {
-        return Ok(None)
-    };
-
-    Ok(Some((committed, ancestry)))
-}
 
 pub fn split_path(file_name: &str) -> Option<(&str, &str)> {
     let index = match file_name.rfind('\\') {
