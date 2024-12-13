@@ -1,12 +1,13 @@
 mod command;
 mod find;
 
-use std::env;
+use std::{env, str::FromStr};
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, localconfig::{localconfig::LocalConfig, repotype::RepoType}, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::{create_workspace, CreateWorkspaceArgs}, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
+use uuid::Uuid;
 
 #[tokio::main]
 async fn main() -> Result<(), PVCSError> {
@@ -34,12 +35,18 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         Command::Commit { message } => {
             commit(&local_config, message.clone(), &current_dir, &db_path, &workspace_path, &blobs_dir).await
         },
-        Command::CreateWorkspace { repository_url: repo_url, name } => {
-            create_workspace(&local_config, CreateWorkspaceArgs{
-                repo: RepoType::from_url(repo_url)?,
-                name: name.clone(),
-                dir: current_dir,
-            }).await
+        Command::CreateWorkspace { repository_url: repo_url, name, email, password } => {
+            let session = signin(repo_url, email, password).await?;
+            
+            create_workspace(
+                &local_config,
+                CreateWorkspaceArgs{
+                    repo_url: repo_url.clone(),
+                    user_id: UserId::from(session.user.id),
+                    name: name.clone(),
+                    dir: current_dir,
+                }
+            ).await
         },
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
@@ -62,9 +69,9 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             // lock(&db, &file_name)
             Ok(())
         },
-        Command::Logout { url } => {
+        Command::Signout => {
             let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-            signout(&mut local_config, url).await
+            signout(&mut local_config, &workspace_path).await
         },
         Command::Merge { branch_name } => { 
             merge(&local_config, branch_name, &db_path, &workspace_path, &blobs_dir).await
@@ -76,7 +83,8 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             refresh_pending(&local_config, &db_path, &workspace_path, &blobs_dir).await
         },
         Command::Signin { url, email, password } => {
-            signin(url, email, password).await
+            let _ = signin(url, email, password).await?;
+            Ok(())
         },
         Command::Status => { 
             status(&local_config, &db_path, &workspace_path, &blobs_dir).await

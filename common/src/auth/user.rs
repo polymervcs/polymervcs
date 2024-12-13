@@ -4,8 +4,6 @@ use serde::{Deserialize, Serialize};
 pub struct Signin {
     pub email: String,
     pub password: String,
-    pub repo_owner: Option<String>,
-    pub repo_name: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

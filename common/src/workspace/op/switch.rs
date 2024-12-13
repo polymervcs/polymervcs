@@ -13,11 +13,10 @@ pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, db_pat
         return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
     };
     
-    let bearer_token = local_config.get_session_access_token(&workspace.repository)?;
-    let server_url = &workspace.repository.get_server_url(&bearer_token).await?;
+    let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
 
-    let db = if should_update_db(&server_url, &bearer_token, &workspace_db, &db_path).await? {
-        download_db(&server_url, &bearer_token, &db_path, &blobs_dir).await?
+    let db = if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
+        download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?
     };

@@ -21,11 +21,10 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
         }
     }
 
-    let bearer_token = local_config.get_session_access_token(&workspace.repository)?;
-    let server_url = &workspace.repository.get_server_url(&bearer_token).await?;
+    let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
 
-    let db = if should_update_db(&server_url, &bearer_token, &workspace_db, &db_path).await? {
-        download_db(&server_url, &bearer_token, &db_path, &blobs_dir).await?
+    let db = if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
+        download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
         Builder::new().open(&MODELS, db_path)?
     };
@@ -36,14 +35,14 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     };
     
     let config = LocalConfig::read(&LocalConfig::path())?;
-    let Some((_, last_session)) = config.last_session else {
+    let Some((_, user_id, _)) = config.last_session else {
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 
     let creation_time = DateTime(chrono::Utc::now());
     let mut commit_args_builder = CommitArgsBuilder::default()
         .message(message)
-        .user_id(UserId(Uuid::from_str(&last_session.user.id).unwrap()))
+        .user_id(user_id)
         .creation_time(creation_time.clone())
         .branch_id(workspace.working_branch_id.clone())
         .parent(workspace.working_parent.clone())
@@ -100,9 +99,8 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     commit_args_builder = commit_args_builder.new_files(new_files);
 
     let token = local_config.get_last_session_access_token()?;
-    let commit_url = workspace.repository.get_server_url(&token).await?.join("commit")?; 
     let commit_id = reqwest::Client::new()
-        .post(commit_url)
+        .post(workspace.repository_url.join("commit")?)
         .bearer_auth(&token)
         .multipart(commit_args_builder.build()?.to_form())
         .send().await?

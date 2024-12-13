@@ -1,10 +1,11 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, str::FromStr};
 
-use common::localconfig::localconfig::LocalConfig;
+use common::{db::user::UserId, localconfig::localconfig::LocalConfig};
 use iced::{alignment::Horizontal, widget::{button, column, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
+use url::Url;
 
-use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, signin::LoginState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, sessions::ServerConnectionsState, settings}, View, PVCSGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, signin::SigninState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, sessions::ServerConnectionsState, settings}, View, PVCSGUI};
 
 use super::home::{HomeModal, HomeState};
 
@@ -90,17 +91,19 @@ pub fn update(vcgui: &mut PVCSGUI, msg: WorkspaceMessage) -> Task<PVCSGUIMessage
             vcgui.active_view = View::Home(HomeState {
                 modal: HomeModal::None,
                 create_workspace_state: CreateWorkspaceState {
+                    repo_url: None,
+                    user_id: UserId::default(),
                     dir: None,
                     name: None,
-                    session: None,
                     view: CreateWorkspaceView::Idle,
                 },
-                login_state: LoginState {
+                signin_state: SigninState {
                     server_url: None,
                     email: None,
                     password: None,
                 },
                 server_connections_state: ServerConnectionsState {
+                    user_id: UserId::default(),
                     selections: vec![],
                     selected: None,
                 }

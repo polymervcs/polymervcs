@@ -2,10 +2,11 @@ use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json_any_key::*;
+use url::Url;
 
-use crate::{auth::session::Session, localconfig::root_dir, pvcserror::PVCSError};
+use crate::{auth::session::Session, db::user::UserId, localconfig::root_dir, pvcserror::PVCSError};
 
-use super::{mergetool::MergeTool, repotype::RepoType};
+use super::mergetool::MergeTool;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct LocalConfig {
@@ -13,8 +14,9 @@ pub struct LocalConfig {
    pub last_opened_workspace: Option<PathBuf>,
 
    #[serde(with = "any_key_map")]
-   pub sessions: HashMap<RepoType, Session>,
-   pub last_session: Option<(RepoType, Session)>,
+   pub sessions: HashMap<UserId, Session>,
+   pub servers: HashMap<UserId, HashSet<Url>>,
+   pub last_session: Option<(Url, UserId, Session)>,
 
    pub merge_tool: Option<MergeTool>,
 }
@@ -42,15 +44,16 @@ impl LocalConfig {
             workspaces: HashSet::new(),
             last_opened_workspace: None,
             sessions: HashMap::new(),
+            servers: HashMap::new(), 
             last_session: None,
-            merge_tool: None, 
+            merge_tool: None,
          }.write(config_path)?;
       }
       Ok(())
    }
 
-   pub fn get_session_access_token(&self, repo_type: &RepoType) -> Result<String, PVCSError> {
-      match self.sessions.get(repo_type) {
+   pub fn get_session_access_token(&self, user_id: &UserId) -> Result<String, PVCSError> {
+      match self.sessions.get(&user_id) {
         Some(session) => Ok(session.access_token.clone()),
         None => Err(PVCSError::SessionError),
       }
@@ -58,7 +61,7 @@ impl LocalConfig {
 
    pub fn get_last_session_access_token(&self) -> Result<String, PVCSError> {
       match &self.last_session {
-        Some(session) => Ok(session.1.access_token.clone()),
+        Some(session) => Ok(session.2.access_token.clone()),
         None => Err(PVCSError::SessionError),
       }
    }

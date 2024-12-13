@@ -4,15 +4,16 @@ mod pvcsmessage;
 mod views;
 mod widgets;
 
-use std::sync::Arc;
+use std::{str::FromStr, sync::Arc};
 
-use common::{ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
+use common::{db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
 
 use iced::{font, widget::scrollable::{self, RelativeOffset}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::PVCSGUIMessage;
+use url::Url;
 use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
-use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, signin::{self, LoginState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}};
+use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, signin::{self, SigninState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}};
 
 fn main() -> iced::Result {
     iced::application(PVCSGUI::title, PVCSGUI::update, PVCSGUI::view)
@@ -55,19 +56,21 @@ impl PVCSGUI {
             None => View::Home(HomeState {
                 modal: HomeModal::None,
                 create_workspace_state: CreateWorkspaceState {
+                    repo_url: None,
+                    user_id: UserId::default(),
                     name: None,
                     dir: None,
-                    session: config.last_session.clone(),
                     view: CreateWorkspaceView::Idle,
                 },
-                login_state: LoginState {
+                signin_state: SigninState {
                     server_url: None,
                     email: None,
                     password: None,
                 },
                 server_connections_state: ServerConnectionsState {
-                    selections: Vec::from_iter(config.sessions.into_iter().map(|session| session.0)),
-                    selected: config.last_session.map(|session| session.0),
+                    selections: vec![],
+                    selected: None,
+                    user_id: UserId::default(),
                 },
             }),
         };        

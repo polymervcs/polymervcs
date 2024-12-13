@@ -1,4 +1,5 @@
 use std::fmt::Display;
+use std::str::FromStr;
 
 use native_db::*;
 use native_model::{native_model, Model};
@@ -8,7 +9,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 use crate::pvcserror::PVCSError;
 use crate::db::datetime::DateTime;
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash, Default)]
 pub struct UserId(pub Uuid);
 
 impl UserId {
@@ -19,6 +20,18 @@ impl UserId {
     pub fn new(time: DateTime) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
         UserId(Uuid::new_v7(timestamp))
+    }
+}
+
+impl From<String> for UserId {
+    fn from(user_id: String) -> Self {
+        Self(Uuid::from_str(&user_id).unwrap())
+    }
+}
+
+impl From<&String> for UserId {
+    fn from(user_id: &String) -> Self {
+        Self(Uuid::from_str(user_id).unwrap())
     }
 }
 

@@ -4,11 +4,12 @@ use native_db::{Builder, Database};
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, MODELS}, localconfig::{localconfig::LocalConfig, repotype::RepoType}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId, MODELS}, localconfig::localconfig::LocalConfig, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspaceArgs {
-    pub repo: RepoType,
+    pub repo_url: Url,
+    pub user_id: UserId,
     pub name: String,
     pub dir: PathBuf,
 }
@@ -27,12 +28,11 @@ pub async fn create_workspace(local_config: &LocalConfig, args: CreateWorkspaceA
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
     }
 
-    let token = local_config.get_session_access_token(&args.repo)?;
-    let server_url = &args.repo.get_server_url(&token).await?;
+    let token = local_config.get_session_access_token(&args.user_id)?;
 
     println!("Downloading...");
     let db_snapshot = reqwest::Client::new()
-        .get(server_url.join("create-workspace")?)
+        .get(args.repo_url.join("create-workspace")?)
         .bearer_auth(&token)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
@@ -42,8 +42,8 @@ pub async fn create_workspace(local_config: &LocalConfig, args: CreateWorkspaceA
     tokio::fs::write(&db_path, db_snapshot).await?;
 
     let db = Builder::new().open(&MODELS, db_path)?;
-    download_blobs(&server_url, &token, &db, &blobs_dir).await?;
-    new_workspace(&workspace_path, &args.repo)?;
+    download_blobs(&args.repo_url, &token, &db, &blobs_dir).await?;
+    new_workspace(&workspace_path, &args.user_id, &args.repo_url)?;
 
     Ok(())
 }

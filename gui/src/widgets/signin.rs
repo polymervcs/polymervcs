@@ -16,8 +16,8 @@ pub enum LoginMessage {
     },
 }
 
-#[derive(Debug, Clone)]
-pub struct LoginState {
+#[derive(Debug, Clone, Default)]
+pub struct SigninState {
     pub server_url: Option<String>,
     pub email: Option<String>,
     pub password: Option<String>,
@@ -31,19 +31,19 @@ pub fn update(vcgui: &mut PVCSGUI, msg: LoginMessage) -> Task<PVCSGUIMessage> {
     match msg {
         LoginMessage::ServerUrlChange(server_url) => {
             let mut home_state = home_state.clone();
-            home_state.login_state.server_url = Some(server_url);
+            home_state.signin_state.server_url = Some(server_url);
             vcgui.active_view = View::Home(home_state);
             Task::none()
         },
         LoginMessage::EmailChange(email) => {
             let mut home_state = home_state.clone();
-            home_state.login_state.email = Some(email);
+            home_state.signin_state.email = Some(email);
             vcgui.active_view = View::Home(home_state);
             Task::none()
         },
         LoginMessage::PasswordChange(password) => {
             let mut home_state = home_state.clone();
-            home_state.login_state.password = Some(password);
+            home_state.signin_state.password = Some(password);
             vcgui.active_view = View::Home(home_state);
             Task::none()
         },
@@ -58,7 +58,7 @@ pub fn update(vcgui: &mut PVCSGUI, msg: LoginMessage) -> Task<PVCSGUIMessage> {
     }
 }
 
-pub fn view(state: &LoginState) -> Element<PVCSGUIMessage> {
+pub fn view(state: &SigninState) -> Element<PVCSGUIMessage> {
     let server_url = match &state.server_url {
         Some(server_url) => server_url.to_string(),
         None => "".to_owned(),
