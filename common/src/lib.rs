@@ -9,7 +9,6 @@ pub mod workspace;
 
 use std::{fs, io, path::PathBuf};
 
-use auth::user::User;
 use db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, file::FileId, repository::{Repository, RepositoryId}, user::UserId, MODELS};
 use native_db::{Builder, Database};
 use url::Url;

@@ -1,9 +1,8 @@
-use std::{path::PathBuf, str::FromStr};
+use std::path::PathBuf;
 
 use common::{db::user::UserId, localconfig::localconfig::LocalConfig};
 use iced::{alignment::Horizontal, widget::{button, column, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
-use url::Url;
 
 use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::{self, BranchesMessage, BranchesState}, createworkspace::{CreateWorkspaceState, CreateWorkspaceView}, signin::SigninState, pendingchanges::{self, PendingChangesMessage, PendingChangesState}, sessions::ServerConnectionsState, settings}, View, PVCSGUI};
 
@@ -98,7 +97,6 @@ pub fn update(vcgui: &mut PVCSGUI, msg: WorkspaceMessage) -> Task<PVCSGUIMessage
                     view: CreateWorkspaceView::Idle,
                 },
                 signin_state: SigninState {
-                    server_url: None,
                     email: None,
                     password: None,
                 },

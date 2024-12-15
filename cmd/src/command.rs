@@ -21,7 +21,7 @@ pub enum Command {
     Merge { branch_name: String },
     MergeResolve,
     RefreshPending,
-    Signin { url: Url, email: String, password: String },
+    Signin { email: String, password: String },
     Status,
     Switch { branch_name: String }
 }

@@ -103,7 +103,5 @@ pub fn view(state: &HomeState) -> Element<PVCSGUIMessage> {
 
     stack![underlay]
         .push_maybe(overlay)
-        .height(Length::Fill)
-        .width(Length::Fill)
         .into()
 }

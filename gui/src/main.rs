@@ -4,14 +4,13 @@ mod pvcsmessage;
 mod views;
 mod widgets;
 
-use std::{str::FromStr, sync::Arc};
+use std::sync::Arc;
 
 use common::{db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
 
 use iced::{font, widget::scrollable::{self, RelativeOffset}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::PVCSGUIMessage;
-use url::Url;
 use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
 use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, signin::{self, SigninState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}};
 
@@ -54,7 +53,11 @@ impl PVCSGUI {
                 }
             }),
             None => View::Home(HomeState {
-                modal: HomeModal::None,
+                modal: if config.servers.len() <= 0 {
+                    HomeModal::AddServerConnection
+                } else {
+                    HomeModal::None
+                },
                 create_workspace_state: CreateWorkspaceState {
                     repo_url: None,
                     user_id: UserId::default(),
@@ -63,7 +66,6 @@ impl PVCSGUI {
                     view: CreateWorkspaceView::Idle,
                 },
                 signin_state: SigninState {
-                    server_url: None,
                     email: None,
                     password: None,
                 },

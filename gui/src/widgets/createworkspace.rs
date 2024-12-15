@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{auth::session::Session, client::createworkspace::{create_workspace, CreateWorkspaceArgs}, db::user::UserId, localconfig::localconfig::LocalConfig};
+use common::{client::createworkspace::{create_workspace, CreateWorkspaceArgs}, db::user::UserId, localconfig::localconfig::LocalConfig};
 use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Task, Element, Length};
 use native_dialog::FileDialog;
 use url::Url;

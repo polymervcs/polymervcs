@@ -21,7 +21,7 @@ pub struct ServerConnectionsState {
 }
 
 pub fn update(create_workspace_state: CreateWorkspaceState, msg: SessionMessage) -> (CreateWorkspaceState, Task<PVCSGUIMessage>) {
-    let mut state = create_workspace_state.clone();
+    let state = create_workspace_state.clone();
     match msg {
         SessionMessage::Selected{ repo_url, user_id } => {
             let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
