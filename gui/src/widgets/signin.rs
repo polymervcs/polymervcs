@@ -1,13 +1,13 @@
-use common::client::signin::signin;
+use common::{client::signin::signin, db::user::UserId, localconfig::localconfig::LocalConfig};
 use iced::{alignment::Vertical, widget::{button, center, column, container, text, text_input, Button}, Element, Length, Renderer, Task, Theme};
 
 use crate::{pvcsmessage::PVCSGUIMessage, View, PVCSGUI};
 
 #[derive(Debug, Clone)]
-pub enum LoginMessage {
+pub enum SigninMessage {
     EmailChange(String),
     PasswordChange(String),
-    LoginButtonPressed {
+    SigninButtonPressed {
         email: String,
         password: String,
     },
@@ -19,26 +19,27 @@ pub struct SigninState {
     pub password: Option<String>,
 }
 
-pub fn update(vcgui: &mut PVCSGUI, msg: LoginMessage) -> Task<PVCSGUIMessage> {
+pub fn update(vcgui: &mut PVCSGUI, msg: SigninMessage) -> Task<PVCSGUIMessage> {
     let View::Home(home_state) = &vcgui.active_view else {
         return Task::none();
     };
     
     match msg {
-        LoginMessage::EmailChange(email) => {
+        SigninMessage::EmailChange(email) => {
             let mut home_state = home_state.clone();
             home_state.signin_state.email = Some(email);
             vcgui.active_view = View::Home(home_state);
             Task::none()
         },
-        LoginMessage::PasswordChange(password) => {
+        SigninMessage::PasswordChange(password) => {
             let mut home_state = home_state.clone();
             home_state.signin_state.password = Some(password);
             vcgui.active_view = View::Home(home_state);
             Task::none()
         },
-        LoginMessage::LoginButtonPressed { email, password } => {
+        SigninMessage::SigninButtonPressed { email, password } => {
             Task::perform(async move {
+                println!("Signing in");
                 match signin(&email, &password).await {
                     Ok(_) => {},
                     Err(err) => eprintln!("{err}"),
@@ -54,21 +55,22 @@ pub fn view(state: &SigninState) -> Element<PVCSGUIMessage> {
     ).padding(20);
     
     let email_text: Element<_> = text_input("email", state.email.as_deref().unwrap_or(""))
-        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::EmailChange(x)))
+        .on_input(|x| PVCSGUIMessage::Signin(SigninMessage::EmailChange(x)))
         .width(Length::Fill)
         .into();
 
     let password_text: Element<_> = text_input("password", state.password.as_deref().unwrap_or(""))
-        .on_input(|x| PVCSGUIMessage::Login(LoginMessage::PasswordChange(x)))
+        .on_input(|x| PVCSGUIMessage::Signin(SigninMessage::PasswordChange(x)))
         .width(Length::Fill)
         .into();
 
-    let mut login_button: Button<_, Theme, Renderer> = button(
-        text("Login").align_y(Vertical::Center),
-    ).into();
+    let mut signin_button: Button<_, Theme, Renderer> = button(
+        text("Sign in").align_y(Vertical::Center),
+    ).padding(10)
+    .into();
 
     if let (Some(email), Some(password)) = (&state.email, &state.password) {
-        login_button = login_button.on_press(PVCSGUIMessage::Login(LoginMessage::LoginButtonPressed {
+        signin_button = signin_button.on_press(PVCSGUIMessage::Signin(SigninMessage::SigninButtonPressed {
             email: email.clone(),
             password: password.clone(),
         }));
@@ -79,7 +81,7 @@ pub fn view(state: &SigninState) -> Element<PVCSGUIMessage> {
             title,
             email_text,
             password_text,
-            login_button,
+            signin_button,
         ]
     )
     .style(container::rounded_box)

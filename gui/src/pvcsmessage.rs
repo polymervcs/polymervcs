@@ -1,6 +1,6 @@
 use iced::font;
 
-use crate::{ipc, views::{home::HomeMessage, workspace::WorkspaceMessage}, widgets::{createworkspace::CreateWorkspaceMessage, signin::LoginMessage as SigninMessage, sessions::SessionMessage}};
+use crate::{ipc, views::{home::HomeMessage, workspace::WorkspaceMessage}, widgets::{createworkspace::CreateWorkspaceMessage, signin::SigninMessage as SigninMessage, sessions::SessionMessage}};
 
 #[derive(Debug, Clone)]
 pub enum PVCSGUIMessage {
@@ -12,6 +12,6 @@ pub enum PVCSGUIMessage {
     CreateWorkspace(CreateWorkspaceMessage),
     ServerConnectionMessage(SessionMessage),
     Home(HomeMessage),
-    Login(SigninMessage),
+    Signin(SigninMessage),
     Workspace(WorkspaceMessage),
 }

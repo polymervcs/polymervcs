@@ -53,7 +53,7 @@ impl PVCSGUI {
                 }
             }),
             None => View::Home(HomeState {
-                modal: if config.servers.len() <= 0 {
+                modal: if config.sessions.len() <= 0 {
                     HomeModal::AddServerConnection
                 } else {
                     HomeModal::None
@@ -118,7 +118,7 @@ impl PVCSGUI {
             },
             PVCSGUIMessage::Home(msg) => home::update(self, msg),
             PVCSGUIMessage::CreateWorkspace(msg) => createworkspace::update(self, msg),
-            PVCSGUIMessage::Login(msg) => signin::update(self, msg),
+            PVCSGUIMessage::Signin(msg) => signin::update(self, msg),
             PVCSGUIMessage::Workspace(msg) => workspace::update(self, msg),
         }   
     }
