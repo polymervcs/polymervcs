@@ -1,107 +1,116 @@
-use common::{localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
-use iced::{alignment::Vertical, widget::{button, column, scrollable::{self, RelativeOffset}, stack, text}, Element, Length, Task};
+use std::path::PathBuf;
+
+use common::db::user::UserId;
+use iced::{widget::{button, center, column, stack, text}, Element};
 use native_dialog::FileDialog;
+use url::Url;
 
-use crate::{pvcsmessage::PVCSGUIMessage, widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState}, signin::{self, SigninState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}}, View, PVCSGUI};
-
-use super::workspace::{WorkspaceModal, WorkspaceState};
+use crate::widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}, signin::Signin};
 
 #[derive(Debug, Clone)]
-pub enum HomeMessage {
-    SetModal(HomeModal),
-    OpenWorkspace,
+pub enum Message {
+    OpenWorkspacePressed,
+    CreateWorkspacePressed,
+    
+    CreateWorkspace(createworkspace::Message),
+    ServerConnections(serverconnections::Message),
 }
 
-#[derive(Debug, Clone, Default)]
+
+#[derive(Debug, Clone)]
+pub enum Event {
+    CreateWorkspace { repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
+    OpenWorkspace { dir: PathBuf, },
+
+    AddServer(String),
+    RemoveServer{ repo_url: Url, user_id: UserId },
+    SelectServer{ repo_url: Url, user_id: UserId },
+}
+
+#[derive(Debug, Clone)]
 pub enum HomeModal {
-    #[default]
-    None,
-    CreateNewWorkspace,
-    AddServerConnection,
+    CreateWorkspace,
+    ServerConnections,
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct HomeState { 
-    pub modal: HomeModal,
-    pub signin_state: SigninState,
-    pub server_connections_state: ServerConnectionsState,
-    pub create_workspace_state: CreateWorkspaceState,
+pub struct Home { 
+    pub modal: Option<HomeModal>,
+    pub signin_state: Signin,
+    pub server_connections: ServerConnections,
+    pub create_workspace: CreateWorkspace,
 }
 
-pub fn update(vcgui: &mut PVCSGUI, msg :HomeMessage) -> Task<PVCSGUIMessage> {
-    let View::Home(home_state) = &vcgui.active_view else {
-        return Task::none();
-    };
-
-    if home_state.server_connections_state.selections.len() <= 0 {
-        return Task::done(PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::AddServerConnection)))
-    }    
-
-    match msg {
-        HomeMessage::SetModal(modal) => {
-            let mut home_state = home_state.clone();
-            home_state.modal = modal;
-            vcgui.active_view = View::Home(home_state);
-        },
-        HomeMessage::OpenWorkspace => {
-            let dir = FileDialog::new()
-                .set_location("~")
-                .show_open_single_dir()
-                .unwrap();
-
-            let Some(dir) = dir else {
-                return Task::none();
-            };
-            
-            let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-            config.last_opened_workspace = Some(dir.clone());
-            let _ =config.write(&LocalConfig::path());
-
-            vcgui.active_view = View::Workspace(WorkspaceState {
-                dir: dir.clone(),
-                active_tab: super::workspace::WorkspaceTabId::PendingChanges,
-                modal: WorkspaceModal::None,
-                pending_changes_state: PendingChangesState {
-                    comment: "".to_owned(),
-                },
-                branches_state: BranchesState {
-                    db_path: dir.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
-                    branches: vec![],
-                    scrollable_id: scrollable::Id::unique(),
-                    scroll_pos: RelativeOffset::START,
-                },
-            });
-        },
+impl Home {
+    pub fn update(&mut self, msg: Message) -> Option<Event> {    
+        match msg {
+            Message::OpenWorkspacePressed => {
+                FileDialog::new()
+                    .set_location("~")
+                    .show_open_single_dir()
+                    .unwrap()
+                    .and_then(|dir| Some(Event::OpenWorkspace{ dir }))
+            },
+            Message::CreateWorkspace(msg) => {
+                match self.create_workspace.update(msg) {
+                    Some(event) => match event {
+                        createworkspace::Event::Create{ repo_url, user_id, name, dir } => Some(Event::CreateWorkspace{ repo_url, user_id, name, dir }),
+                    },
+                    None => None,
+                }                
+            },
+            Message::CreateWorkspacePressed => {
+                self.modal = Some(HomeModal::CreateWorkspace);
+                None
+            },
+            Message::ServerConnections(msg) => {
+                match self.server_connections.update(msg) {
+                    Some(event) => match event {
+                        serverconnections::Event::Selected { repo_url, user_id } => Some(Event::SelectServer { repo_url, user_id }),
+                        serverconnections::Event::AddPressed => {
+                            self.modal = Some(HomeModal::ServerConnections);
+                            None
+                        },
+                        serverconnections::Event::Removed { repo_url, user_id } => Some(Event::RemoveServer { repo_url, user_id }),
+                        serverconnections::Event::AddServerUrlSubmit(url) => {
+                            self.modal = None;  
+                            Some(Event::AddServer(url))
+                        },
+                    },
+                    None => None,
+                }
+            },
+        }
     }
 
-    Task::none()
-}
+    pub fn view(&self) -> Element<Message> {
+        let open_workspace_button =
+            button(text("Open Workspace"))
+                .on_press(Message::OpenWorkspacePressed);
+    
+        let create_workspace_button =
+            button(text("Create Workspace"))
+                .on_press(Message::CreateWorkspacePressed);
 
-pub fn view(state: &HomeState) -> Element<PVCSGUIMessage> {
-    let open_workspace_button = button(text("Open Workspace").align_y(Vertical::Center),)
-        .on_press(PVCSGUIMessage::Home(HomeMessage::OpenWorkspace));
+        let underlay = center(
+            column![
+                self.server_connections.view().map(Message::ServerConnections),
+                open_workspace_button,
+                create_workspace_button,
+            ]
+        )
+        .padding(20);
+    
+        let overlay = match &self.modal {
+            Some(modal) => match modal {
+                HomeModal::CreateWorkspace => Some(self.create_workspace.view().map(Message::CreateWorkspace)),
+                HomeModal::ServerConnections => Some(self.server_connections.view_modal().map(Message::ServerConnections))
+            },
+            None => None,
+        };
 
-    let create_workspace_button = button(text("Create Workspace")
-        .align_y(Vertical::Center))
-        .on_press_maybe(state.server_connections_state.selected.as_ref().map(|_| PVCSGUIMessage::Home(HomeMessage::SetModal(HomeModal::CreateNewWorkspace))));
-
-    let underlay: Element<_> = column![
-        sessions::view(&state.server_connections_state),
-        open_workspace_button,
-        create_workspace_button,
-    ]
-    .height(Length::Fill)
-    .width(Length::Fill)
-    .padding(10)
-    .into();
-
-    let overlay: Option<Element<_>> = match &state.modal {
-        HomeModal::None => None,
-        HomeModal::AddServerConnection => Some(signin::view(&state.signin_state)),         
-        HomeModal::CreateNewWorkspace => Some(createworkspace::view(&state.create_workspace_state)),
-    };
-
-    stack![underlay]
-        .push_maybe(overlay)
-        .into()
+        stack![underlay]
+            .push_maybe(overlay)
+            .into()
+    }
 }

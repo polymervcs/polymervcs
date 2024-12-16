@@ -6,13 +6,13 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
+use common::{client::createworkspace::{create_workspace, CreateWorkspaceArgs}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
 
 use iced::{font, widget::scrollable::{self, RelativeOffset}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::PVCSGUIMessage;
-use views::{home::{self, HomeModal, HomeState}, workspace::{self, WorkspaceModal, WorkspaceState}};
-use widgets::{branches::BranchesState, createworkspace::{self, CreateWorkspaceState, CreateWorkspaceView}, signin::{self, SigninState}, pendingchanges::PendingChangesState, sessions::{self, ServerConnectionsState}};
+use views::{home::{Home, HomeModal}, workspace::{self, Workspace, WorkspaceModal}};
+use widgets::{branches::Branches, pendingchanges::PendingChanges};
 
 fn main() -> iced::Result {
     iced::application(PVCSGUI::title, PVCSGUI::update, PVCSGUI::view)
@@ -22,8 +22,8 @@ fn main() -> iced::Result {
 
 #[derive(Debug, Clone)]
 pub enum View {
-    Home(HomeState),
-    Workspace(WorkspaceState),
+    Home(Home),
+    Workspace(Workspace),
 }
 
 #[derive(Debug)]
@@ -38,43 +38,21 @@ impl PVCSGUI {
         let config = LocalConfig::read(&LocalConfig::path()).unwrap();
         
         let active_view = match config.last_opened_workspace {
-            Some(last_opened_workspace) => View::Workspace(WorkspaceState {
+            Some(last_opened_workspace) => View::Workspace(Workspace {
                 dir: last_opened_workspace.clone(),
                 active_tab: workspace::WorkspaceTabId::PendingChanges,
                 modal: WorkspaceModal::None,
-                pending_changes_state: PendingChangesState {
+                pending_changes: PendingChanges {
                     comment: "".to_owned(),
                 },
-                branches_state: BranchesState {
+                branches: Branches {
                     db_path: last_opened_workspace.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
                     branches: vec![],
                     scrollable_id: scrollable::Id::unique(),
                     scroll_pos: RelativeOffset::START,
                 }
             }),
-            None => View::Home(HomeState {
-                modal: if config.sessions.len() <= 0 {
-                    HomeModal::AddServerConnection
-                } else {
-                    HomeModal::None
-                },
-                create_workspace_state: CreateWorkspaceState {
-                    repo_url: None,
-                    user_id: UserId::default(),
-                    name: None,
-                    dir: None,
-                    view: CreateWorkspaceView::Idle,
-                },
-                signin_state: SigninState {
-                    email: None,
-                    password: None,
-                },
-                server_connections_state: ServerConnectionsState {
-                    selections: vec![],
-                    selected: None,
-                    user_id: UserId::default(),
-                },
-            }),
+            None => View::Home(Home::default()),
         };        
         
         (
@@ -103,23 +81,58 @@ impl PVCSGUI {
                         Task::none()
                     },
                 }
-            }
-            PVCSGUIMessage::ServerConnectionMessage(msg) =>{
-                let View::Home(home_state) = &self.active_view else {
+            },
+            PVCSGUIMessage::Workspace(msg) => {
+                let View::Workspace(workspace) = &mut self.active_view else {
                     return Task::none();
                 };
 
-                let (create_workspace_state, command) = sessions::update(home_state.create_workspace_state.clone(), msg);
-                let mut home_state = home_state.clone();
-                home_state.create_workspace_state = create_workspace_state;
-                self.active_view = View::Home(home_state);
+                let Some(event) = workspace.update(msg) else {
+                    return Task::none();
+                };
 
-                command
+                match event {
+                    workspace::Event::Close => {
+                        self.active_view = View::Home(Home::default());
+                        Task::none()
+                    },
+                }
             },
-            PVCSGUIMessage::Home(msg) => home::update(self, msg),
-            PVCSGUIMessage::CreateWorkspace(msg) => createworkspace::update(self, msg),
-            PVCSGUIMessage::Signin(msg) => signin::update(self, msg),
-            PVCSGUIMessage::Workspace(msg) => workspace::update(self, msg),
+            PVCSGUIMessage::Home(msg) => {
+                let View::Home(home) = &mut self.active_view else {
+                    return Task::none();
+                };
+                
+                let Some(event) = home.update(msg) else {
+                    return Task::none();
+                };
+
+                use views::home::Event;
+                match event {
+                    Event::OpenWorkspace { dir } => {
+                        Task::perform(async move {
+                            let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                            local_config.last_opened_workspace = Some(dir);
+                            let _ = local_config.write(&LocalConfig::path());
+                        }, |_| PVCSGUIMessage::None)
+                    },
+                    Event::CreateWorkspace { repo_url, user_id, name, dir } => {
+                        Task::perform(async move {
+                            let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                            if let Err(err) = create_workspace(&local_config, CreateWorkspaceArgs { repo_url, user_id, dir: dir.clone(), name },).await {
+                                eprintln!("{:?}", err);
+                                return;
+                            }
+
+                            local_config.last_opened_workspace = Some(dir);
+                            let _ = local_config.write(&LocalConfig::path());
+                        }, |_| PVCSGUIMessage::None)
+                    },
+                    Event::AddServer(url) => todo!(),
+                    Event::RemoveServer { repo_url, user_id } => todo!(),
+                    Event::SelectServer { repo_url, user_id } => todo!(),
+                }
+            },
         }   
     }
 
@@ -129,8 +142,8 @@ impl PVCSGUI {
 
     fn view(&self) -> Element<PVCSGUIMessage> {
         match &self.active_view {
-            View::Home(home_state) => home::view(home_state),
-            View::Workspace(workspace_state) => workspace::view(workspace_state)
+            View::Home(home) => home.view().map(PVCSGUIMessage::Home),
+            View::Workspace(workspace) => workspace.view().map(PVCSGUIMessage::Workspace),
         }
     }
 }
