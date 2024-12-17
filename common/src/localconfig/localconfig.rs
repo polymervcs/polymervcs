@@ -8,7 +8,7 @@ use crate::{auth::session::Session, db::user::UserId, localconfig::root_dir, pvc
 
 use super::mergetool::MergeTool;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    pub last_opened_workspace: Option<PathBuf>,

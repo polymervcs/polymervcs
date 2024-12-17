@@ -4,15 +4,16 @@ mod pvcsmessage;
 mod views;
 mod widgets;
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
-use common::{client::createworkspace::{create_workspace, CreateWorkspaceArgs}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
+use common::{auth::user, client::createworkspace::{create_workspace, CreateWorkspaceArgs}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
 
 use iced::{font, widget::scrollable::{self, RelativeOffset}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::PVCSGUIMessage;
+use url::Url;
 use views::{home::{Home, HomeModal}, workspace::{self, Workspace, WorkspaceModal}};
-use widgets::{branches::Branches, pendingchanges::PendingChanges};
+use widgets::{branches::Branches, createworkspace::CreateWorkspace, pendingchanges::PendingChanges, serverconnections::ServerConnections, signin::Signin};
 
 fn main() -> iced::Result {
     iced::application(PVCSGUI::title, PVCSGUI::update, PVCSGUI::view)
@@ -52,7 +53,12 @@ impl PVCSGUI {
                     scroll_pos: RelativeOffset::START,
                 }
             }),
-            None => View::Home(Home::default()),
+            None => View::Home(Home{
+                modal: None,
+                signin_state: Signin::default(),
+                server_connections: ServerConnections::default(),
+                create_workspace: CreateWorkspace::default(),
+            }),
         };        
         
         (
@@ -69,6 +75,10 @@ impl PVCSGUI {
     fn update(&mut self, msg: PVCSGUIMessage) -> Task<PVCSGUIMessage> {
         match msg {
             PVCSGUIMessage::None => Task::none(),
+            PVCSGUIMessage::LocalConfigReload => {
+
+                Task::none()
+            },
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),
             PVCSGUIMessage::IPCEvent(evt) => {
                 match evt {
@@ -128,9 +138,44 @@ impl PVCSGUI {
                             let _ = local_config.write(&LocalConfig::path());
                         }, |_| PVCSGUIMessage::None)
                     },
-                    Event::AddServer(url) => todo!(),
-                    Event::RemoveServer { repo_url, user_id } => todo!(),
-                    Event::SelectServer { repo_url, user_id } => todo!(),
+                    Event::AddServer{ repo_url, user_id } => {
+                        let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        
+                        let mut servers = local_config.servers.remove(&user_id).unwrap_or_default();
+                        servers.insert(repo_url);
+                        local_config.servers.insert(user_id, servers.clone());
+                        
+                        let _ = local_config.write(&LocalConfig::path());
+
+                        home.server_connections.selected = None;
+                        home.server_connections.selections = servers.into_iter().collect::<Vec<_>>();
+
+                        Task::none()
+                    },
+                    Event::RemoveServer { repo_url, user_id } => {
+                        let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        let Some(session) = local_config.sessions.get(&user_id) else {
+                            return Task::none();
+                        };
+                        local_config.last_session = Some((repo_url.clone(), user_id, session.clone()));
+                        let _ = local_config.write(&LocalConfig::path());
+
+                        home.server_connections.selected = Some(repo_url);
+
+                        Task::none()
+                    },
+                    Event::SelectServer { repo_url, user_id } => {
+                        let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        let Some(session) = local_config.sessions.get(&user_id) else {
+                            return Task::none();
+                        };
+                        local_config.last_session = Some((repo_url.clone(), user_id, session.clone()));
+                        let _ = local_config.write(&LocalConfig::path());
+
+                        home.server_connections.selected = Some(repo_url);
+
+                        Task::none()
+                    },
                 }
             },
         }   

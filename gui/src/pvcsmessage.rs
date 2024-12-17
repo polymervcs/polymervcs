@@ -6,6 +6,8 @@ use crate::{ipc, views::{home, workspace}};
 pub enum PVCSGUIMessage {
     None,
 
+    LocalConfigReload,
+
     IconFontLoaded(Result<(), font::Error>),
     IPCEvent(ipc::IPCEvent),
     

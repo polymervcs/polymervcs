@@ -22,7 +22,7 @@ pub enum Event {
     CreateWorkspace { repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
     OpenWorkspace { dir: PathBuf, },
 
-    AddServer(String),
+    AddServer{ repo_url: Url, user_id: UserId,},
     RemoveServer{ repo_url: Url, user_id: UserId },
     SelectServer{ repo_url: Url, user_id: UserId },
 }
@@ -72,9 +72,13 @@ impl Home {
                             None
                         },
                         serverconnections::Event::Removed { repo_url, user_id } => Some(Event::RemoveServer { repo_url, user_id }),
-                        serverconnections::Event::AddServerUrlSubmit(url) => {
+                        serverconnections::Event::AddServerUrlSubmit{ repo_url, user_id } => {
                             self.modal = None;  
-                            Some(Event::AddServer(url))
+                            Some(Event::AddServer{ repo_url, user_id })
+                        },
+                        serverconnections::Event::AddServerUrlBack => {
+                            self.modal = None;
+                            None
                         },
                     },
                     None => None,

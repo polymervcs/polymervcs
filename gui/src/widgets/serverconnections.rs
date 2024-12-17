@@ -9,7 +9,8 @@ pub enum Message {
     RemovePressed{ repo_url: Url, user_id: UserId },
 
     AddServerUrlChanged(String),
-    AddServerUrlSubmit,
+    AddServerUrlSubmit{ repo_url: Url },
+    AddServerUrlBack,
 }
 
 #[derive(Debug, Clone)]
@@ -18,7 +19,8 @@ pub enum Event {
     AddPressed,
     Removed{ repo_url: Url, user_id: UserId },
 
-    AddServerUrlSubmit(String),
+    AddServerUrlSubmit{ repo_url: Url, user_id: UserId,},
+    AddServerUrlBack,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -40,7 +42,8 @@ impl ServerConnections {
                 self.add_server_url = add_server_url;
                 None
             },
-            Message::AddServerUrlSubmit => Some(Event::AddServerUrlSubmit(self.add_server_url.clone())),
+            Message::AddServerUrlSubmit{ repo_url} => Some(Event::AddServerUrlSubmit{ repo_url, user_id: self.user_id }),
+            Message::AddServerUrlBack => Some(Event::AddServerUrlBack),
         }
     }
 
@@ -73,13 +76,21 @@ impl ServerConnections {
             .width(Length::Fill)
             .into();
 
-        let submit_button = button(text("Submit"));
+        let submit_button = button(text("Submit"))
+            .on_press_maybe(Url::parse(&self.add_server_url).ok().and_then(|repo_url| Some(Message::AddServerUrlSubmit { repo_url })));
         
+        let back_button = button(text("Back"))
+            .on_press(Message::AddServerUrlBack);
+
         center(
             column![
                 text("Add Server Connection"),
                 add_server_url,
-                submit_button,
+                row![
+                    submit_button,
+                    back_button,
+                ]
+                .spacing(20)
             ]
         )
         .style(container::rounded_box)
