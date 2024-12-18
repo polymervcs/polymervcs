@@ -1,4 +1,4 @@
-use iced::{alignment::Vertical, widget::{button, column, row, text, text_input}, Task, Element};
+use iced::{alignment::Vertical, widget::{button, column, row, text, text_input}, Element};
 
 #[derive(Debug, Clone)]
 pub enum Message {

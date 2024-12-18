@@ -1,11 +1,11 @@
-use std::path::PathBuf;
+use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use common::db::user::UserId;
 use iced::{widget::{button, center, column, stack, text}, Element};
 use native_dialog::FileDialog;
 use url::Url;
 
-use crate::widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}, signin::Signin};
+use crate::widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -33,15 +33,25 @@ pub enum HomeModal {
     ServerConnections,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Home { 
     pub modal: Option<HomeModal>,
-    pub signin_state: Signin,
     pub server_connections: ServerConnections,
     pub create_workspace: CreateWorkspace,
 }
 
 impl Home {
+    pub fn new(repo_url: Url, user_id: UserId, last_workspace: Option<PathBuf>, servers: HashMap<UserId, HashSet<Url>>,) -> Self {
+        let servers = servers.get(&user_id).cloned().unwrap_or_default(); 
+        let modal = if last_workspace.is_some() { Some(HomeModal::ServerConnections) } else { Some(HomeModal::CreateWorkspace) };
+
+        Self{
+            modal,
+            server_connections: ServerConnections::new(user_id, servers,),
+            create_workspace: CreateWorkspace::new(repo_url, user_id)
+        }  
+    }
+
     pub fn update(&mut self, msg: Message) -> Option<Event> {    
         match msg {
             Message::OpenWorkspacePressed => {

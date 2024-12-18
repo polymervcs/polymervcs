@@ -1,9 +1,12 @@
+use std::collections::HashSet;
+
 use common::db::user::UserId;
 use iced::{alignment::Vertical, widget::{button, center, column, container, pick_list, row, text, text_input}, Element, Length};
 use url::Url;
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    None,
     Select{ repo_url: Url, user_id: UserId },
     AddPressed,
     RemovePressed{ repo_url: Url, user_id: UserId },
@@ -23,18 +26,28 @@ pub enum Event {
     AddServerUrlBack,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct ServerConnections {
     pub user_id: UserId,
-    pub selections: Vec<Url>,
+    pub servers: HashSet<Url>,
     pub selected: Option<Url>,
 
     pub add_server_url: String,
 }
 
 impl ServerConnections {
+    pub fn new(user_id: UserId, servers: HashSet<Url>,) -> Self {
+        Self {
+            user_id,
+            servers,
+            selected: None,
+            add_server_url: String::new(),
+        }
+    }
+
     pub fn update(&mut self, msg: Message) -> Option<Event> {
         match msg {
+            Message::None => None,
             Message::Select{ repo_url, user_id } => Some(Event::Selected { repo_url, user_id }),
             Message::AddPressed => Some(Event::AddPressed),
             Message::RemovePressed{ repo_url, user_id } => Some(Event::Removed { repo_url, user_id }),
@@ -47,14 +60,14 @@ impl ServerConnections {
         }
     }
 
-    pub fn view(&self) -> Element<Message> {    
-        let list: Element<_> = pick_list(
-            self.selections.clone(), 
+    pub fn view(&self) -> Element<Message> {
+        let list= pick_list(
+            self.servers.clone().into_iter().collect::<Vec<_>>(),
             self.selected.clone(),
-            |selected| Message::Select{ repo_url: selected, user_id: self.user_id })
-            .placeholder("Servers")
-            .width(Length::Fill)
-            .into();
+            |selected| Message::Select{ repo_url: selected, user_id: self.user_id },
+        )
+        .placeholder("Servers")
+        .width(Length::Fill);
 
         let added_button = button(text("+").align_y(Vertical::Center))
             .on_press(Message::AddPressed);

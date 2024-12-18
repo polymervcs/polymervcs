@@ -17,25 +17,35 @@ pub enum Event {
     Create{ repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct CreateWorkspace {
-    pub repo_url: String,
+    pub repo_url: Url,
     pub user_id: UserId,
+    
+    pub inner_view: Option<CreateWorkspaceView>,
     pub name: String,
     pub dir: PathBuf,
-    pub inner_view: CreateWorkspaceView,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub enum CreateWorkspaceView {
-    #[default]
-    Idle,
     InProgress,
     Error(String),
     Success,
 }
 
 impl CreateWorkspace {
+    pub fn new(repo_url: Url, user_id: UserId) -> Self {
+        Self {
+            repo_url,
+            user_id,
+
+            inner_view: None,
+            name: String::new(),
+            dir: PathBuf::new(),
+        }
+    }
+
     pub fn update(&mut self, msg: Message) -> Option<Event> {
         match msg {
             Message::PathButtonPressed => {
@@ -50,7 +60,7 @@ impl CreateWorkspace {
                 None
             },
             Message::CreateButtonPressed => Some(Event::Create{
-                repo_url: Url::parse(&self.repo_url).unwrap(),
+                repo_url: self.repo_url.clone(),
                 user_id: self.user_id.clone(),
                 name: self.name.clone(),
                 dir: self.dir.clone(),
@@ -78,7 +88,7 @@ impl CreateWorkspace {
             text("Create New Workspace").align_y(Vertical::Center),
         ).on_press_maybe(Some(Message::CreateButtonPressed));     
     
-        let col = column![
+        column![
             row![repository_url_text]
                 .align_y(Alignment::Center)
                 .padding(10),
@@ -88,15 +98,12 @@ impl CreateWorkspace {
             row![name_input, create_button]
                 .align_y(Alignment::Center)
                 .padding(10) 
-        ];
-    
-        let col = match &self.inner_view {
-            CreateWorkspaceView::Idle => col,
-            CreateWorkspaceView::InProgress => col.push(text("Creating Workspace").align_y(Vertical::Center)),
-            CreateWorkspaceView::Error(err) => col.push(text(err).align_y(Vertical::Center)),
-            CreateWorkspaceView::Success => col.push(text("Created Workspace Successfully").align_y(Vertical::Center)),
-        };        
-    
-        col.into()
+        ]
+        .push_maybe(self.inner_view.as_ref().and_then(|inner_view| match inner_view {
+            CreateWorkspaceView::InProgress => Some(text("Creating Workspace").align_y(Vertical::Center)),
+            CreateWorkspaceView::Error(err) => Some(text(err).align_y(Vertical::Center)),
+            CreateWorkspaceView::Success => Some(text("Created Workspace Successfully").align_y(Vertical::Center)),
+        }))
+        .into()
     }
 }

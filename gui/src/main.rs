@@ -4,16 +4,14 @@ mod pvcsmessage;
 mod views;
 mod widgets;
 
-use std::{collections::HashSet, sync::Arc};
+use std::sync::Arc;
 
-use common::{auth::user, client::createworkspace::{create_workspace, CreateWorkspaceArgs}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
+use common::{client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig};
 
-use iced::{font, widget::scrollable::{self, RelativeOffset}, Element, Subscription, Task};
+use iced::{font, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::PVCSGUIMessage;
-use url::Url;
-use views::{home::{Home, HomeModal}, workspace::{self, Workspace, WorkspaceModal}};
-use widgets::{branches::Branches, createworkspace::CreateWorkspace, pendingchanges::PendingChanges, serverconnections::ServerConnections, signin::Signin};
+use views::{home::Home, signin::Signin, workspace::{self, Workspace}};
 
 fn main() -> iced::Result {
     iced::application(PVCSGUI::title, PVCSGUI::update, PVCSGUI::view)
@@ -24,59 +22,46 @@ fn main() -> iced::Result {
 #[derive(Debug, Clone)]
 pub enum View {
     Home(Home),
+    Signin(Signin),
     Workspace(Workspace),
 }
 
 #[derive(Debug)]
 struct PVCSGUI {
     ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
-
+    config: LocalConfig,
     active_view: View,
 }
 
 impl PVCSGUI {
     fn new() -> (Self, Task<PVCSGUIMessage>) {
         let config = LocalConfig::read(&LocalConfig::path()).unwrap();
-        
-        let active_view = match config.last_opened_workspace {
-            Some(last_opened_workspace) => View::Workspace(Workspace {
-                dir: last_opened_workspace.clone(),
-                active_tab: workspace::WorkspaceTabId::PendingChanges,
-                modal: WorkspaceModal::None,
-                pending_changes: PendingChanges {
-                    comment: "".to_owned(),
-                },
-                branches: Branches {
-                    db_path: last_opened_workspace.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
-                    branches: vec![],
-                    scrollable_id: scrollable::Id::unique(),
-                    scroll_pos: RelativeOffset::START,
-                }
-            }),
-            None => View::Home(Home{
-                modal: None,
-                signin_state: Signin::default(),
-                server_connections: ServerConnections::default(),
-                create_workspace: CreateWorkspace::default(),
-            }),
-        };        
-        
-        (
-            Self { 
-                ipc_tx: None,
-                active_view,
-            },  
-            font::load(BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),
-        )
+        let mut new = Self{ ipc_tx: None, config, active_view: View::Signin(Signin::new()) };
+        new.init();
+
+        (new, font::load(BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),)
+    } 
+
+    fn init(&mut self) {
+        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+        let config_active_view = config.clone();
+
+        self.ipc_tx = None;
+        self.config = config;
+        self.active_view = match config_active_view.last_session {
+            Some((repo_url, user_id, _)) => {
+                View::Home(Home::new(repo_url, user_id, config_active_view.last_opened_workspace.clone(), config_active_view.servers.clone()))
+            },
+            None => View::Signin(Signin::new()),
+        };
     }
 
     fn title(&self) -> String { "VCGUI".to_owned() }
 
     fn update(&mut self, msg: PVCSGUIMessage) -> Task<PVCSGUIMessage> {
         match msg {
-            PVCSGUIMessage::None => Task::none(),
             PVCSGUIMessage::LocalConfigReload => {
-
+                self.init();
                 Task::none()
             },
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),
@@ -103,7 +88,13 @@ impl PVCSGUI {
 
                 match event {
                     workspace::Event::Close => {
-                        self.active_view = View::Home(Home::default());
+                        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        self.active_view = match config.last_session {
+                            Some((repo_url, user_id, _)) => {
+                                View::Home(Home::new(repo_url, user_id, config.last_opened_workspace.clone(), config.servers.clone()))
+                            },
+                            None => View::Signin(Signin::new()),
+                        };
                         Task::none()
                     },
                 }
@@ -124,7 +115,7 @@ impl PVCSGUI {
                             let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
                             local_config.last_opened_workspace = Some(dir);
                             let _ = local_config.write(&LocalConfig::path());
-                        }, |_| PVCSGUIMessage::None)
+                        }, |_| PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::CreateWorkspace { repo_url, user_id, name, dir } => {
                         Task::perform(async move {
@@ -136,7 +127,7 @@ impl PVCSGUI {
 
                             local_config.last_opened_workspace = Some(dir);
                             let _ = local_config.write(&LocalConfig::path());
-                        }, |_| PVCSGUIMessage::None)
+                        }, |_| PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::AddServer{ repo_url, user_id } => {
                         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -148,9 +139,9 @@ impl PVCSGUI {
                         let _ = local_config.write(&LocalConfig::path());
 
                         home.server_connections.selected = None;
-                        home.server_connections.selections = servers.into_iter().collect::<Vec<_>>();
+                        home.server_connections.servers = servers;
 
-                        Task::none()
+                        Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::RemoveServer { repo_url, user_id } => {
                         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -178,6 +169,31 @@ impl PVCSGUI {
                     },
                 }
             },
+            PVCSGUIMessage::Signin(msg) => {
+                let View::Signin(signin) = &mut self.active_view else {
+                    return Task::none();
+                };
+                
+                let Some(event) = signin.update(msg) else {
+                    return Task::none();
+                };
+                
+                use views::signin::Event;
+                match event {
+                    Event::Signin { email, password } => {
+                        Task::perform(async move {
+                            match signin::signin(&email, &password).await {
+                                Ok(session) => {
+                                    let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                                    local_config.sessions.insert(UserId::from(&session.user.id), session);                                    
+                                    let _ = local_config.write(&LocalConfig::path());
+                                },
+                                Err(err) => {},
+                            }                            
+                        }, |_| PVCSGUIMessage::LocalConfigReload)
+                    },
+                }
+            }
         }   
     }
 
@@ -189,6 +205,7 @@ impl PVCSGUI {
         match &self.active_view {
             View::Home(home) => home.view().map(PVCSGUIMessage::Home),
             View::Workspace(workspace) => workspace.view().map(PVCSGUIMessage::Workspace),
+            View::Signin(signin) => signin.view().map(PVCSGUIMessage::Signin),
         }
     }
 }
