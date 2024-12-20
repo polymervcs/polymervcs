@@ -149,6 +149,7 @@ impl PVCSGUI {
                         if let Some(servers) = local_config.servers.get_mut(&user_id) {
                             servers.remove(&repo_url);                            
                         }
+                        local_config.singed_in_state = Some(SignInState::SignedIn(user_id, None));
                         let _ = local_config.write(&LocalConfig::path());
                         Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
