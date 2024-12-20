@@ -34,7 +34,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     };
     
     let config = LocalConfig::read(&LocalConfig::path())?;
-    let Some((_, user_id, _)) = config.last_session else {
+    let Some(user_id) = config.get_active_user() else {
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 
@@ -97,7 +97,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     commit_args_builder = commit_args_builder.new_blobs(new_blobs);
     commit_args_builder = commit_args_builder.new_files(new_files);
 
-    let token = local_config.get_last_session_access_token()?;
+    let token = local_config.get_active_session_access_token()?;
     let commit_id = reqwest::Client::new()
         .post(workspace.repository_url.join("commit")?)
         .bearer_auth(&token)

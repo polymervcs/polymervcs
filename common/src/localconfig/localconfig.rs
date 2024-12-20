@@ -9,14 +9,20 @@ use crate::{auth::session::Session, db::user::UserId, localconfig::root_dir, pvc
 use super::mergetool::MergeTool;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum SignInState {
+   SignedIn(UserId, Option<Url>),
+   ActiveWorkspace(UserId, Url, PathBuf)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
-   pub last_opened_workspace: Option<PathBuf>,
-
+   
    #[serde(with = "any_key_map")]
    pub sessions: HashMap<UserId, Session>,
    pub servers: HashMap<UserId, HashSet<Url>>,
-   pub last_session: Option<(Url, UserId, Session)>,
+      
+   pub singed_in_state: Option<SignInState>,
 
    pub merge_tool: Option<MergeTool>,
 }
@@ -42,14 +48,20 @@ impl LocalConfig {
       if !config_path.try_exists()? {
          LocalConfig{
             workspaces: HashSet::new(),
-            last_opened_workspace: None,
             sessions: HashMap::new(),
-            servers: HashMap::new(), 
-            last_session: None,
+            servers: HashMap::new(),
+            singed_in_state: None, 
             merge_tool: None,
          }.write(config_path)?;
       }
       Ok(())
+   }
+
+   pub fn get_active_user(&self) -> Option<UserId>{
+      self.singed_in_state.as_ref().and_then(|s| match s {
+         SignInState::SignedIn(user_id, _) => Some(user_id.clone()),
+         SignInState::ActiveWorkspace(user_id, _, _) => Some(user_id.clone()),
+       })
    }
 
    pub fn get_session_access_token(&self, user_id: &UserId) -> Result<String, PVCSError> {
@@ -59,10 +71,13 @@ impl LocalConfig {
       }
    }
 
-   pub fn get_last_session_access_token(&self) -> Result<String, PVCSError> {
-      match &self.last_session {
-        Some(session) => Ok(session.2.access_token.clone()),
-        None => Err(PVCSError::SessionError),
-      }
+   pub fn get_active_session_access_token(&self) -> Result<String, PVCSError> {
+      let Some(user_id) = &self.get_active_user() else {
+         return Err(PVCSError::SessionError);
+      };
+      
+      self.sessions.get(user_id)
+         .and_then(|session| Some(session.access_token.clone()))
+         .ok_or(PVCSError::SessionError)
    }
 }

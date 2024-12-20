@@ -24,7 +24,7 @@ pub enum Event {
 
     AddServer{ repo_url: Url, user_id: UserId,},
     RemoveServer{ repo_url: Url, user_id: UserId },
-    SelectServer{ repo_url: Url, user_id: UserId },
+    ServerSelected{ repo_url: Url, user_id: UserId },
 }
 
 #[derive(Debug, Clone)]
@@ -35,20 +35,33 @@ pub enum HomeModal {
 
 #[derive(Debug, Clone)]
 pub struct Home { 
-    pub modal: Option<HomeModal>,
+    pub user_id: UserId,
+    pub servers: HashSet<Url>,
     pub server_connections: ServerConnections,
     pub create_workspace: CreateWorkspace,
+    
+    pub modal: Option<HomeModal>,
+    pub selected: Option<Url>,
 }
 
 impl Home {
-    pub fn new(repo_url: Url, user_id: UserId, last_workspace: Option<PathBuf>, servers: HashMap<UserId, HashSet<Url>>,) -> Self {
+    pub fn new(user_id: UserId, last_workspace: Option<PathBuf>, servers: HashMap<UserId, HashSet<Url>>, selected: Option<Url>,) -> Self {
         let servers = servers.get(&user_id).cloned().unwrap_or_default(); 
-        let modal = if last_workspace.is_some() { Some(HomeModal::ServerConnections) } else { Some(HomeModal::CreateWorkspace) };
+        let modal = None;
+        // let modal = if selected.is_some() {
+        //     Some(HomeModal::ServerConnections)
+        // } else { 
+        //     None   
+        // };
 
         Self{
+            user_id,
+            servers: servers.clone(),
+            server_connections: ServerConnections::new(user_id, servers, selected.clone()),
+            create_workspace: CreateWorkspace::new(user_id),
+            
             modal,
-            server_connections: ServerConnections::new(user_id, servers,),
-            create_workspace: CreateWorkspace::new(repo_url, user_id)
+            selected,
         }  
     }
 
@@ -70,20 +83,24 @@ impl Home {
                 }                
             },
             Message::CreateWorkspacePressed => {
-                self.modal = Some(HomeModal::CreateWorkspace);
+                //self.modal = Some(HomeModal::CreateWorkspace);
                 None
             },
             Message::ServerConnections(msg) => {
                 match self.server_connections.update(msg) {
                     Some(event) => match event {
-                        serverconnections::Event::Selected { repo_url, user_id } => Some(Event::SelectServer { repo_url, user_id }),
+                        serverconnections::Event::Selected{ repo_url }=> {
+                            self.selected = Some(repo_url.clone());
+                            self.server_connections = ServerConnections::new(self.user_id, self.servers.clone(), self.selected.clone());
+                            Some(Event::AddServer { repo_url, user_id: self.user_id.clone() })
+                        },
                         serverconnections::Event::AddPressed => {
                             self.modal = Some(HomeModal::ServerConnections);
                             None
                         },
                         serverconnections::Event::Removed { repo_url, user_id } => Some(Event::RemoveServer { repo_url, user_id }),
                         serverconnections::Event::AddServerUrlSubmit{ repo_url, user_id } => {
-                            self.modal = None;  
+                            self.modal = None;
                             Some(Event::AddServer{ repo_url, user_id })
                         },
                         serverconnections::Event::AddServerUrlBack => {
@@ -98,19 +115,13 @@ impl Home {
     }
 
     pub fn view(&self) -> Element<Message> {
-        let open_workspace_button =
-            button(text("Open Workspace"))
-                .on_press(Message::OpenWorkspacePressed);
-    
-        let create_workspace_button =
-            button(text("Create Workspace"))
-                .on_press(Message::CreateWorkspacePressed);
-
         let underlay = center(
             column![
                 self.server_connections.view().map(Message::ServerConnections),
-                open_workspace_button,
-                create_workspace_button,
+                button(text("Open Workspace"))
+                    .on_press_maybe(self.selected.as_ref().and(Some(Message::OpenWorkspacePressed))),
+                button(text("Create Workspace"))
+                    .on_press_maybe(self.selected.as_ref().and(Some(Message::CreateWorkspacePressed))),
             ]
         )
         .padding(20);
@@ -118,7 +129,7 @@ impl Home {
         let overlay = match &self.modal {
             Some(modal) => match modal {
                 HomeModal::CreateWorkspace => Some(self.create_workspace.view().map(Message::CreateWorkspace)),
-                HomeModal::ServerConnections => Some(self.server_connections.view_modal().map(Message::ServerConnections))
+                HomeModal::ServerConnections => Some(self.server_connections.view_modal().map(Message::ServerConnections)),
             },
             None => None,
         };

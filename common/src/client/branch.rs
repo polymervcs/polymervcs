@@ -16,7 +16,7 @@ pub async fn branch<'a>(local_config: &LocalConfig, name: String, db_path: &Path
         let _ = download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?;
     }
 
-    let token = local_config.get_last_session_access_token()?;
+    let token = local_config.get_active_session_access_token()?;
     reqwest::Client::new()
         .post( workspace.repository_url.join("branch")?)
         .bearer_auth(token)

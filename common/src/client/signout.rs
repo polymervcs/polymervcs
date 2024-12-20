@@ -21,7 +21,7 @@ pub async fn signout(local_config: &mut LocalConfig, workspace_db_path: &PathBuf
 
     local_config.sessions.remove(&workspace.user_id);
     local_config.servers.remove(&workspace.user_id);
-    local_config.last_session = None;
+    local_config.singed_in_state = None;
     local_config.write(&LocalConfig::path())?;
 
     Ok(())

@@ -6,5 +6,6 @@ pub mod findcommits;
 pub mod lastupdated;
 pub mod merge;
 pub mod mergeresolve;
+pub mod openworkspace;
 pub mod signin;
 pub mod signout;

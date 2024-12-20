@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{localconfig::localconfig::LocalConfig, DATABASE_DIR, DB_PATH, ROOT_DIR};
+use common::{client::openworkspace::open_workspace, localconfig::localconfig::{LocalConfig, SignInState}, DATABASE_DIR, DB_PATH, ROOT_DIR};
 use iced::{alignment::Horizontal, widget::{button, column, scrollable::{self, RelativeOffset}, stack, text}, Element, Length};
 use iced_aw::{TabLabel, Tabs};
 
@@ -8,7 +8,7 @@ use crate::widgets::{branches::{self, Branches}, pendingchanges::{self, PendingC
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    SetModal(WorkspaceModal),
+    SetModal(Option<WorkspaceModal>),
     OpenTab(WorkspaceTabId),
     CloseTab,
     PendingChanges(pendingchanges::Message),
@@ -31,14 +31,13 @@ pub enum WorkspaceTabId {
 
 #[derive(Debug, Clone)]
 pub enum WorkspaceModal {
-    None,
 }
 
 #[derive(Debug, Clone)]
 pub struct Workspace {
     pub dir: PathBuf,
     pub active_tab: WorkspaceTabId,
-    pub modal: WorkspaceModal,
+    pub modal: Option<WorkspaceModal>,
 
     pub pending_changes: PendingChanges,
     pub branches: Branches,
@@ -49,7 +48,7 @@ impl Workspace {
         Self {
             dir: last_opened_workspace.clone(),
             active_tab: WorkspaceTabId::PendingChanges,
-            modal: WorkspaceModal::None,
+            modal: None,
             pending_changes: PendingChanges {
                 comment: "".to_owned(),
             },
@@ -96,8 +95,12 @@ impl Workspace {
                 }
             },
             Message::Close => {
+                let Ok(workspace) = open_workspace(&self.dir) else {
+                    return None;
+                };
+
                 let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                config.last_opened_workspace = None;
+                config.singed_in_state = Some(SignInState::SignedIn(workspace.user_id, Some(workspace.repository_url)));
                 let _ = config.write(&LocalConfig::path());
 
                 Some(Event::Close)
@@ -128,12 +131,12 @@ impl Workspace {
             .set_active_tab(&self.active_tab)
             .into();
 
-        let overlay: Option<Element<_>> = match &self.modal {
-            WorkspaceModal::None => None,
-        };
+        // let overlay: Option<Element<_>> = match &self.modal {
+        //     WorkspaceModal::None => None,
+        // };
 
         stack![underlay]
-            .push_maybe(overlay)
+            //.push_maybe(overlay)
             .into()
     }
 }

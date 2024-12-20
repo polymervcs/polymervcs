@@ -7,7 +7,7 @@ use url::Url;
 #[derive(Debug, Clone)]
 pub enum Message {
     None,
-    Select{ repo_url: Url, user_id: UserId },
+    Select{ repo_url: Url },
     AddPressed,
     RemovePressed{ repo_url: Url, user_id: UserId },
 
@@ -18,7 +18,7 @@ pub enum Message {
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    Selected{ repo_url: Url, user_id: UserId },
+    Selected{ repo_url: Url },
     AddPressed,
     Removed{ repo_url: Url, user_id: UserId },
 
@@ -36,11 +36,11 @@ pub struct ServerConnections {
 }
 
 impl ServerConnections {
-    pub fn new(user_id: UserId, servers: HashSet<Url>,) -> Self {
+    pub fn new(user_id: UserId, servers: HashSet<Url>, selected: Option<Url>) -> Self {
         Self {
             user_id,
             servers,
-            selected: None,
+            selected,
             add_server_url: String::new(),
         }
     }
@@ -48,7 +48,7 @@ impl ServerConnections {
     pub fn update(&mut self, msg: Message) -> Option<Event> {
         match msg {
             Message::None => None,
-            Message::Select{ repo_url, user_id } => Some(Event::Selected { repo_url, user_id }),
+            Message::Select{ repo_url } => Some(Event::Selected { repo_url }),
             Message::AddPressed => Some(Event::AddPressed),
             Message::RemovePressed{ repo_url, user_id } => Some(Event::Removed { repo_url, user_id }),
             Message::AddServerUrlChanged(add_server_url) => {
@@ -64,7 +64,7 @@ impl ServerConnections {
         let list= pick_list(
             self.servers.clone().into_iter().collect::<Vec<_>>(),
             self.selected.clone(),
-            |selected| Message::Select{ repo_url: selected, user_id: self.user_id },
+            |selected| Message::Select{ repo_url: selected },
         )
         .placeholder("Servers")
         .width(Length::Fill);

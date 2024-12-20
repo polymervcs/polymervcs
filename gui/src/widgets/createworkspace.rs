@@ -19,10 +19,10 @@ pub enum Event {
 
 #[derive(Debug, Clone)]
 pub struct CreateWorkspace {
-    pub repo_url: Url,
     pub user_id: UserId,
     
     pub inner_view: Option<CreateWorkspaceView>,
+    pub repo_url: Option<Url>,
     pub name: String,
     pub dir: PathBuf,
 }
@@ -35,12 +35,12 @@ pub enum CreateWorkspaceView {
 }
 
 impl CreateWorkspace {
-    pub fn new(repo_url: Url, user_id: UserId) -> Self {
+    pub fn new(user_id: UserId) -> Self {
         Self {
-            repo_url,
             user_id,
 
             inner_view: None,
+            repo_url: None,
             name: String::new(),
             dir: PathBuf::new(),
         }
@@ -59,17 +59,23 @@ impl CreateWorkspace {
                 self.name = name;                 
                 None
             },
-            Message::CreateButtonPressed => Some(Event::Create{
-                repo_url: self.repo_url.clone(),
-                user_id: self.user_id.clone(),
-                name: self.name.clone(),
-                dir: self.dir.clone(),
-            }),
+            Message::CreateButtonPressed => {
+                let Some(repo_url) = self.repo_url.clone() else {
+                    return None;
+                };
+
+                Some(Event::Create{
+                    repo_url,
+                    user_id: self.user_id.clone(),
+                    name: self.name.clone(),
+                    dir: self.dir.clone(),
+                })
+            },
         }
     }
     
     pub fn view(&self) -> Element<Message> {
-        let repository_url_text = text(self.repo_url.to_string());
+        let repository_url_text = text(self.repo_url.as_ref().and_then(|url| Some(url.to_string())).unwrap_or_default());
         
         let name_input: Element<_> = text_input("Workspace Name", &self.name)
             .on_input(|name| Message::NameChange(name))

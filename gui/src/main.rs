@@ -6,12 +6,12 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::LocalConfig};
+use common::{client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
 
 use iced::{font, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::PVCSGUIMessage;
-use views::{home::Home, signin::Signin, workspace::{self, Workspace}};
+use views::{home::Home, signin::Signin, workspace::Workspace};
 
 fn main() -> iced::Result {
     iced::application(PVCSGUI::title, PVCSGUI::update, PVCSGUI::view)
@@ -29,31 +29,32 @@ pub enum View {
 #[derive(Debug)]
 struct PVCSGUI {
     ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
-    config: LocalConfig,
     active_view: View,
 }
 
 impl PVCSGUI {
     fn new() -> (Self, Task<PVCSGUIMessage>) {
-        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
-        let mut new = Self{ ipc_tx: None, config, active_view: View::Signin(Signin::new()) };
+        let mut new = Self{ ipc_tx: None, active_view: View::Signin(Signin::new()) };
         new.init();
 
         (new, font::load(BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),)
     } 
 
     fn init(&mut self) {
-        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
-        let config_active_view = config.clone();
-
         self.ipc_tx = None;
-        self.config = config;
-        self.active_view = match config_active_view.last_session {
-            Some((repo_url, user_id, _)) => {
-                View::Home(Home::new(repo_url, user_id, config_active_view.last_opened_workspace.clone(), config_active_view.servers.clone()))
+        
+        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+
+        use common::localconfig::localconfig::SignInState;
+        self.active_view = match config.singed_in_state {
+            Some(signed_in) => match signed_in {
+                SignInState::SignedIn(user_id, selected) => {
+                    View::Home(Home::new(user_id, None, config.servers, selected))
+                },
+                SignInState::ActiveWorkspace(user_id, repo_url, dir) => View::Workspace(Workspace::new(&dir)),
             },
-            None => View::Signin(Signin::new()),
-        };
+            None => View::Signin(Signin::new()) 
+        }
     }
 
     fn title(&self) -> String { "VCGUI".to_owned() }
@@ -87,15 +88,16 @@ impl PVCSGUI {
                 };
 
                 match event {
-                    workspace::Event::Close => {
-                        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                        self.active_view = match config.last_session {
-                            Some((repo_url, user_id, _)) => {
-                                View::Home(Home::new(repo_url, user_id, config.last_opened_workspace.clone(), config.servers.clone()))
-                            },
-                            None => View::Signin(Signin::new()),
+                    views::workspace::Event::Close => {
+                        let Ok(workspace) = open_workspace(&workspace.dir) else { 
+                            return Task::none();
                         };
-                        Task::none()
+
+                        let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        config.singed_in_state = Some(SignInState::SignedIn(workspace.user_id, Some(workspace.repository_url)));
+                        let _ = config.write(&LocalConfig::path());
+
+                        Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
                 }
             },
@@ -111,62 +113,51 @@ impl PVCSGUI {
                 use views::home::Event;
                 match event {
                     Event::OpenWorkspace { dir } => {
-                        Task::perform(async move {
-                            let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                            local_config.last_opened_workspace = Some(dir);
-                            let _ = local_config.write(&LocalConfig::path());
-                        }, |_| PVCSGUIMessage::LocalConfigReload)
+                        let Ok(workspace) = open_workspace(&dir) else { 
+                            return Task::none();
+                        };
+
+                        let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        config.workspaces.insert(dir.clone());
+                        config.singed_in_state = Some(SignInState::ActiveWorkspace(home.user_id, workspace.repository_url, dir));
+                        let _ = config.write(&LocalConfig::path());
+
+                        Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::CreateWorkspace { repo_url, user_id, name, dir } => {
                         Task::perform(async move {
-                            let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                            if let Err(err) = create_workspace(&local_config, CreateWorkspaceArgs { repo_url, user_id, dir: dir.clone(), name },).await {
+                            let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                            if let Err(err) = create_workspace(&config, CreateWorkspaceArgs { repo_url, user_id, dir: dir.clone(), name },).await {
                                 eprintln!("{:?}", err);
                                 return;
                             }
-
-                            local_config.last_opened_workspace = Some(dir);
-                            let _ = local_config.write(&LocalConfig::path());
+                            let _ = config.write(&LocalConfig::path());
                         }, |_| PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::AddServer{ repo_url, user_id } => {
                         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
                         
                         let mut servers = local_config.servers.remove(&user_id).unwrap_or_default();
-                        servers.insert(repo_url);
+                        servers.insert(repo_url.clone());
                         local_config.servers.insert(user_id, servers.clone());
-                        
+                        local_config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
                         let _ = local_config.write(&LocalConfig::path());
-
-                        home.server_connections.selected = None;
-                        home.server_connections.servers = servers;
-
                         Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::RemoveServer { repo_url, user_id } => {
                         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                        let Some(session) = local_config.sessions.get(&user_id) else {
-                            return Task::none();
-                        };
-                        local_config.last_session = Some((repo_url.clone(), user_id, session.clone()));
+                        if let Some(servers) = local_config.servers.get_mut(&user_id) {
+                            servers.remove(&repo_url);                            
+                        }
                         let _ = local_config.write(&LocalConfig::path());
-
-                        home.server_connections.selected = Some(repo_url);
-
-                        Task::none()
+                        Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
-                    Event::SelectServer { repo_url, user_id } => {
+                    Event::ServerSelected { repo_url, user_id } => {
                         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                        let Some(session) = local_config.sessions.get(&user_id) else {
-                            return Task::none();
-                        };
-                        local_config.last_session = Some((repo_url.clone(), user_id, session.clone()));
+                        local_config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
                         let _ = local_config.write(&LocalConfig::path());
-
-                        home.server_connections.selected = Some(repo_url);
-
-                        Task::none()
-                    },
+                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                    }
                 }
             },
             PVCSGUIMessage::Signin(msg) => {
@@ -182,13 +173,17 @@ impl PVCSGUI {
                 match event {
                     Event::Signin { email, password } => {
                         Task::perform(async move {
+                            let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
                             match signin::signin(&email, &password).await {
                                 Ok(session) => {
-                                    let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                                    local_config.sessions.insert(UserId::from(&session.user.id), session);                                    
+                                    let user_id = UserId::from(&session.user.id);
+                                    local_config.sessions.insert(user_id, session); 
+                                    local_config.singed_in_state = Some(SignInState::SignedIn(user_id, None));
                                     let _ = local_config.write(&LocalConfig::path());
                                 },
-                                Err(err) => {},
+                                Err(_) => {
+                                    local_config.singed_in_state = None;
+                                },
                             }                            
                         }, |_| PVCSGUIMessage::LocalConfigReload)
                     },

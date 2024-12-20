@@ -56,6 +56,7 @@ impl Signin {
         let password_text: Element<_> = text_input("password", self.password.as_deref().unwrap_or(""))
             .on_input(|x| Message::PasswordChange(x))
             .width(Length::Fill)
+            .secure(true)
             .into();
     
         let mut signin_button: Button<_, Theme, Renderer> = button(
