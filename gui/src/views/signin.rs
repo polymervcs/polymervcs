@@ -96,7 +96,6 @@ impl Signin {
                 signin_button,
             ]
         )
-        .style(container::rounded_box)
         .padding(50.0)
         .into()
     }

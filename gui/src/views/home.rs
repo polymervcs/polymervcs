@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use common::db::user::UserId;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, container, row, stack, text}, Element, Length, Padding};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, container, row, stack, text}, Element};
 use iced_fonts::Bootstrap;
 use url::Url;
 
@@ -148,8 +148,8 @@ impl Home {
     
         let overlay = match &self.modal {
             Some(modal) => match modal {
-                HomeModal::CreateWorkspace => Some(self.create_workspace.view_modal().map(Message::CreateWorkspace)),
-                HomeModal::ServerConnections => Some(self.server_connections.view_modal().map(Message::ServerConnections)),
+                HomeModal::CreateWorkspace => Some(self.create_workspace.view_modal_overlay().map(Message::CreateWorkspace)),
+                HomeModal::ServerConnections => Some(self.server_connections.view_modal_overlay().map(Message::ServerConnections)),
             },
             None => None,
         };

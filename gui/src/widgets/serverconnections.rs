@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
 use common::db::user::UserId;
-use iced::{alignment::Vertical, widget::{button, center, column, container, mouse_area, opaque, pick_list, row, text, text_input}, Element, Length};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, pick_list, row, stack, text, text_input}, Element, Length};
 use url::Url;
 
-use super::backbutton::back_button;
+use super::{backbutton::back_button, modaloverlay::modal_overlay};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -85,7 +85,7 @@ impl ServerConnections {
         .into()
     }
 
-    pub fn view_modal(&self) -> Element<Message> {
+    pub fn view_modal_overlay(&self) -> Element<Message> {
         let add_server_url: Element<_> = text_input("Server URL", &self.add_server_url)
             .on_input(Message::AddServerUrlChanged)
             .width(Length::Fill)
@@ -94,23 +94,27 @@ impl ServerConnections {
         let submit_button = button(text("Submit"))
             .on_press_maybe(Url::parse(&self.add_server_url).ok().and_then(|repo_url| Some(Message::AddServerUrlSubmit { repo_url })));
 
-        opaque(mouse_area(opaque(
-            center(
-                column![
-                    text("Add Server Connection"),
-                    add_server_url,
-                    row![
-                        submit_button,
-                        back_button(Message::AddServerUrlBackButtonPressed),
-                    ]
-                    .spacing(20)
-                ]
-                .height(Length::Fill)
-                .width(Length::Fill)
-            )
-            .style(container::rounded_box)
-            .padding(50.0)
-        )).on_press(Message::AddServerUrlBackButtonPressed))
-        .into()
+        let server_connections_group = center(
+            column![
+                text("Add Server Connection"),
+                add_server_url,
+                submit_button,    
+            ]
+            .spacing(20)
+        )
+        .padding(25);
+
+        let back_button = back_button(Message::AddServerUrlBackButtonPressed)
+            .align_x(Horizontal::Left)
+            .align_y(Vertical::Top)
+            .padding(25);
+
+        let overlay = stack![
+            server_connections_group,
+            back_button
+        ]
+        .into();
+
+        modal_overlay(overlay, Message::AddServerUrlBackButtonPressed).into()
     }
 }
