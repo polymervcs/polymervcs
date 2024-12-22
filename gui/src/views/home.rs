@@ -78,12 +78,16 @@ impl Home {
                 match self.create_workspace.update(msg) {
                     Some(event) => match event {
                         createworkspace::Event::Create{ repo_url, user_id, name, dir } => Some(Event::CreateWorkspace{ repo_url, user_id, name, dir }),
+                        createworkspace::Event::Back => {
+                            self.modal = None;
+                            None
+                        },
                     },
                     None => None,
                 }                
             },
             Message::CreateWorkspacePressed => {
-                //self.modal = Some(HomeModal::CreateWorkspace);
+                self.modal = Some(HomeModal::CreateWorkspace);
                 None
             },
             Message::ServerConnections(msg) => {
@@ -128,7 +132,7 @@ impl Home {
     
         let overlay = match &self.modal {
             Some(modal) => match modal {
-                HomeModal::CreateWorkspace => Some(self.create_workspace.view().map(Message::CreateWorkspace)),
+                HomeModal::CreateWorkspace => Some(self.create_workspace.view_modal().map(Message::CreateWorkspace)),
                 HomeModal::ServerConnections => Some(self.server_connections.view_modal().map(Message::ServerConnections)),
             },
             None => None,

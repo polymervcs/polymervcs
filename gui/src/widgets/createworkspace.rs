@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use common::db::user::UserId;
-use iced::{alignment::Vertical, widget::{button, column, row, text, text_input, Button}, Alignment, Element, Length};
+use iced::{alignment::Vertical, widget::{button, center, column, container, mouse_area, opaque, row, text, text_input, Button}, Alignment, Element, Length};
 use native_dialog::FileDialog;
 use url::Url;
 
@@ -10,11 +10,13 @@ pub enum Message {
     NameChange(String),
     PathButtonPressed,
     CreateButtonPressed,
+    BackButtonPressed,
 }
 
 #[derive(Debug, Clone)]
 pub enum Event {
     Create{ repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
+    Back,
 }
 
 #[derive(Debug, Clone)]
@@ -71,10 +73,11 @@ impl CreateWorkspace {
                     dir: self.dir.clone(),
                 })
             },
+            Message::BackButtonPressed => Some(Event::Back)
         }
     }
     
-    pub fn view(&self) -> Element<Message> {
+    pub fn view_modal(&self) -> Element<Message> {
         let repository_url_text = text(self.repo_url.as_ref().and_then(|url| Some(url.to_string())).unwrap_or_default());
         
         let name_input: Element<_> = text_input("Workspace Name", &self.name)
@@ -93,23 +96,33 @@ impl CreateWorkspace {
         let create_button: Button<_> = button(
             text("Create New Workspace").align_y(Vertical::Center),
         ).on_press_maybe(Some(Message::CreateButtonPressed));     
-    
-        column![
-            row![repository_url_text]
-                .align_y(Alignment::Center)
-                .padding(10),
-            row![path_text, path_button]
-                .align_y(Alignment::Center)
-                .padding(10),
-            row![name_input, create_button]
-                .align_y(Alignment::Center)
-                .padding(10) 
-        ]
-        .push_maybe(self.inner_view.as_ref().and_then(|inner_view| match inner_view {
-            CreateWorkspaceView::InProgress => Some(text("Creating Workspace").align_y(Vertical::Center)),
-            CreateWorkspaceView::Error(err) => Some(text(err).align_y(Vertical::Center)),
-            CreateWorkspaceView::Success => Some(text("Created Workspace Successfully").align_y(Vertical::Center)),
-        }))
+
+        let back_button: Button<_> = button(
+            text("Back").align_y(Vertical::Center),
+        ).on_press_maybe(Some(Message::BackButtonPressed));     
+
+        opaque(mouse_area(opaque(
+            center(
+                column![
+                    row![repository_url_text]
+                        .align_y(Alignment::Center)
+                        .padding(10),
+                    row![path_text, path_button]
+                        .align_y(Alignment::Center)
+                        .padding(10),
+                    row![name_input, create_button, back_button]
+                        .align_y(Alignment::Center)
+                        .padding(10) 
+                ]
+                .push_maybe(self.inner_view.as_ref().and_then(|inner_view| match inner_view {
+                    CreateWorkspaceView::InProgress => Some(text("Creating Workspace").align_y(Vertical::Center)),
+                    CreateWorkspaceView::Error(err) => Some(text(err).align_y(Vertical::Center)),
+                    CreateWorkspaceView::Success => Some(text("Created Workspace Successfully").align_y(Vertical::Center)),
+                }))
+            )
+            .style(container::rounded_box)
+            .padding(50.0)
+        )).on_press(Message::BackButtonPressed))
         .into()
     }
 }

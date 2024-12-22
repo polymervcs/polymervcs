@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use common::db::user::UserId;
-use iced::{alignment::Vertical, widget::{button, center, column, container, pick_list, row, text, text_input}, Element, Length};
+use iced::{alignment::Vertical, widget::{button, center, column, container, mouse_area, opaque, pick_list, row, text, text_input}, Element, Length};
 use url::Url;
 
 #[derive(Debug, Clone)]
@@ -95,19 +95,21 @@ impl ServerConnections {
         let back_button = button(text("Back"))
             .on_press(Message::AddServerUrlBack);
 
-        center(
-            column![
-                text("Add Server Connection"),
-                add_server_url,
-                row![
-                    submit_button,
-                    back_button,
+        opaque(mouse_area(opaque(
+            center(
+                column![
+                    text("Add Server Connection"),
+                    add_server_url,
+                    row![
+                        submit_button,
+                        back_button,
+                    ]
+                    .spacing(20)
                 ]
-                .spacing(20)
-            ]
-        )
-        .style(container::rounded_box)
-        .padding(50.0)
+            )
+            .style(container::rounded_box)
+            .padding(50.0)
+        )).on_press(Message::AddServerUrlBack))
         .into()
     }
 }
