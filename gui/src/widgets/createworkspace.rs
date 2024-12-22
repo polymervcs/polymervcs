@@ -1,7 +1,7 @@
-use std::path::PathBuf;
+use std::path::{PathBuf, MAIN_SEPARATOR};
 
 use common::db::user::UserId;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, row, stack, text, text_input, Button}, Alignment, Element, Length};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, row, stack, text, text_input, Button, Text}, Alignment, Element, Length, Padding};
 use iced_fonts::bootstrap;
 use url::Url;
 
@@ -24,11 +24,11 @@ pub enum Event {
 #[derive(Debug, Clone)]
 pub struct CreateWorkspace {
     pub user_id: UserId,
+    pub repo_url: Option<Url>,
     
     pub inner_view: Option<CreateWorkspaceView>,
-    pub repo_url: Option<Url>,
     pub name: String,
-    pub dir: PathBuf,
+    pub dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -39,14 +39,14 @@ pub enum CreateWorkspaceView {
 }
 
 impl CreateWorkspace {
-    pub fn new(user_id: UserId) -> Self {
+    pub fn new(repo_url: Option<Url>, user_id: UserId) -> Self {
         Self {
             user_id,
+            repo_url,
 
             inner_view: None,
-            repo_url: None,
             name: String::new(),
-            dir: PathBuf::new(),
+            dir: None,
         }
     }
 
@@ -56,8 +56,7 @@ impl CreateWorkspace {
                 self.dir = rfd::FileDialog::new()
                     .set_directory("~")
                     .set_title("Choose a Workspace directory")
-                    .pick_folder()
-                    .unwrap();
+                    .pick_folder();
                 None
             },
             Message::NameChange(name) => {
@@ -65,7 +64,7 @@ impl CreateWorkspace {
                 None
             },
             Message::CreateButtonPressed => {
-                let Some(repo_url) = self.repo_url.clone() else {
+                let (Some(repo_url), Some(dir)) = (self.repo_url.clone(), self.dir.clone()) else {
                     return None;
                 };
 
@@ -73,7 +72,7 @@ impl CreateWorkspace {
                     repo_url,
                     user_id: self.user_id.clone(),
                     name: self.name.clone(),
-                    dir: self.dir.clone(),
+                    dir,
                 })
             },
             Message::BackButtonPressed => Some(Event::Back)
@@ -81,14 +80,17 @@ impl CreateWorkspace {
     }
     
     pub fn view_modal_overlay(&self) -> Element<Message> {
-        let repository_url_text = text(self.repo_url.as_ref().and_then(|url| Some(url.to_string())).unwrap_or_default());
+        let repository_url_text = text(
+            format!("Repository: {}", self.repo_url.as_ref().and_then(|url| Some(url.to_string())).unwrap_or_default())
+        );
 
         let name_input: Element<_> = text_input("Workspace Name", &self.name)
             .on_input(|name| Message::NameChange(name))
             .into();
     
-        let path_text = text(self.dir.to_str().unwrap())
-            .width(Length::Fill);
+        let path_text = text(
+            self.dir.as_ref().and_then(|dir| Some(dir.to_str().unwrap())).unwrap_or_default()
+        ).width(Length::Fill);
     
         let path_button = button(
             row![
@@ -100,16 +102,30 @@ impl CreateWorkspace {
     
         let create_button: Button<_> = button(
             text("Create New Workspace").align_y(Vertical::Center),
-        ).on_press_maybe(Some(Message::CreateButtonPressed));     
+        ).on_press_maybe(self.repo_url.as_ref().and_then(|_| self.dir.as_ref().and_then(|_| Some(Message::CreateButtonPressed))));     
+
+        let final_path = self.dir.as_ref().and_then(|dir|
+            match self.name.is_empty() {
+                true => None,
+                false => Some(
+                    text(format!("Worspace Dir: {}{}{}", dir.to_str().unwrap(), MAIN_SEPARATOR, self.name))
+                        .width(Length::Fill)
+                ),
+            }
+        );
+
+        let create_button_group = final_path.and_then(|final_path| {
+            Some( row![final_path, create_button].align_y(Alignment::Center).padding(10))
+        });
 
         let create_workspace_group = center(
             column![
                 repository_url_text,
                 row![path_text, path_button]
                     .align_y(Alignment::Center),
-                row![name_input, create_button]
-                    .align_y(Alignment::Center), 
+                name_input, 
             ]
+            .push_maybe(create_button_group)
             .push_maybe(self.inner_view.as_ref().and_then(|inner_view| match inner_view {
                 CreateWorkspaceView::InProgress => Some(text("Creating Workspace").align_y(Vertical::Center)),
                 CreateWorkspaceView::Error(err) => Some(text(err).align_y(Vertical::Center)),

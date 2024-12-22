@@ -49,7 +49,7 @@ impl PVCSGUI {
         self.active_view = match config.singed_in_state {
             Some(signed_in) => match signed_in {
                 SignInState::SignedIn(user_id, selected) => {
-                    View::Home(Home::new(user_id, None, config.servers, selected))
+                    View::Home(Home::new( user_id, None, config.servers, selected))
                 },
                 SignInState::ActiveWorkspace(user_id, repo_url, dir) => View::Workspace(Workspace::new(&dir)),
             },

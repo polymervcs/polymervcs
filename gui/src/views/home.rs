@@ -60,7 +60,7 @@ impl Home {
             user_id,
             servers: servers.clone(),
             server_connections: ServerConnections::new(user_id, servers, selected.clone()),
-            create_workspace: CreateWorkspace::new(user_id),
+            create_workspace: CreateWorkspace::new(selected.clone(), user_id),
             
             modal,
             selected,
