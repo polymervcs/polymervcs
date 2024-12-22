@@ -6,7 +6,7 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
+use common::{auth::user, client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
 
 use iced::{font, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
@@ -112,6 +112,24 @@ impl PVCSGUI {
 
                 use views::home::Event;
                 match event {
+                    Event::SignOut => {
+                        let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        if let Some(signed_in_state) = config.singed_in_state {
+                            let user_id = match signed_in_state {
+                                SignInState::SignedIn(user_id, _) => user_id,
+                                SignInState::ActiveWorkspace(user_id, _, _) => user_id,
+                            };      
+                            
+                            config.servers.remove(&user_id);
+                            config.sessions.remove(&user_id);
+                        }
+
+                        
+                        config.singed_in_state = None;
+                        let _ = config.write(&LocalConfig::path());
+
+                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                    },
                     Event::OpenWorkspace { dir } => {
                         let Ok(workspace) = open_workspace(&dir) else { 
                             return Task::none();

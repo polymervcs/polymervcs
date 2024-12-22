@@ -1,13 +1,15 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use common::db::user::UserId;
-use iced::{widget::{button, center, column, stack, text}, Element};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, container, row, stack, text}, Element, Length, Padding};
+use iced_fonts::Bootstrap;
 use url::Url;
 
 use crate::widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    SignOutButtonPressed,
     OpenWorkspacePressed,
     CreateWorkspacePressed,
     
@@ -18,6 +20,7 @@ pub enum Message {
 
 #[derive(Debug, Clone)]
 pub enum Event {
+    SignOut,
     CreateWorkspace { repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
     OpenWorkspace { dir: PathBuf, },
 
@@ -66,6 +69,7 @@ impl Home {
 
     pub fn update(&mut self, msg: Message) -> Option<Event> {    
         match msg {
+            Message::SignOutButtonPressed => Some(Event::SignOut),
             Message::OpenWorkspacePressed => {
                 rfd::FileDialog::new()
                     .set_directory("~")
@@ -118,7 +122,16 @@ impl Home {
     }
 
     pub fn view(&self) -> Element<Message> {
-        let underlay = center(
+        let sign_out_button = container(
+            button(
+                row![
+                    text("Sign Out"),
+                    text(Bootstrap::DoorOpenFill.to_string()).font(iced_fonts::BOOTSTRAP_FONT),
+                ].spacing(5)
+            ).on_press(Message::SignOutButtonPressed),
+        );
+        
+        let home_group = center(
             column![
                 self.server_connections.view().map(Message::ServerConnections),
                 button(text("Open Workspace"))
@@ -126,8 +139,12 @@ impl Home {
                 button(text("Create Workspace"))
                     .on_press_maybe(self.selected.as_ref().and(Some(Message::CreateWorkspacePressed))),
             ]
-        )
-        .padding(20);
+        );
+        
+        let underlay = stack![
+            center(home_group).padding(20),
+            sign_out_button.align_x(Horizontal::Left).align_y(Vertical::Top).padding(20)
+        ];
     
         let overlay = match &self.modal {
             Some(modal) => match modal {

@@ -27,7 +27,7 @@ pub struct Signin {
 
 impl Signin {
     pub fn new() -> Self {
-        Self { secure_password: false, email: None, password: None }
+        Self { secure_password: true, email: None, password: None }
     }
 
     pub fn update(&mut self, msg: Message) -> Option<Event> {

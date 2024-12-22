@@ -1,9 +1,11 @@
 use std::path::PathBuf;
 
 use common::db::user::UserId;
-use iced::{alignment::Vertical, widget::{button, center, column, container, mouse_area, opaque, row, text, text_input, Button}, Alignment, Element, Length};
-use iced_fonts::bootstrap;
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, container, mouse_area, opaque, row, stack, text, text_input, Button}, Alignment, Element, Length};
+use iced_fonts::{bootstrap, Bootstrap};
 use url::Url;
+
+use super::backbutton::back_button;
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -80,7 +82,8 @@ impl CreateWorkspace {
     
     pub fn view_modal(&self) -> Element<Message> {
         let repository_url_text = text(self.repo_url.as_ref().and_then(|url| Some(url.to_string())).unwrap_or_default());
-        
+
+
         let name_input: Element<_> = text_input("Workspace Name", &self.name)
             .on_input(|name| Message::NameChange(name))
             .into();
@@ -92,7 +95,7 @@ impl CreateWorkspace {
             row![
                 text("Choose Workspace Directory").align_y(Vertical::Center),
                 text(bootstrap::Bootstrap::FoldertwoOpen.to_string()).align_y(Vertical::Center).font(iced_fonts::BOOTSTRAP_FONT),
-            ].spacing(10),
+            ].spacing(5),
         )
         .on_press(Message::PathButtonPressed);
     
@@ -100,33 +103,39 @@ impl CreateWorkspace {
             text("Create New Workspace").align_y(Vertical::Center),
         ).on_press_maybe(Some(Message::CreateButtonPressed));     
 
-        let back_button: Button<_> = button(
-            text(bootstrap::Bootstrap::XCircle.to_string()).align_y(Vertical::Center).font(iced_fonts::BOOTSTRAP_FONT),
-        ).on_press_maybe(Some(Message::BackButtonPressed));     
+        let create_workspace_group = center(
+            column![
+                row![repository_url_text]
+                    .align_y(Alignment::Center)
+                    .padding(10),
+                row![path_text, path_button]
+                    .align_y(Alignment::Center)
+                    .padding(10),
+                row![name_input, create_button]
+                    .align_y(Alignment::Center)
+                    .padding(10) 
+            ]
+                .push_maybe(self.inner_view.as_ref().and_then(|inner_view| match inner_view {
+                    CreateWorkspaceView::InProgress => Some(text("Creating Workspace").align_y(Vertical::Center)),
+                    CreateWorkspaceView::Error(err) => Some(text(err).align_y(Vertical::Center)),
+                    CreateWorkspaceView::Success => Some(text("Created Workspace Successfully").align_y(Vertical::Center)),
+                }))  
+        );
 
         opaque(
             mouse_area( // Used to click out of modal
                 center(opaque(
-                    column![
-                        row![repository_url_text]
-                            .align_y(Alignment::Center)
-                            .padding(10),
-                        row![path_text, path_button]
-                            .align_y(Alignment::Center)
-                            .padding(10),
-                        row![name_input, create_button, back_button]
-                            .align_y(Alignment::Center)
-                            .padding(10) 
+                    stack![
+                        create_workspace_group
+                            .style(container::rounded_box)
+                            .padding(50.0),
+                        back_button(Message::BackButtonPressed)
+                            .align_x(Horizontal::Left)
+                            .align_y(Vertical::Top)
+                            .padding(20),
                     ]
-                    .push_maybe(self.inner_view.as_ref().and_then(|inner_view| match inner_view {
-                        CreateWorkspaceView::InProgress => Some(text("Creating Workspace").align_y(Vertical::Center)),
-                        CreateWorkspaceView::Error(err) => Some(text(err).align_y(Vertical::Center)),
-                        CreateWorkspaceView::Success => Some(text("Created Workspace Successfully").align_y(Vertical::Center)),
-                    })))
-                )
-                .style(container::rounded_box)
-                .padding(50.0)
-            ).on_press(Message::BackButtonPressed))
-        .into()
+                ))
+            ).on_press(Message::BackButtonPressed)
+        ).into()
     }
 }

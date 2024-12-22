@@ -4,6 +4,8 @@ use common::db::user::UserId;
 use iced::{alignment::Vertical, widget::{button, center, column, container, mouse_area, opaque, pick_list, row, text, text_input}, Element, Length};
 use url::Url;
 
+use super::backbutton::back_button;
+
 #[derive(Debug, Clone)]
 pub enum Message {
     None,
@@ -13,7 +15,7 @@ pub enum Message {
 
     AddServerUrlChanged(String),
     AddServerUrlSubmit{ repo_url: Url },
-    AddServerUrlBack,
+    AddServerUrlBackButtonPressed,
 }
 
 #[derive(Debug, Clone)]
@@ -56,7 +58,7 @@ impl ServerConnections {
                 None
             },
             Message::AddServerUrlSubmit{ repo_url} => Some(Event::AddServerUrlSubmit{ repo_url, user_id: self.user_id }),
-            Message::AddServerUrlBack => Some(Event::AddServerUrlBack),
+            Message::AddServerUrlBackButtonPressed => Some(Event::AddServerUrlBack),
         }
     }
 
@@ -91,9 +93,6 @@ impl ServerConnections {
 
         let submit_button = button(text("Submit"))
             .on_press_maybe(Url::parse(&self.add_server_url).ok().and_then(|repo_url| Some(Message::AddServerUrlSubmit { repo_url })));
-        
-        let back_button = button(text("Back"))
-            .on_press(Message::AddServerUrlBack);
 
         opaque(mouse_area(opaque(
             center(
@@ -102,14 +101,16 @@ impl ServerConnections {
                     add_server_url,
                     row![
                         submit_button,
-                        back_button,
+                        back_button(Message::AddServerUrlBackButtonPressed),
                     ]
                     .spacing(20)
                 ]
+                .height(Length::Fill)
+                .width(Length::Fill)
             )
             .style(container::rounded_box)
             .padding(50.0)
-        )).on_press(Message::AddServerUrlBack))
+        )).on_press(Message::AddServerUrlBackButtonPressed))
         .into()
     }
 }
