@@ -7,7 +7,7 @@ edition = "2021"
 common = { path = "../common/" }
 
 iced = { version = "0.13.1", features = ["advanced", "debug", "lazy", "svg", "tokio"]}
-iced_fonts = { version = "0.1.0", features = ["bootstrap"]}
+iced_fonts = { version = "0.1.1", features = ["bootstrap"]}
 iced_aw = { version = "0.11.0", default-features = false, features = ["tabs"] }
 interprocess = { version = "2.2.2", features = ["tokio"]}
 notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue"] }

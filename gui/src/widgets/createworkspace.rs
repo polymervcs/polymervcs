@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use common::db::user::UserId;
 use iced::{alignment::Vertical, widget::{button, center, column, container, mouse_area, opaque, row, text, text_input, Button}, Alignment, Element, Length};
+use iced_fonts::bootstrap;
 use url::Url;
 
 #[derive(Debug, Clone)]
@@ -88,8 +89,10 @@ impl CreateWorkspace {
             .width(Length::Fill);
     
         let path_button = button(
-            text("Choose Workspace Directory")
-                .align_y(Vertical::Center),
+            row![
+                text("Choose Workspace Directory").align_y(Vertical::Center),
+                text(bootstrap::Bootstrap::FoldertwoOpen.to_string()).align_y(Vertical::Center).font(iced_fonts::BOOTSTRAP_FONT),
+            ].spacing(10),
         )
         .on_press(Message::PathButtonPressed);
     
@@ -98,7 +101,7 @@ impl CreateWorkspace {
         ).on_press_maybe(Some(Message::CreateButtonPressed));     
 
         let back_button: Button<_> = button(
-            text("Back").align_y(Vertical::Center),
+            text(bootstrap::Bootstrap::XCircle.to_string()).align_y(Vertical::Center).font(iced_fonts::BOOTSTRAP_FONT),
         ).on_press_maybe(Some(Message::BackButtonPressed));     
 
         opaque(
