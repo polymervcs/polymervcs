@@ -2,7 +2,6 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use common::db::user::UserId;
 use iced::{widget::{button, center, column, stack, text}, Element};
-use native_dialog::FileDialog;
 use url::Url;
 
 use crate::widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}};
@@ -68,10 +67,10 @@ impl Home {
     pub fn update(&mut self, msg: Message) -> Option<Event> {    
         match msg {
             Message::OpenWorkspacePressed => {
-                FileDialog::new()
-                    .set_location("~")
-                    .show_open_single_dir()
-                    .unwrap()
+                rfd::FileDialog::new()
+                    .set_directory("~")
+                    .set_title("Open a Workspace")
+                    .pick_folder()
                     .and_then(|dir| Some(Event::OpenWorkspace{ dir }))
             },
             Message::CreateWorkspace(msg) => {

@@ -10,9 +10,9 @@ iced = { version = "0.13.1", features = ["advanced", "debug", "lazy", "svg", "to
 iced_fonts = { version = "0.1.0", features = ["bootstrap"]}
 iced_aw = { version = "0.11.0", default-features = false, features = ["tabs"] }
 interprocess = { version = "2.2.2", features = ["tokio"]}
-native-dialog = { version = "0.7.0", features = ["windows_dpi_awareness", "windows_visual_styles"]}
 notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue"] }
 remoc = {version = "0.14.0", features = ["serde", "rch", "codec-bincode"]}
+rfd = { version = "0.15.1" }
 serde = { version = "1.0.215", features = ["derive"] }
 tokio = { version = "1.42.0", features = ["full"] }
 url = { version = "2.5.4", features = ["serde"]}

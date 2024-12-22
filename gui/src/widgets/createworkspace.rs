@@ -2,7 +2,6 @@ use std::path::PathBuf;
 
 use common::db::user::UserId;
 use iced::{alignment::Vertical, widget::{button, center, column, container, mouse_area, opaque, row, text, text_input, Button}, Alignment, Element, Length};
-use native_dialog::FileDialog;
 use url::Url;
 
 #[derive(Debug, Clone)]
@@ -51,10 +50,11 @@ impl CreateWorkspace {
     pub fn update(&mut self, msg: Message) -> Option<Event> {
         match msg {
             Message::PathButtonPressed => {
-                self.dir = FileDialog::new()
-                    .set_location("~")
-                    .show_open_single_dir()
-                    .unwrap().unwrap();
+                self.dir = rfd::FileDialog::new()
+                    .set_directory("~")
+                    .set_title("Choose a Workspace directory")
+                    .pick_folder()
+                    .unwrap();
                 None
             },
             Message::NameChange(name) => {
