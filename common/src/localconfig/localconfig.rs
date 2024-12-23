@@ -57,11 +57,25 @@ impl LocalConfig {
       Ok(())
    }
 
-   pub fn get_active_user(&self) -> Option<UserId>{
+   pub fn get_active_user_id(&self) -> Option<UserId> {
       self.singed_in_state.as_ref().and_then(|s| match s {
          SignInState::SignedIn(user_id, _) => Some(user_id.clone()),
          SignInState::ActiveWorkspace(user_id, _, _) => Some(user_id.clone()),
-       })
+      })
+   }
+
+   pub fn get_active_server(&self) -> Option<Url> {
+      self.singed_in_state.as_ref().and_then(|s| match s {
+         SignInState::SignedIn(_, repo_url) => repo_url.clone(),
+         SignInState::ActiveWorkspace(_, repo_dir, _) => Some(repo_dir.clone()),
+      })
+   }
+
+   pub fn get_active_workspace_dir(&self) -> Option<PathBuf> {
+      self.singed_in_state.as_ref().and_then(|s| match s {
+         SignInState::SignedIn(..) => None,
+         SignInState::ActiveWorkspace(.., dir) => Some(dir.clone()),
+      })
    }
 
    pub fn get_session_access_token(&self, user_id: &UserId) -> Result<String, PVCSError> {
@@ -72,7 +86,7 @@ impl LocalConfig {
    }
 
    pub fn get_active_session_access_token(&self) -> Result<String, PVCSError> {
-      let Some(user_id) = &self.get_active_user() else {
+      let Some(user_id) = &self.get_active_user_id() else {
          return Err(PVCSError::SessionError);
       };
       

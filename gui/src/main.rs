@@ -6,7 +6,7 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
+use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::{self, UserId}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
 
 use iced::{font, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
@@ -89,12 +89,11 @@ impl PVCSGUI {
 
                 match event {
                     views::workspace::Event::Close => {
-                        let Ok(workspace) = open_workspace(&workspace.dir) else { 
+                        let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        let Some(user_id) = config.get_active_user_id() else {
                             return Task::none();
                         };
-
-                        let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                        config.singed_in_state = Some(SignInState::SignedIn(workspace.user_id, Some(workspace.repository_url)));
+                        config.singed_in_state = Some(SignInState::SignedIn(user_id, config.get_active_server()));
                         let _ = config.write(&LocalConfig::path());
 
                         Task::done(PVCSGUIMessage::LocalConfigReload)
@@ -136,8 +135,12 @@ impl PVCSGUI {
                         };
 
                         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        let Some(user_id) = config.get_active_user_id() else {
+                            return Task::none();
+                        };
+                        
                         config.workspaces.insert(dir.clone());
-                        config.singed_in_state = Some(SignInState::ActiveWorkspace(home.user_id, workspace.repository_url, dir));
+                        config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id, workspace.repository_url, dir));
                         let _ = config.write(&LocalConfig::path());
 
                         Task::done(PVCSGUIMessage::LocalConfigReload)

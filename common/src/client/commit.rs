@@ -34,7 +34,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
     };
     
     let config = LocalConfig::read(&LocalConfig::path())?;
-    let Some(user_id) = config.get_active_user() else {
+    let Some(user_id) = config.get_active_user_id() else {
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 

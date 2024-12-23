@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{client::openworkspace::open_workspace, localconfig::localconfig::{LocalConfig, SignInState}, DATABASE_DIR, DB_PATH, ROOT_DIR};
+use common::{DATABASE_DIR, DB_PATH, ROOT_DIR};
 use iced::{alignment::Horizontal, widget::{button, column, scrollable::{self, RelativeOffset}, stack, text}, Element, Length};
 use iced_aw::{TabLabel, Tabs};
 
@@ -94,26 +94,13 @@ impl Workspace {
                     branches::Event::Refresh => todo!(),
                 }
             },
-            Message::Close => {
-                let Ok(workspace) = open_workspace(&self.dir) else {
-                    return None;
-                };
-
-                let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                config.singed_in_state = Some(SignInState::SignedIn(workspace.user_id, Some(workspace.repository_url)));
-                let _ = config.write(&LocalConfig::path());
-
-                Some(Event::Close)
-            },
+            Message::Close => Some(Event::Close),
         }
     }
 
     pub fn view(&self) -> Element<Message> {
         let home_container: Element<_> = column![
-            button(
-                text("Close Workspace").align_x(Horizontal::Center)
-            )
-            .on_press(Message::Close),
+            button(text("Close Workspace")).on_press(Message::Close),
         ]
         .width(Length::Fill)
         .height(Length::Fill)
