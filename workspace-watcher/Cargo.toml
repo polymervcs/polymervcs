@@ -9,13 +9,13 @@ edition = "2021"
 common = { path = "../common/" }
 
 atomic-take = "1.1.0"
-chrono = { version = "0.4.38", features = ["serde", "rkyv-validation", "rkyv-32"]}
+chrono = { version = "0.4.39", features = ["serde", "rkyv-validation", "rkyv-32"]}
 clap = { version = "4.5.23", features = ["derive"] }
 interprocess = { version = "2.2.2", features = ["tokio"]}
 notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue"] }
 remoc = {version = "0.14.0", features = ["serde", "rch", "codec-bincode"]}
-serde = { version = "1.0.215", features = ["derive"] }
+serde = { version = "1.0.216", features = ["derive"] }
 service-manager = "0.7.1"
-thiserror = "2.0.5"
+thiserror = "2.0.9"
 tokio = { version = "1.42.0", features = ["full"] }
 toml = "0.8.19"

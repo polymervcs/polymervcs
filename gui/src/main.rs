@@ -148,6 +148,7 @@ impl PVCSGUI {
                         let repo_url_save = repo_url.clone();
                         let user_id_save = user_id.clone();
                         let dir_save= dir.clone();
+                        let name_save= name.clone();
 
                         let create_workspace = Task::perform(async move {
                             let config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -159,7 +160,7 @@ impl PVCSGUI {
 
                         let local_config_update = Task::perform(async move {
                             let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                            config.workspaces.insert(dir_save.clone());
+                            config.workspaces.insert(dir_save.join(name_save));
                             config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id_save, repo_url_save, dir_save));
                             let _ = config.write(&LocalConfig::path());
                         }, |_| PVCSGUIMessage::LocalConfigReload);
