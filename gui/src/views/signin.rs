@@ -45,6 +45,7 @@ impl Signin {
                 None
             },
             Message::SigninButtonPressed { email, password } => {
+                self.secure_password = true;
                 Some(Event::Signin { email, password })
             },
         }
