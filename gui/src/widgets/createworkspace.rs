@@ -1,15 +1,18 @@
 use std::path::{PathBuf, MAIN_SEPARATOR};
 
 use common::db::user::UserId;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, row, stack, text, text_input, Button, Text}, Alignment, Element, Length, Padding};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, row, stack, text, text_input, Button}, Alignment, Element, Length};
 use iced_fonts::bootstrap;
 use url::Url;
+
+use crate::pvcsmessage::CreateWorkspaceMessage;
 
 use super::{backbutton::back_button, modaloverlay::modal_overlay};
 
 #[derive(Debug, Clone)]
 pub enum Message {
     NameChange(String),
+    CreateWorkspace(CreateWorkspaceMessage),
     PathButtonPressed,
     CreateButtonPressed,
     BackButtonPressed,
@@ -75,7 +78,20 @@ impl CreateWorkspace {
                     dir,
                 })
             },
-            Message::BackButtonPressed => Some(Event::Back)
+            Message::BackButtonPressed => Some(Event::Back),
+            Message::CreateWorkspace(create_workspace) => match create_workspace {
+                CreateWorkspaceMessage::InProgress => {
+                    self.inner_view = Some(CreateWorkspaceView::InProgress);
+                    None
+                },
+                CreateWorkspaceMessage::Result(result) => match result {
+                    Ok(_) => None,
+                    Err(err) => {
+                        self.inner_view = Some(CreateWorkspaceView::Error(err.to_string()));
+                        None
+                    },
+                },
+            },
         }
     }
     

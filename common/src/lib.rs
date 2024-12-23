@@ -59,14 +59,9 @@ pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     Ok(db)
 }
 
-pub fn new_workspace<'a>(workspace_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
-    let Some(parent) = workspace_path.parent() else {
-        return Err(PVCSError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, format!("Cannot create directory at {:?}", &workspace_path))));
-    };
-
-    fs::create_dir_all(parent)?;
+pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
     let builder = Builder::new();
-    let workspace_db = match builder.create(&WORKSPACE_MODELS, workspace_path) {
+    let workspace_db = match builder.create(&WORKSPACE_MODELS, workspace_db_path) {
         Ok(db) => db,
         Err(err) => return Err(PVCSError::DBError(err)),
     };

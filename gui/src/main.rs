@@ -6,11 +6,11 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{auth::user, client::{createworkspace::{create_workspace, CreateWorkspaceArgs}, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
+use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
 
 use iced::{font, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
-use pvcsmessage::PVCSGUIMessage;
+use pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
 
 fn main() -> iced::Result {
@@ -143,23 +143,38 @@ impl PVCSGUI {
                         Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::CreateWorkspace { repo_url, user_id, name, dir } => {
-                        Task::perform(async move {
+                        let set_in_progress = Task::done(PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::InProgress));
+
+                        let repo_url_save = repo_url.clone();
+                        let user_id_save = user_id.clone();
+                        let dir_save= dir.clone();
+
+                        let create_workspace = Task::perform(async move {
                             let config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                            if let Err(err) = create_workspace(&config, CreateWorkspaceArgs { repo_url, user_id, dir: dir.clone(), name },).await {
-                                eprintln!("{:?}", err);
-                                return;
+                            match config.get_active_session_access_token() {
+                                Ok(token) => create_workspace(&token, &repo_url, &user_id, &name, &dir,).await,
+                                Err(err) => Err(err),
                             }
+                        }, |result| PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Result(result.map_err(|err| Arc::new(err)))));
+
+                        let local_config_update = Task::perform(async move {
+                            let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                            config.workspaces.insert(dir_save.clone());
+                            config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id_save, repo_url_save, dir_save));
                             let _ = config.write(&LocalConfig::path());
-                        }, |_| PVCSGUIMessage::LocalConfigReload)
+                        }, |_| PVCSGUIMessage::LocalConfigReload);
+
+                        set_in_progress.chain(create_workspace.chain(local_config_update))
+                        
                     },
                     Event::AddServer{ repo_url, user_id } => {
-                        let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
                         
-                        let mut servers = local_config.servers.remove(&user_id).unwrap_or_default();
+                        let mut servers = config.servers.remove(&user_id).unwrap_or_default();
                         servers.insert(repo_url.clone());
-                        local_config.servers.insert(user_id, servers.clone());
-                        local_config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
-                        let _ = local_config.write(&LocalConfig::path());
+                        config.servers.insert(user_id, servers.clone());
+                        config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
+                        let _ = config.write(&LocalConfig::path());
                         Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
                     Event::RemoveServer { repo_url, user_id } => {
@@ -208,6 +223,9 @@ impl PVCSGUI {
                     },
                 }
             }
+            PVCSGUIMessage::CreateWorkspace(msg) => {
+                Task::done(PVCSGUIMessage::Home(views::home::Message::CreateWorkspace(widgets::createworkspace::Message::CreateWorkspace(msg))))
+            },
         }   
     }
 

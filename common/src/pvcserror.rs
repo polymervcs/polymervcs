@@ -17,6 +17,8 @@ pub enum PVCSError {
     CommitError(String),
     #[error("Command Error")]
     CommandError(String),
+    #[error("Create Workspace Error")]
+    CreateWorkspace(String),
     #[error("Find Error")]
     FindError(String),
     #[error("Lock Error")]

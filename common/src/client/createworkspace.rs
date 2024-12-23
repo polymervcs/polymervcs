@@ -4,46 +4,39 @@ use native_db::{Builder, Database};
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId, MODELS}, localconfig::localconfig::LocalConfig, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId, MODELS}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
 
-#[derive(Debug, Clone)]
-pub struct CreateWorkspaceArgs {
-    pub repo_url: Url,
-    pub user_id: UserId,
-    pub name: String,
-    pub dir: PathBuf,
-}
-
-pub async fn create_workspace(local_config: &LocalConfig, args: CreateWorkspaceArgs) -> Result<(), PVCSError> {
-    let root_dir = &args.dir.join(&args.name).join(ROOT_DIR);
-    let db_path =  &root_dir.join(DATABASE_DIR).join(DB_PATH);
-    let workspace_path = &root_dir.join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
-    let blobs_dir = &root_dir.join(BLOBS_DIR);
+pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
+    let workspace_dir = dir.join(name);
+    let pvcs_dir = &workspace_dir.join(ROOT_DIR);
+    let db_dir = &pvcs_dir.join(DATABASE_DIR);
+    let db_path =  &db_dir.join(DB_PATH);
+    let workspace_db_path = &db_dir.join(WORKSPACE_DB_PATH);
+    let blobs_dir = &pvcs_dir.join(BLOBS_DIR);
 
     if db_path.try_exists()? {
-        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
+        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
     }
 
-    if workspace_path.try_exists()? {
-        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", &args.name)));
+    if workspace_db_path.try_exists()? {
+        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
     }
-
-    let token = local_config.get_session_access_token(&args.user_id)?;
 
     println!("Downloading...");
     let db_snapshot = reqwest::Client::new()
-        .get(args.repo_url.join("create-workspace")?)
-        .bearer_auth(&token)
+        .get(repo_url.join("create-workspace")?)
+        .bearer_auth(session_token)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
         .bytes().await?;
+    println!("Download Complete");
 
-    tokio::fs::create_dir_all(&db_path.parent().unwrap()).await?;
-    tokio::fs::write(&db_path, db_snapshot).await?;
+    tokio::fs::create_dir_all(db_dir).await?;
+    tokio::fs::write(db_path, db_snapshot).await?;
 
     let db = Builder::new().open(&MODELS, db_path)?;
-    download_blobs(&args.repo_url, &token, &db, &blobs_dir).await?;
-    new_workspace(&workspace_path, &args.user_id, &args.repo_url)?;
+    download_blobs(repo_url, session_token, &db, blobs_dir).await?;
+    new_workspace(workspace_db_path, user_id, repo_url)?;
 
     Ok(())
 }

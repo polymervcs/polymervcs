@@ -1,3 +1,6 @@
+use std::sync::Arc;
+
+use common::pvcserror::PVCSError;
 use iced::font;
 
 use crate::{ipc, views::{home, signin, workspace}};
@@ -9,7 +12,15 @@ pub enum PVCSGUIMessage {
     IconFontLoaded(Result<(), font::Error>),
     IPCEvent(ipc::IPCEvent),
     
+    CreateWorkspace(CreateWorkspaceMessage),
+
     Home(home::Message),
     Signin(signin::Message),
     Workspace(workspace::Message),
+}
+
+#[derive(Debug, Clone)]
+pub enum CreateWorkspaceMessage {
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>)
 }
