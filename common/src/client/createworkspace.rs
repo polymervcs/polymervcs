@@ -4,11 +4,11 @@ use native_db::{Builder, Database};
 use tokio::task::JoinSet;
 use url::Url;
 
-use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId, MODELS}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId, MODELS}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let workspace_dir = dir.join(name);
-    let pvcs_dir = &workspace_dir.join(ROOT_DIR);
+    let pvcs_dir = &workspace_dir.join(PVCS_ROOT_DIR);
     let db_dir = &pvcs_dir.join(DATABASE_DIR);
     let db_path =  &db_dir.join(DB_PATH);
     let workspace_db_path = &db_dir.join(WORKSPACE_DB_PATH);

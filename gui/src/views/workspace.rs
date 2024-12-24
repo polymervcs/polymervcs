@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use common::{DATABASE_DIR, DB_PATH, ROOT_DIR};
-use iced::{alignment::Horizontal, widget::{button, column, scrollable::{self, RelativeOffset}, stack, text}, Element, Length};
+use common::{DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR};
+use iced::{widget::{button, column, scrollable::{self, RelativeOffset}, stack, text}, Element, Length};
 use iced_aw::{TabLabel, Tabs};
 
-use crate::widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}};
+use crate::{pvcsmessage::WorkspaceRefreshMessage, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -13,12 +13,14 @@ pub enum Message {
     CloseTab,
     PendingChanges(pendingchanges::Message),
     Branches(branches::Message),
+    WorkspaceRefresh(WorkspaceRefreshMessage),
     Close,
 }
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    Close
+    Refresh,
+    Close,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -53,7 +55,7 @@ impl Workspace {
                 comment: "".to_owned(),
             },
             branches: Branches {
-                db_path: last_opened_workspace.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
+                db_path: last_opened_workspace.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
                 branches: vec![],
                 scrollable_id: scrollable::Id::unique(),
                 scroll_pos: RelativeOffset::START,
@@ -75,14 +77,13 @@ impl Workspace {
                 None
             },
             Message::PendingChanges(msg) => {
-                use pendingchanges::Event;
                 let Some(event) = self.pending_changes.update(msg) else {
                     return None
                 };
 
                 match event {
-                    Event::Refresh => None,
-                    Event::Commit => None,
+                    pendingchanges::Event::Refresh => return Some(Event::Refresh),
+                    pendingchanges::Event::Commit => None,
                 }
             },
             Message::Branches(msg) => {
@@ -95,6 +96,9 @@ impl Workspace {
                 }
             },
             Message::Close => Some(Event::Close),
+            Message::WorkspaceRefresh(msg) => {
+                None
+            },
         }
     }
 

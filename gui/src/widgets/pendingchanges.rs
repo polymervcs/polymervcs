@@ -37,9 +37,8 @@ impl PendingChanges {
         let commit_button = button(text("Commit").align_y(Vertical::Center))
             .on_press(Message::Commit);
 
-        let comment_input: Element<_> = text_input("Comment", &self.comment)
-            .on_input(|name| Message::CommentChanged(name))
-            .into();
+        let comment_input = text_input("Comment", &self.comment)
+            .on_input(|name| Message::CommentChanged(name));
         
         column![
             row![

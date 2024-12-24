@@ -16,7 +16,7 @@ use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
 use crate::pvcserror::PVCSError;
 
-pub const ROOT_DIR: &str = ".pvcs/";
+pub const PVCS_ROOT_DIR: &str = ".pvcs/";
 pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const AUTH_DB_PATH: &str = "auth.db";

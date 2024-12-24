@@ -6,11 +6,11 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::{self, UserId}, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}};
+use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
 use iced::{font, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
-use pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage};
+use pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, WorkspaceRefreshMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
 
 fn main() -> iced::Result {
@@ -79,15 +79,34 @@ impl PVCSGUI {
                 }
             },
             PVCSGUIMessage::Workspace(msg) => {
-                let View::Workspace(workspace) = &mut self.active_view else {
+                let View::Workspace(workspace_view) = &mut self.active_view else {
                     return Task::none();
                 };
 
-                let Some(event) = workspace.update(msg) else {
+                let Some(event) = workspace_view.update(msg) else {
                     return Task::none();
                 };
 
                 match event {
+                    views::workspace::Event::Refresh => {
+                        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                        let Ok(session_token) = config.get_active_session_access_token() else {
+                            return Task::none();
+                        }; 
+
+                        let db_path = workspace_view.dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
+                        let workspace_db_path = workspace_view.dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
+                        let blobs_dir = workspace_view.dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR);
+
+                        let set_in_progress = Task::done(PVCSGUIMessage::WorkspaceRefresh(WorkspaceRefreshMessage::InProgress));
+
+                        let refresh_pending = Task::perform(async move {
+                            refresh_pending(&session_token, &db_path, &workspace_db_path, &blobs_dir).await
+                        }, |result| PVCSGUIMessage::WorkspaceRefresh(WorkspaceRefreshMessage::Result((result.map_err(|err| Arc::new(err))))));
+
+
+                        set_in_progress.chain(refresh_pending)
+                    }, 
                     views::workspace::Event::Close => {
                         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
                         let Some(user_id) = config.get_active_user_id() else {
@@ -169,7 +188,6 @@ impl PVCSGUI {
                         }, |_| PVCSGUIMessage::LocalConfigReload);
 
                         set_in_progress.chain(create_workspace.chain(local_config_update))
-                        
                     },
                     Event::AddServer{ repo_url, user_id } => {
                         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -227,9 +245,8 @@ impl PVCSGUI {
                     },
                 }
             }
-            PVCSGUIMessage::CreateWorkspace(msg) => {
-                Task::done(PVCSGUIMessage::Home(views::home::Message::CreateWorkspace(widgets::createworkspace::Message::CreateWorkspace(msg))))
-            },
+            PVCSGUIMessage::CreateWorkspace(msg) => Task::done(PVCSGUIMessage::Home(views::home::Message::CreateWorkspace(msg))),
+            PVCSGUIMessage::WorkspaceRefresh(msg) => Task::done(PVCSGUIMessage::Workspace(views::workspace::Message::WorkspaceRefresh(msg))),
         }   
     }
 

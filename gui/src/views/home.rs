@@ -5,7 +5,7 @@ use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, c
 use iced_fonts::Bootstrap;
 use url::Url;
 
-use crate::widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}};
+use crate::{pvcsmessage::CreateWorkspaceMessage, widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -13,8 +13,10 @@ pub enum Message {
     OpenWorkspacePressed,
     CreateWorkspacePressed,
     
-    CreateWorkspace(createworkspace::Message),
-    ServerConnections(serverconnections::Message),
+    CreateWorkspace(CreateWorkspaceMessage),
+    CreateWorkspaceModal(createworkspace::Message),
+    
+    ServerConnectionsModal(serverconnections::Message),
 }
 
 
@@ -78,22 +80,14 @@ impl Home {
                     .and_then(|dir| Some(Event::OpenWorkspace{ dir }))
             },
             Message::CreateWorkspace(msg) => {
-                match self.create_workspace.update(msg) {
-                    Some(event) => match event {
-                        createworkspace::Event::Create{ repo_url, user_id, name, dir } => Some(Event::CreateWorkspace{ repo_url, user_id, name, dir }),
-                        createworkspace::Event::Back => {
-                            self.modal = None;
-                            None
-                        },
-                    },
-                    None => None,
-                }                
+                let _ = self.create_workspace.update(createworkspace::Message::CreateWorkspace(msg));
+                None
             },
             Message::CreateWorkspacePressed => {
                 self.modal = Some(HomeModal::CreateWorkspace);
                 None
             },
-            Message::ServerConnections(msg) => {
+            Message::ServerConnectionsModal(msg) => {
                 match self.server_connections.update(msg) {
                     Some(event) => match event {
                         serverconnections::Event::Selected{ repo_url }=> {
@@ -118,6 +112,18 @@ impl Home {
                     None => None,
                 }
             },
+            Message::CreateWorkspaceModal(msg) => {
+                match self.create_workspace.update(msg) {
+                    Some(event) => match event {
+                        createworkspace::Event::Create{ repo_url, user_id, name, dir } => Some(Event::CreateWorkspace{ repo_url, user_id, name, dir }),
+                        createworkspace::Event::Back => {
+                            self.modal = None;
+                            None
+                        },
+                    },
+                    None => None,
+                }    
+            },
         }
     }
 
@@ -133,7 +139,7 @@ impl Home {
         
         let home_group = center(
             column![
-                self.server_connections.view().map(Message::ServerConnections),
+                self.server_connections.view().map(Message::ServerConnectionsModal),
                 button(text("Open Workspace"))
                     .on_press_maybe(self.selected.as_ref().and(Some(Message::OpenWorkspacePressed))),
                 button(text("Create Workspace"))
@@ -148,8 +154,8 @@ impl Home {
     
         let overlay = match &self.modal {
             Some(modal) => match modal {
-                HomeModal::CreateWorkspace => Some(self.create_workspace.view_modal_overlay().map(Message::CreateWorkspace)),
-                HomeModal::ServerConnections => Some(self.server_connections.view_modal_overlay().map(Message::ServerConnections)),
+                HomeModal::CreateWorkspace => Some(self.create_workspace.view_modal_overlay().map(Message::CreateWorkspaceModal)),
+                HomeModal::ServerConnections => Some(self.server_connections.view_modal_overlay().map(Message::ServerConnectionsModal)),
             },
             None => None,
         };

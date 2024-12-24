@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -21,9 +21,9 @@ async fn main() -> Result<(), PVCSError> {
 
 async fn run_command(command: &Command) -> Result<(), PVCSError> {
     let current_dir = env::current_dir()?;
-    let db_path = current_dir.join(ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
-    let workspace_path = current_dir.join(ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
-    let blobs_dir = current_dir.join(ROOT_DIR).join(BLOBS_DIR);
+    let db_path = current_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
+    let workspace_path = current_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
+    let blobs_dir = current_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR);
     
     let local_config = LocalConfig::read(&LocalConfig::path())?;
 
@@ -77,14 +77,24 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             merge_resolve(&current_dir, &db_path, &workspace_path, &blobs_dir).await
         }
         Command::RefreshPending => { 
-            refresh_pending(&local_config, &db_path, &workspace_path, &blobs_dir).await
+            refresh_pending(&local_config.get_active_session_access_token()?, &db_path, &workspace_path, &blobs_dir).await
         },
         Command::Signin{ email, password } => {
             let _ = signin(email, password).await?;
             Ok(())
         },
         Command::Status => { 
-            status(&local_config, &db_path, &workspace_path, &blobs_dir).await
+            let files = status(&local_config, &db_path, &workspace_path, &blobs_dir).await?;
+
+            if files.len() > 0 {
+                for file in files {
+                    println!("\t{}", file);
+                }
+            } else {
+                println!("\nNo changes detected");
+            }
+
+            Ok(())            
         },
         Command::Switch { branch_name } => {             
             switch(&local_config, branch_name, &db_path, &workspace_path, &blobs_dir).await

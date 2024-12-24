@@ -17,10 +17,18 @@ pub enum PVCSGUIMessage {
     Home(home::Message),
     Signin(signin::Message),
     Workspace(workspace::Message),
+
+    WorkspaceRefresh(WorkspaceRefreshMessage),
 }
 
 #[derive(Debug, Clone)]
 pub enum CreateWorkspaceMessage {
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>)
+}
+
+#[derive(Debug, Clone)]
+pub enum WorkspaceRefreshMessage {
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
 }
