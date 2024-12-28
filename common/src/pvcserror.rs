@@ -59,7 +59,7 @@ pub enum PVCSError {
     #[error(transparent)]
     MultipartError(#[from] MultipartError),
     #[error(transparent)]
-    URLParseError(#[from] url::ParseError)
+    URLParseError(#[from] url::ParseError),
 }
 
 impl IntoResponse for PVCSError {

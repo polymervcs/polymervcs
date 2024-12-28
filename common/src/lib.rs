@@ -3,7 +3,6 @@ pub mod pvcserror;
 pub mod auth;
 pub mod client;
 pub mod db;
-pub mod ipc;
 pub mod localconfig;
 pub mod workspace;
 

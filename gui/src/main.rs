@@ -1,4 +1,3 @@
-mod ipc;
 mod pvcsmessage;
 
 mod views;
@@ -6,16 +5,15 @@ mod widgets;
 
 use std::sync::Arc;
 
-use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, ipc::WorkspaceWatcherIPCSender, localconfig::localconfig::{LocalConfig, SignInState}, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
-use iced::{font, Element, Subscription, Task};
+use iced::{font, Element, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, WorkspaceRefreshMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
 
 fn main() -> iced::Result {
     iced::application(PVCSGUI::title, PVCSGUI::update, PVCSGUI::view)
-        .subscription(PVCSGUI::subscription)
         .run_with(PVCSGUI::new)
 }
 
@@ -28,21 +26,18 @@ pub enum View {
 
 #[derive(Debug)]
 struct PVCSGUI {
-    ipc_tx: Option<Arc<WorkspaceWatcherIPCSender>>,
     active_view: View,
 }
 
 impl PVCSGUI {
     fn new() -> (Self, Task<PVCSGUIMessage>) {
-        let mut new = Self{ ipc_tx: None, active_view: View::Signin(Signin::new()) };
+        let mut new = Self{ active_view: View::Signin(Signin::new()) };
         new.init();
 
         (new, font::load(BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),)
     } 
 
-    fn init(&mut self) {
-        self.ipc_tx = None;
-        
+    fn init(&mut self) {        
         let config = LocalConfig::read(&LocalConfig::path()).unwrap();
 
         use common::localconfig::localconfig::SignInState;
@@ -66,18 +61,6 @@ impl PVCSGUI {
                 Task::none()
             },
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),
-            PVCSGUIMessage::IPCEvent(evt) => {
-                match evt {
-                    ipc::IPCEvent::Connected(ipc_tx) => {
-                        self.ipc_tx = Some(ipc_tx);
-                        Task::none()
-                    },
-                    ipc::IPCEvent::WorkspaceUpdated => {
-                        println!("Workspace updated");
-                        Task::none()
-                    },
-                }
-            },
             PVCSGUIMessage::Workspace(msg) => {
                 let View::Workspace(workspace_view) = &mut self.active_view else {
                     return Task::none();
@@ -117,7 +100,7 @@ impl PVCSGUI {
 
                         Task::done(PVCSGUIMessage::LocalConfigReload)
                     },
-                }
+                } 
             },
             PVCSGUIMessage::Home(msg) => {
                 let View::Home(home) = &mut self.active_view else {
@@ -248,10 +231,6 @@ impl PVCSGUI {
             PVCSGUIMessage::CreateWorkspace(msg) => Task::done(PVCSGUIMessage::Home(views::home::Message::CreateWorkspace(msg))),
             PVCSGUIMessage::WorkspaceRefresh(msg) => Task::done(PVCSGUIMessage::Workspace(views::workspace::Message::WorkspaceRefresh(msg))),
         }   
-    }
-
-    fn subscription(&self) -> Subscription<PVCSGUIMessage> {
-        Subscription::run(ipc::subscription).map(PVCSGUIMessage::IPCEvent)
     }
 
     fn view(&self) -> Element<PVCSGUIMessage> {
