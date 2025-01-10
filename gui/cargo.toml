@@ -9,9 +9,8 @@ common = { path = "../common/" }
 iced = { version = "0.13.1", features = ["advanced", "debug", "lazy", "svg", "tokio"]}
 iced_fonts = { version = "0.1.1", features = ["bootstrap"]}
 iced_aw = { version = "0.11.0", default-features = false, features = ["tabs"] }
-notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue"] }
+notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue", "serde"] }
 rfd = { version = "0.15.1" }
 serde = { version = "1.0.216", features = ["derive"] }
 thiserror = "2.0.9"
-tokio = { version = "1.42.0", features = ["full"] }
 url = { version = "2.5.4", features = ["serde"]}

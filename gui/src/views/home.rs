@@ -49,7 +49,7 @@ pub struct Home {
 }
 
 impl Home {
-    pub fn new(user_id: UserId, last_workspace: Option<PathBuf>, servers: HashMap<UserId, HashSet<Url>>, selected: Option<Url>,) -> Self {
+    pub fn new(user_id: UserId, _last_workspace: Option<PathBuf>, servers: HashMap<UserId, HashSet<Url>>, selected: Option<Url>,) -> Self {
         let servers = servers.get(&user_id).cloned().unwrap_or_default(); 
         let modal = None;
         // let modal = if selected.is_some() {

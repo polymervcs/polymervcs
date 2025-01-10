@@ -1,0 +1,86 @@
+use std::{path::PathBuf, sync::Arc};
+
+use common::localconfig::localconfig::LocalConfig;
+use iced::{futures::{channel::mpsc::{self, Sender}, SinkExt, Stream, StreamExt}, stream::channel};
+use notify::{Config, ReadDirectoryChangesWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+
+#[derive(Debug, Clone)]
+pub enum ConfigEvent {
+    NotifyError(Arc<notify::Error>),
+    Updated,
+}
+
+#[derive(Debug, Clone)]
+pub enum WorkspaceEvent {
+    Init(Sender<Option<PathBuf>>),
+    NotifyError(Arc<notify::Error>),
+    File(PathBuf),
+}
+
+pub fn watch_local_config() -> impl Stream<Item = ConfigEvent> {
+    channel(4, move |mut output| async move {
+        let (mut notify_tx, mut notify_rx) = mpsc::channel(4);
+        let mut config_watcher = RecommendedWatcher::new(
+            move |res| { iced::futures::executor::block_on( async {
+                    let _ = notify_tx.send(res).await;
+                })
+            }, Config::default()
+        ).unwrap();
+        let _ = config_watcher.watch(&LocalConfig::path(), RecursiveMode::NonRecursive);
+
+        loop { match notify_rx.select_next_some().await {
+            Ok(_) => {
+                let _ = output.send(ConfigEvent::Updated).await;
+            },
+            Err(err) =>{
+                let _ = output.send(ConfigEvent::NotifyError(err.into())).await;
+            },
+        }}
+    })
+}
+
+pub fn watch_workspace() -> impl Stream<Item = WorkspaceEvent> {
+    channel(128, move |mut output| async move {
+        let mut state: Option<(PathBuf, ReadDirectoryChangesWatcher)> = None;
+
+        let (tx, mut rx) = mpsc::channel(4);
+        let _ = output.send(WorkspaceEvent::Init(tx)).await;      
+
+        fn init(output: &Sender<WorkspaceEvent>, dir: PathBuf) -> (PathBuf, ReadDirectoryChangesWatcher) {
+            let mut notify_output = output.clone();
+            let mut workspace_watcher = RecommendedWatcher::new(
+                move |res: Result<notify::Event, notify::Error>| { iced::futures::executor::block_on( async {
+                    match res {
+                        Ok(e) => for path in e.paths {
+                            let _ = notify_output.send(WorkspaceEvent::File(path)).await;
+                        },
+                        Err(err) => {
+                            let _ = notify_output.send(WorkspaceEvent::NotifyError(err.into())).await;
+                        },
+                    }})
+                }, Config::default()
+            ).unwrap();
+
+            let _ = workspace_watcher.watch(&dir, RecursiveMode::Recursive);
+
+            (dir, workspace_watcher)
+        }
+
+        loop { match state {
+            Some(_) => match rx.select_next_some().await {
+                Some(new_dir) => {
+                    state = Some(init(&output, new_dir));
+                },
+                None => {
+                    state = None;
+                },
+            },
+            None => match rx.select_next_some().await {
+                Some(dir) => {
+                    state = Some(init(&output, dir));
+                },
+                None => continue,
+            },
+        }}        
+    })
+}

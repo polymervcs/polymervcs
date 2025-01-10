@@ -2,19 +2,26 @@ mod pvcsmessage;
 
 mod views;
 mod widgets;
+mod watcher;
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
-use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
-use iced::{font, Element, Task};
+use iced::{font, futures::channel::mpsc::Sender, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, WorkspaceRefreshMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
+use watcher::{ConfigEvent, WorkspaceEvent};
 
-fn main() -> iced::Result {
+fn main() -> Result<(), PVCSError> {
+    LocalConfig::ensure_exists(&LocalConfig::path())?;
+
     iced::application(PVCSGUI::title, PVCSGUI::update, PVCSGUI::view)
-        .run_with(PVCSGUI::new)
+        .subscription(PVCSGUI::subscription)
+        .run_with(PVCSGUI::new)?;
+
+    Ok(())
 }
 
 #[derive(Debug, Clone)]
@@ -27,11 +34,12 @@ pub enum View {
 #[derive(Debug)]
 struct PVCSGUI {
     active_view: View,
+    workspace_watcher: Option<Sender<Option<PathBuf>>>,
 }
 
 impl PVCSGUI {
     fn new() -> (Self, Task<PVCSGUIMessage>) {
-        let mut new = Self{ active_view: View::Signin(Signin::new()) };
+        let mut new = Self{ active_view: View::Signin(Signin::new()), workspace_watcher: None };
         new.init();
 
         (new, font::load(BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),)
@@ -41,14 +49,27 @@ impl PVCSGUI {
         let config = LocalConfig::read(&LocalConfig::path()).unwrap();
 
         use common::localconfig::localconfig::SignInState;
+        
         self.active_view = match config.singed_in_state {
-            Some(signed_in) => match signed_in {
+            Some(ref signed_in) => match signed_in {
                 SignInState::SignedIn(user_id, selected) => {
-                    View::Home(Home::new( user_id, None, config.servers, selected))
+                    View::Home(Home::new( user_id.clone(), None, config.servers.clone(), selected.clone()))
                 },
-                SignInState::ActiveWorkspace(user_id, repo_url, dir) => View::Workspace(Workspace::new(&dir)),
+                SignInState::ActiveWorkspace(_, _, dir) => {
+                    View::Workspace(Workspace::new(&dir))
+                },
             },
             None => View::Signin(Signin::new()) 
+        };
+
+        if let Some(ref mut workspace_watcher) = self.workspace_watcher {
+            let dir = if let Some(SignInState::ActiveWorkspace(_, _, ref dir)) = config.singed_in_state {
+                Some(dir.clone())
+            } else {
+                None
+            };
+
+            let _ = workspace_watcher.try_send(dir);
         }
     }
 
@@ -56,9 +77,30 @@ impl PVCSGUI {
 
     fn update(&mut self, msg: PVCSGUIMessage) -> Task<PVCSGUIMessage> {
         match msg {
-            PVCSGUIMessage::LocalConfigReload => {
-                self.init();
-                Task::none()
+            PVCSGUIMessage::None => Task::none(),
+            PVCSGUIMessage::ConfigEvent(msg) => match msg {
+                ConfigEvent::NotifyError(err) => {
+                    eprintln!("{}", err.to_string());
+                    Task::none()
+                },
+                ConfigEvent::Updated => {
+                    self.init();
+                    Task::none()
+                },
+            },
+            PVCSGUIMessage::WorkspaceEvent(msg) => match msg {
+                WorkspaceEvent::Init(sender) => {
+                    self.workspace_watcher = Some(sender);
+                    Task::none()
+                },
+                WorkspaceEvent::NotifyError(err) => {
+                    eprintln!("{}", err.to_string());
+                    Task::none()
+                },
+                WorkspaceEvent::File(_path_buf) => {
+                    // TODO - Update workspace DB
+                    Task::none()
+                },
             },
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),
             PVCSGUIMessage::Workspace(msg) => {
@@ -85,7 +127,7 @@ impl PVCSGUI {
 
                         let refresh_pending = Task::perform(async move {
                             refresh_pending(&session_token, &db_path, &workspace_db_path, &blobs_dir).await
-                        }, |result| PVCSGUIMessage::WorkspaceRefresh(WorkspaceRefreshMessage::Result((result.map_err(|err| Arc::new(err))))));
+                        }, |result| PVCSGUIMessage::WorkspaceRefresh(WorkspaceRefreshMessage::Result(result.map_err(|err| Arc::new(err)))));
 
 
                         set_in_progress.chain(refresh_pending)
@@ -98,7 +140,7 @@ impl PVCSGUI {
                         config.singed_in_state = Some(SignInState::SignedIn(user_id, config.get_active_server()));
                         let _ = config.write(&LocalConfig::path());
 
-                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                        Task::none()
                     },
                 } 
             },
@@ -129,7 +171,7 @@ impl PVCSGUI {
                         config.singed_in_state = None;
                         let _ = config.write(&LocalConfig::path());
 
-                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                        Task::none()
                     },
                     Event::OpenWorkspace { dir } => {
                         let Ok(workspace) = open_workspace(&dir) else { 
@@ -145,7 +187,7 @@ impl PVCSGUI {
                         config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id, workspace.repository_url, dir));
                         let _ = config.write(&LocalConfig::path());
 
-                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                        Task::none()
                     },
                     Event::CreateWorkspace { repo_url, user_id, name, dir } => {
                         let set_in_progress = Task::done(PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::InProgress));
@@ -168,7 +210,7 @@ impl PVCSGUI {
                             config.workspaces.insert(dir_save.join(name_save));
                             config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id_save, repo_url_save, dir_save));
                             let _ = config.write(&LocalConfig::path());
-                        }, |_| PVCSGUIMessage::LocalConfigReload);
+                        }, |_| PVCSGUIMessage::None);
 
                         set_in_progress.chain(create_workspace.chain(local_config_update))
                     },
@@ -180,7 +222,7 @@ impl PVCSGUI {
                         config.servers.insert(user_id, servers.clone());
                         config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
                         let _ = config.write(&LocalConfig::path());
-                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                        Task::none()
                     },
                     Event::RemoveServer { repo_url, user_id } => {
                         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -189,13 +231,13 @@ impl PVCSGUI {
                         }
                         local_config.singed_in_state = Some(SignInState::SignedIn(user_id, None));
                         let _ = local_config.write(&LocalConfig::path());
-                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                        Task::none()
                     },
                     Event::ServerSelected { repo_url, user_id } => {
                         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
                         local_config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
                         let _ = local_config.write(&LocalConfig::path());
-                        Task::done(PVCSGUIMessage::LocalConfigReload)
+                        Task::none()
                     }
                 }
             },
@@ -224,7 +266,7 @@ impl PVCSGUI {
                                     local_config.singed_in_state = None;
                                 },
                             }                            
-                        }, |_| PVCSGUIMessage::LocalConfigReload)
+                        }, |_| PVCSGUIMessage::None)
                     },
                 }
             }
@@ -239,5 +281,12 @@ impl PVCSGUI {
             View::Workspace(workspace) => workspace.view().map(PVCSGUIMessage::Workspace),
             View::Signin(signin) => signin.view().map(PVCSGUIMessage::Signin),
         }
+    }
+
+    fn subscription(&self) -> Subscription<PVCSGUIMessage> {
+        Subscription::batch(vec![
+            Subscription::run(watcher::watch_local_config).map(PVCSGUIMessage::ConfigEvent),
+            Subscription::run(watcher::watch_workspace).map(PVCSGUIMessage::WorkspaceEvent),
+        ])        
     }
 }

@@ -96,7 +96,8 @@ impl Workspace {
                 }
             },
             Message::Close => Some(Event::Close),
-            Message::WorkspaceRefresh(msg) => {
+            Message::WorkspaceRefresh(_msg) => {
+                // TODO: Update workspace DB                
                 None
             },
         }

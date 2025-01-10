@@ -44,8 +44,9 @@ pub enum PVCSError {
     
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
-    #[error("Notify Error")]
-    NotifyError(#[from] notify::Error),
+    #[error("Iced GUI Error")]
+    GUIError(#[from] iced::Error),
+
     #[error("DB Error")]
     DBError(#[from] native_db::db_type::Error),
     #[error("Bincode Error")]
