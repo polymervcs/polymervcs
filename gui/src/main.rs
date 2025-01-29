@@ -6,11 +6,11 @@ mod watcher;
 
 use std::{path::PathBuf, sync::Arc};
 
-use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::{query::getbranches::get_branches, user::UserId}, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
-use iced::{font, futures::channel::mpsc::Sender, Element, Subscription, Task};
+use iced::{font, futures::{channel::mpsc::Sender, task}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
-use pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, WorkspaceRefreshMessage};
+use pvcsmessage::{CreateWorkspaceMessage, DbQuery, DbResult, PVCSGUIMessage, WorkspaceRefreshMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
 use watcher::{ConfigEvent, WorkspaceEvent};
 
@@ -39,28 +39,43 @@ struct PVCSGUI {
 
 impl PVCSGUI {
     fn new() -> (Self, Task<PVCSGUIMessage>) {
-        let mut new = Self{ active_view: View::Signin(Signin::new()), workspace_watcher: None };
-        new.init();
+        let mut new = Self{
+            active_view: View::Signin(Signin::new()),
+            workspace_watcher: None, 
+        };
 
-        (new, font::load(BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),)
+        let tasks = Task::batch(vec![
+            font::load(BOOTSTRAP_FONT_BYTES).map(PVCSGUIMessage::IconFontLoaded),
+            new.init()
+        ]);
+
+        (new, tasks)
     } 
 
-    fn init(&mut self) {        
+    fn init(&mut self) -> Task<PVCSGUIMessage> {        
         let config = LocalConfig::read(&LocalConfig::path()).unwrap();
 
         use common::localconfig::localconfig::SignInState;
         
-        self.active_view = match config.singed_in_state {
+        let (active_view, tasks) = match config.singed_in_state {
             Some(ref signed_in) => match signed_in {
                 SignInState::SignedIn(user_id, selected) => {
-                    View::Home(Home::new( user_id.clone(), None, config.servers.clone(), selected.clone()))
+                    (
+                        View::Home(Home::new( user_id.clone(), None, config.servers.clone(), selected.clone())),
+                        Task::none(),
+                    )
                 },
                 SignInState::ActiveWorkspace(_, _, dir) => {
-                    View::Workspace(Workspace::new(&dir))
+                    let (workspace, workspace_tasks) = Workspace::new(&dir);
+                    (
+                        View::Workspace(workspace),
+                        workspace_tasks
+                    )
                 },
             },
-            None => View::Signin(Signin::new()) 
+            None => (View::Signin(Signin::new()), Task::none()) 
         };
+        self.active_view = active_view;
 
         if let Some(ref mut workspace_watcher) = self.workspace_watcher {
             let dir = if let Some(SignInState::ActiveWorkspace(_, _, ref dir)) = config.singed_in_state {
@@ -71,6 +86,8 @@ impl PVCSGUI {
 
             let _ = workspace_watcher.try_send(dir);
         }
+
+        tasks
     }
 
     fn title(&self) -> String { "VCGUI".to_owned() }
@@ -84,8 +101,7 @@ impl PVCSGUI {
                     Task::none()
                 },
                 ConfigEvent::Updated => {
-                    self.init();
-                    Task::none()
+                    self.init()
                 },
             },
             PVCSGUIMessage::WorkspaceEvent(msg) => match msg {
@@ -100,6 +116,24 @@ impl PVCSGUI {
                 WorkspaceEvent::File(_path_buf) => {
                     // TODO - Update workspace DB
                     Task::none()
+                },
+            },
+            PVCSGUIMessage::DbQuery(msg) => match msg {
+                DbQuery::GetBraches(db_path) => {
+                    let set_in_progress = Task::done(PVCSGUIMessage::DbResult(DbResult::InProgress));
+                    
+                    let get_branches = Task::perform(async move {
+                        get_branches(&db_path).await
+                    }, |result| PVCSGUIMessage::DbResult(DbResult::GetBraches(result.map_err(|err| Arc::new(err)))));
+
+                    set_in_progress.chain(get_branches)
+                },
+            },
+            PVCSGUIMessage::DbResult(msg) => match msg {
+                DbResult::InProgress => Task::none(),
+                DbResult::GetBraches(result) => match result {
+                    Ok(branches) => Task::done(PVCSGUIMessage::Workspace(views::workspace::Message::SetBranches(branches))),
+                    Err(_) => todo!(),
                 },
             },
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),

@@ -1,6 +1,6 @@
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
-use common::pvcserror::PVCSError;
+use common::{db::branch::Branch, pvcserror::PVCSError};
 use iced::font;
 
 use crate::{views::{home, signin, workspace}, watcher::{ConfigEvent, WorkspaceEvent}};
@@ -13,6 +13,9 @@ pub enum PVCSGUIMessage {
     WorkspaceEvent(WorkspaceEvent),
     IconFontLoaded(Result<(), font::Error>),
     
+    DbQuery(DbQuery),
+    DbResult(DbResult),
+
     CreateWorkspace(CreateWorkspaceMessage),
 
     Home(home::Message),
@@ -32,4 +35,16 @@ pub enum CreateWorkspaceMessage {
 pub enum WorkspaceRefreshMessage {
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
+}
+
+#[derive(Debug, Clone)]
+pub enum DbQuery {
+    GetBraches(PathBuf),
+}
+
+#[derive(Debug, Clone)]
+pub enum DbResult {
+    InProgress,
+
+    GetBraches(Result<Vec<Branch>, Arc<PVCSError>>)
 }

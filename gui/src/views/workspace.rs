@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use common::{DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR};
-use iced::{widget::{button, column, scrollable::{self, RelativeOffset}, stack, text}, Element, Length};
+use common::db::branch::Branch;
+use iced::{widget::{button, column, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
 
-use crate::{pvcsmessage::WorkspaceRefreshMessage, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
+use crate::{pvcsmessage::{PVCSGUIMessage, WorkspaceRefreshMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -14,6 +14,7 @@ pub enum Message {
     PendingChanges(pendingchanges::Message),
     Branches(branches::Message),
     WorkspaceRefresh(WorkspaceRefreshMessage),
+    SetBranches(Vec<Branch>),
     Close,
 }
 
@@ -46,21 +47,23 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new(last_opened_workspace: &PathBuf) -> Self {
-        Self {
-            dir: last_opened_workspace.clone(),
-            active_tab: WorkspaceTabId::PendingChanges,
-            modal: None,
-            pending_changes: PendingChanges {
-                comment: "".to_owned(),
+    pub fn new(last_opened_workspace: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
+        let (branches, branches_tasks) = Branches::new(last_opened_workspace);
+        
+        (
+            Self {
+                dir: last_opened_workspace.clone(),
+                active_tab: WorkspaceTabId::PendingChanges,
+                modal: None,
+                pending_changes: PendingChanges {
+                    comment: "".to_owned(),
+                },
+                branches, 
             },
-            branches: Branches {
-                db_path: last_opened_workspace.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH),
-                branches: vec![],
-                scrollable_id: scrollable::Id::unique(),
-                scroll_pos: RelativeOffset::START,
-            }
-        }
+            Task::batch(vec![
+                branches_tasks
+            ])
+        )
     }
 
     pub fn update(&mut self, msg: Message) -> Option<Event> {        
@@ -98,6 +101,10 @@ impl Workspace {
             Message::Close => Some(Event::Close),
             Message::WorkspaceRefresh(_msg) => {
                 // TODO: Update workspace DB                
+                None
+            },
+            Message::SetBranches(branches) => {
+                let _ = self.branches.update(branches::Message::SetBranches(branches));
                 None
             },
         }

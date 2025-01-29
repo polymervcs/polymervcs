@@ -14,6 +14,7 @@ pub mod wrapper;
 pub mod manytomany;
 pub mod onetomany;
 pub mod op;
+pub mod query;
 
 use std::path::PathBuf;
 
