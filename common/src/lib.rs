@@ -34,30 +34,31 @@ pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     };
 
     println!("Initializing database");
+    {
+        fs::create_dir_all(parent)?;    
+        let db = match builder.create(&MODELS, db_path) {
+            Ok(db) => db,
+            Err(err) => return Err(PVCSError::DBError(err)),
+        };
 
-    fs::create_dir_all(parent)?;    
-    let db = match builder.create(&MODELS, db_path) {
-        Ok(db) => db,
-        Err(err) => return Err(PVCSError::DBError(err)),
-    };
-
-    let now = DateTime(chrono::Utc::now());
-    let rw = db.rw_transaction()?;
-    rw.insert(Repository {
-        repository_id: RepositoryId::default(),
-        name: "Repository".to_owned(),
-        creation_time: now.clone(),
-        blob_size: BlobSize { min: 128, average: 512, max: 2048 },
-        last_updated_time: now.clone(),
-    })?;
-    rw.insert(Branch {
-        branch_id: BranchId::new(&now),
-        name: "main".to_owned(),
-        creation_time: now,
-    })?;
-    rw.commit()?;
-
-    Ok(db)
+        let now = DateTime(chrono::Utc::now());
+        let rw = db.rw_transaction()?;
+        rw.insert(Repository {
+            repository_id: RepositoryId::default(),
+            name: "Repository".to_owned(),
+            creation_time: now.clone(),
+            blob_size: BlobSize { min: 128, average: 512, max: 2048 },
+            last_updated_time: now.clone(),
+        })?;
+        rw.insert(Branch {
+            branch_id: BranchId::new(&now),
+            name: "main".to_owned(),
+            creation_time: now,
+        })?;
+        rw.commit()?;
+    }
+    
+    Ok(builder.open(&MODELS, db_path)?)
 }
 
 pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
