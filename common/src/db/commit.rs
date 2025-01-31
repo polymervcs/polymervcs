@@ -26,7 +26,7 @@ impl ToKey for CommitId {
     }
 
     fn key_names() -> Vec<String> {
-        vec!["Uuid".to_string()]
+        vec!["CommitId".to_string()]
     }
 }
 
@@ -36,7 +36,7 @@ impl ToKey for &CommitId {
     }
 
     fn key_names() -> Vec<String> {
-        vec!["Uuid".to_string()]
+        vec!["CommitId".to_string()]
     }
 }
 

@@ -29,7 +29,7 @@ impl ToKey for WorkspaceId {
     }
 
     fn key_names() -> Vec<String> {
-        vec!["uuid".to_string()]
+        vec!["WorkspaceId".to_string()]
     }
 }
 

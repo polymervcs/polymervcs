@@ -41,7 +41,7 @@ impl ToKey for &BranchId {
     }
 
     fn key_names() -> Vec<String> {
-        vec!["Uuid".to_string()]
+        vec!["BranchId".to_string()]
     }
 }
 

@@ -21,7 +21,7 @@ impl ToKey for WorkingAncestriesId {
     }
 
     fn key_names() -> Vec<String> {
-        vec!["uuid".to_string()]
+        vec!["WorkingAncestriesId".to_string()]
     }
 }
 

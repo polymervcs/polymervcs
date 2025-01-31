@@ -38,7 +38,7 @@ impl ToKey for &FileId {
     }
 
     fn key_names() -> Vec<String> {
-        vec!["uuid".to_string()]
+        vec!["FileId".to_string()]
     }
 }
 

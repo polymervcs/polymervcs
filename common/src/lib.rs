@@ -33,6 +33,8 @@ pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
         return Err(PVCSError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, format!("Cannot create directory at {:?}", &db_path))));
     };
 
+    println!("Initializing database");
+
     fs::create_dir_all(parent)?;    
     let db = match builder.create(&MODELS, db_path) {
         Ok(db) => db,
@@ -49,7 +51,7 @@ pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
         last_updated_time: now.clone(),
     })?;
     rw.insert(Branch {
-        branch_id: BranchId::default(),
+        branch_id: BranchId::new(&now),
         name: "main".to_owned(),
         creation_time: now,
     })?;
