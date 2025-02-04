@@ -6,7 +6,7 @@ mod watcher;
 
 use std::{path::PathBuf, sync::Arc};
 
-use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::{query::getbranches::get_branches, user::UserId}, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{createworkspace::create_workspace, signin}, db::{query::getbranches::get_branches, user::UserId}, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
 use iced::{font, futures::channel::mpsc::Sender, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
@@ -211,7 +211,7 @@ impl PVCSGUI {
                         Task::none()
                     },
                     Event::OpenWorkspace { dir } => {
-                        let Ok(workspace) = open_workspace(&dir) else { 
+                        let Ok((_, workspace)) = open_workspace(&dir) else { 
                             return Task::none();
                         };
 

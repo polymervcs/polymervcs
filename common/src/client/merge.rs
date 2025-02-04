@@ -2,18 +2,14 @@ use std::path::PathBuf;
 
 use native_db::Builder;
 
-use crate::{db::{self, op::get_latest_commit, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{self, op::get_latest_commit, MODELS}, localconfig::localconfig::LocalConfig, open_workspace, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}}};
 
 pub async fn merge(local_config: &LocalConfig, from_branch_name: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
-    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;
+    let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
     let workspace_r = workspace_db.r_transaction()?;
 
     if workspace_r.scan().primary::<WorkingAncestries>()?.all()?.count() > 1 {
         return Err(PVCSError::MergeError("Workspace appears to have pending changes".to_owned()));
-    };
-
-    let Some(workspace) = workspace_r.get().primary::<Workspace>(WorkspaceId::default())? else {
-        return Err(PVCSError::MergeError("Active workspace does not exist".to_owned()));
     };
 
     if workspace.active_merge.is_some() {

@@ -2,14 +2,10 @@ use std::path::PathBuf;
 
 use native_db::Builder;
 
-use crate::{db::{commit::Commit, op::print_commit, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{commit::Commit, op::print_commit, MODELS}, localconfig::localconfig::LocalConfig, open_workspace, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::should_update_db}};
 
 pub async fn find_commits<'a>(local_config: &LocalConfig, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Vec<String>, PVCSError> {
-    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
-    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
-        return Err(PVCSError::SwitchError("Active workspace does not exist".to_owned()));
-    };
-
+    let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
 
     if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
