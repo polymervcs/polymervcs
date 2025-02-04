@@ -3,7 +3,7 @@ use std::{collections::HashSet, env, ffi::OsStr, fs, path::PathBuf};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, Builder};
 
-use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent}, open_db, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, MODELS}, pvcserror::PVCSError, workspace::{manytomany::workingancestries::{WorkingAncestries, WorkingAncestriesId, WorkingAncestriesKey}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
 
 use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
@@ -16,7 +16,7 @@ pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspac
     let db = if should_update_db(&workspace.repository_url, &session_token, &workspace_db, &db_path).await? {
         download_db(&workspace.repository_url, &session_token, &db_path, &blobs_dir).await?
     } else {
-        open_db(&db_path)?
+        Builder::new().open(&MODELS, db_path)?
     };
     
     let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {

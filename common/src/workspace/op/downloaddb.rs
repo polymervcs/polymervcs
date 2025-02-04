@@ -7,7 +7,7 @@ use crate::{client::createworkspace::download_blobs, db::MODELS, pvcserror::PVCS
 
 pub async fn download_db<'a>(server_url: &Url, bearer_token: &String, db_path: &'a PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
     let db_snapshot = reqwest::Client::new()
-        .get(server_url.join("create-workspace")?)
+        .get(server_url.join("db")?)
         .send()
         .await?
         .error_for_status()?

@@ -23,48 +23,10 @@ pub const AUTH_DB_PATH: &str = "auth.db";
 pub const DATABASE_DIR: &str = "dbs/";
 pub const BLOBS_DIR: &str = "blobs/";
 
-pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    let builder = Builder::new();
-    if let Ok(db) = builder.open(&MODELS, db_path) {
-        return Ok(db)
-    };
-
-    let Some(parent) = db_path.parent() else {
-        return Err(PVCSError::IOError(io::Error::new(io::ErrorKind::PermissionDenied, format!("Cannot create directory at {:?}", &db_path))));
-    };
-
-    println!("Initializing database");
-    {
-        fs::create_dir_all(parent)?;    
-        let db = match builder.create(&MODELS, db_path) {
-            Ok(db) => db,
-            Err(err) => return Err(PVCSError::DBError(err)),
-        };
-
-        let now = DateTime(chrono::Utc::now());
-        let rw = db.rw_transaction()?;
-        rw.insert(Repository {
-            repository_id: RepositoryId::default(),
-            name: "Repository".to_owned(),
-            creation_time: now.clone(),
-            blob_size: BlobSize { min: 128, average: 512, max: 2048 },
-            last_updated_time: now.clone(),
-        })?;
-        rw.insert(Branch {
-            branch_id: BranchId::new(&now),
-            name: "main".to_owned(),
-            creation_time: now,
-        })?;
-        rw.commit()?;
-    }
-    
-    Ok(builder.open(&MODELS, db_path)?)
-}
-
 pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
     let builder = Builder::new();
     let workspace_db = match builder.create(&WORKSPACE_MODELS, workspace_db_path) {
-        Ok(db) => db,
+        Ok(workspace_db) => workspace_db,
         Err(err) => return Err(PVCSError::DBError(err)),
     };
 
@@ -83,4 +45,13 @@ pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, reposito
     rw.commit()?;
 
     Ok(workspace_db)
+}
+
+pub fn open_workspace<'a>(workspace_db_path: &PathBuf) -> Result<(Database<'a>, Workspace), PVCSError>{
+    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
+    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
+        return Err(PVCSError::SwitchError("Active workspace does not exist".to_owned()));
+    };
+
+    Ok((workspace_db, workspace))    
 }

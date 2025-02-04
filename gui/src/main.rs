@@ -8,7 +8,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use common::{client::{createworkspace::create_workspace, openworkspace::open_workspace, signin}, db::{query::getbranches::get_branches, user::UserId}, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
-use iced::{font, futures::{channel::mpsc::Sender, task}, Element, Subscription, Task};
+use iced::{font, futures::channel::mpsc::Sender, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{CreateWorkspaceMessage, DbQuery, DbResult, PVCSGUIMessage, WorkspaceRefreshMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
@@ -133,7 +133,10 @@ impl PVCSGUI {
                 DbResult::InProgress => Task::none(),
                 DbResult::GetBraches(result) => match result {
                     Ok(branches) => Task::done(PVCSGUIMessage::Workspace(views::workspace::Message::SetBranches(branches))),
-                    Err(_) => todo!(),
+                    Err(err) => {
+                        eprintln!("{}", err.to_string());
+                        Task::none()
+                    },
                 },
             },
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),

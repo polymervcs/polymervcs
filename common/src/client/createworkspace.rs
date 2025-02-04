@@ -1,7 +1,8 @@
 use std::{collections::HashSet, path::PathBuf};
 
+use futures_util::StreamExt;
 use native_db::{Builder, Database};
-use tokio::task::JoinSet;
+use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
 use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId, MODELS}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
@@ -22,17 +23,22 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
     }
 
-    println!("Downloading...");
-    let db_snapshot = reqwest::Client::new()
-        .get(repo_url.join("create-workspace")?)
+    println!("Downloading Db");
+    tokio::fs::create_dir_all(db_dir).await?;
+    let mut db_file = File::create(db_path).await?;
+    let mut db_stream = reqwest::Client::new()
+        .get(repo_url.join("db")?)
         .bearer_auth(session_token)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
-        .bytes().await?;
-    println!("Download Complete");
-
-    tokio::fs::create_dir_all(db_dir).await?;
-    tokio::fs::write(db_path, db_snapshot).await?;
+        .bytes_stream();
+        
+    while let Some(chunk_result) = db_stream.next().await {
+        let chunk = chunk_result?;
+        db_file.write_all(&chunk).await?;
+    }
+    db_file.flush().await?;
+    println!("Download Db Complete");    
 
     let db = Builder::new().open(&MODELS, db_path)?;
     download_blobs(repo_url, session_token, &db, blobs_dir).await?;
