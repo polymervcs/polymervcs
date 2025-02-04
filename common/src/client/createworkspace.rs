@@ -40,8 +40,8 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     db_file.flush().await?;
     println!("Download Db Complete");    
 
-    let db = Builder::new().open(&MODELS, db_path)?;
-    download_blobs(repo_url, session_token, &db, blobs_dir).await?;
+    //let db = Builder::new().open(&MODELS, db_path)?;
+    //download_blobs(repo_url, session_token, &db, blobs_dir).await?;
     new_workspace(workspace_db_path, user_id, repo_url)?;
 
     Ok(())

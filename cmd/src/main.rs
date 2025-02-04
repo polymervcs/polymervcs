@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::{find_branches, find_branches_names}, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::{op::get_full_branch_name, user::UserId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 use find::FindCommands;
 
 #[tokio::main]
@@ -47,8 +47,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
-                let branches = find_branches(&local_config, &db_path, &workspace_path, &blobs_dir).await?;
-                for branch_name in branches {
+                for branch_name in find_branches_names(&db_path).await? {
                     println!("\t{}", branch_name);
                 }
                 Ok(())

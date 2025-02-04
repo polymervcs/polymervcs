@@ -6,9 +6,9 @@ mod watcher;
 
 use std::{path::PathBuf, sync::Arc};
 
-use common::{client::{createworkspace::create_workspace, signin}, db::{query::getbranches::get_branches, user::UserId}, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{client::{createworkspace::create_workspace, findbranches::find_branches, signin}, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
-use iced::{font, futures::channel::mpsc::Sender, Element, Subscription, Task};
+use iced::{font, futures::{channel::mpsc::{channel, Sender}, SinkExt}, stream::try_channel, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{CreateWorkspaceMessage, DbQuery, DbResult, PVCSGUIMessage, WorkspaceRefreshMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
@@ -120,13 +120,19 @@ impl PVCSGUI {
             },
             PVCSGUIMessage::DbQuery(msg) => match msg {
                 DbQuery::GetBraches(db_path) => {
-                    let set_in_progress = Task::done(PVCSGUIMessage::DbResult(DbResult::InProgress));
-                    
-                    let get_branches = Task::perform(async move {
-                        get_branches(&db_path).await
-                    }, |result| PVCSGUIMessage::DbResult(DbResult::GetBraches(result.map_err(|err| Arc::new(err)))));
-
-                    set_in_progress.chain(get_branches)
+                    Task::stream(try_channel(1, move |mut output| async move {
+                        let _ = output.send(DbResult::InProgress).await;
+                        
+                        let res = DbResult::GetBraches(
+                            find_branches(&db_path).await
+                            .map_err(|err| Arc::new(err)));
+                        
+                        let _ = output.send(res).await;
+                        Ok(())
+                    })).map(|res: Result<DbResult, Arc<PVCSError>>| match res {
+                        Ok(res) => PVCSGUIMessage::DbResult(res),
+                        Err(err) => PVCSGUIMessage::DbResult(DbResult::GetBraches(Err(err))),
+                    })
                 },
             },
             PVCSGUIMessage::DbResult(msg) => match msg {
@@ -231,8 +237,7 @@ impl PVCSGUI {
 
                         let repo_url_save = repo_url.clone();
                         let user_id_save = user_id.clone();
-                        let dir_save= dir.clone();
-                        let name_save= name.clone();
+                        let workspace_dir = dir.join(name.clone());
 
                         let create_workspace = Task::perform(async move {
                             let config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -244,8 +249,8 @@ impl PVCSGUI {
 
                         let local_config_update = Task::perform(async move {
                             let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                            config.workspaces.insert(dir_save.join(name_save));
-                            config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id_save, repo_url_save, dir_save));
+                            config.workspaces.insert(workspace_dir.clone());
+                            config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id_save, repo_url_save, workspace_dir));
                             let _ = config.write(&LocalConfig::path());
                         }, |_| PVCSGUIMessage::None);
 

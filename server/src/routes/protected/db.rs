@@ -19,11 +19,9 @@ async fn get_db(
     TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, PVCSError> {
-    let _ = user(bearer.token()).await?;
-    let db = &state.db.0;
-
+    //let _ = user(bearer.token()).await?;
     let temp_file = TempDir::new().unwrap().into_path().join("db");
-    let _ = db.snapshot(&MODELS, &temp_file);
+    let _ = &state.db.0.snapshot(&MODELS, &temp_file);
 
     Ok(FileStream::<ReaderStream<File>>::from_path(temp_file)
         .await

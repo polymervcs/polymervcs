@@ -47,7 +47,7 @@ pub enum PVCSError {
     #[error("Iced GUI Error")]
     GUIError(#[from] iced::Error),
 
-    #[error("DB Error")]
+    #[error(transparent)]
     DBError(#[from] native_db::db_type::Error),
     #[error("Bincode Error")]
     BincodeError(#[from] Box<bincode::ErrorKind>),

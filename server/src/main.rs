@@ -82,5 +82,5 @@ fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     })?;
     rw.commit()?;
     
-    Ok(builder.open(&MODELS, db_path)?)
+    Ok(db)
 }

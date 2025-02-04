@@ -5,7 +5,7 @@ use native_db::{transaction::RTransaction, Builder, Database};
 use tokio::fs::{create_dir_all, remove_dir_all, write};
 use uuid::Uuid;
 
-use crate::{db::{file::{FileEntry, FileId}, get_committed, to_bytes, MODELS}, localconfig::localconfig::LocalConfig, open_workspace, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
+use crate::{db::{file::{FileEntry, FileId}, get_committed, to_bytes, MODELS}, localconfig::localconfig::LocalConfig, open_workspace, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 
 pub async fn merge_resolve(working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let (workspace_db, workspace) = open_workspace(workspace_db_path)?;

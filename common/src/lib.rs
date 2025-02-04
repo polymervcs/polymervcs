@@ -6,9 +6,9 @@ pub mod db;
 pub mod localconfig;
 pub mod workspace;
 
-use std::{fs, io, path::PathBuf};
+use std::path::PathBuf;
 
-use db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, file::FileId, repository::{Repository, RepositoryId}, user::UserId, MODELS};
+use db::{branch::BranchId, datetime::DateTime, file::FileId, user::UserId};
 use native_db::{Builder, Database};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
