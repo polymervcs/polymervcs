@@ -8,7 +8,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use common::{client::{createworkspace::create_workspace, findbranches::find_branches, signin}, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace, pvcserror::PVCSError, workspace::op::refreshpending::refresh_pending, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
 
-use iced::{font, futures::{channel::mpsc::{channel, Sender}, SinkExt}, stream::try_channel, Element, Subscription, Task};
+use iced::{font, futures::{channel::mpsc::Sender, SinkExt}, stream::try_channel, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{CreateWorkspaceMessage, DbQuery, DbResult, PVCSGUIMessage, WorkspaceRefreshMessage};
 use views::{home::Home, signin::Signin, workspace::Workspace};
@@ -121,15 +121,13 @@ impl PVCSGUI {
             PVCSGUIMessage::DbQuery(msg) => match msg {
                 DbQuery::GetBraches(db_path) => {
                     Task::stream(try_channel(1, move |mut output| async move {
-                        let _ = output.send(DbResult::InProgress).await;
-                        
-                        let res = DbResult::GetBraches(
+                        let _ = output.send(DbResult::InProgress).await;                        
+                        let _ = output.send(DbResult::GetBraches(
                             find_branches(&db_path).await
-                            .map_err(|err| Arc::new(err)));
-                        
-                        let _ = output.send(res).await;
+                            .map_err(|err| Arc::new(err)))
+                        ).await;
                         Ok(())
-                    })).map(|res: Result<DbResult, Arc<PVCSError>>| match res {
+                    })).map(|res| match res {
                         Ok(res) => PVCSGUIMessage::DbResult(res),
                         Err(err) => PVCSGUIMessage::DbResult(DbResult::GetBraches(Err(err))),
                     })
@@ -157,23 +155,26 @@ impl PVCSGUI {
 
                 match event {
                     views::workspace::Event::Refresh => {
-                        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                        let Ok(session_token) = config.get_active_session_access_token() else {
-                            return Task::none();
-                        }; 
+                        let workspace_view_dir = workspace_view.dir.clone();
+                        Task::stream(try_channel(1, move |mut output| async move {
+                            let _ = output.send(WorkspaceRefreshMessage::InProgress).await;
 
-                        let db_path = workspace_view.dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
-                        let workspace_db_path = workspace_view.dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
-                        let blobs_dir = workspace_view.dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR);
+                            let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                            let session_token = config.get_active_session_access_token()?;
 
-                        let set_in_progress = Task::done(PVCSGUIMessage::WorkspaceRefresh(WorkspaceRefreshMessage::InProgress));
-
-                        let refresh_pending = Task::perform(async move {
-                            refresh_pending(&session_token, &db_path, &workspace_db_path, &blobs_dir).await
-                        }, |result| PVCSGUIMessage::WorkspaceRefresh(WorkspaceRefreshMessage::Result(result.map_err(|err| Arc::new(err)))));
-
-
-                        set_in_progress.chain(refresh_pending)
+                            let db_path = workspace_view_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
+                            let workspace_db_path = workspace_view_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
+                            let blobs_dir = workspace_view_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR);
+                       
+                            let _ = output.send(WorkspaceRefreshMessage::Result(
+                                refresh_pending(&session_token, &db_path, &workspace_db_path, &blobs_dir).await
+                                .map_err(|err| Arc::new(err)))
+                            ).await;
+                            Ok(())
+                        })).map(|res| match res {
+                            Ok(res) => PVCSGUIMessage::WorkspaceRefresh(res),
+                            Err(err) => PVCSGUIMessage::WorkspaceRefresh(WorkspaceRefreshMessage::Result(Err(err))),
+                        })
                     }, 
                     views::workspace::Event::Close => {
                         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -233,28 +234,25 @@ impl PVCSGUI {
                         Task::none()
                     },
                     Event::CreateWorkspace { repo_url, user_id, name, dir } => {
-                        let set_in_progress = Task::done(PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::InProgress));
-
-                        let repo_url_save = repo_url.clone();
-                        let user_id_save = user_id.clone();
                         let workspace_dir = dir.join(name.clone());
+                        Task::stream(try_channel(1, move |mut output| async move {
+                            let _ = output.send(CreateWorkspaceMessage::InProgress).await;
 
-                        let create_workspace = Task::perform(async move {
                             let config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                            match config.get_active_session_access_token() {
-                                Ok(token) => create_workspace(&token, &repo_url, &user_id, &name, &dir,).await,
-                                Err(err) => Err(err),
-                            }
-                        }, |result| PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Result(result.map_err(|err| Arc::new(err)))));
+                            let token = config.get_active_session_access_token()?;
+                            let _ = create_workspace(&token, &repo_url, &user_id, &name, &dir,).await;
 
-                        let local_config_update = Task::perform(async move {
                             let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
                             config.workspaces.insert(workspace_dir.clone());
-                            config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id_save, repo_url_save, workspace_dir));
+                            config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id, repo_url, workspace_dir));
                             let _ = config.write(&LocalConfig::path());
-                        }, |_| PVCSGUIMessage::None);
-
-                        set_in_progress.chain(create_workspace.chain(local_config_update))
+                              
+                            let _ = output.send(CreateWorkspaceMessage::Result(Ok(()))).await;
+                            Ok(())
+                        })).map(|res| match res {
+                            Ok(res) => PVCSGUIMessage::CreateWorkspace(res),
+                            Err(err) => PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Result(Err(err))),
+                        })
                     },
                     Event::AddServer{ repo_url, user_id } => {
                         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
