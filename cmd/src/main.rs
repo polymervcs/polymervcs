@@ -32,7 +32,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             branch(&local_config, name.clone(), &db_path, &workspace_db_path, &blobs_dir).await
         },
         Command::Commit { message } => {
-            commit(&local_config, message.clone(), &db_path, &workspace_db_path, &blobs_dir).await
+            commit(&local_config, message.clone(), &current_dir).await
         },
         Command::CreateWorkspace { repository_url: repo_url, name, email, password } => {
             let session = signin(email, password).await?;

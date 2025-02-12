@@ -105,5 +105,5 @@ pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
 }
 
 pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> PathBuf {
-    PathBuf::from("/").join(file_path.as_path().strip_prefix(&workspace_dir).unwrap())
+    file_path.as_path().strip_prefix(&workspace_dir).unwrap().to_path_buf()
 }

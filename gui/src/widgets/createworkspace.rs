@@ -20,7 +20,7 @@ pub enum Message {
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    Create{ repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
+    CreateWorkspace{ repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
     Back,
 }
 
@@ -71,7 +71,7 @@ impl CreateWorkspace {
                     return None;
                 };
 
-                Some(Event::Create{
+                Some(Event::CreateWorkspace{
                     repo_url,
                     user_id: self.user_id.clone(),
                     name: self.name.clone(),
@@ -80,6 +80,7 @@ impl CreateWorkspace {
             },
             Message::BackButtonPressed => Some(Event::Back),
             Message::CreateWorkspace(create_workspace) => match create_workspace {
+                CreateWorkspaceMessage::CreateWorkspace { repo_url: _, user_id: _, name: _, dir: _ } => None,
                 CreateWorkspaceMessage::InProgress => {
                     self.inner_view = Some(CreateWorkspaceView::InProgress);
                     None

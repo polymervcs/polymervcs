@@ -11,11 +11,10 @@ pub enum ConfigEvent {
 }
 
 #[derive(Debug, Clone)]
-pub enum WorkspaceEvent {
+pub enum WorkspaceWatcherEvent {
     Init(Sender<Option<PathBuf>>),
     NotifyError(Arc<notify::Error>),
     File(PathBuf, PathBuf, EventKind),
-    Refresh,
 }
 
 pub fn watch_local_config() -> impl Stream<Item = ConfigEvent> {
@@ -40,24 +39,24 @@ pub fn watch_local_config() -> impl Stream<Item = ConfigEvent> {
     })
 }
 
-pub fn watch_workspace() -> impl Stream<Item = WorkspaceEvent> {
+pub fn watch_workspace() -> impl Stream<Item = WorkspaceWatcherEvent> {
     channel(128, move |mut output| async move {
         let mut state: Option<(PathBuf, ReadDirectoryChangesWatcher)> = None;
 
         let (tx, mut rx) = mpsc::channel(4);
-        let _ = output.send(WorkspaceEvent::Init(tx)).await;      
+        let _ = output.send(WorkspaceWatcherEvent::Init(tx)).await;      
 
-        fn init(output: &Sender<WorkspaceEvent>, workspace_dir: PathBuf) -> (PathBuf, ReadDirectoryChangesWatcher) {
+        fn init(output: &Sender<WorkspaceWatcherEvent>, workspace_dir: PathBuf) -> (PathBuf, ReadDirectoryChangesWatcher) {
             let mut notify_output = output.clone();
             let workspace_dir_inner = workspace_dir.clone();
             let mut workspace_watcher = RecommendedWatcher::new(
                 move |res: Result<notify::Event, notify::Error>| { iced::futures::executor::block_on( async {
                     match res {
                         Ok(e) => for path in e.paths {
-                            let _ = notify_output.send(WorkspaceEvent::File(workspace_dir_inner.clone(), path, e.kind)).await;                            
+                            let _ = notify_output.send(WorkspaceWatcherEvent::File(workspace_dir_inner.clone(), path, e.kind)).await;                            
                         },
                         Err(err) => {
-                            let _ = notify_output.send(WorkspaceEvent::NotifyError(err.into())).await;
+                            let _ = notify_output.send(WorkspaceWatcherEvent::NotifyError(err.into())).await;
                         },
                     }})
                 }, Config::default()

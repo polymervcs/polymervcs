@@ -1,13 +1,15 @@
 use std::path::PathBuf;
 
-use common::{db::branch::Branch, localconfig::localconfig::{LocalConfig, SignInState}, workspace::manytomany::pendingfile::PendingFile};
-use iced::{widget::{button, column, stack, text}, Element, Length, Task};
+use common::{db::branch::Branch, workspace::manytomany::pendingfile::PendingFile};
+use iced::{widget::{button, column, row, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
+use iced_fonts::Bootstrap;
 
-use crate::{pvcsmessage::{GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage}, watcher::WorkspaceEvent, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
+use crate::{pvcsmessage::{CommitMessage, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    SignOutPressed,
     SetModal(Option<WorkspaceModal>),
     OpenTab(WorkspaceTabId),
     CloseTab,
@@ -16,6 +18,8 @@ pub enum Message {
     SetPendingChanges(Vec<PendingFile>),
     SetBranches(Vec<Branch>),
     Close,
+    
+    Commit(CommitMessage),
 }
 
 impl From<GetBrachesResult> for Message {
@@ -36,12 +40,6 @@ impl From<GetPendingFilesResult> for Message {
     }
 }
 
-#[derive(Debug, Clone)]
-pub enum Event {
-    Refresh,
-    Close,
-}
-
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum WorkspaceTabId {
     Home,
@@ -56,6 +54,7 @@ pub enum WorkspaceModal {
 
 #[derive(Clone)]
 pub struct Workspace {
+    pub workspace_dir: PathBuf,
     pub active_tab: WorkspaceTabId,
     pub modal: Option<WorkspaceModal>,
 
@@ -70,7 +69,8 @@ impl Workspace {
 
         (
             Self {
-                active_tab: WorkspaceTabId::PendingChanges,
+                workspace_dir: workspace_dir.clone(),
+                active_tab: WorkspaceTabId::Home,
                 modal: None,
                 pending_changes,
                 branches, 
@@ -82,72 +82,63 @@ impl Workspace {
         )
     }
 
-    pub fn update(&mut self, msg: Message) -> Option<Event> {        
+    pub fn update(&mut self, msg: Message) -> Task<PVCSGUIMessage> {        
         match msg {
             Message::SetModal(modal) => {
                 self.modal = modal;
-                None
+                Task::none()
             },
             Message::OpenTab(tab_id) => {            
                 self.active_tab = tab_id;
-                None
+                Task::none()
             },
             Message::CloseTab => {
-                None
+                Task::none()
             },
             Message::PendingChanges(msg) => {
                 let Some(event) = self.pending_changes.update(msg) else {
-                    return None
+                    return Task::none()
                 };
 
                 match event {
-                    pendingchanges::Event::Refresh => Some(Event::Refresh),
-                    pendingchanges::Event::Commit => None,
+                    pendingchanges::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
+                    pendingchanges::Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
                 }
             },
             Message::Branches(msg) => {
                 let Some(event) = self.branches.update(msg) else {
-                    return None;
+                    return Task::none();
                 };
                 
                 match event {
-                    branches::Event::Refresh => Some(Event::Refresh),
+                    branches::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
                 }
             },
-            Message::Close => Some(Event::Close),
+            Message::Close => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Close{ workspace_dir: self.workspace_dir.clone() })),
             Message::SetBranches(branches) => {
                 let _ = self.branches.update(branches::Message::SetBranches(branches));
-                None
+                Task::none()
             },
             Message::SetPendingChanges(pending_changes) => {
                 let _ = self.pending_changes.update(pendingchanges::Message::SetPendingChanges(pending_changes));
-                None
-            },
-        }
-    }
-
-    pub fn task(&self, event: Option<Event>) -> Task<PVCSGUIMessage> {
-        let Some(event) = event else {
-            return Task::none();
-        };
-        
-        match event {
-            Event::Refresh => Task::done(PVCSGUIMessage::WorkspaceEvent(WorkspaceEvent::Refresh)), 
-            Event::Close => {
-                let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                let Some(user_id) = config.get_active_user_id() else {
-                    return Task::none();
-                };
-                config.singed_in_state = Some(SignInState::SignedIn(user_id, config.get_active_server()));
-                let _ = config.write(&LocalConfig::path());
-
                 Task::none()
             },
+            Message::Commit(msg) => {
+                let _ = self.pending_changes.update(pendingchanges::Message::Commit(msg));
+                Task::none()
+            },
+            Message::SignOutPressed => Task::done(PVCSGUIMessage::Signout(SignOutMessage::SignOut { workspace_dir: self.workspace_dir.clone() })),
         }
     }
 
     pub fn view(&self) -> Element<Message> {
         let home_container: Element<_> = column![
+            button(
+                row![
+                    text("Sign Out"),
+                    text(Bootstrap::DoorOpenFill.to_string()).font(iced_fonts::BOOTSTRAP_FONT),
+                ].spacing(5)
+            ).on_press(Message::SignOutPressed),
             button(text("Close Workspace")).on_press(Message::Close),
         ]
         .width(Length::Fill)

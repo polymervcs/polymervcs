@@ -1,5 +1,7 @@
-use iced::{alignment::Vertical, widget::{button, center, column, container, row, text, text_input, Button}, Element, Length, Renderer, Theme};
+use iced::{alignment::Vertical, widget::{button, center, column, container, row, text, text_input, Button}, Element, Length, Renderer, Task, Theme};
 use iced_fonts::Bootstrap;
+
+use crate::pvcsmessage::{PVCSGUIMessage, SignInMessage, SignOutMessage};
 
 
 #[derive(Debug, Clone)]
@@ -7,15 +9,8 @@ pub enum Message {
     EmailChange(String),
     PasswordChange(String),
     SecurePasswordButtonPressed,
-    SigninButtonPressed {
-        email: String,
-        password: String,
-    },
-}
-
-#[derive(Debug, Clone)]
-pub enum Event {
-    Signin { email: String, password: String, }
+    SignInMessage(SignInMessage),
+    SignOutMessage(SignOutMessage),
 }
 
 #[derive(Debug, Clone)]
@@ -30,24 +25,33 @@ impl Signin {
         Self { secure_password: true, email: None, password: None }
     }
 
-    pub fn update(&mut self, msg: Message) -> Option<Event> {
+    pub fn update(&mut self, msg: Message) -> Task<PVCSGUIMessage> {
         match msg {
             Message::EmailChange(email) => {
                 self.email = Some(email);
-                None           
+                Task::none()    
             },
             Message::PasswordChange(password) => {
                 self.password = Some(password);
-                None
+                Task::none()  
             },
             Message::SecurePasswordButtonPressed => {
                 self.secure_password = !self.secure_password;
-                None
+                Task::none()  
             },
-            Message::SigninButtonPressed { email, password } => {
+            Message::SignInMessage(msg) => {
                 self.secure_password = true;
-                Some(Event::Signin { email, password })
+                match msg {
+                    SignInMessage::SignIn { email: _, password: _ } => Task::done(PVCSGUIMessage::Signin(msg)),
+                    SignInMessage::InProgress => Task::none(),
+                    SignInMessage::Result(_) => Task::none(),
+                }
             },
+            Message::SignOutMessage(msg) => match msg {
+                SignOutMessage::SignOut{ workspace_dir: _} => Task::none(),
+                SignOutMessage::InProgress => Task::none(),
+                SignOutMessage::Result(_) => Task::none(),
+            }
         }
     }
     
@@ -83,10 +87,7 @@ impl Signin {
         .into();
     
         if let (Some(email), Some(password)) = (&self.email, &self.password) {
-            signin_button = signin_button.on_press(Message::SigninButtonPressed {
-                email: email.clone(),
-                password: password.clone(),
-            });
+            signin_button = signin_button.on_press(Message::SignInMessage(SignInMessage::SignIn { email: email.clone(), password: password.clone() }));
         }
     
         center(

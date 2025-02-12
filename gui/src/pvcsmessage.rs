@@ -1,23 +1,62 @@
 use std::{fmt::Debug, path::PathBuf, sync::Arc};
 
-use common::{db::branch::Branch, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use common::{db::{branch::Branch, user::UserId}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 use iced::font;
+use url::Url;
 
-use crate::{views::{home, signin, workspace::{self}}, watcher::{ConfigEvent, WorkspaceEvent}};
+use crate::{views::{home, signin, workspace::{self}}, watcher::{ConfigEvent, WorkspaceWatcherEvent}};
 
 #[derive(Debug, Clone)]
 pub enum PVCSGUIMessage {
     None,
-
+    Refresh,
+    Server(ServerMessage),
+    Workspace(WorkspaceMessage),
+    
     ConfigEvent(ConfigEvent),
-    WorkspaceEvent(WorkspaceEvent),
+    WorkspaceWatcher(WorkspaceWatcherEvent),
     IconFontLoaded(Result<(), font::Error>),
     
     DbQuery(DbQuery),
     DbResult(DbResult),
 
     CreateWorkspace(CreateWorkspaceMessage),
+    Commit(CommitMessage),
+    Signin(SignInMessage),
+    Signout(SignOutMessage),
 
+    View(ViewMessage),
+}
+
+#[derive(Debug, Clone)]
+pub enum SignInMessage {
+    SignIn{ email: String, password: String },
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>)
+}
+
+#[derive(Debug, Clone)]
+pub enum SignOutMessage {
+    SignOut{ workspace_dir: PathBuf },
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>)
+}
+
+#[derive(Debug, Clone)]
+pub enum ServerMessage {
+    Add{ repo_url: Url, user_id: UserId,},
+    Remove{ repo_url: Url, user_id: UserId },
+    Select{ repo_url: Url, user_id: UserId },
+}
+
+#[derive(Debug, Clone)]
+pub enum WorkspaceMessage {
+    Open{ workspace_dir: PathBuf },
+    Close{ workspace_dir: PathBuf }, 
+}
+
+#[derive(Debug, Clone)]
+pub enum ViewMessage {
     Home(home::Message),
     Signin(signin::Message),
     Workspace(workspace::Message),
@@ -25,6 +64,14 @@ pub enum PVCSGUIMessage {
 
 #[derive(Debug, Clone)]
 pub enum CreateWorkspaceMessage {
+    CreateWorkspace{ repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>)
+}
+
+#[derive(Debug, Clone)]
+pub enum CommitMessage {
+    Commit{ comment: String, workspace_dir: PathBuf },
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
 }

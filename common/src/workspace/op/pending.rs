@@ -8,7 +8,7 @@ use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::br
 use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir)).unwrap();
+    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
     Ok(workspace_db.r_transaction()?.scan().primary::<PendingFile>()?
         .all()?
         .filter_map(|x| x.ok())

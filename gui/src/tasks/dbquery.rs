@@ -1,0 +1,39 @@
+use std::sync::Arc;
+
+use common::{blobs_dir, client::findbranches::find_branches, db_path, localconfig::localconfig::LocalConfig, workspace::op::pending::get_pending_files, workspace_db_path};
+use iced::{futures::SinkExt, stream::channel, Task};
+
+use crate::{pvcsmessage::{DbQuery, DbResult, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage}, PVCSGUI};
+
+pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
+    match msg {
+        DbQuery::GetBraches{ workspace_dir } => {
+            let workspace_lock = gui.workspace_lock.clone();
+            Task::stream(channel(1, move |mut output| async move {
+                let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::InProgress)))).await;
+                let mut _workspace_lock = workspace_lock.lock().await;
+                let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                let db_path = db_path(&workspace_dir);
+                let workspace_db_path = workspace_db_path(&workspace_dir);
+                let blobs_dir = blobs_dir(&workspace_dir);
+                let result = match find_branches(&local_config, &db_path, &workspace_db_path, &blobs_dir).await {
+                    Ok(branches) => PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::GetBraches(branches)))),
+                    Err(err) => PVCSGUIMessage::DbResult(DbResult::GetBraches(Err(Arc::new(err)))),
+                };
+                let _ = output.send(result).await;
+            }))
+        },
+        DbQuery::GetPendingFiles { workspace_dir } => {
+            let workspace_lock = gui.workspace_lock.clone();
+            Task::stream(channel(1, move |mut output| async move {
+                let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetPendingFiles(Ok(GetPendingFilesResult::InProgress)))).await;
+                let mut _workspace_lock = workspace_lock.lock().await;
+                let result = match get_pending_files(&workspace_dir).await {
+                    Ok(pending) => PVCSGUIMessage::DbResult(DbResult::GetPendingFiles(Ok(GetPendingFilesResult::GetPendingFiles(pending)))),
+                    Err(err) => PVCSGUIMessage::DbResult(DbResult::GetPendingFiles(Err(Arc::new(err)))),
+                };
+                let _ = output.send(result).await;
+            }))
+        },
+    }    
+}
