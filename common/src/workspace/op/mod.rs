@@ -1,6 +1,7 @@
+pub mod addfile;
+pub mod deletefile;
 pub mod downloaddb;
-pub mod refreshpending;
-pub mod reset;
+pub mod pending;
 pub mod status;
 pub mod switch;
 pub mod shouldupdatedb;

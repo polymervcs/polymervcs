@@ -9,7 +9,6 @@ pub mod lock;
 pub mod repository;
 pub mod user;
 pub mod watchers;
-pub mod wrapper;
 
 pub mod manytomany;
 pub mod onetomany;
@@ -33,7 +32,7 @@ use crate::pvcserror::PVCSError;
 
 use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancestries, AncestriesKey}};
 
-pub static MODELS: Lazy<Models> = Lazy::new(|| {
+pub(crate) static MODELS: Lazy<Models> = Lazy::new(|| {
     let mut models = Models::new();
 
     //Many to Many

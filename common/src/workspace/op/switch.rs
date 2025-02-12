@@ -1,24 +1,19 @@
 use std::path::PathBuf;
 
-use native_db::Builder;
+use crate::{db::{onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError};
 
-use crate::{db::{datetime::DateTime, onetomany::branchparents::Parent, op::{get_branch, get_latest_commit, get_parent_branch}, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
-
-use super::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db};
+use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
 pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError>{
-    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
-    let workspace_r = workspace_db.r_transaction()?;
-    let Some(workspace) = workspace_r.get().primary::<Workspace>(WorkspaceId::default())? else {
-        return Err(PVCSError::CommitError("Active workspace does not exist".to_owned()));
-    };
-    
+    let db = open_db(db_path)?;
+    let workspace_db = open_workspace_db(workspace_db_path)?;
+    let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
 
-    let db = if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
+    let db = if should_update_db(&workspace.repository_url, &bearer_token, &db).await? {
         download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
-        Builder::new().open(&MODELS, db_path)?
+        db
     };
     let db_r = db.r_transaction()?;
 
@@ -40,7 +35,7 @@ pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, db_pat
 
     let rw = workspace_db.rw_transaction()?;
     rw.update(workspace, new_workspace)?;
-    reset_working_ancestries(&rw, &DateTime(chrono::Utc::now()))?;
+    //reset_working_ancestries(&rw, &DateTime(chrono::Utc::now()))?;
     rw.commit()?;
 
     Ok(())

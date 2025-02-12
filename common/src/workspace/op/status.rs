@@ -1,24 +1,17 @@
 use std::path::PathBuf;
 
-use native_db::Builder;
+use crate::{db::branch::Branch, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::should_update_db}};
 
-use crate::{db::{branch::Branch, MODELS}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, shouldupdatedb::should_update_db}, workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS}};
-
-pub async fn status(local_config: &LocalConfig, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Vec<String>, PVCSError> {
-    let Ok(workspace_db) = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path) else {
-        return Err(PVCSError::RepositoryError("Active workspace does not exist".to_owned()));
-    };            
-
-    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())? else {
-        return Err(PVCSError::RepositoryError("Active workspace does not exist".to_owned()));
-    };
-    
+pub async fn status<'a>(local_config: &LocalConfig, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Vec<String>, PVCSError> {
+    let db = open_db(db_path)?;
+    let workspace_db = open_workspace_db(workspace_db_path)?;
+    let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
 
-    let db = if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
+    let db = if should_update_db(&workspace.repository_url, &bearer_token, &db).await? {
         download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
-        Builder::new().open(&MODELS, db_path)?
+        db
     };
     
     let branch_name = match db.r_transaction()?.get().primary::<Branch>(&workspace.working_branch_id)? {
@@ -29,11 +22,13 @@ pub async fn status(local_config: &LocalConfig, db_path: &PathBuf, workspace_db_
     println!("workspace: {}", workspace.name);
     println!("branch: {}", branch_name);
 
-    let mut files = workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all()?
-        .filter_map(|w| w.ok())
-        .map(|w| w.path)
-        .collect::<Vec<_>>();
-    files.sort();
+    // let mut files = workspace_db.r_transaction()?.scan().primary::<WorkingAncestries>()?.all()?
+    //     .filter_map(|w| w.ok())
+    //     .map(|w| w.path)
+    //     .collect::<Vec<_>>();
+    // files.sort();
 
-    Ok(files)
+    //Ok(files)
+
+    Ok(vec![])
 }

@@ -13,7 +13,7 @@ pub fn commit_router(state: AppState) -> Router<> {
 async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>, mut multipart: Multipart) -> Result<impl IntoResponse, PVCSError> {
     let _ = user(bearer.token()).await?;
     
-    let db = &state.db.0;
+    let db = &state.db.db;
     let r = db.r_transaction()?;
 
     let commit_args = CommitArgs::from_multipart(&mut multipart).await?;
@@ -32,7 +32,7 @@ async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
     
     // TODO: Parallelize
     for new_blob in &commit_args.new_blobs {
-        let new_blob_path = state.blobs_path.join(new_blob.blob_id.path());
+        let new_blob_path = state.blobs_dir.join(new_blob.blob_id.path());
         Blob::write(&new_blob_path, new_blob)?;
     }
 

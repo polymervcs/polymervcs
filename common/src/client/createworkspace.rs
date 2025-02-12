@@ -1,19 +1,17 @@
 use std::{collections::HashSet, path::PathBuf};
 
 use futures_util::StreamExt;
-use native_db::{Builder, Database};
+use native_db::Database;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId, MODELS}, new_workspace, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use crate::{blobs_dir, db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId}, db_path, new_workspace, pvcserror::PVCSError, workspace_db_path};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let workspace_dir = dir.join(name);
-    let pvcs_dir = &workspace_dir.join(PVCS_ROOT_DIR);
-    let db_dir = &pvcs_dir.join(DATABASE_DIR);
-    let db_path =  &db_dir.join(DB_PATH);
-    let workspace_db_path = &db_dir.join(WORKSPACE_DB_PATH);
-    let blobs_dir = &pvcs_dir.join(BLOBS_DIR);
+    let db_path = db_path(&workspace_dir);
+    let workspace_db_path =  workspace_db_path(&workspace_dir);
+    let blobs_dir = blobs_dir(&workspace_dir);
 
     if db_path.try_exists()? {
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
@@ -24,7 +22,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     }
 
     println!("Downloading Db");
-    tokio::fs::create_dir_all(db_dir).await?;
+    tokio::fs::create_dir_all(db_path.parent().unwrap()).await?;
     let mut db_file = File::create(db_path).await?;
     let mut db_stream = reqwest::Client::new()
         .get(repo_url.join("db")?)
@@ -42,7 +40,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
 
     //let db = Builder::new().open(&MODELS, db_path)?;
     //download_blobs(repo_url, session_token, &db, blobs_dir).await?;
-    new_workspace(workspace_db_path, user_id, repo_url)?;
+    new_workspace(&workspace_db_path, user_id, repo_url)?;
 
     Ok(())
 }

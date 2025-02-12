@@ -6,30 +6,26 @@ use std::{path::PathBuf, sync::Arc};
 
 use clap::Parser;
 use command::Cli;
-use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers, wrapper::{DatabaseInner, DatabaseWrapper}, MODELS}, pvcserror::PVCSError, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR};
-use native_db::{Builder, Database};
-use once_cell::sync::OnceCell;
+use common::{blobs_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, db_path, pvcserror::PVCSError, PVCSDB};
+use native_db::Database;
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
 
 #[derive(Clone)]
 pub struct AppState {
-    blobs_path: PathBuf,
-    db: DatabaseWrapper,
+    blobs_dir: PathBuf,
+    db: PVCSDB,
 }
-
-static DATABASE: OnceCell<DatabaseInner> = OnceCell::new();
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let command = Cli::parse();
-
-    let root_path = std::env::current_dir().unwrap().join(PVCS_ROOT_DIR);
-    let db_path = root_path.join(DATABASE_DIR).join(DB_PATH);
+    let current_dir = std::env::current_dir().unwrap();
+    let db_path = db_path(&current_dir);
     
     let db = init_database(&db_path);
     init_database_watchers(db.clone())?;
 
-    let state = AppState { blobs_path: root_path.join(BLOBS_DIR), db: db.clone() };
+    let state = AppState { blobs_dir: blobs_dir(&current_dir), db: db.clone() };
 
     let app = protected_router(state.clone())
         .merge(heartbeat_router())
@@ -43,15 +39,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn init_database(db_path: &PathBuf) -> DatabaseWrapper {
-    let db = open_db(&db_path).unwrap();
-    let _ = DATABASE.set(DatabaseInner(db));
-    Arc::new(DATABASE.get().expect("Database error"))
+fn init_database(db_path: &PathBuf) -> PVCSDB {
+    PVCSDB { db: Arc::new(open_db(&db_path).unwrap()) }
 }
 
 fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    let builder = Builder::new();
-    if let Ok(db) = builder.open(&MODELS, db_path) {
+    if let Ok(db) = common::open_db(db_path) {
         return Ok(db)
     };
 
@@ -61,11 +54,7 @@ fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
 
     println!("Initializing database");
     std::fs::create_dir_all(parent)?;    
-    let db = match builder.create(&MODELS, db_path) {
-        Ok(db) => db,
-        Err(err) => return Err(PVCSError::DBError(err)),
-    };
-
+    let db = common::create_db(db_path)?;
     let now = DateTime(chrono::Utc::now());
     let rw = db.rw_transaction()?;
     rw.insert(Repository {

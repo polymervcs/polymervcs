@@ -18,6 +18,7 @@ blake3 = {version = "1.5.5", features = ["serde"] }
 bytes = {version = "1.9.0", features = ["serde"] }
 chrono = { version = "0.4.39", features = ["serde", "rkyv-validation", "rkyv-32"]}
 dirs = "5.0.1"
+debug_stub_derive = "0.3.0"
 derive_builder = "0.20.2"
 duct = "0.13.7"
 fake = { version = "3.1.0", features = ["derive", "uuid"] }

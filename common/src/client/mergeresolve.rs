@@ -1,15 +1,17 @@
 use std::{io::BufRead, path::PathBuf};
 
 use duct::cmd;
-use native_db::{transaction::RTransaction, Builder, Database};
+use native_db::{transaction::RTransaction, Database};
 use tokio::fs::{create_dir_all, remove_dir_all, write};
 use uuid::Uuid;
 
-use crate::{db::{file::{FileEntry, FileId}, get_committed, to_bytes, MODELS}, localconfig::localconfig::LocalConfig, open_workspace, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
+use crate::{db::{file::{FileEntry, FileId}, get_committed, to_bytes}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 
-pub async fn merge_resolve(working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
-    let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
-
+pub async fn merge_resolve<'a>(current_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+    let db = open_db(db_path)?;
+    let workspace_db = open_workspace_db(workspace_db_path)?;
+    let workspace = get_workspace(&workspace_db)?;
+    
     let Some(active_merge) = &workspace.active_merge else {
         return Err(PVCSError::MergeResolveError("No active merge".to_owned()));
     };
@@ -19,7 +21,6 @@ pub async fn merge_resolve(working_dir: &PathBuf, db_path: &PathBuf, workspace_d
         return Ok(());
     };
 
-    let db = Builder::new().open(&MODELS, db_path)?;
     let r = db.r_transaction()?;
 
     println!("Merge Resolution");
@@ -33,11 +34,11 @@ pub async fn merge_resolve(working_dir: &PathBuf, db_path: &PathBuf, workspace_d
 
     match input.as_str() {
         "1" => {
-            write_file(&r, blobs_dir, &conflict.from, working_dir).await?;
+            write_file(&r, blobs_dir, &conflict.from, current_dir).await?;
             pop_conflict(&workspace_db, active_merge, &workspace)?;
         },
         "2" => {
-            write_file(&r, blobs_dir, &conflict.to, working_dir).await?;
+            write_file(&r, blobs_dir, &conflict.to, current_dir).await?;
             pop_conflict(&workspace_db, active_merge, &workspace)?;
         },
         "3" => {
@@ -71,7 +72,7 @@ pub async fn merge_resolve(working_dir: &PathBuf, db_path: &PathBuf, workspace_d
     Ok(())
 }
 
-fn pop_conflict(workspace_db: &Database, active_merge: &ActiveMerge, workspace: &Workspace) -> Result<(), PVCSError> {
+fn pop_conflict<'a>(workspace_db: &Database<'a>, active_merge: &ActiveMerge, workspace: &Workspace) -> Result<(), PVCSError> {
     let mut new_active_merge = active_merge.clone();
     new_active_merge.conflicts.pop();
     let mut new_workspace = workspace.clone();

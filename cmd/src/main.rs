@@ -5,7 +5,7 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::{find_branches, find_branches_names}, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::{op::get_full_branch_name, user::UserId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{refreshpending::refresh_pending, status::status, switch::switch}, BLOBS_DIR, DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH};
+use common::{blobs_dir, client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::{self, user::UserId}, db_path, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}, workspace_db_path};
 use find::FindCommands;
 
 #[tokio::main]
@@ -21,18 +21,18 @@ async fn main() -> Result<(), PVCSError> {
 
 async fn run_command(command: &Command) -> Result<(), PVCSError> {
     let current_dir = env::current_dir()?;
-    let db_path = current_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
-    let workspace_path = current_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH);
-    let blobs_dir = current_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR);
-    
+    let db_path = db_path(&current_dir);
+    let workspace_db_path = workspace_db_path(&current_dir);
+    let blobs_dir = blobs_dir(&current_dir);
+
     let local_config = LocalConfig::read(&LocalConfig::path())?;
 
     match command {
         Command::Branch { name } => { 
-            branch(&local_config, name.clone(), &db_path, &workspace_path, &blobs_dir).await
+            branch(&local_config, name.clone(), &db_path, &workspace_db_path, &blobs_dir).await
         },
         Command::Commit { message } => {
-            commit(&local_config, message.clone(), &current_dir, &db_path, &workspace_path, &blobs_dir).await
+            commit(&local_config, message.clone(), &db_path, &workspace_db_path, &blobs_dir).await
         },
         Command::CreateWorkspace { repository_url: repo_url, name, email, password } => {
             let session = signin(email, password).await?;
@@ -47,13 +47,13 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
-                for branch_name in find_branches_names(&db_path).await? {
+                for branch_name in find_branches_names(&local_config, &db_path, &workspace_db_path, &blobs_dir).await? {
                     println!("\t{}", branch_name);
                 }
                 Ok(())
             },
             FindCommands::Commits => { 
-                let commits = find_commits(&local_config, &db_path, &workspace_path, &blobs_dir).await?;
+                let commits = find_commits(&local_config, &db_path, &workspace_db_path, &blobs_dir).await?;
                 for commit in commits {
                     println!("\t{}", commit);
                 }
@@ -67,23 +67,23 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Signout => {
             let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-            signout(&mut local_config, &workspace_path).await
+            signout(&mut local_config, &workspace_db_path).await
         },
         Command::Merge { branch_name } => { 
-            merge(&local_config, branch_name, &db_path, &workspace_path, &blobs_dir).await
+            merge(&local_config, branch_name, &db_path, &workspace_db_path, &blobs_dir).await
         },
         Command::MergeResolve => {
-            merge_resolve(&current_dir, &db_path, &workspace_path, &blobs_dir).await
+            merge_resolve(&current_dir, &db_path, &workspace_db_path, &blobs_dir).await
         }
         Command::RefreshPending => { 
-            refresh_pending(&local_config.get_active_session_access_token()?, &db_path, &workspace_path, &blobs_dir).await
+            refresh_pending(&local_config.get_active_session_access_token()?, &db_path, &workspace_db_path, &blobs_dir).await
         },
         Command::Signin{ email, password } => {
             let _ = signin(email, password).await?;
             Ok(())
         },
         Command::Status => { 
-            let files = status(&local_config, &db_path, &workspace_path, &blobs_dir).await?;
+            let files = status(&local_config, &db_path, &workspace_db_path, &blobs_dir).await?;
 
             if files.len() > 0 {
                 for file in files {
@@ -96,7 +96,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             Ok(())            
         },
         Command::Switch { branch_name } => {             
-            switch(&local_config, branch_name, &db_path, &workspace_path, &blobs_dir).await
+            switch(&local_config, branch_name, &db_path, &workspace_db_path, &blobs_dir).await
         },
     }
 }

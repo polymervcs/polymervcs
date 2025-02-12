@@ -1,25 +1,19 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bytes::Bytes;
 use fastcdc::v2020::StreamCDC;
-use native_db::Builder;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, datetime::DateTime, file::FileEntry, manytomany::ancestries::{Ancestries, AncestriesId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}, MODELS}, localconfig::localconfig::LocalConfig, open_workspace, pvcserror::PVCSError, workspace::{manytomany::workingancestries::WorkingAncestries, op::{downloaddb::download_db, reset::reset_working_ancestries, shouldupdatedb::should_update_db}}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, datetime::DateTime, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::should_update_db}};
 
-pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
-    let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
-    if let Some(active_merge) = &workspace.active_merge {
-        if active_merge.conflicts.len() > 0 {
-            return Err(PVCSError::CommitError("Commit has an active merge with conflicts.".to_owned()));
-        }
-    }
-
+pub async fn commit<'a>(local_config: &LocalConfig, message: String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+    let db = open_db(db_path)?;
+    let workspace_db = open_workspace_db(workspace_db_path)?;
+    let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
-
-    let db = if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
+    let db = if should_update_db(&workspace.repository_url, &bearer_token, &db).await? {
         download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
     } else {
-        Builder::new().open(&MODELS, db_path)?
+        db
     };
     let db_r = db.r_transaction()?;
 
@@ -46,70 +40,70 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, working_dir
         None => None
     });
 
-    let mut new_files = vec![];
-    let mut new_ancestries = vec![];
-    let mut new_blobs = vec![];
+    // let mut new_files = vec![];
+    // let mut new_ancestries = vec![];
+    // let mut new_blobs = vec![];
     
-    let workspace_r = workspace_db.r_transaction()?;
-    for working_ancestry in workspace_r.scan().primary::<WorkingAncestries>()?.all()? {
-        let working_ancestry = working_ancestry.unwrap();
-        let full_path = working_dir.join(working_ancestry.path.clone());
-        if !Path::try_exists(&full_path)? {
-            continue;
-        }
+    // let workspace_r = workspace_db.r_transaction()?;
+    // for working_ancestry in workspace_r.scan().primary::<WorkingAncestries>()?.all()? {
+    //     let working_ancestry = working_ancestry.unwrap();
+    //     let full_path = working_dir.join(working_ancestry.path.clone());
+    //     if !Path::try_exists(&full_path)? {
+    //         continue;
+    //     }
         
-        let entry = if full_path.is_file() {
-            let mut file_hashes = Vec::new();
-            for blob in to_blobs(&full_path, &repository.blob_size) {
-                file_hashes.push(blob.blob_id);
+    //     let entry = if full_path.is_file() {
+    //         let mut file_hashes = Vec::new();
+    //         for blob in to_blobs(&full_path, &repository.blob_size) {
+    //             file_hashes.push(blob.blob_id);
                 
-                if Blob::read(blobs_dir, &blob.blob_id).is_none() {
-                    new_blobs.push(blob);
-                }                
-            }
-            FileEntry::File(file_hashes)
-        } else if full_path.is_dir() {
-            FileEntry::Directory
-        } else {
-            panic!("Neither readable file nor directory");
-        };
+    //             if Blob::read(blobs_dir, &blob.blob_id).is_none() {
+    //                 new_blobs.push(blob);
+    //             }                
+    //         }
+    //         FileEntry::File(file_hashes)
+    //     } else if full_path.is_dir() {
+    //         FileEntry::Directory
+    //     } else {
+    //         panic!("Neither readable file nor directory");
+    //     };
 
-        new_ancestries.push(Ancestries {
-            ancestries_id: AncestriesId::new(&creation_time),
-            parent_file_id: working_ancestry.parent_file_id,
-            file_id: working_ancestry.file_id.clone(),
-            root_file_id: workspace.root_file_id,
-            path: working_ancestry.path.clone(),            
-        });
+    //     new_ancestries.push(Ancestries {
+    //         ancestries_id: AncestriesId::new(&creation_time),
+    //         parent_file_id: working_ancestry.parent_file_id,
+    //         file_id: working_ancestry.file_id.clone(),
+    //         root_file_id: workspace.root_file_id,
+    //         path: working_ancestry.path.clone(),            
+    //     });
 
-        new_files.push(CommittedFile { 
-            file_id: working_ancestry.file_id.clone(), 
-            entry,
-        });    
-    }
+    //     new_files.push(CommittedFile { 
+    //         file_id: working_ancestry.file_id.clone(), 
+    //         entry,
+    //     });    
+    // }
 
-    commit_args_builder = commit_args_builder.new_ancestries(new_ancestries.clone());
-    commit_args_builder = commit_args_builder.new_blobs(new_blobs);
-    commit_args_builder = commit_args_builder.new_files(new_files);
+    // commit_args_builder = commit_args_builder.new_ancestries(new_ancestries.clone());
+    // commit_args_builder = commit_args_builder.new_blobs(new_blobs);
+    // commit_args_builder = commit_args_builder.new_files(new_files);
 
-    let token = local_config.get_active_session_access_token()?;
-    let commit_id = reqwest::Client::new()
-        .post(workspace.repository_url.join("commit")?)
-        .bearer_auth(&token)
-        .multipart(commit_args_builder.build()?.to_form())
-        .send().await?
-        .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
-        .json::<CommitId>().await?;
+    // let token = local_config.get_active_session_access_token()?;
+    // let commit_id = reqwest::Client::new()
+    //     .post(workspace.repository_url.join("commit")?)
+    //     .bearer_auth(&token)
+    //     .multipart(commit_args_builder.build()?.to_form())
+    //     .send().await?
+    //     .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
+    //     .json::<CommitId>().await?;
 
-    let workspace_rw = workspace_db.rw_transaction()?;
-    reset_working_ancestries(&workspace_rw, &DateTime(chrono::Utc::now()))?;
+    // let workspace_rw = workspace_db.rw_transaction()?;
+    //reset_working_ancestries(&workspace_rw, &DateTime(chrono::Utc::now()))?;
     
-    let mut new_workspace = workspace.clone();
-    new_workspace.active_merge = None;
-    new_workspace.working_parent = Some(Parent::Commit(commit_id));
+    // let mut new_workspace = workspace.clone();
+    // new_workspace.active_merge = None;
+    // new_workspace.working_parent = Some(Parent::Commit(commit_id));
 
-    workspace_rw.update(workspace, new_workspace)?;
-    workspace_rw.commit()?;
+    // workspace_rw.update(workspace, new_workspace)?;
+    // workspace_rw.commit()?;
 
     Ok(())
 }

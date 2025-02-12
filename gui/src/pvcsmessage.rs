@@ -1,9 +1,9 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{fmt::Debug, path::PathBuf, sync::Arc};
 
-use common::{db::branch::Branch, pvcserror::PVCSError};
+use common::{db::branch::Branch, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 use iced::font;
 
-use crate::{views::{home, signin, workspace}, watcher::{ConfigEvent, WorkspaceEvent}};
+use crate::{views::{home, signin, workspace::{self}}, watcher::{ConfigEvent, WorkspaceEvent}};
 
 #[derive(Debug, Clone)]
 pub enum PVCSGUIMessage {
@@ -21,8 +21,6 @@ pub enum PVCSGUIMessage {
     Home(home::Message),
     Signin(signin::Message),
     Workspace(workspace::Message),
-
-    WorkspaceRefresh(WorkspaceRefreshMessage),
 }
 
 #[derive(Debug, Clone)]
@@ -32,19 +30,25 @@ pub enum CreateWorkspaceMessage {
 }
 
 #[derive(Debug, Clone)]
-pub enum WorkspaceRefreshMessage {
-    InProgress,
-    Result(Result<(), Arc<PVCSError>>)
-}
-
-#[derive(Debug, Clone)]
 pub enum DbQuery {
-    GetBraches(PathBuf),
+    GetBraches{ workspace_dir: PathBuf },
+    GetPendingFiles{ workspace_dir: PathBuf },
 }
 
 #[derive(Debug, Clone)]
 pub enum DbResult {
-    InProgress,
+    GetBraches(Result<GetBrachesResult, Arc<PVCSError>>),
+    GetPendingFiles(Result<GetPendingFilesResult, Arc<PVCSError>>)
+}
 
-    GetBraches(Result<Vec<Branch>, Arc<PVCSError>>)
+#[derive(Debug, Clone)]
+pub enum GetBrachesResult {
+    InProgress,
+    GetBraches(Vec<Branch>),
+}
+
+#[derive(Debug, Clone)]
+pub enum GetPendingFilesResult {
+    InProgress,
+    GetPendingFiles(Vec<PendingFile>),
 }

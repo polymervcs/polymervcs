@@ -8,7 +8,7 @@ use crate::AppState;
 use super::user::user;
 
 pub fn blobs_router(state: AppState) -> Router<> {
-    Router::new().nest_service("/blobs", ServeDir::new(state.blobs_path))
+    Router::new().nest_service("/blobs", ServeDir::new(state.blobs_dir))
         .layer(middleware::from_fn(auth_middleware))
 }
 

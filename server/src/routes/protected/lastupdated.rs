@@ -12,8 +12,7 @@ pub fn last_updated_router(state: AppState) -> Router<> {
 #[debug_handler]
 async fn get_last_updated(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,  State(state): State<AppState>) -> Result<impl IntoResponse, PVCSError> {
     let _ = user(bearer.token()).await?;
-    let db = &state.db.0;
-    let last_updated = op::lastupdated::last_updated(db).unwrap();
+    let last_updated = op::lastupdated::last_updated(&state.db.db).unwrap();
 
     Ok(Json(last_updated))
 }

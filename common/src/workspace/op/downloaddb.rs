@@ -5,7 +5,7 @@ use url::Url;
 
 use crate::{client::createworkspace::download_blobs, db::MODELS, pvcserror::PVCSError};
 
-pub async fn download_db<'a>(server_url: &Url, bearer_token: &String, db_path: &'a PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub async fn download_db<'a>(server_url: &Url, bearer_token: &String, db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
     let db_snapshot = reqwest::Client::new()
         .get(server_url.join("db")?)
         .send()

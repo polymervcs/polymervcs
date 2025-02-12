@@ -1,19 +1,19 @@
 use std::path::PathBuf;
 
-use crate::{db::op::branch::BranchArgs, localconfig::localconfig::LocalConfig, open_workspace, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::should_update_db}};
+use crate::{db::op::branch::BranchArgs, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::should_update_db}};
 
 pub async fn branch<'a>(local_config: &LocalConfig, name: String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {    
-    let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
-    let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;  
-
-    if should_update_db(&workspace.repository_url, &bearer_token, &workspace_db, &db_path).await? {
-        let _ = download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?;
+    let db = open_db(db_path)?;
+    let workspace_db = open_workspace_db(workspace_db_path)?;
+    let workspace = get_workspace(&workspace_db)?;
+    let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
+    if should_update_db(&workspace.repository_url, &bearer_token, &db).await? {
+        download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?;
     }
 
-    let token = local_config.get_active_session_access_token()?;
     reqwest::Client::new()
         .post( workspace.repository_url.join("branch")?)
-        .bearer_auth(token)
+        .bearer_auth(&bearer_token)
         .json(&BranchArgs {
             name: name.clone(),
             working_branch_id: workspace.working_branch_id.clone(),

@@ -1,11 +1,11 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
-use common::db::user::UserId;
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, container, row, stack, text}, Element};
+use common::{client::createworkspace::create_workspace, db::user::UserId, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db};
+use iced::{alignment::{Horizontal, Vertical}, futures::SinkExt, stream::try_channel, widget::{button, center, column, container, row, stack, text}, Element, Task};
 use iced_fonts::Bootstrap;
 use url::Url;
 
-use crate::{pvcsmessage::CreateWorkspaceMessage, widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}}};
+use crate::{pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage}, widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -124,6 +124,95 @@ impl Home {
                     None => None,
                 }    
             },
+        }
+    }
+    
+    pub fn task(&self, event: Option<Event>) -> Task<PVCSGUIMessage> {
+        let Some(event) = event else {
+            return Task::none();
+        };
+        
+        match event {
+            Event::SignOut => {
+                let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                if let Some(signed_in_state) = config.singed_in_state {
+                    let user_id = match signed_in_state {
+                        SignInState::SignedIn(user_id, _) => user_id,
+                        SignInState::ActiveWorkspace(user_id, _, _) => user_id,
+                    };      
+                    
+                    config.servers.remove(&user_id);
+                    config.sessions.remove(&user_id);
+                }
+                
+                config.singed_in_state = None;
+                let _ = config.write(&LocalConfig::path());
+
+                Task::none()
+            },
+            Event::OpenWorkspace { dir } => {
+                let Ok(workspace_db) = open_workspace_db(&dir) else { 
+                    return Task::none();
+                };
+                let workspace = get_workspace(&workspace_db).unwrap();
+
+                let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                let Some(user_id) = config.get_active_user_id() else {
+                    return Task::none();
+                };
+                
+                config.workspaces.insert(dir.clone());
+                config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id, workspace.repository_url, dir));
+                let _ = config.write(&LocalConfig::path());
+
+                Task::none()
+            },
+            Event::CreateWorkspace { repo_url, user_id, name, dir } => {
+                let workspace_dir = dir.join(name.clone());
+                Task::stream(try_channel(1, move |mut output| async move {
+                    let _ = output.send(CreateWorkspaceMessage::InProgress).await;
+
+                    let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                    let token = config.get_active_session_access_token()?;
+                    let _ = create_workspace(&token, &repo_url, &user_id, &name, &dir,).await;
+
+                    let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                    config.workspaces.insert(workspace_dir.clone());
+                    config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id, repo_url, workspace_dir));
+                    let _ = config.write(&LocalConfig::path());
+                        
+                    let _ = output.send(CreateWorkspaceMessage::Result(Ok(()))).await;
+                    Ok(())
+                })).map(|res| match res {
+                    Ok(res) => PVCSGUIMessage::CreateWorkspace(res),
+                    Err(err) => PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::Result(Err(err))),
+                })
+            },
+            Event::AddServer{ repo_url, user_id } => {
+                let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                
+                let mut servers = config.servers.remove(&user_id).unwrap_or_default();
+                servers.insert(repo_url.clone());
+                config.servers.insert(user_id, servers.clone());
+                config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
+                let _ = config.write(&LocalConfig::path());
+                Task::none()
+            },
+            Event::RemoveServer { repo_url, user_id } => {
+                let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                if let Some(servers) = local_config.servers.get_mut(&user_id) {
+                    servers.remove(&repo_url);                            
+                }
+                local_config.singed_in_state = Some(SignInState::SignedIn(user_id, None));
+                let _ = local_config.write(&LocalConfig::path());
+                Task::none()
+            },
+            Event::ServerSelected { repo_url, user_id } => {
+                let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
+                local_config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(repo_url)));
+                let _ = local_config.write(&LocalConfig::path());
+                Task::none()
+            }
         }
     }
 

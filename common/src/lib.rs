@@ -6,9 +6,10 @@ pub mod db;
 pub mod localconfig;
 pub mod workspace;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
-use db::{branch::BranchId, datetime::DateTime, file::FileId, user::UserId};
+use db::{branch::BranchId, datetime::DateTime, file::FileId, user::UserId, MODELS};
+use debug_stub_derive::DebugStub;
 use native_db::{Builder, Database};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
@@ -20,8 +21,32 @@ pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const AUTH_DB_PATH: &str = "auth.db";
 
-pub const DATABASE_DIR: &str = "dbs/";
-pub const BLOBS_DIR: &str = "blobs/";
+pub(crate) const DATABASE_DIR: &str = "dbs/";
+pub(crate) const BLOBS_DIR: &str = "blobs/";
+
+#[derive(DebugStub, Clone)]
+pub struct PVCSDB {
+    #[debug_stub="DB"]
+    pub db: Arc<native_db::Database<'static>>
+}
+
+impl PVCSDB {
+    pub fn open(path: &PathBuf) -> Self {
+        PVCSDB { db: Arc::new(open_db(&db_path(path)).expect("DB not found")) }
+    }
+}
+
+#[derive(DebugStub, Clone)]
+pub struct WorkspaceDB{
+    #[debug_stub="WorkspaceDB"]
+    pub workspace_db: Arc<native_db::Database<'static>>
+}
+
+impl WorkspaceDB {
+    pub fn open(path: &PathBuf) -> Self {
+        WorkspaceDB { workspace_db: Arc::new(open_workspace_db(&&workspace_db_path(path)).expect("Workspace not found")) }
+    }
+}
 
 pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
     let builder = Builder::new();
@@ -47,11 +72,38 @@ pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, reposito
     Ok(workspace_db)
 }
 
-pub fn open_workspace<'a>(workspace_db_path: &PathBuf) -> Result<(Database<'a>, Workspace), PVCSError>{
-    let workspace_db = Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?;            
-    let Some(workspace) = workspace_db.r_transaction()?.get().primary::<Workspace>( WorkspaceId::default())? else {
-        return Err(PVCSError::SwitchError("Active workspace does not exist".to_owned()));
-    };
+pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    Ok(Builder::new().open(&MODELS, db_path)?)
+}
 
-    Ok((workspace_db, workspace))    
+pub fn create_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
+    Ok(Builder::new().create(&MODELS, db_path)?)
+}
+
+pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
+    Ok(db.snapshot(&MODELS, snapshot_path)?)
+}
+
+pub fn open_workspace_db<'a>(workspace_db_path: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    Ok(Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?)
+}
+
+pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSError> {
+    Ok(workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
+}
+
+pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
+    workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH)
+}
+
+pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
+    workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH)
+}
+
+pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
+    workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR)
+}
+
+pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> PathBuf {
+    PathBuf::from("/").join(file_path.as_path().strip_prefix(&workspace_dir).unwrap())
 }

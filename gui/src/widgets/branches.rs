@@ -1,7 +1,6 @@
 use std::path::PathBuf;
 
 use common::db::branch::Branch;
-use common::{DATABASE_DIR, DB_PATH, PVCS_ROOT_DIR};
 use iced::widget::scrollable::{Anchor, Scrollbar};
 use iced::widget::{button, scrollable};
 use iced::Task;
@@ -23,34 +22,28 @@ pub enum Event {
 
 #[derive(Debug, Clone)]
 pub struct Branches {
-    pub db_path: PathBuf,
     pub branches: Option<Vec<Branch>>,
     pub scrollable_id: scrollable::Id,
     pub scroll_pos: RelativeOffset,
 }
 
 impl Branches {
-    pub fn new(last_opened_workspace: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
-        let db_path = last_opened_workspace.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH);
-        
+    pub fn new(workspace_dir: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
         (
             Self {
-                db_path: db_path.clone(),
                 branches: None,
                 scrollable_id: scrollable::Id::unique(),
                 scroll_pos: RelativeOffset::START,
             },
             Task::batch(vec![
-                Task::done(PVCSGUIMessage::DbQuery(DbQuery::GetBraches(db_path)))
+                Task::done(PVCSGUIMessage::DbQuery(DbQuery::GetBraches{ workspace_dir: workspace_dir.clone() } ))
             ])
         )
     }
 
     pub fn update(&mut self, msg: Message) -> Option<Event> {
         match msg {
-            Message::Refresh => {
-                Some(Event::Refresh)
-            },
+            Message::Refresh => Some(Event::Refresh),
             Message::Scrolled(viewport) => {
                 self.scroll_pos = viewport.relative_offset();
                 None
