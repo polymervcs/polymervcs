@@ -48,7 +48,7 @@ impl Signin {
                 }
             },
             Message::SignOutMessage(msg) => match msg {
-                SignOutMessage::SignOut{ workspace_dir: _} => Task::none(),
+                SignOutMessage::SignOut => Task::none(),
                 SignOutMessage::InProgress => Task::none(),
                 SignOutMessage::Result(_) => Task::none(),
             }

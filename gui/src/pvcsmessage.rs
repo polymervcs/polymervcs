@@ -37,7 +37,7 @@ pub enum SignInMessage {
 
 #[derive(Debug, Clone)]
 pub enum SignOutMessage {
-    SignOut{ workspace_dir: PathBuf },
+    SignOut,
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
 }

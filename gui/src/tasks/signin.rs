@@ -15,7 +15,7 @@ pub fn task(msg: SignInMessage) -> Task<PVCSGUIMessage> {
                     Ok(session) => {
                         let user_id = UserId::from(&session.user.id);
                         local_config.sessions.insert(user_id, session); 
-                        local_config.singed_in_state = Some(SignInState::SignedIn(user_id, None));
+                        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, None));
                         let _ = local_config.write(&LocalConfig::path());
                         PVCSGUIMessage::Signin(SignInMessage::Result(Ok(())))
                     },

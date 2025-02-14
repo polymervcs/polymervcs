@@ -16,7 +16,7 @@ pub fn task(msg: CreateWorkspaceMessage) -> Task<PVCSGUIMessage> {
 
                 let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
                 config.workspaces.insert(workspace_dir.clone());
-                config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id, repo_url, workspace_dir));
+                config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, repo_url, workspace_dir));
                 let _ = config.write(&LocalConfig::path());
                     
                 let _ = output.send(CreateWorkspaceMessage::Result(Ok(()))).await;

@@ -17,7 +17,7 @@ pub fn task(msg: WorkspaceMessage) -> Task<PVCSGUIMessage> {
             };
             
             config.workspaces.insert(workspace_dir.clone());
-            config.singed_in_state = Some(SignInState::ActiveWorkspace(user_id, workspace.repository_url, workspace_dir));
+            config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, workspace.repository_url, workspace_dir));
             let _ = config.write(&LocalConfig::path());
 
             Task::none()
@@ -26,7 +26,7 @@ pub fn task(msg: WorkspaceMessage) -> Task<PVCSGUIMessage> {
             let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
             
             let Ok(workspace_db) = open_workspace_db(&workspace_db_path(&workspace_dir)) else { 
-                config.singed_in_state = None;
+                config.sign_in_state = None;
                 let _ = config.write(&LocalConfig::path());
                 return Task::none();
             };
@@ -37,7 +37,7 @@ pub fn task(msg: WorkspaceMessage) -> Task<PVCSGUIMessage> {
                 return Task::none();
             };
 
-            config.singed_in_state = Some(SignInState::SignedIn(user_id, Some(workspace.repository_url)));
+            config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(workspace.repository_url)));
             let _ = config.write(&LocalConfig::path());
 
             Task::none()

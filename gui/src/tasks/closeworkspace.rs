@@ -8,7 +8,7 @@ pub fn task() -> Task<PVCSGUIMessage> {
     let Some(user_id) = config.get_active_user_id() else {
         return Task::none();
     };
-    config.singed_in_state = Some(SignInState::SignedIn(user_id, config.get_active_server()));
+    config.sign_in_state = Some(SignInState::SignedIn(user_id, config.get_active_server()));
     let _ = config.write(&LocalConfig::path());
     Task::none()
 }

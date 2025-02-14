@@ -1,15 +1,17 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use common::db::user::UserId;
-use iced::{widget::{button, center, column, stack, text}, Element, Task};
+use iced::{widget::{button, center, column, row, stack, text}, Element, Task};
+use iced_fonts::Bootstrap;
 use url::Url;
 
-use crate::{pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, ServerMessage, WorkspaceMessage}, widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}}};
+use crate::{pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, ServerMessage, SignOutMessage, WorkspaceMessage}, widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
     OpenWorkspacePressed,
     CreateWorkspacePressed,
+    SignOutPressed,
     
     CreateWorkspace(CreateWorkspaceMessage),
     CreateWorkspaceModal(createworkspace::Message),
@@ -84,6 +86,9 @@ impl Home {
                 self.modal = Some(HomeModal::CreateWorkspace);
                 Task::none()
             },
+            Message::SignOutPressed => {
+                Task::done(PVCSGUIMessage::Signout(SignOutMessage::SignOut))
+            }
             Message::ServerConnectionsModal(msg) => {
                 match self.server_connections.update(msg) {
                     Some(event) => match event {
@@ -131,6 +136,12 @@ impl Home {
     pub fn view(&self) -> Element<Message> {        
         let home_group = center(
             column![
+                button(
+                    row![
+                        text("Sign Out"),
+                        text(Bootstrap::DoorOpenFill.to_string()).font(iced_fonts::BOOTSTRAP_FONT),
+                    ].spacing(5)
+                ).on_press(Message::SignOutPressed),
                 self.server_connections.view().map(Message::ServerConnectionsModal),
                 button(text("Open Workspace"))
                     .on_press_maybe(self.selected.as_ref().and(Some(Message::OpenWorkspacePressed))),

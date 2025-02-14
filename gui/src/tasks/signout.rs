@@ -1,17 +1,17 @@
 use std::sync::Arc;
 
-use common::{client::signout, localconfig::localconfig::LocalConfig, workspace_db_path};
+use common::{client::signout, localconfig::localconfig::LocalConfig};
 use iced::{futures::SinkExt, stream::channel, Task};
 
-use crate::{pvcsmessage::{PVCSGUIMessage, SignInMessage, SignOutMessage, ViewMessage}, views::signin::Message};
+use crate::{pvcsmessage::{PVCSGUIMessage, SignOutMessage, ViewMessage}, views::signin::Message, PVCSGUI};
 
 pub fn task(msg: SignOutMessage) -> Task<PVCSGUIMessage> {    
     match msg {
-        SignOutMessage::SignOut{ workspace_dir } => {
+        SignOutMessage::SignOut => {
             Task::stream(channel(1, move |mut output| async move {
-                let _ = output.send(PVCSGUIMessage::Signin(SignInMessage::InProgress)).await;
+                let _ = output.send(PVCSGUIMessage::Signout(SignOutMessage::InProgress)).await;
                 let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                let result = match signout::signout(&mut local_config, &workspace_db_path(&workspace_dir)).await {
+                let result = match signout::signout(&mut local_config).await {
                     Ok(_) => PVCSGUIMessage::Signout(SignOutMessage::Result(Ok(()))),
                     Err(err) => PVCSGUIMessage::Signout(SignOutMessage::Result(Err(Arc::new(err)))),
                 };

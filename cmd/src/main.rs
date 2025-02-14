@@ -67,7 +67,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Signout => {
             let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-            signout(&mut local_config, &workspace_db_path).await
+            signout(&mut local_config).await
         },
         Command::Merge { branch_name } => { 
             merge(&local_config, branch_name, &db_path, &workspace_db_path, &blobs_dir).await

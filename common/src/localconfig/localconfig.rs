@@ -22,7 +22,7 @@ pub struct LocalConfig {
    pub sessions: HashMap<UserId, Session>,
    pub servers: HashMap<UserId, HashSet<Url>>,
       
-   pub singed_in_state: Option<SignInState>,
+   pub sign_in_state: Option<SignInState>,
 
    pub merge_tool: Option<MergeTool>,
 }
@@ -50,7 +50,7 @@ impl LocalConfig {
             workspaces: HashSet::new(),
             sessions: HashMap::new(),
             servers: HashMap::new(),
-            singed_in_state: None, 
+            sign_in_state: None, 
             merge_tool: None,
          }.write(config_path)?;
       }
@@ -58,21 +58,21 @@ impl LocalConfig {
    }
 
    pub fn get_active_user_id(&self) -> Option<UserId> {
-      self.singed_in_state.as_ref().and_then(|s| match s {
+      self.sign_in_state.as_ref().and_then(|s| match s {
          SignInState::SignedIn(user_id, _) => Some(user_id.clone()),
          SignInState::ActiveWorkspace(user_id, _, _) => Some(user_id.clone()),
       })
    }
 
    pub fn get_active_server(&self) -> Option<Url> {
-      self.singed_in_state.as_ref().and_then(|s| match s {
+      self.sign_in_state.as_ref().and_then(|s| match s {
          SignInState::SignedIn(_, repo_url) => repo_url.clone(),
          SignInState::ActiveWorkspace(_, repo_dir, _) => Some(repo_dir.clone()),
       })
    }
 
    pub fn get_active_workspace_dir(&self) -> Option<PathBuf> {
-      self.singed_in_state.as_ref().and_then(|s| match s {
+      self.sign_in_state.as_ref().and_then(|s| match s {
          SignInState::SignedIn(..) => None,
          SignInState::ActiveWorkspace(.., dir) => Some(dir.clone()),
       })

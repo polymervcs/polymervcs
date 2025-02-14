@@ -58,7 +58,7 @@ impl PVCSGUI {
         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
         use common::localconfig::localconfig::SignInState;
         
-        let (active_view, tasks) = match config.singed_in_state {
+        let (active_view, tasks) = match config.sign_in_state {
             Some(ref signed_in) => match signed_in {
                 SignInState::SignedIn(user_id, selected) => {
                     (
@@ -68,7 +68,7 @@ impl PVCSGUI {
                 },
                 SignInState::ActiveWorkspace(user, url, dir) => {
                     let Ok(_) = open_workspace_db(&workspace_db_path(&dir)) else { 
-                        config.singed_in_state = Some(SignInState::SignedIn(user.clone(), Some(url.clone())));
+                        config.sign_in_state = Some(SignInState::SignedIn(user.clone(), Some(url.clone())));
                         let _ = config.write(&LocalConfig::path());
                         return Task::none();
                     };
@@ -85,7 +85,7 @@ impl PVCSGUI {
         self.active_view = active_view;
 
         if let Some(ref mut workspace_watcher) = self.workspace_watcher {
-            let dir = if let Some(SignInState::ActiveWorkspace(_, _, ref dir)) = config.singed_in_state {
+            let dir = if let Some(SignInState::ActiveWorkspace(_, _, ref dir)) = config.sign_in_state {
                 Some(dir.clone())
             } else {
                 None
