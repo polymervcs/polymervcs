@@ -7,7 +7,7 @@ mod watcher;
 
 use std::{path::PathBuf, sync::Arc};
 
-use common::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
+use common::{localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace_db_path};
 
 use iced::{font, futures::{channel::mpsc::Sender, lock::Mutex}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
@@ -55,7 +55,7 @@ impl PVCSGUI {
     } 
 
     fn init(&mut self) -> Task<PVCSGUIMessage> {
-        let config = LocalConfig::read(&LocalConfig::path()).unwrap();
+        let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
         use common::localconfig::localconfig::SignInState;
         
         let (active_view, tasks) = match config.singed_in_state {
@@ -66,7 +66,13 @@ impl PVCSGUI {
                         Task::none(),
                     )
                 },
-                SignInState::ActiveWorkspace(_, _, dir) => {
+                SignInState::ActiveWorkspace(user, url, dir) => {
+                    let Ok(_) = open_workspace_db(&workspace_db_path(&dir)) else { 
+                        config.singed_in_state = Some(SignInState::SignedIn(user.clone(), Some(url.clone())));
+                        let _ = config.write(&LocalConfig::path());
+                        return Task::none();
+                    };
+                    
                     let (workspace, workspace_tasks) = Workspace::new(dir);
                     (
                         View::Workspace(workspace),
