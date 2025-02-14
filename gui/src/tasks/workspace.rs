@@ -23,12 +23,16 @@ pub fn task(msg: WorkspaceMessage) -> Task<PVCSGUIMessage> {
             Task::none()
         },
         WorkspaceMessage::Close{ workspace_dir }  => {
+            let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
+            
             let Ok(workspace_db) = open_workspace_db(&workspace_db_path(&workspace_dir)) else { 
+                config.singed_in_state = None;
+                let _ = config.write(&LocalConfig::path());
                 return Task::none();
             };
+
             let workspace = get_workspace(&workspace_db).unwrap();
 
-            let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
             let Some(user_id) = config.get_active_user_id() else {
                 return Task::none();
             };
