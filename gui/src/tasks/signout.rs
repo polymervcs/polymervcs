@@ -3,7 +3,7 @@ use std::sync::Arc;
 use common::{client::signout, localconfig::localconfig::LocalConfig};
 use iced::{futures::SinkExt, stream::channel, Task};
 
-use crate::{pvcsmessage::{PVCSGUIMessage, SignOutMessage, ViewMessage}, views::signin::Message, PVCSGUI};
+use crate::{pvcsmessage::{PVCSGUIMessage, SignOutMessage, ViewMessage}, views::signin::Message};
 
 pub fn task(msg: SignOutMessage) -> Task<PVCSGUIMessage> {    
     match msg {

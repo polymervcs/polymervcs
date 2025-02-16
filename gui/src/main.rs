@@ -5,7 +5,7 @@ mod views;
 mod widgets;
 mod watcher;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{fs::{self, File}, path::PathBuf, sync::Arc};
 
 use common::{localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace_db_path};
 
@@ -67,7 +67,7 @@ impl PVCSGUI {
                     )
                 },
                 SignInState::ActiveWorkspace(user, url, dir) => {
-                    let Ok(_) = open_workspace_db(&workspace_db_path(&dir)) else { 
+                    if !workspace_db_path(&dir).exists() { 
                         config.sign_in_state = Some(SignInState::SignedIn(user.clone(), Some(url.clone())));
                         let _ = config.write(&LocalConfig::path());
                         return Task::none();

@@ -1,4 +1,3 @@
-pub mod closeworkspace;
 pub mod commit;
 pub mod createworkspace;
 pub mod dbquery;
