@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{db::{branch::Branch, user::UserId}, workspace::manytomany::pendingfile::PendingFile};
+use common::{db::branch::Branch, workspace::manytomany::pendingfile::PendingFile};
 use iced::{widget::{button, column, row, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
 use iced_fonts::Bootstrap;
@@ -114,7 +114,7 @@ impl Workspace {
                     branches::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
                 }
             },
-            Message::Close => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Close{ workspace_dir: self.workspace_dir.clone() })),
+            Message::Close => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Close)),
             Message::SetBranches(branches) => {
                 let _ = self.branches.update(branches::Message::SetBranches(branches));
                 Task::none()

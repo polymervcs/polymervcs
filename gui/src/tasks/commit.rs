@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::{blobs_dir, client::commit::commit, db_path, localconfig::localconfig::LocalConfig, workspace_db_path};
+use common::{client::commit::commit, localconfig::localconfig::LocalConfig};
 use iced::{futures::SinkExt, stream::channel, Task};
 
 use crate::{pvcsmessage::{CommitMessage, PVCSGUIMessage, ViewMessage}, views::workspace::Message, PVCSGUI};

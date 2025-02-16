@@ -5,9 +5,9 @@ mod views;
 mod widgets;
 mod watcher;
 
-use std::{fs::{self, File}, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
-use common::{localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace_db_path};
+use common::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace_db_path};
 
 use iced::{font, futures::{channel::mpsc::Sender, lock::Mutex}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;

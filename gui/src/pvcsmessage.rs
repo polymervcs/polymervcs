@@ -52,7 +52,7 @@ pub enum ServerMessage {
 #[derive(Debug, Clone)]
 pub enum WorkspaceMessage {
     Open{ workspace_dir: PathBuf },
-    Close{ workspace_dir: PathBuf }, 
+    Close, 
 }
 
 #[derive(Debug, Clone)]
