@@ -42,6 +42,7 @@ pub struct PendingFile {
 pub enum PendindFileType {
     Add,
     Delete,
+    Changed,
 }
 
 impl ToKey for PendindFileType {

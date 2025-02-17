@@ -7,8 +7,9 @@ use crate::pvcsmessage::{CommitMessage, DbQuery, PVCSGUIMessage};
 
 #[derive(Debug, Clone)]
 pub enum Message {
-    CommentChanged(String),
+    PendingCommentChanged(String),
     SetPendingChanges(Vec<PendingFile>),
+    SetPendingComment(String),
     Refresh,
     Commit(CommitMessage),
     Select(bool, String),
@@ -17,6 +18,7 @@ pub enum Message {
 #[derive(Debug, Clone)]
 pub enum Event {
     Refresh,
+    UpdatePendingComment(String),
     Commit {
         comment: String,
         workspace_dir: PathBuf,
@@ -34,6 +36,7 @@ pub struct PendingChanges {
     comment: String,
     added_files: Vec<PendingFile>,
     deleted_files: Vec<PendingFile>,
+    changed_files: Vec<PendingFile>,
 }
 
 impl PendingChanges {
@@ -44,29 +47,33 @@ impl PendingChanges {
                 comment: "".to_string(),
                 added_files: vec![],
                 deleted_files: vec![],
+                changed_files: vec![],
             },
             Task::batch(vec![
-                Task::done(PVCSGUIMessage::DbQuery(DbQuery::GetPendingFiles { workspace_dir: workspace_dir.clone() }))
+                Task::done(PVCSGUIMessage::DbQuery(DbQuery::GetPendingFiles { workspace_dir: workspace_dir.clone() })),
+                Task::done(PVCSGUIMessage::DbQuery(DbQuery::GetPendingComment { workspace_dir: workspace_dir.clone() }))
             ])        
         )
     }
 
     pub fn update(&mut self, msg: Message) -> Option<Event> {
         match msg {
-            Message::CommentChanged(comment) => {
-                self.comment = comment;
-                None
-            },
+            Message::PendingCommentChanged(comment) => Some(Event::UpdatePendingComment(comment)),
             Message::Refresh => Some(Event::Refresh),
             Message::SetPendingChanges(pending_files) => {
                 for pending_file in pending_files {
                     match pending_file.pending_file_type {
                         PendindFileType::Add => self.added_files.push(pending_file),
                         PendindFileType::Delete => self.deleted_files.push(pending_file),
+                        PendindFileType::Changed => self.changed_files.push(pending_file),
                     }
                 }
                 None
-            },   
+            },
+            Message::SetPendingComment(comment) => {
+                self.comment = comment;
+                None
+            }
             Message::Commit(msg) => match msg {
                 CommitMessage::Commit { comment, workspace_dir } => Some(Event::Commit{ comment, workspace_dir }),
                 CommitMessage::InProgress => None,
@@ -82,7 +89,7 @@ impl PendingChanges {
                 button(text("Refresh").align_y(Vertical::Center)).on_press(Message::Refresh),
                 button(text("Commit").align_y(Vertical::Center)).on_press(Message::Commit(CommitMessage::Commit { comment: self.comment.clone(), workspace_dir: self.workspace_dir.clone() }))
             ],
-            text_input("Comment", &self.comment).on_input(|name| Message::CommentChanged(name)),
+            text_input("Comment", &self.comment).on_input(Message::PendingCommentChanged),
         ]
         .push_maybe(pending_files_group("Added:".to_owned(), &self.added_files))
         .push_maybe(pending_files_group("Deleted:".to_owned(), &self.deleted_files))

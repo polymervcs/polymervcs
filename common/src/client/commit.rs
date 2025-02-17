@@ -89,6 +89,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                 }); 
             },
             PendindFileType::Delete => todo!(),
+            PendindFileType::Changed => todo!(),
         } 
     }
 

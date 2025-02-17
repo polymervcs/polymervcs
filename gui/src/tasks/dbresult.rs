@@ -1,6 +1,6 @@
 use iced::Task;
 
-use crate::{pvcsmessage::{DbResult, PVCSGUIMessage}, View, PVCSGUI};
+use crate::{pvcsmessage::{DbResult, PVCSGUIMessage}, views::workspace, View, PVCSGUI};
 
 pub fn task(gui: &mut PVCSGUI, msg: DbResult) -> Task<PVCSGUIMessage> {
     match msg {
@@ -26,6 +26,28 @@ pub fn task(gui: &mut PVCSGUI, msg: DbResult) -> Task<PVCSGUIMessage> {
 
             workspace_view.update(get_pending_files_result.into())
         },
-        DbResult::UpdatePendingFileSelection(_) => Task::done(PVCSGUIMessage::Refresh)
+        DbResult::UpdatePendingFileSelection(_) => Task::done(PVCSGUIMessage::Refresh),
+        DbResult::GetPendingComment(result) => {
+            let Ok(get_pending_comment_result) = result else {
+                return Task::none()
+            };
+
+            let View::Workspace(workspace_view) = &mut gui.active_view else {
+                return Task::none();
+            };
+
+            workspace_view.update(workspace::Message::SetPendingComment(get_pending_comment_result))
+        },
+        DbResult::UpdatePendingComment(result) => {
+            let Ok(update_pending_comment_result) = result else {
+                return Task::none()
+            };
+
+            let View::Workspace(workspace_view) = &mut gui.active_view else {
+                return Task::none();
+            };
+
+            workspace_view.update(workspace::Message::SetPendingComment(update_pending_comment_result))
+        },
     }
 }

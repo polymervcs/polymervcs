@@ -3,7 +3,7 @@ use std::{collections::HashSet, env, ffi::OsStr, fs, path::PathBuf};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, Builder};
 
-use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, MODELS}, open_workspace_db, pvcserror::PVCSError, workspace::{self, manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace::{Workspace, WorkspaceId}}, workspace_db_path, WorkspaceDB, PVCSDB};
+use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, MODELS}, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::{self, manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace::{Workspace, WorkspaceId}}, workspace_db_path, WorkspaceDB, PVCSDB};
 
 use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
@@ -26,6 +26,22 @@ pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bo
     }
 
     Ok(())
+}
+
+pub async fn get_pending_comment(workspace_dir: &PathBuf) -> Result<String, PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    Ok(get_workspace(&workspace_db)?.pending_comment)        
+}
+
+pub async fn update_pending_comment(workspace_dir: &PathBuf, new_comment: String) -> Result<String, PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let old = get_workspace(&workspace_db)?;
+    let mut new = old.clone();
+    new.pending_comment = new_comment.clone();
+    let rw = workspace_db.rw_transaction()?;
+    rw.update(old, new)?;
+    rw.commit()?;
+    Ok(new_comment)        
 }
 
 pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {

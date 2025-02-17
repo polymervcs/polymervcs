@@ -17,6 +17,7 @@ pub enum Message {
     Branches(branches::Message),
     SetPendingChanges(Vec<PendingFile>),
     SetBranches(Vec<Branch>),
+    SetPendingComment(String),
     Close,
     
     Commit(CommitMessage),
@@ -100,10 +101,12 @@ impl Workspace {
                     return Task::none()
                 };
 
+                use pendingchanges::Event;
                 match event {
-                    pendingchanges::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
-                    pendingchanges::Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
-                    pendingchanges::Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path }))
+                    Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
+                    Event::UpdatePendingComment(comment) => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingComment { workspace_dir: self.workspace_dir.clone(), new_comment: comment })),
+                    Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
+                    Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path }))
                 }
             },
             Message::Branches(msg) => {
@@ -124,6 +127,10 @@ impl Workspace {
                 let _ = self.pending_changes.update(pendingchanges::Message::SetPendingChanges(pending_changes));
                 Task::none()
             },
+            Message::SetPendingComment(comment) => {
+                let _ = self.pending_changes.update(pendingchanges::Message::SetPendingComment(comment));
+                Task::none()
+            }
             Message::Commit(msg) => {
                 let _ = self.pending_changes.update(pendingchanges::Message::Commit(msg));
                 Task::none()

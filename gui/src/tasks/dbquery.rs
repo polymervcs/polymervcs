@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::{blobs_dir, client::findbranches::find_branches, db_path, localconfig::localconfig::LocalConfig, workspace::op::pending::{get_pending_files, update_pending_file_selection}, workspace_db_path};
+use common::{blobs_dir, client::findbranches::find_branches, db_path, localconfig::localconfig::LocalConfig, workspace::op::pending::{get_pending_comment, get_pending_files, update_pending_comment, update_pending_file_selection}, workspace_db_path};
 use iced::{futures::SinkExt, stream::channel, Task};
 
 use crate::{pvcsmessage::{DbQuery, DbResult, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage}, PVCSGUI};
@@ -50,6 +50,34 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
                     Err(err) => {
                         eprintln!("{:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::UpdatePendingFileSelection(Err(Arc::new(err))))
+                    }
+                };
+                let _ = output.send(result).await;
+            }))
+        },
+        DbQuery::GetPendingComment { workspace_dir } => {
+            let workspace_lock = gui.workspace_lock.clone();
+            Task::stream(channel(1, move |mut output| async move {
+                let mut _workspace_lock = workspace_lock.lock().await;
+                let result = match get_pending_comment(&workspace_dir).await {
+                    Ok(comment) => PVCSGUIMessage::DbResult(DbResult::GetPendingComment(Ok(comment))),
+                    Err(err) => {
+                        eprintln!("{:?}", err);
+                        PVCSGUIMessage::DbResult(DbResult::GetPendingComment(Err(Arc::new(err))))
+                    }
+                };
+                let _ = output.send(result).await;
+            }))
+        },
+        DbQuery::UpdatePendingComment { workspace_dir, new_comment: new } => {
+            let workspace_lock = gui.workspace_lock.clone();
+            Task::stream(channel(1, move |mut output| async move {
+                let mut _workspace_lock = workspace_lock.lock().await;
+                let result = match update_pending_comment(&workspace_dir, new).await {
+                    Ok(new) => PVCSGUIMessage::DbResult(DbResult::UpdatePendingComment(Ok(new))),
+                    Err(err) => {
+                        eprintln!("{:?}", err);
+                        PVCSGUIMessage::DbResult(DbResult::UpdatePendingComment(Err(Arc::new(err))))
                     }
                 };
                 let _ = output.send(result).await;

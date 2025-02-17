@@ -66,6 +66,7 @@ pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, reposito
         working_parent: None,
         active_merge: None,
         root_file_id: FileId::new(&now),
+        pending_comment: String::new(),
     })?;
     rw.commit()?;
 
