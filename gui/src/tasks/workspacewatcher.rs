@@ -15,9 +15,16 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
             Task::none()
         },
         WorkspaceWatcherEvent::File(workspace_dir, file_path, event_kind) => {
+            let workspace_lock = gui.workspace_lock.clone();
             match event_kind {
                 EventKind::Create(_) => Task::perform(async move {
-                    add_file(&workspace_dir, &file_path).await
+                    let _ = workspace_lock.lock().await;
+                    match add_file(&workspace_dir, &file_path).await {
+                        Ok(_) => (),
+                        Err(err) => {
+                            eprintln!("{:?}", err);
+                        }
+                    }
                 }, |_| PVCSGUIMessage::Refresh),
                 // EventKind::Modify(modify_kind) => match modify_kind {
                 //     ModifyKind::Data(data_change) => todo!(),
@@ -26,7 +33,13 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
                 //     _ => Task::none(),
                 // },
                 EventKind::Remove(_) => Task::perform(async move {
-                    delete_file(&workspace_dir, &file_path).await
+                    let _ = workspace_lock.lock().await;
+                    match delete_file(&workspace_dir, &file_path).await {
+                        Ok(_) => (),
+                        Err(err) => {
+                            eprintln!("{:?}", err);
+                        }
+                    }
                 }, |_| PVCSGUIMessage::Refresh),
                 _ => Task::none(),
             }

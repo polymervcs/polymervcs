@@ -26,5 +26,6 @@ pub fn task(gui: &mut PVCSGUI, msg: DbResult) -> Task<PVCSGUIMessage> {
 
             workspace_view.update(get_pending_files_result.into())
         },
+        DbResult::UpdatePendingFileSelection(_) => Task::done(PVCSGUIMessage::Refresh)
     }
 }

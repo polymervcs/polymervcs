@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::{blobs_dir, client::findbranches::find_branches, db_path, localconfig::localconfig::LocalConfig, workspace::op::pending::get_pending_files, workspace_db_path};
+use common::{blobs_dir, client::findbranches::find_branches, db_path, localconfig::localconfig::LocalConfig, workspace::op::pending::{get_pending_files, update_pending_file_selection}, workspace_db_path};
 use iced::{futures::SinkExt, stream::channel, Task};
 
 use crate::{pvcsmessage::{DbQuery, DbResult, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage}, PVCSGUI};
@@ -36,6 +36,20 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
                     Err(err) => {
                         eprintln!("{:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::GetPendingFiles(Err(Arc::new(err))))
+                    }
+                };
+                let _ = output.send(result).await;
+            }))
+        },
+        DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path } => {
+            let workspace_lock = gui.workspace_lock.clone();
+            Task::stream(channel(1, move |mut output| async move {
+                let mut _workspace_lock = workspace_lock.lock().await;
+                let result = match update_pending_file_selection(&workspace_dir, selected, path).await {
+                    Ok(_) => PVCSGUIMessage::DbResult(DbResult::UpdatePendingFileSelection(Ok(()))),
+                    Err(err) => {
+                        eprintln!("{:?}", err);
+                        PVCSGUIMessage::DbResult(DbResult::UpdatePendingFileSelection(Err(Arc::new(err))))
                     }
                 };
                 let _ = output.send(result).await;

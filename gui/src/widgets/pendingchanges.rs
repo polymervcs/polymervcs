@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use common::workspace::manytomany::pendingfile::PendingFile;
-use iced::{alignment::Vertical, widget::{button, column, keyed_column, row, text, text_input}, Element, Task};
+use common::workspace::manytomany::pendingfile::{PendindFileType, PendingFile};
+use iced::{alignment::Vertical, widget::{button, checkbox, column, keyed_column, row, text, text_input}, Element, Padding, Task};
 
 use crate::pvcsmessage::{CommitMessage, DbQuery, PVCSGUIMessage};
 
@@ -11,6 +11,7 @@ pub enum Message {
     SetPendingChanges(Vec<PendingFile>),
     Refresh,
     Commit(CommitMessage),
+    Select(bool, String),
 }
 
 #[derive(Debug, Clone)]
@@ -20,13 +21,19 @@ pub enum Event {
         comment: String,
         workspace_dir: PathBuf,
     },
+    PendingFileSelection{
+        workspace_dir: PathBuf,
+        selected: bool,
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone)]
 pub struct PendingChanges {
     workspace_dir: PathBuf,
     comment: String,
-    added_files: Vec<String>,
+    added_files: Vec<PendingFile>,
+    deleted_files: Vec<PendingFile>,
 }
 
 impl PendingChanges {
@@ -36,6 +43,7 @@ impl PendingChanges {
                 workspace_dir: workspace_dir.clone(),
                 comment: "".to_string(),
                 added_files: vec![],
+                deleted_files: vec![],
             },
             Task::batch(vec![
                 Task::done(PVCSGUIMessage::DbQuery(DbQuery::GetPendingFiles { workspace_dir: workspace_dir.clone() }))
@@ -52,7 +60,10 @@ impl PendingChanges {
             Message::Refresh => Some(Event::Refresh),
             Message::SetPendingChanges(pending_files) => {
                 for pending_file in pending_files {
-                    self.added_files.push(pending_file.path);
+                    match pending_file.pending_file_type {
+                        PendindFileType::Add => self.added_files.push(pending_file),
+                        PendindFileType::Delete => self.deleted_files.push(pending_file),
+                    }
                 }
                 None
             },   
@@ -61,33 +72,42 @@ impl PendingChanges {
                 CommitMessage::InProgress => None,
                 CommitMessage::Result(_) => None,
             },
+            Message::Select(selected, path) => Some(Event::PendingFileSelection{ workspace_dir: self.workspace_dir.clone(), selected, path }),
         }
     }
 
     pub fn view(&self) -> Element<Message> {
-        let refresh_button = button(text("Refresh").align_y(Vertical::Center))
-            .on_press(Message::Refresh);
-        
-        let commit_button = button(text("Commit").align_y(Vertical::Center))
-            .on_press(Message::Commit(CommitMessage::Commit { comment: self.comment.clone(), workspace_dir: self.workspace_dir.clone() }));
-
-        let comment_input = text_input("Comment", &self.comment)
-            .on_input(|name| Message::CommentChanged(name));
-        
-        let added_section = keyed_column(
-            self.added_files.iter()
-                .enumerate()
-                .map(|(i, added)| { (i, text(added).into()) } )
-        );
-
         column![
             row![
-                refresh_button, commit_button
+                button(text("Refresh").align_y(Vertical::Center)).on_press(Message::Refresh),
+                button(text("Commit").align_y(Vertical::Center)).on_press(Message::Commit(CommitMessage::Commit { comment: self.comment.clone(), workspace_dir: self.workspace_dir.clone() }))
             ],
-            comment_input,
-            added_section,
+            text_input("Comment", &self.comment).on_input(|name| Message::CommentChanged(name)),
         ]
+        .push_maybe(pending_files_group("Added:".to_owned(), &self.added_files))
+        .push_maybe(pending_files_group("Deleted:".to_owned(), &self.deleted_files))
         .padding(10)
         .into()
     }
 }
+
+fn pending_files_group(group_name: String, pending_files: &Vec<PendingFile>) -> Option<Element<Message>> {
+    if pending_files.is_empty() {
+        None
+    } else {
+        Some(column![
+            text(group_name),
+            keyed_column(
+                pending_files.iter()
+                    .enumerate()
+                    .map(|(i, pending_file)| {
+                        (i, row![
+                            checkbox(&pending_file.path, pending_file.selected).on_toggle(|selected| Message::Select(selected, pending_file.path.clone()))
+                        ].into())
+                    })
+            ).padding(Padding::ZERO.left(20))
+        
+        ].into())
+    }     
+}
+

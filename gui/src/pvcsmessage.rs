@@ -80,12 +80,14 @@ pub enum CommitMessage {
 pub enum DbQuery {
     GetBraches{ workspace_dir: PathBuf },
     GetPendingFiles{ workspace_dir: PathBuf },
+    UpdatePendingFileSelection{ workspace_dir: PathBuf, selected: bool, path: String },
 }
 
 #[derive(Debug, Clone)]
 pub enum DbResult {
     GetBraches(Result<GetBrachesResult, Arc<PVCSError>>),
-    GetPendingFiles(Result<GetPendingFilesResult, Arc<PVCSError>>)
+    GetPendingFiles(Result<GetPendingFilesResult, Arc<PVCSError>>),
+    UpdatePendingFileSelection(Result<(), Arc<PVCSError>>)
 }
 
 #[derive(Debug, Clone)]

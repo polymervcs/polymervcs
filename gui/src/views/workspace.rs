@@ -5,7 +5,7 @@ use iced::{widget::{button, column, row, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
 use iced_fonts::Bootstrap;
 
-use crate::{pvcsmessage::{CommitMessage, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
+use crate::{pvcsmessage::{CommitMessage, DbQuery, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -103,6 +103,7 @@ impl Workspace {
                 match event {
                     pendingchanges::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
                     pendingchanges::Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
+                    pendingchanges::Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path }))
                 }
             },
             Message::Branches(msg) => {
@@ -145,7 +146,7 @@ impl Workspace {
         .height(Length::Fill)
         .into();
 
-        let underlay: Element<_> = Tabs::new(|tab_id| Message::OpenTab(tab_id))
+        let underlay: Element<_> = Tabs::new(Message::OpenTab)
             .tab_icon_position(iced_aw::tabs::Position::Bottom)
             .tab_bar_position(iced_aw::TabBarPosition::Top)
             .on_close(|_| Message::CloseTab)

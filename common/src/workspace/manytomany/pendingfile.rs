@@ -35,6 +35,7 @@ pub struct PendingFile {
     pub path: String,
     #[secondary_key]
     pub pending_file_type: PendindFileType,
+    pub selected: bool,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]

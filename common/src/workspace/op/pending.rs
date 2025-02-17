@@ -3,7 +3,7 @@ use std::{collections::HashSet, env, ffi::OsStr, fs, path::PathBuf};
 use filetime::FileTime;
 use native_db::{transaction::RwTransaction, Builder};
 
-use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, MODELS}, open_workspace_db, pvcserror::PVCSError, workspace::{self, manytomany::pendingfile::PendingFile, workspace::{Workspace, WorkspaceId}}, workspace_db_path, WorkspaceDB, PVCSDB};
+use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, MODELS}, open_workspace_db, pvcserror::PVCSError, workspace::{self, manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace::{Workspace, WorkspaceId}}, workspace_db_path, WorkspaceDB, PVCSDB};
 
 use super::{downloaddb::download_db, shouldupdatedb::should_update_db};
 
@@ -13,6 +13,19 @@ pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFil
         .all()?
         .filter_map(|x| x.ok())
         .collect())
+}
+
+pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let rw = workspace_db.rw_transaction()?;
+    if let Some(old) = rw.get().secondary::<PendingFile>(PendingFileKey::path, path)? {
+        let mut updated = old.clone();
+        updated.selected = selected;
+        rw.update(old, updated)?;
+        rw.commit()?;
+    }
+
+    Ok(())
 }
 
 pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
@@ -161,3 +174,4 @@ pub fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now:
 
     Ok(())
 }
+

@@ -14,6 +14,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
             pending_file_id: PendingFileId::new(&DateTime(chrono::Utc::now())),
             path,
             pending_file_type: PendindFileType::Delete,
+            selected: false,
         })?;
     }
     workspace_rw.commit()?;    
