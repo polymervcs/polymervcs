@@ -152,7 +152,9 @@ impl Workspace {
         .width(Length::Fill)
         .height(Length::Fill)
         .into();
-
+        
+        // NOTE: MAY PANIC
+        // See https://github.com/iced-rs/iced_aw/issues/322
         let underlay: Element<_> = Tabs::new(Message::OpenTab)
             .tab_icon_position(iced_aw::tabs::Position::Bottom)
             .tab_bar_position(iced_aw::TabBarPosition::Top)

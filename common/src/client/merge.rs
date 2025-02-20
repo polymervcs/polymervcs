@@ -1,9 +1,8 @@
 use std::path::PathBuf;
 
-use crate::{db::{self, op::get_latest_commit}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, op::{downloaddb::download_db, shouldupdatedb::should_update_db}}};
+use crate::{db::{self, op::get_latest_commit}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db}};
 
-pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, db_path: &PathBuf,  workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
-    let db = open_db(db_path)?;
+pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(workspace_db_path)?;
     let workspace = get_workspace(&workspace_db)?;
     if workspace.active_merge.is_some() {
@@ -11,12 +10,7 @@ pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, db
     };
     
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
-    let db = if should_update_db(&workspace.repository_url, &bearer_token, &db).await? {
-        download_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?
-    } else {
-        db
-    };
-
+    let db = open_and_update_db(&workspace.repository_url, &bearer_token, db_path, blobs_dir).await?;
     let r = db.r_transaction()?;
 
     let Some(latest_workspace_commit) = get_latest_commit(&r, &workspace.working_branch_id)? else {

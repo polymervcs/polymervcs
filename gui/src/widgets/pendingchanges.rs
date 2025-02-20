@@ -77,7 +77,7 @@ impl PendingChanges {
             Message::Commit(msg) => match msg {
                 CommitMessage::Commit { comment, workspace_dir } => Some(Event::Commit{ comment, workspace_dir }),
                 CommitMessage::InProgress => None,
-                CommitMessage::Result(_) => None,
+                CommitMessage::Result(_) => Some(Event::Refresh),
             },
             Message::Select(selected, path) => Some(Event::PendingFileSelection{ workspace_dir: self.workspace_dir.clone(), selected, path }),
         }

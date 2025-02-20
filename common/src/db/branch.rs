@@ -62,7 +62,7 @@ impl TryFromChunks for BranchId {
 pub struct Branch {
     #[primary_key]
     pub branch_id: BranchId,
-    #[secondary_key]
+    #[secondary_key(unique)]
     pub name: String,
     #[secondary_key]
     pub creation_time: DateTime

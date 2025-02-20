@@ -15,7 +15,10 @@ pub fn task(gui: &mut PVCSGUI, msg: CommitMessage) -> Task<PVCSGUIMessage> {
                 let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
                 let result = match commit(&local_config, comment, &workspace_dir).await {
                     Ok(_) => PVCSGUIMessage::Commit(CommitMessage::Result(Ok(()))),
-                    Err(err) => PVCSGUIMessage::Commit(CommitMessage::Result(Err(Arc::new(err)))),
+                    Err(err) => {
+                        eprintln!("{:?}", err);
+                        PVCSGUIMessage::Commit(CommitMessage::Result(Err(Arc::new(err))))
+                    },
                 };
                 let _ = output.send(result).await;
             }))

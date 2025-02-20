@@ -14,7 +14,7 @@ pub fn db(state: AppState) -> Router<> {
 
 #[debug_handler]
 async fn get_db(
-    TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
+    //TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;

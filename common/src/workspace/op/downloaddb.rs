@@ -1,11 +1,10 @@
 use std::path::PathBuf;
 
-use native_db::{Builder, Database};
 use url::Url;
 
-use crate::{client::createworkspace::download_blobs, db::MODELS, pvcserror::PVCSError};
+use crate::{client::createworkspace::download_blobs, pvcserror::PVCSError};
 
-pub async fn download_db<'a>(server_url: &Url, bearer_token: &String, db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub async fn download_db<'a>(server_url: &Url, bearer_token: &String, db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let db_snapshot = reqwest::Client::new()
         .get(server_url.join("db")?)
         .send()
@@ -18,8 +17,7 @@ pub async fn download_db<'a>(server_url: &Url, bearer_token: &String, db_path: &
     tokio::fs::write(&new_db_path, db_snapshot).await?;
     tokio::fs::rename(new_db_path, db_path).await?;
 
-    let db = Builder::new().open(&MODELS, db_path)?;
-    download_blobs(&server_url, bearer_token, &db, blobs_dir).await?;
+    download_blobs(&server_url, bearer_token, &db_path, blobs_dir).await?;
 
-    Ok(db)
+    Ok(())
 }

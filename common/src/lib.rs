@@ -8,7 +8,7 @@ pub mod workspace;
 
 use std::{path::PathBuf, sync::Arc};
 
-use db::{branch::BranchId, datetime::DateTime, file::FileId, user::UserId, MODELS};
+use db::{branch::{Branch, BranchKey}, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, user::UserId, MODELS};
 use debug_stub_derive::DebugStub;
 use native_db::{Builder, Database};
 use url::Url;
@@ -48,24 +48,26 @@ impl WorkspaceDB {
     }
 }
 
-pub fn new_workspace<'a>(workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
-    let builder = Builder::new();
-    let workspace_db = match builder.create(&WORKSPACE_MODELS, workspace_db_path) {
+pub fn new_workspace<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
+    let db = open_db(db_path)?;    
+    let workspace_db = match Builder::new().create(&WORKSPACE_MODELS, workspace_db_path) {
         Ok(workspace_db) => workspace_db,
         Err(err) => return Err(PVCSError::DBError(err)),
     };
 
-    let now = DateTime(chrono::Utc::now());
+    let db_r = db.r_transaction()?;
+    let main_branch = db_r.get().secondary::<Branch>(BranchKey::name, "main")?.unwrap();
+    let working_parent = db::op::get_latest_commit(&db_r, &main_branch.branch_id)?.map(|latest_commit| Parent::Commit(latest_commit.commit_id));
+    
     let rw = workspace_db.rw_transaction()?;
     rw.insert(Workspace {
         workspace_id: WorkspaceId::default(),
         user_id: user_id.clone(),
         name: "Workspace".to_owned(),
         repository_url: repository_url.clone(),
-        working_branch_id: BranchId::default(),
-        working_parent: None,
+        working_branch_id: main_branch.branch_id,
+        working_parent,
         active_merge: None,
-        root_file_id: FileId::new(&now),
         pending_comment: String::new(),
     })?;
     rw.commit()?;

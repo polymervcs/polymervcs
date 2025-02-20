@@ -1,1 +1,1 @@
-pub mod ancestries;
+pub mod ancestry;

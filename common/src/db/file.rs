@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 
 use axum::body::Bytes;
 use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
@@ -8,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 use futures_util::stream::Stream;
 
-use crate::{db::datetime::DateTime,pvcserror::PVCSError};
+use crate::db::datetime::DateTime;
 
 use super::blob::BlobId;
 
@@ -57,9 +56,4 @@ impl TryFromChunks for FileId {
 pub enum FileEntry {
 	File(Vec<BlobId>),
     Directory,
-}
-
-pub trait File {
-    fn file_id(&self) -> &FileId;
-    fn size(&self, blob_path: &PathBuf) -> Result<usize, PVCSError>;
 }

@@ -1,11 +1,10 @@
 use std::{collections::HashSet, path::PathBuf};
 
 use futures_util::StreamExt;
-use native_db::Database;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId}, db_path, new_workspace, pvcserror::PVCSError, workspace_db_path};
+use crate::{blobs_dir, db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId}, db_path, new_workspace, open_db, pvcserror::PVCSError, workspace_db_path};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let workspace_dir = dir.join(name);
@@ -21,9 +20,9 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
     }
 
-    println!("Downloading Db");
     tokio::fs::create_dir_all(db_path.parent().unwrap()).await?;
-    let mut db_file = File::create(db_path).await?;
+    println!("Downloading Db");
+    let mut db_file = File::create(&db_path).await?;
     let mut db_stream = reqwest::Client::new()
         .get(repo_url.join("db")?)
         .bearer_auth(session_token)
@@ -38,22 +37,24 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     db_file.flush().await?;
     println!("Download Db Complete");    
 
-    //let db = Builder::new().open(&MODELS, db_path)?;
-    //download_blobs(repo_url, session_token, &db, blobs_dir).await?;
-    new_workspace(&workspace_db_path, user_id, repo_url)?;
+    println!("Downloading Blobs");
+    tokio::fs::create_dir_all(&blobs_dir).await?;
+    download_blobs(repo_url, session_token, &db_path, &blobs_dir).await?;
+    println!("Download Blobs Complete");
+    
+    new_workspace(&db_path, &workspace_db_path, user_id, repo_url)?;
 
     Ok(())
 }
 
-pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, db: &Database<'a>, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
-    tokio::fs::create_dir_all(&blobs_dir).await?;
-
+pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let mut blob_ids = HashSet::<BlobId>::new();
     let mut join_set = JoinSet::new();
-    let r = db.r_transaction()?;
+    let db = open_db(db_path)?;
+    let db_r = db.r_transaction()?;
 
     // FIXME: parallelize
-    for committed_file in r.scan().primary::<CommittedFile>()?.all()?.filter_map(|cf| cf.ok()) {
+    for committed_file in db_r.scan().primary::<CommittedFile>()?.all()?.filter_map(|cf| cf.ok()) {
         let FileEntry::File(file_blob_ids) = committed_file.entry else {
             continue;
         };

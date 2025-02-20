@@ -3,7 +3,7 @@ use derive_builder::Builder;
 use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{blob::Blob, branch::BranchId, commit::CommitId, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestries::Ancestries, onetomany::branchparents::Parent, user::UserId}, pvcserror::PVCSError};
+use crate::{db::{blob::Blob, branch::BranchId, commit::CommitId, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, user::UserId}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Builder)]
 #[builder(pattern = "owned")]
@@ -16,7 +16,7 @@ pub struct CommitArgs {
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,
     pub new_blobs: Vec<Blob>,
-    pub new_ancestries: Vec<Ancestries>,
+    pub new_ancestries: Vec<Ancestry>,
     pub new_files: Vec<CommittedFile>,
 }
 

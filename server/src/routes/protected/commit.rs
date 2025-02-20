@@ -1,6 +1,6 @@
 use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
 use axum_extra::TypedHeader;
-use common::{db::{blob::Blob, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::{commit::CommitArgs, get_latest_commit, get_parent}}, pvcserror::PVCSError};
+use common::{db::{blob::Blob, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::{commit::CommitArgs, get_latest_commit, get_branch_parent}}, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
 use crate::{routes::protected::user::user, AppState};
@@ -10,9 +10,14 @@ pub fn commit_router(state: AppState) -> Router<> {
 }
 
 #[debug_handler]
-async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>, mut multipart: Multipart) -> Result<impl IntoResponse, PVCSError> {
-    let _ = user(bearer.token()).await?;
+async fn post_commit(
+    //TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
+    State(state): State<AppState>,
+    mut multipart: Multipart
+) -> Result<impl IntoResponse, PVCSError> {
+    //let _ = user(bearer.token()).await?;
     
+    println!("Receiving Commmit");
     let db = &state.db.db;
     let r = db.r_transaction()?;
 
@@ -20,10 +25,12 @@ async fn post_commit(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
     let creation_time = commit_args.creation_time.clone();
 
     // Check if there's a later commit
-    if let Some(Parent::Commit(parent_commit_id)) = get_parent(&r, &commit_args.branch_id)? {
-        if let Some(latest_commit) = get_latest_commit(&r, &commit_args.branch_id)? {
-            if latest_commit.commit_id != parent_commit_id {
-                return Err(PVCSError::CommitError("Branch has commits beyond given parent".to_owned()));
+    if let Some(branch_parent) = get_branch_parent(&r, &commit_args.branch_id)? {
+        if let Parent::Commit(parent_commit_id) = branch_parent.parent {
+            if let Some(latest_commit) = get_latest_commit(&r, &commit_args.branch_id)? {
+                if latest_commit.commit_id != parent_commit_id {
+                    return Err(PVCSError::CommitError("Branch has commits beyond given parent".to_owned()));
+                }
             }
         }
     }    

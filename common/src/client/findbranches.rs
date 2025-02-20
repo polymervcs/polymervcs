@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, op::get_full_branch_name, repository::RepositoryId, MODELS}, db_path, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::should_update_db}, WorkspaceDB, PVCSDB};
+use crate::{db::{branch::Branch, op::get_full_branch_name, repository::RepositoryId}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindBranchesArgs {
@@ -10,15 +10,10 @@ pub struct FindBranchesArgs {
 }
 
 pub async fn find_branches<'a>(local_config: &LocalConfig, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Vec<Branch>, PVCSError> {
-    let db = open_db(db_path)?;
     let workspace_db = open_workspace_db(workspace_db_path)?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
-    let db = if should_update_db(&workspace.repository_url, &bearer_token, &db).await? {
-        download_db(&workspace.repository_url, &bearer_token, &db_path, blobs_dir).await?
-    } else {
-        db
-    };
+    let db = open_and_update_db(&workspace.repository_url, &bearer_token, &db_path, &blobs_dir).await?;
     Ok(db.r_transaction()?.scan().primary::<Branch>()?.all()?
         .filter_map(|b| b.ok())
         .collect()

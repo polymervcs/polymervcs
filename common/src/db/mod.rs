@@ -30,13 +30,13 @@ use user::User;
 
 use crate::pvcserror::PVCSError;
 
-use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestries::{Ancestries, AncestriesKey}};
+use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestry::{Ancestry, AncestryKey}};
 
 pub(crate) static MODELS: Lazy<Models> = Lazy::new(|| {
     let mut models = Models::new();
 
     //Many to Many
-    models.define::<Ancestries>().unwrap();
+    models.define::<Ancestry>().unwrap();
 
     //One to Many
     models.define::<BranchParents>().unwrap();
@@ -53,12 +53,12 @@ pub(crate) static MODELS: Lazy<Models> = Lazy::new(|| {
     models
 });
 
-pub fn get_committed(r: &RTransaction, file_id: &FileId) -> Result<Option<(CommittedFile, Ancestries)>, PVCSError> {
+pub fn get_committed(r: &RTransaction, file_id: &FileId) -> Result<Option<(CommittedFile, Ancestry)>, PVCSError> {
     let Some(committed) = r.get().primary::<CommittedFile>(*file_id)? else {
         return Ok(None);
     };
 
-    let Some(ancestry) = r.get().secondary::<Ancestries>(AncestriesKey::parent_file_id, committed.file_id)? else {
+    let Some(ancestry) = r.get().secondary::<Ancestry>(AncestryKey::parent_file_id, committed.file_id)? else {
         return Ok(None);
     };
 

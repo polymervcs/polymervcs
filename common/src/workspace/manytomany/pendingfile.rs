@@ -1,9 +1,9 @@
-use native_db::*;
+use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::datetime::DateTime;
+use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct PendingFileId(pub Uuid);
@@ -52,5 +52,13 @@ impl ToKey for PendindFileType {
 
     fn key_names() -> Vec<String> {
         vec!["PendindFileType".to_string()]
+    }
+}
+
+impl PendingFile {
+    pub fn get_all(r: &RTransaction) -> Result<Vec<PendingFile>, PVCSError> {
+        Ok(r.scan().primary::<PendingFile>()?.all()?
+            .filter_map(|x| x.ok())
+            .collect::<Vec<_>>())
     }
 }

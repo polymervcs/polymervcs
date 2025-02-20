@@ -52,13 +52,13 @@ fn find_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId
     let mut conflicts  = vec![];
     
     let mut from_file_entries = HashMap::new();
-    get_all_file_entries(r, &mut from_file_entries, from)?;
+    get_all_file_entries(r, &mut from_file_entries, from, true)?;
     
     let mut ancestor_file_entries = HashMap::new();
-    get_all_file_entries(r, &mut ancestor_file_entries, ancestor)?;
+    get_all_file_entries(r, &mut ancestor_file_entries, ancestor, true)?;
     
     let mut to_file_entries = HashMap::new();
-    get_all_file_entries(r, &mut to_file_entries, to)?;
+    get_all_file_entries(r, &mut to_file_entries, to, true)?;
 
     for (from_path, from_file) in from_file_entries {
         let FileEntry::File(from_blobs) = &from_file.entry else {

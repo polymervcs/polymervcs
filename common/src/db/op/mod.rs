@@ -10,14 +10,10 @@ use std::collections::HashMap;
 use native_db::transaction::RTransaction;
 
 use crate::pvcserror::PVCSError;
-use super::{branch::{Branch, BranchId, BranchKey}, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestries::{Ancestries, AncestriesKey}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey, Parent}}};
+use super::{branch::{Branch, BranchId, BranchKey}, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryKey}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey, Parent}}};
 
-pub fn get_parent(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Parent>, PVCSError> {
-    let Some(bp) = r.get().secondary::<BranchParents>(BranchParentsKey::branch_id, branch_id)? else {
-        return Ok(None);
-    };
-
-    Ok(Some(bp.parent))
+pub fn get_branch_parent(r: &RTransaction, branch_id: &BranchId) -> Result<Option<BranchParents>, PVCSError> {
+    Ok(r.get().secondary::<BranchParents>(BranchParentsKey::branch_id, branch_id)?)
 }
 
 pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
@@ -29,11 +25,11 @@ pub fn get_child_branch(r: &RTransaction, parent_branch: &Branch, child_branch_n
 }
 
 pub fn get_parent_branch(r: &RTransaction, branch: &Branch) -> Result<Option<Branch>, PVCSError> {
-    let Some(parent) = get_parent(&r, &branch.branch_id)? else {
+    let Some(branch_parent) = get_branch_parent(&r, &branch.branch_id)? else {
         return Ok(None);
     };
     
-    Ok(match parent {
+    Ok(match branch_parent.parent {
         Parent::Branch(branch_id) => r.get().primary::<Branch>(&branch_id)?,
         Parent::Commit(commit_id) => get_commit_branch(r, &commit_id)?,
     })
@@ -59,11 +55,11 @@ pub fn get_commit_branch(r: &RTransaction, commit_id: &CommitId) -> Result<Optio
 }
 
 pub fn get_parent_commit(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {
-    let Some(parent) = get_parent(r, &branch_id)? else {
+    let Some(parent) = get_branch_parent(r, &branch_id)? else {
         return Ok(None);
     };
 
-    Ok(match parent {
+    Ok(match parent.parent {
         Parent::Branch(_) => None,
         Parent::Commit(commit_id) => r.get().primary::<Commit>( commit_id)?
     })
@@ -74,11 +70,11 @@ pub fn get_full_branch_name(r: &RTransaction, branch_id: &BranchId) -> Result<St
         return Err(PVCSError::FindError("Branch doesn't exist".to_owned()));
     };
 
-    let Some(parent) = get_parent(r, &branch_id)? else {
+    let Some(branch_parent) = get_branch_parent(r, &branch_id)? else {
         return Ok(branch.name.to_owned())
     };
     
-    let parent_name = match parent {
+    let parent_name = match branch_parent.parent {
         Parent::Branch(branch_id) => get_full_branch_name(r, &branch_id)?,
         Parent::Commit(commit_id) => {
             let Some(branch) = get_commit_branch(r, &commit_id)? else {
@@ -104,29 +100,31 @@ pub fn get_latest_commit(r: &RTransaction, branch_id: &BranchId) -> Result<Optio
     Ok(r.scan().secondary::<BranchCommits>(BranchCommitsKey::branch_id)?
         .start_with(branch_id)?
         .filter_map(|bc| bc.ok())
-        .filter_map(|bc| r.get().primary::<Commit>(bc.commit_id).unwrap())
+        .filter_map(|bc| r.get().primary::<Commit>(bc.commit_id).ok())
+        .filter_map(|c| c)
         .max_by_key(|c| c.creation_time.clone())
     )
 }
 
-pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String, CommittedFile>, root_file_id: &FileId) -> Result<(), PVCSError> {
-    let ancestries_scan = r.scan().secondary::<Ancestries>(AncestriesKey::parent_file_id)?;
+pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String, CommittedFile>, root_file_id: &FileId, recurse: bool) -> Result<(), PVCSError> {
+    let ancestries_scan = r.scan().secondary::<Ancestry>(AncestryKey::parent_file_id)?;
     let ancestries = ancestries_scan
         .start_with(*root_file_id)?
         .filter_map(|x| x.ok());
         
     for ancestry in ancestries {
-        let Some(file) = r.get().primary::<CommittedFile>(ancestry.file_id)? else {
-            return Err(PVCSError::FindError(format!("Committed File {} does not exist", ancestry.file_id.0.to_string())));
+        let Some(file) = r.get().primary::<CommittedFile>(ancestry.child_file_id)? else {
+            return Err(PVCSError::FindError(format!("Committed File {} does not exist", ancestry.child_file_id.0.to_string())));
         };
 
-        match file.entry {
-            FileEntry::File(_) => {
+        match (&file.entry, recurse) {
+            (FileEntry::Directory, true) => {
+                get_all_file_entries(r, file_entries, &file.file_id, recurse)?;
                 let _ = file_entries.insert(ancestry.path.clone(), file);
             },
-            FileEntry::Directory => {
-                 get_all_file_entries(r, file_entries, &file.file_id)?;
-            }
+            (_, _) => {
+                let _ = file_entries.insert(ancestry.path.clone(), file);
+            },
         };
     }
 

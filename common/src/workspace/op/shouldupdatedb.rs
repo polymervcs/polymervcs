@@ -1,9 +1,24 @@
+use std::path::PathBuf;
+
 use native_db::Database;
 use url::Url;
 
-use crate::{client::lastupdated, db::op, pvcserror::PVCSError};
+use crate::{client::lastupdated, db::op, open_db, pvcserror::PVCSError};
 
-pub async fn should_update_db<'a>(server_url: &Url, bearer_token: &String, db: &Database<'a>) -> Result<bool, PVCSError> {
+use super::downloaddb::download_db;
+
+pub async fn open_and_update_db<'a>(repository_url: &Url, bearer_token: &String, db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+    let db = open_db(&db_path)?;
+    // let db = if should_update_db(repository_url, &bearer_token, &db).await? {
+    //     download_db(&repository_url, &bearer_token, &db_path, &blobs_dir).await?;
+    //     open_db(&db_path)?
+    // } else {
+    //     db
+    // };
+    Ok(db)
+}
+
+async fn should_update_db<'a>(server_url: &Url, bearer_token: &String, db: &Database<'a>) -> Result<bool, PVCSError> {
     let server_last_updated = lastupdated::last_updated(&server_url, &bearer_token).await?;
     let client_last_updated = op::lastupdated::last_updated(db)?;
     
