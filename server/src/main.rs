@@ -6,12 +6,13 @@ use std::{path::PathBuf, sync::Arc};
 
 use clap::Parser;
 use command::Cli;
-use common::{blobs_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, db_path, pvcserror::PVCSError, PVCSDB};
+use common::{blobs_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, db_path, pvcs_dir, pvcserror::PVCSError, PVCSDB};
 use native_db::Database;
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
 
 #[derive(Clone)]
 pub struct AppState {
+    pvcs_dir: PathBuf,
     blobs_dir: PathBuf,
     db: PVCSDB,
 }
@@ -25,7 +26,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = init_database(&db_path);
     init_database_watchers(db.clone())?;
 
-    let state = AppState { blobs_dir: blobs_dir(&current_dir), db: db.clone() };
+    let state = AppState {
+        pvcs_dir: pvcs_dir(&current_dir),
+        blobs_dir: blobs_dir(&current_dir), 
+        db: db.clone() 
+    };
 
     let app = protected_router(state.clone())
         .merge(heartbeat_router())

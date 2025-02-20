@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId}, db_path, new_workspace, open_db, pvcserror::PVCSError, workspace_db_path};
+use crate::{blobs_dir, db::{blob::BlobId, committedfile::CommittedFile, file::FileEntry, user::UserId}, db_path, new_workspace, open_db, pvcserror::PVCSError, workspace_db_path, BLOBS_DIR};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let workspace_dir = dir.join(name);
@@ -75,14 +75,18 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, db_path
 
 async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), PVCSError> {
     let blob_path = blob_id.path();
-    let blob_url = server_url.join(blob_path.to_str().unwrap())?;
+    let blob_url = server_url.join(BLOBS_DIR)?.join(blob_path.to_str().unwrap())?;
     let bytes = reqwest::Client::new()
         .get(blob_url)
         .bearer_auth(bearer_token)
         .send().await?
         .bytes().await?;
 
-    tokio::fs::write(blobs_dir.join(blob_path), bytes).await?;
-
+    let full_path = blobs_dir.join(blob_path);
+    println!("Creating {:?}", &full_path);
+    tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
+    let mut blob = tokio::fs::File::create(full_path).await?;
+    blob.write(&bytes).await?;    
+        
     Ok(())
 }

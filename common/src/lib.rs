@@ -103,6 +103,10 @@ pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
     workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH)
 }
 
+pub fn pvcs_dir(workspace_dir: &PathBuf) -> PathBuf {
+    workspace_dir.join(PVCS_ROOT_DIR)
+}
+
 pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
     workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR)
 }
