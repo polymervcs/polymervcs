@@ -136,10 +136,10 @@ pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String,
         };
 
         match (&file.entry, recurse) {
-            // (FileEntry::Directory, true) => {
-            //     get_all_file_entries(r, file_entries, &file.file_id, recurse)?;
-            //     let _ = file_entries.insert(ancestry.path.clone(), file);
-            // },
+            (FileEntry::Directory, true) => {
+                get_all_file_entries(r, file_entries, &file.file_id, recurse)?;
+                let _ = file_entries.insert(ancestry.path.clone(), file);
+            },
             (_, _) => {
                 let _ = file_entries.insert(ancestry.path.clone(), file);
             },

@@ -8,10 +8,8 @@ use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror:
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
     let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
-    Ok(workspace_db.r_transaction()?.scan().primary::<PendingFile>()?
-        .all()?
-        .filter_map(|x| x.ok())
-        .collect())
+    let workspace_db_r = workspace_db.r_transaction()?;
+    Ok(PendingFile::get_all(&workspace_db_r)?)
 }
 
 pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {

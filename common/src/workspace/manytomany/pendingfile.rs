@@ -57,7 +57,8 @@ impl ToKey for PendindFileType {
 
 impl PendingFile {
     pub fn get_all(r: &RTransaction) -> Result<Vec<PendingFile>, PVCSError> {
-        Ok(r.scan().primary::<PendingFile>()?.all()?
+        Ok(r.scan().primary::<PendingFile>()?
+            .all()?
             .filter_map(|x| x.ok())
             .collect::<Vec<_>>())
     }

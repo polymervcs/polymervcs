@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::{Path, PathBuf}};
+use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 use bytes::Bytes;
 use fastcdc::v2020::StreamCDC;
@@ -56,19 +56,26 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
     let workspace_r = workspace_db.r_transaction()?;
     let blobs_dir = &blobs_dir(&workspace_dir);
-    for pending_file in PendingFile::get_all(&workspace_r)? {
+
+    let pending_files = PendingFile::get_all(&workspace_r)?;
+    let mut parent_file_ids = HashMap::new();
+
+    for pending_file in pending_files {
         let full_path = workspace_dir.join(&pending_file.path);
         if !Path::try_exists(&full_path)? {
             continue;
         }
 
-        if !pending_file.selected {
-            continue;
-        }
+        // if !pending_file.selected {
+        //     continue;
+        // }
 
         match &pending_file.pending_file_type {
             PendindFileType::Add => {
+                let file_id = FileId::new(&creation_time);
+                
                 let entry = if full_path.is_dir() {
+                    parent_file_ids.insert(full_path.clone(), file_id);
                     FileEntry::Directory
                 } else {
                     let mut file_hashes = Vec::new();
@@ -82,10 +89,15 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                     FileEntry::File(file_hashes)
                 };
 
-                let file_id = FileId::new(&creation_time);
+                let parent_file_id = if let Some(parent_path) = full_path.parent() {
+                    parent_file_ids.get(parent_path).unwrap_or(&new_root_file.file_id)
+                } else {
+                    &new_root_file.file_id
+                };
+
                 new_ancestries.push(Ancestry {
                     ancestry_id: AncestryId::new(&creation_time),
-                    parent_file_id: Some(new_root_file.file_id), // TODO: Add nested directory support
+                    parent_file_id: Some(parent_file_id.clone()),
                     child_file_id: file_id.clone(),
                     path: pending_file.path,            
                 });
