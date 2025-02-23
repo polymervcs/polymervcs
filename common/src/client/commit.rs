@@ -75,7 +75,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                     for blob in to_blobs(&full_path, &repository.blob_size) {
                         file_hashes.push(blob.blob_id);
                         
-                        if Blob::read(&blobs_dir, &blob.blob_id).is_none() {
+                        if Blob::read(&blob.blob_id, blobs_dir).is_none() {
                             new_blobs.push(blob);
                         }
                     }
@@ -85,7 +85,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                 let file_id = FileId::new(&creation_time);
                 new_ancestries.push(Ancestry {
                     ancestry_id: AncestryId::new(&creation_time),
-                    parent_file_id: None, // TODO: Add nested directory support
+                    parent_file_id: Some(new_root_file.file_id), // TODO: Add nested directory support
                     child_file_id: file_id.clone(),
                     path: pending_file.path,            
                 });

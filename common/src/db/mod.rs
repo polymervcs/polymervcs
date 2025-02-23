@@ -14,23 +14,16 @@ pub mod manytomany;
 pub mod onetomany;
 pub mod op;
 
-use std::path::PathBuf;
-
 use branch::Branch;
 use lock::Lock;
 use once_cell::sync::Lazy;
-use bytes::{BufMut, BytesMut};
 use committedfile::CommittedFile;
-use file::FileId;
-use native_db::{transaction::RTransaction, Models};
+use native_db::Models;
 use onetomany::{branchparents::BranchParents, branchcommits::BranchCommits};
 use repository::Repository;
-
 use user::User;
 
-use crate::pvcserror::PVCSError;
-
-use self::{blob::{Blob, BlobId}, commit::Commit, manytomany::ancestry::{Ancestry, AncestryKey}};
+use self::{commit::Commit, manytomany::ancestry::Ancestry};
 
 pub(crate) static MODELS: Lazy<Models> = Lazy::new(|| {
     let mut models = Models::new();
@@ -52,44 +45,3 @@ pub(crate) static MODELS: Lazy<Models> = Lazy::new(|| {
 
     models
 });
-
-pub fn get_committed(r: &RTransaction, file_id: &FileId) -> Result<Option<(CommittedFile, Ancestry)>, PVCSError> {
-    let Some(committed) = r.get().primary::<CommittedFile>(*file_id)? else {
-        return Ok(None);
-    };
-
-    let Some(ancestry) = r.get().secondary::<Ancestry>(AncestryKey::parent_file_id, committed.file_id)? else {
-        return Ok(None);
-    };
-
-    Ok(Some((committed, ancestry)))
-} 
-
-pub fn split_path(file_name: &str) -> Option<(&str, &str)> {
-    let index = match file_name.rfind('\\') {
-        Some(index) => index,
-        None => return None,
-    };
-
-    Some(file_name.split_at(index + 1))
-}
-
-pub fn file_name(full_path: &str) -> &str {
-    let index = match full_path.rfind('\\') {
-        Some(index) => index,
-        None => return "",
-    };
-
-    full_path.split_at(index + 1).1
-}
-
-pub fn to_bytes(blob_ids: &Vec<BlobId>, blob_path: &PathBuf) -> Result<BytesMut, PVCSError> {
-    let mut bytes = BytesMut::new();
-    for blob_id in blob_ids {
-        let Some(blob) = Blob::read(blob_path, blob_id) else {
-            return Err(PVCSError::BlobError);
-        };
-        bytes.put(blob.bytes)
-    }
-    Ok(bytes)
-}

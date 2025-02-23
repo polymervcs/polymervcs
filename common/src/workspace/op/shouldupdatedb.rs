@@ -5,8 +5,6 @@ use url::Url;
 
 use crate::{client::lastupdated, db::op, open_db, pvcserror::PVCSError};
 
-use super::downloaddb::download_db;
-
 pub async fn open_and_update_db<'a>(repository_url: &Url, bearer_token: &String, db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
     let db = open_db(&db_path)?;
     // let db = if should_update_db(repository_url, &bearer_token, &db).await? {

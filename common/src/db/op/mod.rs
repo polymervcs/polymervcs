@@ -46,6 +46,10 @@ pub fn get_branch(r: &RTransaction, full_branch_name: &str) -> Result<Option<Bra
     Ok(None)
 }
 
+pub fn get_commit(r: &RTransaction, commit_id: &CommitId) -> Result<Commit, PVCSError> { 
+    r.get().primary::<Commit>(commit_id)?.ok_or(PVCSError::FindError(format!("Commit with \"commit_id\" {:?} does not exist", commit_id)))
+}
+
 pub fn get_commit_branch(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> { 
     let Some(branch_commit) = r.get().secondary::<BranchCommits>(BranchCommitsKey::commit_id, commit_id)? else {
         return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
@@ -88,6 +92,18 @@ pub fn get_full_branch_name(r: &RTransaction, branch_id: &BranchId) -> Result<St
     Ok(format!("{}/{}", parent_name, branch.name))
 }
 
+pub fn get_committed_file_and_ancestry(r: &RTransaction, file_id: &FileId) -> Result<Option<(CommittedFile, Ancestry)>, PVCSError> {
+    let Some(committed) = r.get().primary::<CommittedFile>(*file_id)? else {
+        return Ok(None);
+    };
+
+    let Some(ancestry) = r.get().secondary::<Ancestry>(AncestryKey::parent_file_id, committed.file_id)? else {
+        return Ok(None);
+    };
+
+    Ok(Some((committed, ancestry)))
+} 
+
 pub fn print_commit(r: &RTransaction, commit_id: &CommitId) -> Result<String, PVCSError> {
     let Some(commit) = r.get().primary::<Commit>(commit_id)? else {
         return Err(PVCSError::FindError("Commit doesn't exist".to_owned()));
@@ -106,11 +122,13 @@ pub fn get_latest_commit(r: &RTransaction, branch_id: &BranchId) -> Result<Optio
     )
 }
 
-pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String, CommittedFile>, root_file_id: &FileId, recurse: bool) -> Result<(), PVCSError> {
+pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String, CommittedFile>, parent_file_id: &FileId, recurse: bool) -> Result<(), PVCSError> {
     let ancestries_scan = r.scan().secondary::<Ancestry>(AncestryKey::parent_file_id)?;
     let ancestries = ancestries_scan
-        .start_with(*root_file_id)?
-        .filter_map(|x| x.ok());
+        //.all()?
+        .start_with(Some(parent_file_id))?
+        .filter_map(|x| x.ok())
+        .collect::<Vec<_>>();
         
     for ancestry in ancestries {
         let Some(file) = r.get().primary::<CommittedFile>(ancestry.child_file_id)? else {
@@ -118,10 +136,10 @@ pub fn get_all_file_entries(r: &RTransaction, file_entries: &mut HashMap<String,
         };
 
         match (&file.entry, recurse) {
-            (FileEntry::Directory, true) => {
-                get_all_file_entries(r, file_entries, &file.file_id, recurse)?;
-                let _ = file_entries.insert(ancestry.path.clone(), file);
-            },
+            // (FileEntry::Directory, true) => {
+            //     get_all_file_entries(r, file_entries, &file.file_id, recurse)?;
+            //     let _ = file_entries.insert(ancestry.path.clone(), file);
+            // },
             (_, _) => {
                 let _ = file_entries.insert(ancestry.path.clone(), file);
             },

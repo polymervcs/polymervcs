@@ -1,9 +1,7 @@
 use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
-use axum_extra::TypedHeader;
 use common::{db::{blob::Blob, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::{commit::CommitArgs, get_latest_commit, get_branch_parent}}, pvcserror::PVCSError};
-use headers::{authorization::Bearer, Authorization};
 
-use crate::{routes::protected::user::user, AppState};
+use crate::AppState;
 
 pub fn commit_router(state: AppState) -> Router<> {
     Router::new().route("/commit", post(post_commit)).with_state(state)
@@ -39,8 +37,7 @@ async fn post_commit(
     
     // TODO: Parallelize
     for new_blob in &commit_args.new_blobs {
-        let new_blob_path = state.blobs_dir.join(new_blob.blob_id.path());
-        Blob::write(&new_blob_path, new_blob)?;
+        new_blob.write(&state.blobs_dir)?;
     }
 
     let rw = db.rw_transaction()?;

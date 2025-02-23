@@ -5,7 +5,7 @@ use native_db::{transaction::RTransaction, Database};
 use tokio::fs::{create_dir_all, remove_dir_all, write};
 use uuid::Uuid;
 
-use crate::{db::{file::{FileEntry, FileId}, get_committed, to_bytes}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
+use crate::{db::{self, file::{FileEntry, FileId}, op::get_committed_file_and_ancestry}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, to_bytes, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 
 pub async fn merge_resolve<'a>(current_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let db = open_db(db_path)?;
@@ -85,7 +85,7 @@ fn pop_conflict<'a>(workspace_db: &Database<'a>, active_merge: &ActiveMerge, wor
 }
 
 async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, file_id: &FileId, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
-    let Some((committed_file, ancestry)) = get_committed(&r, file_id)? else {
+    let Some((committed_file, ancestry)) = db::op::get_committed_file_and_ancestry(r, file_id)? else {
         return Err(PVCSError::MergeResolveError("".to_owned()));
     };
     
@@ -98,7 +98,7 @@ async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, file_id: &Fil
 }
 
 async fn write_temp_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, temp_dir: &PathBuf, file_id: &FileId) -> Result<PathBuf, PVCSError>{
-    let Some((committed_file, ancestry)) = get_committed(r, file_id)? else {
+    let Some((committed_file, ancestry)) = get_committed_file_and_ancestry(r, file_id)? else {
         return Err(PVCSError::MergeResolveError("".to_owned()));
     };
     

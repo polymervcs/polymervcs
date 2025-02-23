@@ -33,8 +33,8 @@ pub struct Blob {
 }
 
 impl Blob {
-    pub fn read(path: &PathBuf, blob_id: &BlobId) -> Option<Blob> {
-        let blob_path = path.join(blob_id.path());
+    pub fn read(blob_id: &BlobId, blobs_dir: &PathBuf) -> Option<Blob> {
+        let blob_path = blobs_dir.join(blob_id.path());
         let Ok(bytes) = fs::read(blob_path) else {
             return None;
         };
@@ -42,10 +42,10 @@ impl Blob {
         bincode::deserialize(&bytes).ok()
     }
 
-    pub fn write(path: &PathBuf, blob: &Blob) -> Result<(), PVCSError> {
-        let blob_path = path.join(blob.blob_id.path());
+    pub fn write(&self, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+        let blob_path = blobs_dir.join(self.blob_id.path());
         fs::create_dir_all(blob_path.parent().unwrap())?;
-        let bytes = bincode::serialize(&blob)?;
+        let bytes = bincode::serialize(&self)?;
         fs::write(blob_path, bytes)?;
         Ok(())
     }

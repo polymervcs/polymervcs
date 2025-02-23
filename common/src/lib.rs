@@ -6,11 +6,13 @@ pub mod db;
 pub mod localconfig;
 pub mod workspace;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{fs, path::PathBuf, sync::Arc};
 
-use db::{branch::{Branch, BranchKey}, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, user::UserId, MODELS};
+use bytes::{BufMut, BytesMut};
+use db::{blob::{Blob, BlobId}, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
 use debug_stub_derive::DebugStub;
 use native_db::{Builder, Database};
+use tokio::{fs::{create_dir_all, File, OpenOptions}, io::{AsyncReadExt, AsyncWriteExt}};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
@@ -36,18 +38,6 @@ impl PVCSDB {
     }
 }
 
-#[derive(DebugStub, Clone)]
-pub struct WorkspaceDB{
-    #[debug_stub="WorkspaceDB"]
-    pub workspace_db: Arc<native_db::Database<'static>>
-}
-
-impl WorkspaceDB {
-    pub fn open(path: &PathBuf) -> Self {
-        WorkspaceDB { workspace_db: Arc::new(open_workspace_db(&&workspace_db_path(path)).expect("Workspace not found")) }
-    }
-}
-
 pub fn new_workspace<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
     let db = open_db(db_path)?;    
     let workspace_db = match Builder::new().create(&WORKSPACE_MODELS, workspace_db_path) {
@@ -56,7 +46,8 @@ pub fn new_workspace<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, user_id
     };
 
     let db_r = db.r_transaction()?;
-    let main_branch = db_r.get().secondary::<Branch>(BranchKey::name, "main")?.unwrap();
+
+    let main_branch = db::op::get_branch(&db_r, "main")?.expect("Main Branch not found");
     let working_parent = db::op::get_latest_commit(&db_r, &main_branch.branch_id)?.map(|latest_commit| Parent::Commit(latest_commit.commit_id));
     
     let rw = workspace_db.rw_transaction()?;
@@ -75,12 +66,12 @@ pub fn new_workspace<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, user_id
     Ok(workspace_db)
 }
 
-pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&MODELS, db_path)?)
-}
-
 pub fn create_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     Ok(Builder::new().create(&MODELS, db_path)?)
+}
+
+pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    Ok(Builder::new().open(&MODELS, db_path)?)
 }
 
 pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
@@ -113,4 +104,43 @@ pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
 
 pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> PathBuf {
     file_path.as_path().strip_prefix(&workspace_dir).unwrap().to_path_buf()
+}
+
+pub fn read(blobs_dir: &PathBuf, blob_id: &BlobId) -> Option<Blob> {
+    let blob_path = blobs_dir.join(blob_id.path());
+    let Ok(bytes) = fs::read(blob_path) else {
+        return None;
+    };
+    
+    bincode::deserialize(&bytes).ok()
+}
+
+pub fn to_bytes(blob_ids: &Vec<BlobId>, blobs_dir: &PathBuf) -> Result<BytesMut, PVCSError> {
+    let mut bytes = BytesMut::new();
+    for blob_id in blob_ids {
+        let Some(blob) = Blob::read(blob_id, blobs_dir) else {
+            return Err(PVCSError::BlobError);
+        };
+        bytes.put(blob.bytes)
+    }
+    Ok(bytes)
+}
+
+pub async fn write_file(file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
+    match committed_file.entry {
+        FileEntry::File(blob_ids) => {
+            // This all could probably be optimized
+            File::create(&file_path).await?;
+            let mut new_file = OpenOptions::new().append(true).open(&file_path).await?;
+            for blob_id in blob_ids {
+                let blob =  Blob::read(&blob_id, &blobs_dir).ok_or(PVCSError::BlobError)?;
+                new_file.write_all(&blob.bytes).await?;
+            }
+            new_file.flush().await?;
+        },
+        FileEntry::Directory => {
+            create_dir_all(file_path).await?;
+        }
+    }
+    Ok(())
 }

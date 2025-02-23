@@ -1,11 +1,10 @@
-use std::{collections::HashSet, env, ffi::OsStr, fs, path::PathBuf};
+use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
 
 use filetime::FileTime;
-use native_db::{transaction::RwTransaction, Builder};
+use native_db::transaction::RwTransaction;
 
-use crate::{db::{commit::Commit, datetime::DateTime, file::FileId, onetomany::branchparents::Parent, MODELS}, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::{self, manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace::{Workspace, WorkspaceId}}, workspace_db_path, WorkspaceDB, PVCSDB};
+use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace_db_path};
 
-use super::{downloaddb::download_db};
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
     let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
