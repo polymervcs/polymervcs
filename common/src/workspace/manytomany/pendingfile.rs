@@ -1,9 +1,9 @@
-use native_db::{transaction::RTransaction, *};
+use native_db::{transaction::{RTransaction, RwTransaction}, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::datetime::DateTime, pvcserror::PVCSError};
+use crate::{db::{committedfile::CommittedFile, datetime::DateTime, file::FileEntry}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct PendingFileId(pub Uuid);
@@ -35,6 +35,7 @@ pub struct PendingFile {
     pub path: String,
     #[secondary_key]
     pub pending_file_type: PendindFileType,
+    pub is_dir: bool,
     pub selected: bool,
 }
 
@@ -56,6 +57,22 @@ impl ToKey for PendindFileType {
 }
 
 impl PendingFile {
+    pub fn get(r: &RTransaction, path: String) -> Result<Option<PendingFile>, PVCSError> {
+        Ok(r.get().secondary::<PendingFile>(PendingFileKey::path, path)?)
+    }
+
+    pub fn get_rw(rw: &RwTransaction, path: String) -> Result<Option<PendingFile>, PVCSError> {
+        Ok(rw.get().secondary::<PendingFile>(PendingFileKey::path, path)?)
+    }
+
+    pub fn get_children_rw(rw: &RwTransaction, path: String) -> Result<Vec<PendingFile>, PVCSError> {
+        Ok(rw.scan().secondary::<PendingFile>(PendingFileKey::path)?
+            .start_with(path.clone())?
+            .filter_map(|x| x.ok())
+            .filter(|x| x.path != path ) //Remove the path itself
+            .collect::<Vec<_>>())
+    }
+
     pub fn get_all(r: &RTransaction) -> Result<Vec<PendingFile>, PVCSError> {
         Ok(r.scan().primary::<PendingFile>()?
             .all()?

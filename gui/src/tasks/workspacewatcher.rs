@@ -1,4 +1,4 @@
-use common::workspace::op::{addfile::add_file, deletefile::delete_file};
+use common::{workspace::op::{addfile::add_file, deletefile::delete_file}, workspace_relative_path, PVCS_ROOT_DIR};
 use iced::Task;
 use notify::EventKind;
 
@@ -15,11 +15,16 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
             Task::none()
         },
         WorkspaceWatcherEvent::File(workspace_dir, file_path, event_kind) => {
+            let relative_path = workspace_relative_path(&workspace_dir, &file_path).to_str().unwrap().to_string();
+            if relative_path.starts_with(PVCS_ROOT_DIR) {
+                return Task::none();
+            }
+            
             let workspace_lock = gui.workspace_lock.clone();
             match event_kind {
                 EventKind::Create(_) => Task::perform(async move {
                     let _ = workspace_lock.lock().await;
-                    match add_file(&workspace_dir, &file_path).await {
+                    match add_file(&workspace_dir, &file_path, relative_path).await {
                         Ok(_) => (),
                         Err(err) => {
                             eprintln!("{:?}", err);
