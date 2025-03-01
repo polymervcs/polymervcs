@@ -5,7 +5,7 @@ use native_db::{transaction::RTransaction, Database};
 use tokio::fs::{create_dir_all, remove_dir_all, write};
 use uuid::Uuid;
 
-use crate::{db::{self, file::{FileEntry, FileId}, op::get_committed_file_and_ancestry}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, to_bytes, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
+use crate::{db::{self, file::{FileEntry, FileId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, to_bytes, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 
 pub async fn merge_resolve<'a>(current_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let db = open_db(db_path)?;
@@ -32,42 +32,42 @@ pub async fn merge_resolve<'a>(current_dir: &PathBuf, db_path: &PathBuf, workspa
     let mut input = String::new();
     std::io::stdin().lock().read_line(&mut input)?;
 
-    match input.as_str() {
-        "1" => {
-            write_file(&r, blobs_dir, &conflict.from, current_dir).await?;
-            pop_conflict(&workspace_db, active_merge, &workspace)?;
-        },
-        "2" => {
-            write_file(&r, blobs_dir, &conflict.to, current_dir).await?;
-            pop_conflict(&workspace_db, active_merge, &workspace)?;
-        },
-        "3" => {
-            let config = LocalConfig::read(&LocalConfig::path())?;
-            let Some(merge_tool) = config.merge_tool else {
-                return Err(PVCSError::MergeResolveError("Merge tool not set in config".to_owned()));
-            };
+    // match input.as_str() {
+    //     "1" => {
+    //         write_file(&r, blobs_dir, &conflict.from, current_dir).await?;
+    //         pop_conflict(&workspace_db, active_merge, &workspace)?;
+    //     },
+    //     "2" => {
+    //         write_file(&r, blobs_dir, &conflict.to, current_dir).await?;
+    //         pop_conflict(&workspace_db, active_merge, &workspace)?;
+    //     },
+    //     "3" => {
+    //         let config = LocalConfig::read(&LocalConfig::path())?;
+    //         let Some(merge_tool) = config.merge_tool else {
+    //             return Err(PVCSError::MergeResolveError("Merge tool not set in config".to_owned()));
+    //         };
             
-            let temp_dir = std::env::temp_dir().join(Uuid::now_v7().to_string());
+    //         let temp_dir = std::env::temp_dir().join(Uuid::now_v7().to_string());
             
-            let (from_path, to_path, ancestor_path) = tokio::join!(
-                write_temp_file(&r, &blobs_dir, &temp_dir, &conflict.from),
-                write_temp_file(&r, &blobs_dir, &temp_dir, &conflict.to),
-                write_temp_file(&r, &blobs_dir, &temp_dir, &conflict.ancestor)
-            );
+    //         let (from_path, to_path, ancestor_path) = tokio::join!(
+    //             write_temp_file(&r, &blobs_dir, &temp_dir, &conflict.from),
+    //             write_temp_file(&r, &blobs_dir, &temp_dir, &conflict.to),
+    //             write_temp_file(&r, &blobs_dir, &temp_dir, &conflict.ancestor)
+    //         );
 
-            let from_path = from_path?.canonicalize().unwrap();
-            let to_path = to_path?.canonicalize().unwrap();
-            let ancestor_path = ancestor_path?.canonicalize().unwrap();
+    //         let from_path = from_path?.canonicalize().unwrap();
+    //         let to_path = to_path?.canonicalize().unwrap();
+    //         let ancestor_path = ancestor_path?.canonicalize().unwrap();
             
-            let _output = cmd!(merge_tool.path, from_path.to_str().unwrap(), ancestor_path.to_str().unwrap(), to_path.to_str().unwrap())
-                .dir(std::env::current_dir().unwrap())
-                .run()?;
+    //         let _output = cmd!(merge_tool.path, from_path.to_str().unwrap(), ancestor_path.to_str().unwrap(), to_path.to_str().unwrap())
+    //             .dir(std::env::current_dir().unwrap())
+    //             .run()?;
 
-            remove_dir_all(temp_dir).await?;
-        },
-        "4" => (),
-        _ => { return Err(PVCSError::MergeResolveError("Invalid option".to_owned()));}
-    }
+    //         remove_dir_all(temp_dir).await?;
+    //     },
+    //     "4" => (),
+    //     _ => { return Err(PVCSError::MergeResolveError("Invalid option".to_owned()));}
+    // }
 
     Ok(())
 }
@@ -84,33 +84,33 @@ fn pop_conflict<'a>(workspace_db: &Database<'a>, active_merge: &ActiveMerge, wor
     Ok(())
 }
 
-async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, file_id: &FileId, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
-    let Some((committed_file, ancestry)) = db::op::get_committed_file_and_ancestry(r, file_id)? else {
-        return Err(PVCSError::MergeResolveError("".to_owned()));
-    };
+// async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, file_id: &FileId, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+//     let Some((committed_file, ancestry)) = file_id.get_committed_file_and_ancestry(r)? else {
+//         return Err(PVCSError::MergeResolveError("".to_owned()));
+//     };
     
-    let FileEntry::File(blobs) = committed_file.entry else {
-        return Err(PVCSError::MergeResolveError("file is a directory".to_owned()));
-    };
+//     let FileEntry::File(blobs) = committed_file.entry else {
+//         return Err(PVCSError::MergeResolveError("file is a directory".to_owned()));
+//     };
 
-    write(workspace_dir.join(ancestry.path), to_bytes(&blobs, blobs_dir)?).await?;
-    Ok(())
-}
+//     write(workspace_dir.join(ancestry.path), to_bytes(&blobs, blobs_dir)?).await?;
+//     Ok(())
+// }
 
-async fn write_temp_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, temp_dir: &PathBuf, file_id: &FileId) -> Result<PathBuf, PVCSError>{
-    let Some((committed_file, ancestry)) = get_committed_file_and_ancestry(r, file_id)? else {
-        return Err(PVCSError::MergeResolveError("".to_owned()));
-    };
+// async fn write_temp_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, temp_dir: &PathBuf, file_id: &FileId) -> Result<PathBuf, PVCSError>{
+//     let Some((committed_file, ancestry)) = file_id.get_committed_file_and_ancestry(r)? else {
+//         return Err(PVCSError::MergeResolveError("".to_owned()));
+//     };
     
-    let FileEntry::File(blobs) = committed_file.entry else {
-        return Err(PVCSError::MergeResolveError("file is a directory".to_owned()));
-    };
+//     let FileEntry::File(blobs) = committed_file.entry else {
+//         return Err(PVCSError::MergeResolveError("file is a directory".to_owned()));
+//     };
 
-    let bytes = to_bytes(&blobs, blobs_dir)?;
-    let path = temp_dir.join(format!("{}/", file_id.0.to_string())).join(ancestry.path);
+//     let bytes = to_bytes(&blobs, blobs_dir)?;
+//     let path = temp_dir.join(format!("{}/", file_id.0.to_string())).join(ancestry.path);
     
-    create_dir_all(path.parent().unwrap()).await?;
-    write(&path, bytes).await?;
+//     create_dir_all(path.parent().unwrap()).await?;
+//     write(&path, bytes).await?;
 
-    Ok(path)
-}
+//     Ok(path)
+// }

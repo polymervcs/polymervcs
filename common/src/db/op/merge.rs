@@ -3,9 +3,7 @@ use std::collections::HashMap;
 use native_db::transaction::RTransaction;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, onetomany::branchparents::Parent}, pvcserror::PVCSError};
-
-use super::{get_all_file_entries, get_branch, get_commit_branch, get_latest_commit, get_parent_commit};
+use crate::{db::{branch::Branch, commit::{Commit, CommitId}, file::{FileEntry, FileId}, onetomany::{branchcommits::BranchCommits, branchparents::Parent}}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
@@ -25,19 +23,19 @@ pub fn merge(r: &RTransaction, to_commit_id: &CommitId, from_branch_name: &Strin
         return Err(PVCSError::FindError(format!("Commit {} does not exist", to_commit_id.0.to_string())));
     };
 
-    let Some(to_branch) = get_commit_branch(&r, &to_commit_id)? else {
+    let Some(to_branch) = BranchCommits::get_from_commit_id(r, &to_commit_id)? else {
         return Err(PVCSError::FindError(format!("Commit {} does not exist", to_commit_id.0.to_string())));
     };
 
-    let Some(to_branch_parent_commit) = get_parent_commit(&r, &to_branch.branch_id)? else {
+    let Some(to_branch_parent_commit) = Commit::get_parent_from_branch_id(r, &to_branch.branch_id)? else {
         return Err(PVCSError::FindError(format!("Commit {} does not exist", to_commit_id.0.to_string())));
     };
 
-    let Some(from_branch) = get_branch(&r, &from_branch_name)? else {
+    let Some(from_branch) = Branch::get(r, &from_branch_name)? else {
         return Err(PVCSError::FindError(format!("Branch named {} does not exist", from_branch_name)));
     };
 
-    let Some(from_branch_latest_commit) = get_latest_commit(&r, &from_branch.branch_id)? else {
+    let Some(from_branch_latest_commit) = &from_branch.branch_id.get_latest_commit(r)? else {
         return Err(PVCSError::FindError(format!("Branch named {} does not exist", from_branch_name)));
     };
 
@@ -52,13 +50,13 @@ fn find_conflics(r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId
     let mut conflicts  = vec![];
     
     let mut from_file_entries = HashMap::new();
-    get_all_file_entries(r, &mut from_file_entries, from, true)?;
+    from.get_all_file_entries(r, &mut from_file_entries, true)?;
     
     let mut ancestor_file_entries = HashMap::new();
-    get_all_file_entries(r, &mut ancestor_file_entries, ancestor, true)?;
+    ancestor.get_all_file_entries(r, &mut ancestor_file_entries, true)?;
     
     let mut to_file_entries = HashMap::new();
-    get_all_file_entries(r, &mut to_file_entries, to, true)?;
+    to.get_all_file_entries(r, &mut to_file_entries, true)?;
 
     for (from_path, from_file) in from_file_entries {
         let FileEntry::File(from_blobs) = &from_file.entry else {

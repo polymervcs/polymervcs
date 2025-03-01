@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{self, blob::BlobId, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_db_path, write_file, BLOBS_DIR};
+use crate::{blobs_dir, db::{self, blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_db_path, write_file, BLOBS_DIR};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let workspace_dir = dir.join(name);
@@ -108,9 +108,9 @@ pub async fn build_workspace(workspace_dir: &PathBuf, db_path: &PathBuf, blobs_d
     match working_parent {
         Parent::Branch(branch_id) => todo!(),
         Parent::Commit(commit_id) => {
-            let commit = db::op::get_commit(&db_r, commit_id)?;
+            let commit = Commit::get(&db_r, commit_id)?.unwrap();
             let mut file_entries = HashMap::new();
-            db::op::get_all_file_entries(&db_r, &mut file_entries, &commit.root_file_id, true)?;
+            &commit.root_file_id.get_all_file_entries(&db_r, &mut file_entries, true)?;
             
             let mut join_set = JoinSet::new();
 

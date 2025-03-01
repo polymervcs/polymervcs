@@ -9,7 +9,7 @@ pub mod workspace;
 use std::{fs, path::PathBuf, sync::Arc};
 
 use bytes::{BufMut, BytesMut};
-use db::{blob::{Blob, BlobId}, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
+use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
 use debug_stub_derive::DebugStub;
 use native_db::{Builder, Database};
 use tokio::{fs::{create_dir_all, File, OpenOptions}, io::{AsyncReadExt, AsyncWriteExt}};
@@ -47,8 +47,8 @@ pub fn new_workspace<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, user_id
 
     let db_r = db.r_transaction()?;
 
-    let main_branch = db::op::get_branch(&db_r, "main")?.expect("Main Branch not found");
-    let working_parent = db::op::get_latest_commit(&db_r, &main_branch.branch_id)?.map(|latest_commit| Parent::Commit(latest_commit.commit_id));
+    let main_branch = Branch::get(&db_r, "main")?.expect("Main Branch not found");
+    let working_parent = main_branch.branch_id.get_latest_commit(&db_r)?.map(|latest_commit| Parent::Commit(latest_commit.commit_id));
     
     let rw = workspace_db.rw_transaction()?;
     rw.insert(Workspace {

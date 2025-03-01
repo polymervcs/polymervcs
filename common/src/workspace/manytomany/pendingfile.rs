@@ -42,8 +42,8 @@ pub struct PendingFile {
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub enum PendindFileType {
     Add,
-    Delete,
     Changed,
+    Delete,
 }
 
 impl ToKey for PendindFileType {

@@ -1,6 +1,6 @@
 use axum::{debug_handler, extract::State, response::IntoResponse, routing::post, Json, Router};
 use axum_extra::TypedHeader;
-use common::{db::{branch::{Branch, BranchId}, datetime::DateTime, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{branch::BranchArgs, get_child_branch}}, pvcserror::PVCSError};
+use common::{db::{branch::{Branch, BranchId}, datetime::DateTime, onetomany::branchparents::{BranchParents, BranchParentsId}, op::branch::BranchArgs}, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
 use crate::{routes::protected::user::user, AppState};
@@ -20,7 +20,7 @@ async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
         return Err(PVCSError::BranchError("Working Branch does not exist".to_owned()));
     };
 
-    let None = get_child_branch(&r, &working_branch, &args.name)? else {
+    let None = Branch::get_child(&r, &working_branch, &args.name)? else {
         return Err(PVCSError::BranchError(format!("A branch named {} is already a child branch of {}", &args.name, &working_branch.name)));
     };
     

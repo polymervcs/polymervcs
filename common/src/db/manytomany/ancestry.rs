@@ -1,12 +1,13 @@
 use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TryFromMultipart, TypedMultipartError};
 use bytes::{Buf, Bytes};
+use fake::Opt;
 use futures_util::Stream;
-use native_db::*;
+use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{datetime::DateTime, file::FileId};
+use crate::{db::{datetime::DateTime, file::FileId}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, Copy)]
 pub struct AncestryId(pub Uuid);
@@ -49,7 +50,7 @@ pub struct Ancestry {
     pub parent_file_id: Option<FileId>,
     #[secondary_key]
     pub child_file_id: FileId,
-    
+    #[secondary_key]
     pub path: String,
 }
 
@@ -62,5 +63,16 @@ impl TryFromChunks for Ancestry {
         let json = String::try_from_chunks(chunks, metadata).await?;
         let ancestry = serde_json::from_str(&json).unwrap();
         Ok(ancestry)
+    }
+}
+
+impl Ancestry {
+    pub fn get_r<'a>(r: &RTransaction<'a>, parent_file_id: &FileId, path: String) -> Result<Option<Ancestry>, PVCSError>{
+        Ok(r.scan().secondary::<Ancestry>(AncestryKey::parent_file_id)?
+            .start_with(Some(parent_file_id))?
+            .filter_map(|x| x.ok())
+            .filter(|x| x.path == path)
+            .next()
+        )
     }
 }

@@ -11,6 +11,8 @@ use uuid::{NoContext, Timestamp, Uuid};
 use crate::pvcserror::PVCSError;
 use crate::db::datetime::DateTime;
 
+use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey, Parent}}};
+
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub struct BranchId(pub Uuid);
 
@@ -22,6 +24,50 @@ impl BranchId {
     pub fn new(time: &DateTime) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
         BranchId(Uuid::new_v7(timestamp))
+    }
+
+    pub fn get_parent_commit(&self, r: &RTransaction) -> Result<Option<Commit>, PVCSError> {
+        let Some(parent) = BranchParents::get(r, self)? else {
+            return Ok(None);
+        };
+    
+        Ok(match parent.parent {
+            Parent::Branch(_) => None,
+            Parent::Commit(commit_id) => Commit::get(r, &commit_id)?
+        })
+    }
+
+    pub fn get_full_branch_name(&self, r: &RTransaction) -> Result<String, PVCSError> {
+        let Some(branch) = r.get().primary::<Branch>(self)? else {
+            return Err(PVCSError::FindError("Branch doesn't exist".to_owned()));
+        };
+    
+        let Some(branch_parent) =  BranchParents::get(r, &self)? else {
+            return Ok(branch.name.to_owned())
+        };
+        
+        let parent_name = match branch_parent.parent {
+            Parent::Branch(branch_id) => branch_id.get_full_branch_name(r)?,
+            Parent::Commit(commit_id) => {
+                let Some(branch) = Branch::get_from_commit_id(r, &commit_id)? else {
+                    return Err(PVCSError::FindError("Commit doesn't exist".to_owned()));
+                };
+                branch.branch_id.get_full_branch_name(r)?
+            },
+        };
+    
+        
+        Ok(format!("{}/{}", parent_name, branch.name))
+    }
+
+    pub fn get_latest_commit(&self, r: &RTransaction) -> Result<Option<Commit>, PVCSError> {
+        Ok(r.scan().secondary::<BranchCommits>(BranchCommitsKey::branch_id)?
+            .start_with(self)?
+            .filter_map(|bc| bc.ok())
+            .filter_map(|bc| r.get().primary::<Commit>(bc.commit_id).ok())
+            .filter_map(|c| c)
+            .max_by_key(|c| c.creation_time.clone())
+        )
     }
 }
 
@@ -71,5 +117,43 @@ pub struct Branch {
 impl Branch {
     pub fn get_all(r: &RTransaction) -> Result<Vec<Branch>, PVCSError> {
         Ok(r.scan().primary::<Branch>()?.all()?.filter_map(|b| b.ok()).collect())
+    }
+
+    pub fn get(r: &RTransaction, full_branch_name: &str) -> Result<Option<Branch>, PVCSError> {    
+        let (_, branch_name) = full_branch_name.rsplit_once("/").unwrap_or(("", full_branch_name));
+        for branch in r.scan().secondary::<Branch>(BranchKey::name)?.start_with(branch_name)?.filter_map(|b| b.ok()) {
+            if full_branch_name == branch.branch_id.get_full_branch_name(r)? {
+                return Ok(Some(branch));
+            }
+        }
+    
+        Ok(None)
+    }
+
+    pub fn get_from_commit_id(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> {   
+        let Some(branch_commit) = BranchCommits::get_from_commit_id(r, commit_id)? else {
+            return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
+        };
+    
+        Ok(r.get().primary::<Branch>(branch_commit.branch_id)?)
+    }
+
+    pub fn get_parent(r: &RTransaction, branch: &Branch) -> Result<Option<Branch>, PVCSError> {
+        let Some(branch_parent) = BranchParents::get(&r, &branch.branch_id)? else {
+            return Ok(None);
+        };
+        
+        Ok(match branch_parent.parent {
+            Parent::Branch(branch_id) => r.get().primary::<Branch>(&branch_id)?,
+            Parent::Commit(commit_id) => Branch::get_from_commit_id(r, &commit_id)?,
+        })
+    }
+
+    pub fn get_child(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
+        Ok(r.scan().secondary::<BranchParents>(BranchParentsKey::branch_id)?
+            .start_with(&parent_branch.branch_id)?
+            .filter_map(|bb| r.get().primary::<Branch>(bb.unwrap().branch_id).unwrap())
+            .find(|child_branch| child_branch.name == child_branch_name)
+        )
     }
 }

@@ -1,9 +1,9 @@
-use native_db::*;
+use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, commit::CommitId, datetime::DateTime};
+use crate::{db::{branch::BranchId, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 pub enum Parent {
@@ -41,4 +41,10 @@ pub struct BranchParents {
     #[secondary_key(unique)]
     pub branch_id: BranchId,
     pub parent: Parent
+}
+
+impl BranchParents {
+    pub fn get(r: &RTransaction, branch_id: &BranchId) -> Result<Option<BranchParents>, PVCSError> {
+        Ok(r.get().secondary::<BranchParents>(BranchParentsKey::branch_id, branch_id)?)
+    }
 }

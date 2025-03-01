@@ -1,14 +1,14 @@
 use axum::body::Bytes;
 use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
 use bytes::Buf;
-use native_db::*;
+use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 use futures_util::stream::Stream;
 
-use super::{file::FileId, user::UserId};
-use crate::db::datetime::DateTime;
+use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::UserId};
+use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord)]
 pub struct CommitId(pub Uuid);
@@ -17,6 +17,14 @@ impl CommitId {
     pub fn new(time: &DateTime) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
         CommitId(Uuid::new_v7(timestamp))
+    }
+
+    pub fn get_branch(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> { 
+        let Some(branch_commit) = BranchCommits::get_from_commit_id(r, commit_id)? else {
+            return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
+        };
+    
+        Ok(r.get().primary::<Branch>(branch_commit.branch_id)?)
     }
 }
 
@@ -63,4 +71,21 @@ pub struct Commit {
     #[secondary_key]
     pub creation_time: DateTime,
     pub user_id: UserId,
+}
+
+impl Commit {
+    pub fn get(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Commit>, PVCSError> { 
+        Ok(r.get().primary::<Commit>(commit_id)?)
+    }
+
+    pub fn get_parent_from_branch_id(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {
+        let Some(parent) = BranchParents::get(r, &branch_id)? else {
+            return Ok(None);
+        };
+    
+        Ok(match parent.parent {
+            Parent::Branch(_) => None,
+            Parent::Commit(commit_id) => Commit::get(r, &commit_id)?
+        })
+    }
 }

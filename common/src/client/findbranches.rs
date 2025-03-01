@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, op::get_full_branch_name, repository::RepositoryId}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{db::{branch::{Branch, BranchId}, repository::RepositoryId}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindBranchesArgs {
@@ -26,7 +26,7 @@ pub async fn find_branches_names<'a>(local_config: &LocalConfig, db_path: &PathB
     let r = db.r_transaction()?;
     Ok(branches
         .into_iter()
-        .map(|b| get_full_branch_name(&r, &b.branch_id).unwrap())
+        .map(|b| b.branch_id.get_full_branch_name(&r).unwrap())
         .collect())
 
 }
