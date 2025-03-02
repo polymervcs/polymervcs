@@ -5,7 +5,7 @@ use iced::{widget::{button, column, row, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
 use iced_fonts::Bootstrap;
 
-use crate::{pvcsmessage::{CommitMessage, DbQuery, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
+use crate::{pvcsmessage::{CommitMessage, DbQuery, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, UndoMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -21,6 +21,7 @@ pub enum Message {
     Close,
     
     Commit(CommitMessage),
+    Undo(UndoMessage),
 }
 
 impl From<GetBrachesResult> for Message {
@@ -106,7 +107,8 @@ impl Workspace {
                     Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
                     Event::UpdatePendingComment(comment) => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingComment { workspace_dir: self.workspace_dir.clone(), new_comment: comment })),
                     Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
-                    Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path }))
+                    Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path })),
+                    Event::PendingFileUndo { workspace_dir, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UndoPendingFile { workspace_dir, path })),
                 }
             },
             Message::Branches(msg) => {
@@ -135,6 +137,10 @@ impl Workspace {
                 let _ = self.pending_changes.update(pendingchanges::Message::Commit(msg));
                 Task::none()
             },
+            Message::Undo(msg) => {
+                let _ = self.pending_changes.update(pendingchanges::Message::Undo(msg));
+                Task::none()
+            }
             Message::SignOutPressed => Task::done(PVCSGUIMessage::Signout(SignOutMessage::SignOut)),
         }
     }

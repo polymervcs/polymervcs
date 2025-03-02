@@ -104,7 +104,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                     entry,
                 }); 
             },
-            PendindFileType::Changed => {
+            PendindFileType::Changed(prev_file_id) => {
                 let Some(prev_root_file) = &workspace.working_parent else {
                     continue;
                 };
@@ -151,7 +151,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
                 //get_committed_file_and_ancestry(&db_r, &file_id)
             },
-            PendindFileType::Delete => todo!()
+            PendindFileType::Delete(prev_file_id) => todo!()
         } 
     }   
 

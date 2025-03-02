@@ -9,9 +9,9 @@ pub mod workspace;
 use std::{fs, path::PathBuf, sync::Arc};
 
 use bytes::{BufMut, BytesMut};
-use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
+use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, user::UserId, MODELS};
 use debug_stub_derive::DebugStub;
-use native_db::{Builder, Database};
+use native_db::{transaction::RTransaction, Builder, Database};
 use tokio::{fs::{create_dir_all, File, OpenOptions}, io::{AsyncReadExt, AsyncWriteExt}};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
@@ -126,21 +126,21 @@ pub fn to_bytes(blob_ids: &Vec<BlobId>, blobs_dir: &PathBuf) -> Result<BytesMut,
     Ok(bytes)
 }
 
-pub async fn write_file(file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
-    match committed_file.entry {
-        FileEntry::File(blob_ids) => {
-            // This all could probably be optimized
-            File::create(&file_path).await?;
-            let mut new_file = OpenOptions::new().append(true).open(&file_path).await?;
-            for blob_id in blob_ids {
-                let blob =  Blob::read(&blob_id, &blobs_dir).ok_or(PVCSError::BlobError)?;
-                new_file.write_all(&blob.bytes).await?;
-            }
-            new_file.flush().await?;
-        },
-        FileEntry::Directory => {
-            create_dir_all(file_path).await?;
-        }
+pub async fn write_file_entry(file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
+    Ok(match committed_file.entry {
+        FileEntry::File(blob_ids) => write_file_entry_file(file_path, blobs_dir, &blob_ids).await?,
+        FileEntry::Directory => create_dir_all(file_path).await?
+    })
+}
+
+pub async fn write_file_entry_file(file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), PVCSError> {
+    // This all could probably be optimized
+    File::create(&file_path).await?;
+    let mut new_file = OpenOptions::new().append(true).open(&file_path).await?;
+    for blob_id in blob_ids {
+        let blob =  Blob::read(&blob_id, &blobs_dir).ok_or(PVCSError::BlobError)?;
+        new_file.write_all(&blob.bytes).await?;
     }
+    new_file.flush().await?;
     Ok(())
 }
