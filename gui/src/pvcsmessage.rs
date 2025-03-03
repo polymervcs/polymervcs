@@ -71,7 +71,7 @@ pub enum CreateWorkspaceMessage {
 
 #[derive(Debug, Clone)]
 pub enum UndoMessage {
-    Undo{ workspace_dir: PathBuf, path: String },
+    Undo{ workspace_dir: PathBuf },
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
 }
@@ -88,7 +88,7 @@ pub enum DbQuery {
     GetBraches{ workspace_dir: PathBuf },
     GetPendingFiles{ workspace_dir: PathBuf },
     UpdatePendingFileSelection{ workspace_dir: PathBuf, selected: bool, path: String },
-    UndoPendingFile{ workspace_dir: PathBuf, path: String },
+    UndoPendingFiles{ workspace_dir: PathBuf },
 
     GetPendingComment{ workspace_dir: PathBuf, },
     UpdatePendingComment{ workspace_dir: PathBuf, new_comment: String },

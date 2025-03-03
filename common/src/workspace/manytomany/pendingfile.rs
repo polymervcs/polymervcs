@@ -83,8 +83,15 @@ impl PendingFile {
             .collect::<Vec<_>>())
     }
 
-    pub fn get_all(r: &RTransaction) -> Result<Vec<PendingFile>, PVCSError> {
+    pub fn get_all_r(r: &RTransaction) -> Result<Vec<PendingFile>, PVCSError> {
         Ok(r.scan().primary::<PendingFile>()?
+            .all()?
+            .filter_map(|x| x.ok())
+            .collect::<Vec<_>>())
+    }
+
+    pub fn get_all_rw(rw: &RwTransaction) -> Result<Vec<PendingFile>, PVCSError> {
+        Ok(rw.scan().primary::<PendingFile>()?
             .all()?
             .filter_map(|x| x.ok())
             .collect::<Vec<_>>())

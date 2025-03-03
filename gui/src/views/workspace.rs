@@ -108,7 +108,7 @@ impl Workspace {
                     Event::UpdatePendingComment(comment) => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingComment { workspace_dir: self.workspace_dir.clone(), new_comment: comment })),
                     Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
                     Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path })),
-                    Event::PendingFileUndo { workspace_dir, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UndoPendingFile { workspace_dir, path })),
+                    Event::PendingFileUndo { workspace_dir } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UndoPendingFiles { workspace_dir })),
                 }
             },
             Message::Branches(msg) => {

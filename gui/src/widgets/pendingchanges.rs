@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use common::workspace::manytomany::pendingfile::{PendindFileType, PendingFile};
-use iced::{alignment::{Horizontal, Vertical}, widget::{button, checkbox, column, keyed_column, row, text, text_input}, Element, Padding, Task};
+use iced::{alignment::{Horizontal, Vertical}, border::width, widget::{button, checkbox, column, container, keyed_column, row, text, text_input, Space}, Element, Length, Padding, Pixels, Task};
 
 use crate::pvcsmessage::{CommitMessage, DbQuery, PVCSGUIMessage, UndoMessage};
 
@@ -31,7 +31,6 @@ pub enum Event {
     },
     PendingFileUndo {
         workspace_dir: PathBuf,
-        path: String,
     }
 }
 
@@ -91,7 +90,7 @@ impl PendingChanges {
                     },
             Message::Select(selected, path) => Some(Event::PendingFileSelection{ workspace_dir: self.workspace_dir.clone(), selected, path }),
             Message::Undo(msg) => match msg {
-                UndoMessage::Undo { workspace_dir, path } => Some(Event::PendingFileUndo {  workspace_dir, path }),
+                UndoMessage::Undo { workspace_dir } => Some(Event::PendingFileUndo {  workspace_dir }),
                 UndoMessage::InProgress => None,
                 UndoMessage::Result(_) => Some(Event::Refresh),
             }
@@ -102,15 +101,17 @@ impl PendingChanges {
         column![
             row![
                 button(text("Refresh").align_y(Vertical::Center)).on_press(Message::Refresh),
-                button(text("Commit").align_x(Horizontal::Right).align_y(Vertical::Center)).on_press(Message::Commit(CommitMessage::Commit { comment: self.comment.clone(), workspace_dir: self.workspace_dir.clone() }))
-            ]
-            .push_maybe(undo_button(&self.workspace_dir, &self.selected_file, &self.all_files))
+                button(text("Commit").align_x(Horizontal::Right).align_y(Vertical::Center)).on_press(Message::Commit(CommitMessage::Commit { comment: self.comment.clone(), workspace_dir: self.workspace_dir.clone() })),                
+                button(text("Undo").align_y(Vertical::Center)).on_press(Message::Undo(UndoMessage::Undo { workspace_dir: self.workspace_dir.clone() })),
+            ].spacing(10).padding(5),
+            container(
+                text_input("Comment", &self.comment).on_input(Message::PendingCommentChanged)
+            ).padding(5)
             ,
-            text_input("Comment", &self.comment).on_input(Message::PendingCommentChanged),
         ]
         .push_maybe(pending_files_group("Added:".to_owned(), &self.added_files))
         .push_maybe(pending_files_group("Deleted:".to_owned(), &self.deleted_files))
-        .padding(10)
+        .padding(5)
         .into()
     }
 }
@@ -133,20 +134,4 @@ fn pending_files_group(group_name: String, pending_files: &Vec<PendingFile>) -> 
         
         ].into())
     }     
-}
-
-fn undo_button<'a>(workspace_dir: &PathBuf, selected_file: &Option<usize>, all_files: &Vec<PendingFile>) -> Option<Element<'a, Message>> {
-    let Some(selected_file) = selected_file else {
-        return None;
-    };
-
-    let Some(pending_file) = all_files.get(*selected_file) else {
-        return None;
-    };
-
-    Some(button(text("Undo")
-        .align_x(Horizontal::Left)
-        .align_y(Vertical::Center))
-        .on_press(Message::Undo(UndoMessage::Undo { workspace_dir: workspace_dir.clone(), path: pending_file.path.clone() })).into()
-    )
 }

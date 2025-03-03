@@ -19,7 +19,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
                     
                     let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &path)?.unwrap();
                     let committed_file = CommittedFile::get(&db_r, &ancestry.child_file_id)?.unwrap();
-
+                    
                     workspace_rw.insert(PendingFile {
                         pending_file_id: PendingFileId::new(&DateTime(chrono::Utc::now())),
                         path: path.clone(),
@@ -31,13 +31,8 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
             },
         }
     }
-
-    if file_path.is_dir() {
-        tokio::fs::remove_dir_all(file_path).await?;
-    } else {
-        tokio::fs::remove_file(file_path).await?;
-    }
-
+    
+    // Path should have already been deleted on disk
     workspace_rw.commit()?;    
     Ok(())
 }

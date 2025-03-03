@@ -71,7 +71,7 @@ impl TryFromChunks for Ancestry {
 
 impl Ancestry {
     pub fn get_from_file_id<'a>(r: &RTransaction<'a>, file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
-        Ok(r.get().secondary::<Ancestry>(AncestryKey::child_file_id, Some(file_id))?)
+        Ok(r.get().secondary::<Ancestry>(AncestryKey::child_file_id, file_id)?)
     }
 
     pub fn get_children<'a>(r: &RTransaction<'a>, parent_file_id: &FileId) -> Result<Vec<Ancestry>, PVCSError> {
@@ -105,6 +105,7 @@ impl Ancestry {
             while path_buf.pop() {
                 hierarchy.push(path_buf.clone());
             }
+            hierarchy.pop(); // don't include the empty root
         }
         get_at_path_inner(r, &mut hierarchy, root_file_id)
     }

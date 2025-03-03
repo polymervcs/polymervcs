@@ -53,7 +53,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     let workspace_r = workspace_db.r_transaction()?;
     let blobs_dir = &blobs_dir(&workspace_dir);
 
-    let pending_files = PendingFile::get_all(&workspace_r)?;
+    let pending_files = PendingFile::get_all_r(&workspace_r)?;
     let mut parent_file_ids = HashMap::new();
 
     for pending_file in pending_files {
@@ -175,7 +175,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         };
 
     // Clean up workspace
-    for pending_file in PendingFile::get_all(&workspace_r)? {
+    for pending_file in PendingFile::get_all_r(&workspace_r)? {
         workspace_rw.remove(pending_file)?;
     }    
     let mut new_workspace = workspace.clone();
