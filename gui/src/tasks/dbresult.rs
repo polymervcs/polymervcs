@@ -57,8 +57,8 @@ pub fn task(gui: &mut PVCSGUI, msg: DbResult) -> Task<PVCSGUIMessage> {
             let View::Workspace(workspace_view) = &mut gui.active_view else {
                 return Task::none();
             };
-
-            workspace_view.update(workspace::Message::Undo(UndoMessage::Result(result)))
+            
+            Task::done(PVCSGUIMessage::Refresh)
         },
     }
 }

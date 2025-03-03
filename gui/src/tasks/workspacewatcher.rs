@@ -15,15 +15,21 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
             Task::none()
         },
         WorkspaceWatcherEvent::File(workspace_dir, file_path, event_kind) => {
+            let workspace_lock = gui.workspace_lock.clone();
+            let workspace_lock = workspace_lock.try_lock();
+            if workspace_lock.is_none() {
+                // Ignore file changes when the workspace is locked
+                // We're most likely undoing one or more files
+                return Task::none();
+            } 
+            
             let relative_path = workspace_relative_path(&workspace_dir, &file_path).to_str().unwrap().to_string();
             if relative_path.starts_with(PVCS_ROOT_DIR) {
                 return Task::none();
             }
-            
-            let workspace_lock = gui.workspace_lock.clone();
+
             match event_kind {
                 EventKind::Create(_) => Task::perform(async move {
-                    let _ = workspace_lock.lock().await;
                     match add_file(&workspace_dir, &file_path, relative_path).await {
                         Ok(_) => (),
                         Err(err) => {
@@ -38,7 +44,6 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
                 //     _ => Task::none(),
                 // },
                 EventKind::Remove(_) => Task::perform(async move {
-                    let _ = workspace_lock.lock().await;
                     match delete_file(&workspace_dir, &file_path).await {
                         Ok(_) => (),
                         Err(err) => {

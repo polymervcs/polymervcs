@@ -58,5 +58,6 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
         
         workspace_rw.remove(pending_file)?;
     }
-    Ok(())
+
+    Ok( workspace_rw.commit()?)
 }
