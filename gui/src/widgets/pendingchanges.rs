@@ -73,8 +73,8 @@ impl PendingChanges {
                         for pending_file in pending_files {
                             match pending_file.pending_file_type {
                                 PendindFileType::Add => self.added_files.push(pending_file.clone()),
-                                PendindFileType::Delete => self.deleted_files.push(pending_file.clone()),
-                                PendindFileType::Changed => self.changed_files.push(pending_file.clone()),
+                                PendindFileType::Delete(file_id) => self.deleted_files.push(pending_file.clone()),
+                                PendindFileType::Changed(file_id) => self.changed_files.push(pending_file.clone()),
                             }
                             self.all_files.push(pending_file);
                         }

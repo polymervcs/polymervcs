@@ -45,15 +45,14 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
             let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
                 let mut _workspace_lock = workspace_lock.lock().await;
-                let _ = undo(&workspace_dir, path).await;
-                // let result = match undo(&workspace_dir, path).await {
-                //     Ok(_) => PVCSGUIMessage::DbResult(DbResult::Undo(Ok(()))),
-                //     Err(err) => {
-                //         eprintln!("{:?}", err);
-                //         PVCSGUIMessage::DbResult(DbResult::Undo(Err(Arc::new(err))))
-                //     }
-                // };
-                // let _ = output.send(result).await;
+                let result = match undo(workspace_dir, path).await {
+                    Ok(_) => PVCSGUIMessage::DbResult(DbResult::Undo(Ok(()))),
+                    Err(err) => {
+                        eprintln!("{:?}", err);
+                        PVCSGUIMessage::DbResult(DbResult::Undo(Err(Arc::new(err))))
+                    }
+                };
+                let _ = output.send(result).await;
             }))
         },
         DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path } => {

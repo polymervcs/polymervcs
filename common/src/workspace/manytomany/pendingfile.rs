@@ -67,8 +67,8 @@ impl PendingFile {
         Ok(rw.get().secondary::<PendingFile>(PendingFileKey::path, path)?)
     }
 
-    pub fn get_descendants_r(rw: &RTransaction, path: String) -> Result<Vec<PendingFile>, PVCSError> {
-        Ok(rw.scan().secondary::<PendingFile>(PendingFileKey::path)?
+    pub fn get_descendants_r(r: &RTransaction, path: String) -> Result<Vec<PendingFile>, PVCSError> {
+        Ok(r.scan().secondary::<PendingFile>(PendingFileKey::path)?
             .start_with(path.clone())?
             .filter_map(|x| x.ok())
             .filter(|x| x.path != path ) //Remove the path itself

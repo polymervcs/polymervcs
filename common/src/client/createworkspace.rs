@@ -48,7 +48,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
 
     println!("Building Workspace");
     let working_parent = get_workspace(&open_workspace_db(&workspace_db_path)?)?.working_parent;
-    build_workspace(&workspace_dir, &db_path, blobs_dir, &working_parent).await?;
+    build_workspace(workspace_dir, &db_path, blobs_dir, &working_parent).await?;
     println!("Building Workspace Complete");
 
     Ok(())
@@ -97,7 +97,7 @@ async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, b
     Ok(())
 }
 
-pub async fn build_workspace(workspace_dir: &PathBuf, db_path: &PathBuf, blobs_dir: PathBuf, working_parent: &Option<Parent>) -> Result<(), PVCSError> {
+pub async fn build_workspace(workspace_dir: PathBuf, db_path: &PathBuf, blobs_dir: PathBuf, working_parent: &Option<Parent>) -> Result<(), PVCSError> {
     let Some(working_parent) = working_parent else {
         return Ok(())
     };
@@ -115,7 +115,7 @@ pub async fn build_workspace(workspace_dir: &PathBuf, db_path: &PathBuf, blobs_d
             let mut join_set = JoinSet::new();
 
             for (relative_file_path, committed_file) in file_entries {
-                join_set.spawn(write_file_entry(workspace_dir.join(relative_file_path), blobs_dir.clone(), committed_file));
+                join_set.spawn(write_file_entry(workspace_dir.clone(), relative_file_path.into(), blobs_dir.clone(), committed_file));
             }
             
             while let Some(_) = join_set.join_next().await { }
