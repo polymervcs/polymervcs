@@ -49,8 +49,6 @@ pub enum PVCSError {
 
     #[error(transparent)]
     DBError(#[from] native_db::db_type::Error),
-    #[error(transparent)]
-    RelativePathError(#[from] relative_path::FromPathError),
     #[error("Bincode Error")]
     BincodeError(#[from] Box<bincode::ErrorKind>),
     #[error(transparent)]

@@ -1,5 +1,4 @@
 pub mod addfile;
-pub mod changefile;
 pub mod deletefile;
 pub mod downloaddb;
 pub mod pending;

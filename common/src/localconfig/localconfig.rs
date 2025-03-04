@@ -1,6 +1,5 @@
 use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
-use relative_path::RelativePathBuf;
 use serde::{Deserialize, Serialize};
 use serde_json_any_key::*;
 use url::Url;
@@ -12,12 +11,12 @@ use super::mergetool::MergeTool;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum SignInState {
    SignedIn(UserId, Option<Url>),
-   ActiveWorkspace(UserId, Url, RelativePathBuf)
+   ActiveWorkspace(UserId, Url, PathBuf)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalConfig {
-   pub workspaces: HashSet<RelativePathBuf>,
+   pub workspaces: HashSet<PathBuf>,
    
    #[serde(with = "any_key_map")]
    pub sessions: HashMap<UserId, Session>,
@@ -72,7 +71,7 @@ impl LocalConfig {
       })
    }
 
-   pub fn get_active_workspace_dir(&self) -> Option<RelativePathBuf> {
+   pub fn get_active_workspace_dir(&self) -> Option<PathBuf> {
       self.sign_in_state.as_ref().and_then(|s| match s {
          SignInState::SignedIn(..) => None,
          SignInState::ActiveWorkspace(.., dir) => Some(dir.clone()),

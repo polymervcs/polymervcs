@@ -1,7 +1,6 @@
-use common::{workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file}, workspace_relative_path, PVCS_ROOT_DIR};
+use common::{workspace::op::{addfile::add_file, deletefile::delete_file}, workspace_relative_path, PVCS_ROOT_DIR};
 use iced::Task;
-use notify::{event::ModifyKind, EventKind};
-use relative_path::RelativePathBuf;
+use notify::EventKind;
 
 use crate::{pvcsmessage::PVCSGUIMessage, watcher::WorkspaceWatcherEvent, PVCSGUI};
 
@@ -23,9 +22,9 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
                 // We're most likely undoing one or more files
                 return Task::none();
             } 
-        
-            let relative_path = workspace_relative_path(&workspace_dir, &file_path);
-            if relative_path.starts_with(PVCS_ROOT_DIR()) {
+            
+            let relative_path = workspace_relative_path(&workspace_dir, &file_path).to_str().unwrap().to_string();
+            if relative_path.starts_with(PVCS_ROOT_DIR) {
                 return Task::none();
             }
 
@@ -38,19 +37,12 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
                         }
                     }
                 }, |_| PVCSGUIMessage::Refresh),
-                EventKind::Modify(modify_kind) => match modify_kind {
-                    ModifyKind::Any => Task::perform(async move {
-                        match change_file(&workspace_dir, &file_path).await {
-                            Ok(_) => (),
-                            Err(err) => {
-                                eprintln!("{:?}", err);
-                            }
-                        }
-                    }, |_| PVCSGUIMessage::Refresh),
-                    //ModifyKind::Metadata(metadata_kind) => todo!(),
-                    //ModifyKind::Name(rename_mode) => todo!(),
-                    _ => Task::none(),
-                },
+                // EventKind::Modify(modify_kind) => match modify_kind {
+                //     ModifyKind::Data(data_change) => todo!(),
+                //     ModifyKind::Metadata(metadata_kind) => todo!(),
+                //     ModifyKind::Name(rename_mode) => todo!(),
+                //     _ => Task::none(),
+                // },
                 EventKind::Remove(_) => Task::perform(async move {
                     match delete_file(&workspace_dir, &file_path).await {
                         Ok(_) => (),

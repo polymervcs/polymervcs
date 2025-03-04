@@ -20,7 +20,7 @@ async fn get_blob(
     
     let blob_path = &state.blobs_dir.join(&path);
 
-    Ok(FileStream::<ReaderStream<File>>::from_path(blob_path.to_path(""))
+    Ok(FileStream::<ReaderStream<File>>::from_path(blob_path)
         .await
         .map_err(|err| PVCSError::IOError(err)))
 }

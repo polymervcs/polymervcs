@@ -1,8 +1,8 @@
-use relative_path::RelativePathBuf;
+use std::path::PathBuf;
 
 use crate::{db::{self}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db}};
 
-pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, db_path: &RelativePathBuf, workspace_db_path: &RelativePathBuf, blobs_dir: &RelativePathBuf) -> Result<(), PVCSError> {
+pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(workspace_db_path)?;
     let workspace = get_workspace(&workspace_db)?;
     if workspace.active_merge.is_some() {

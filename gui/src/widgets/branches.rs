@@ -5,7 +5,6 @@ use iced::widget::scrollable::{Anchor, Scrollbar};
 use iced::widget::{button, scrollable};
 use iced::Task;
 use iced::{alignment::Vertical, Element, widget::{column, scrollable::{Direction, RelativeOffset}, text}, Length};
-use relative_path::RelativePathBuf;
 
 use crate::pvcsmessage::{DbQuery, PVCSGUIMessage};
 
@@ -29,7 +28,7 @@ pub struct Branches {
 }
 
 impl Branches {
-    pub fn new(workspace_dir: &RelativePathBuf) -> (Self, Task<PVCSGUIMessage>) {
+    pub fn new(workspace_dir: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
         (
             Self {
                 branches: None,

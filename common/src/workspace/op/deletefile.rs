@@ -1,15 +1,15 @@
-use relative_path::RelativePathBuf;
+use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, committedfile::CommittedFile, datetime::DateTime, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, workspace_db_path, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile, PendingFileId}, workspace_workspace_db_path, workspace_relative_path};
+use crate::{db::{commit::Commit, committedfile::CommittedFile, datetime::DateTime, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile, PendingFileId}, workspace_db_path, workspace_relative_path};
 
-pub async fn delete_file(workspace_dir: &RelativePathBuf, file_path: &RelativePathBuf) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_workspace_db_path(&workspace_dir))?;
+pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_db_path(&workspace_dir))?;
     let working_parent = get_workspace(&workspace_db)?.working_parent;
     let workspace_rw = workspace_db.rw_transaction()?;
-    let db = open_db(&workspace_db_path(&workspace_dir))?;
+    let db = open_db(&db_path(&workspace_dir))?;
     let db_r = db.r_transaction()?;
     
-    let path = workspace_relative_path(&workspace_dir, file_path).into_string();
+    let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
     
     if let Some(working_parent) = working_parent {
         match working_parent {

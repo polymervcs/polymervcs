@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::{client::findbranches::find_branches, localconfig::localconfig::LocalConfig, workspace::op::{pending::{get_pending_comment, get_pending_files, update_pending_comment, update_pending_file_selection}, undo::undo}, workspace_blobs_dir, workspace_db_path, workspace_workspace_db_path, BLOBS_DIR};
+use common::{blobs_dir, client::findbranches::find_branches, db_path, localconfig::localconfig::LocalConfig, workspace::op::{pending::{get_pending_comment, get_pending_files, update_pending_comment, update_pending_file_selection}, undo::undo}, workspace_db_path};
 use iced::{futures::SinkExt, stream::channel, Task};
 
 use crate::{pvcsmessage::{DbQuery, DbResult, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage}, PVCSGUI};
@@ -13,9 +13,9 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
                 let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::InProgress)))).await;
                 let mut _workspace_lock = workspace_lock.lock().await;
                 let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                let db_path = workspace_db_path(&workspace_dir);
-                let workspace_db_path = workspace_workspace_db_path(&workspace_dir);
-                let blobs_dir = workspace_blobs_dir(&workspace_dir);
+                let db_path = db_path(&workspace_dir);
+                let workspace_db_path = workspace_db_path(&workspace_dir);
+                let blobs_dir = blobs_dir(&workspace_dir);
                 let result = match find_branches(&local_config, &db_path, &workspace_db_path, &blobs_dir).await {
                     Ok(branches) => PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::GetBraches(branches)))),
                     Err(err) => {

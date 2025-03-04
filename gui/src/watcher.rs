@@ -1,9 +1,8 @@
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use common::localconfig::localconfig::LocalConfig;
 use iced::{futures::{channel::mpsc::{self, Sender}, SinkExt, Stream, StreamExt}, stream::channel};
 use notify::{Config, EventKind, ReadDirectoryChangesWatcher, RecommendedWatcher, RecursiveMode, Watcher};
-use relative_path::RelativePathBuf;
 
 #[derive(Debug, Clone)]
 pub enum ConfigEvent {
@@ -13,9 +12,9 @@ pub enum ConfigEvent {
 
 #[derive(Debug, Clone)]
 pub enum WorkspaceWatcherEvent {
-    Init(Sender<Option<RelativePathBuf>>),
+    Init(Sender<Option<PathBuf>>),
     NotifyError(Arc<notify::Error>),
-    File(RelativePathBuf, RelativePathBuf, EventKind),
+    File(PathBuf, PathBuf, EventKind),
 }
 
 pub fn watch_local_config() -> impl Stream<Item = ConfigEvent> {
@@ -42,22 +41,19 @@ pub fn watch_local_config() -> impl Stream<Item = ConfigEvent> {
 
 pub fn watch_workspace() -> impl Stream<Item = WorkspaceWatcherEvent> {
     channel(128, move |mut output| async move {
-        let mut state: Option<(RelativePathBuf, ReadDirectoryChangesWatcher)> = None;
+        let mut state: Option<(PathBuf, ReadDirectoryChangesWatcher)> = None;
 
         let (tx, mut rx) = mpsc::channel(4);
         let _ = output.send(WorkspaceWatcherEvent::Init(tx)).await;      
 
-        fn init(output: &Sender<WorkspaceWatcherEvent>, workspace_dir: RelativePathBuf) -> (RelativePathBuf, ReadDirectoryChangesWatcher) {
+        fn init(output: &Sender<WorkspaceWatcherEvent>, workspace_dir: PathBuf) -> (PathBuf, ReadDirectoryChangesWatcher) {
             let mut notify_output = output.clone();
             let workspace_dir_inner = workspace_dir.clone();
             let mut workspace_watcher = RecommendedWatcher::new(
                 move |res: Result<notify::Event, notify::Error>| { iced::futures::executor::block_on( async {
                     match res {
                         Ok(e) => for path in e.paths {
-                            let _ = notify_output.send(WorkspaceWatcherEvent::File(
-                                workspace_dir_inner.clone(), RelativePathBuf::from_path(path).unwrap(),
-                                e.kind
-                            )).await;                            
+                            let _ = notify_output.send(WorkspaceWatcherEvent::File(workspace_dir_inner.clone(), path, e.kind)).await;                            
                         },
                         Err(err) => {
                             let _ = notify_output.send(WorkspaceWatcherEvent::NotifyError(err.into())).await;
@@ -66,7 +62,7 @@ pub fn watch_workspace() -> impl Stream<Item = WorkspaceWatcherEvent> {
                 }, Config::default()
             ).unwrap();
 
-            let _ = workspace_watcher.watch(&workspace_dir.to_path(""), RecursiveMode::Recursive);
+            let _ = workspace_watcher.watch(&workspace_dir, RecursiveMode::Recursive);
 
             (workspace_dir, workspace_watcher)
         }

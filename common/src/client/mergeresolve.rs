@@ -2,13 +2,12 @@ use std::{io::BufRead, path::PathBuf};
 
 use duct::cmd;
 use native_db::{transaction::RTransaction, Database};
-use relative_path::RelativePathBuf;
 use tokio::fs::{create_dir_all, remove_dir_all, write};
 use uuid::Uuid;
 
 use crate::{db::{self, file::{FileEntry, FileId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, to_bytes, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 
-pub async fn merge_resolve<'a>(current_dir: &RelativePathBuf, db_path: &RelativePathBuf, workspace_db_path: &RelativePathBuf, blobs_dir: &RelativePathBuf) -> Result<(), PVCSError> {
+pub async fn merge_resolve<'a>(current_dir: &PathBuf, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     let db = open_db(db_path)?;
     let workspace_db = open_workspace_db(workspace_db_path)?;
     let workspace = get_workspace(&workspace_db)?;

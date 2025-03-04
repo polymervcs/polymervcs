@@ -10,7 +10,6 @@ common = { path = "../common/" }
 
 clap = { version = "4.5.27", features = ["derive"] }
 filetime = "0.2"
-relative-path = "1.9.2"
 tokio = { version = "1.43.0", features = ["full"] }
 url = { version = "2.5.4", features = ["serde"]}
 uuid = { version = "1.12.1", features = ["v7", "fast-rng", "serde"] }
