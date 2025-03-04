@@ -1,8 +1,9 @@
-use std::{collections::{HashMap, HashSet}, path::PathBuf};
+use std::collections::{HashMap, HashSet};
 
 use common::db::user::UserId;
 use iced::{widget::{button, center, column, row, stack, text}, Element, Task};
 use iced_fonts::Bootstrap;
+use relative_path::RelativePathBuf;
 use url::Url;
 
 use crate::{pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, ServerMessage, SignOutMessage, WorkspaceMessage}, widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}}};
@@ -37,7 +38,7 @@ pub struct Home {
 }
 
 impl Home {
-    pub fn new(user_id: UserId, _last_workspace: Option<PathBuf>, servers: HashMap<UserId, HashSet<Url>>, selected: Option<Url>,) -> Self {
+    pub fn new(user_id: UserId, _last_workspace: Option<RelativePathBuf>, servers: HashMap<UserId, HashSet<Url>>, selected: Option<Url>,) -> Self {
         let servers = servers.get(&user_id).cloned().unwrap_or_default(); 
         let modal = None;
         // let modal = if selected.is_some() {
@@ -64,7 +65,10 @@ impl Home {
                     .set_directory("~")
                     .set_title("Open a Workspace")
                     .pick_folder() {
-                        Some(workspace_dir) => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Open { workspace_dir })),
+                        Some(workspace_dir) => {
+                            let workspace_dir = RelativePathBuf::from_path(workspace_dir).unwrap();
+                            Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Open { workspace_dir }))
+                        },
                         None => Task::none(),
                     }
             },
@@ -72,6 +76,7 @@ impl Home {
                 match self.create_workspace.update(createworkspace::Message::CreateWorkspace(msg)) {
                     Some(event) => match event {
                         createworkspace::Event::CreateWorkspace { repo_url, user_id, name, dir } => {
+                            let dir  = RelativePathBuf::from_path(dir).unwrap();
                             Task::done(PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::CreateWorkspace { repo_url, user_id, name, dir }))
                         },
                         createworkspace::Event::Back => {
@@ -120,6 +125,7 @@ impl Home {
                 match self.create_workspace.update(msg) {
                     Some(event) => match event {
                         createworkspace::Event::CreateWorkspace{ repo_url, user_id, name, dir } =>{
+                            let dir  = RelativePathBuf::from_path(dir).unwrap();
                             Task::done(PVCSGUIMessage::CreateWorkspace(CreateWorkspaceMessage::CreateWorkspace { repo_url, user_id, name, dir }))
                         },
                         createworkspace::Event::Back => {

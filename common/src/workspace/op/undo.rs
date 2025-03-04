@@ -1,14 +1,14 @@
-use std::path::PathBuf;
+use relative_path::RelativePathBuf;
 
-use crate::{blobs_dir, db::committedfile::CommittedFile, db_path, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_db_path, write_file_entry};
+use crate::{db::committedfile::CommittedFile, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_blobs_dir, workspace_db_path, workspace_workspace_db_path, write_file_entry, BLOBS_DIR};
 
-pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
-    let blobs_dir = blobs_dir(&workspace_dir);
+pub async fn undo<'a>(workspace_dir: RelativePathBuf) -> Result<(), PVCSError>{
+    let blobs_dir = workspace_blobs_dir(&workspace_dir);
     
-    let workspace_db = open_workspace_db(&workspace_db_path(&workspace_dir))?;
+    let workspace_db = open_workspace_db(&workspace_workspace_db_path(&workspace_dir))?;
     let workspace_rw = workspace_db.rw_transaction()?;
     
-    let db = open_db(&db_path(&workspace_dir))?;
+    let db = open_db(&workspace_db_path(&workspace_dir))?;
     let db_r = db.r_transaction()?;
     
     for pending_file in PendingFile::get_all_rw(&workspace_rw)? {
@@ -25,7 +25,7 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
                 for prev_desc in prev_decendants {
                     let workspace_dir = workspace_dir.clone();
                     match prev_desc.is_dir {
-                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.path)).await?,
+                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.path).to_path("")).await?,
                         false => {
                             let committed_file = CommittedFile::get(&db_r, &prev_file_id)?.expect(&format!("Could not find CommittedFile with FileId {:?}", prev_file_id));
                             write_file_entry(workspace_dir, prev_desc.path.into(), blobs_dir.clone(), committed_file).await?
@@ -42,7 +42,7 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
                 for prev_desc in prev_decendants {
                     let workspace_dir = workspace_dir.clone();
                     match prev_desc.is_dir {
-                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.path)).await?,
+                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.path).to_path("")).await?,
                         false => {
                             let committed_file = CommittedFile::get(&db_r, &prev_file_id)?.expect(&format!("Could not find CommittedFile with FileId {:?}", prev_file_id));
                             write_file_entry(workspace_dir, prev_desc.path.into(), blobs_dir.clone(), committed_file).await?

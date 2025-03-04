@@ -1,7 +1,8 @@
-use std::{fmt::Debug, path::PathBuf, sync::Arc};
+use std::{fmt::Debug, sync::Arc};
 
 use common::{db::{branch::Branch, user::UserId}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 use iced::font;
+use relative_path::RelativePathBuf;
 use url::Url;
 
 use crate::{views::{home, signin, workspace::{self}}, watcher::{ConfigEvent, WorkspaceWatcherEvent}};
@@ -51,7 +52,7 @@ pub enum ServerMessage {
 
 #[derive(Debug, Clone)]
 pub enum WorkspaceMessage {
-    Open{ workspace_dir: PathBuf },
+    Open{ workspace_dir: RelativePathBuf },
     Close, 
 }
 
@@ -64,34 +65,34 @@ pub enum ViewMessage {
 
 #[derive(Debug, Clone)]
 pub enum CreateWorkspaceMessage {
-    CreateWorkspace{ repo_url: Url, user_id: UserId, name: String, dir: PathBuf },
+    CreateWorkspace{ repo_url: Url, user_id: UserId, name: String, dir: RelativePathBuf },
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
 }
 
 #[derive(Debug, Clone)]
 pub enum UndoMessage {
-    Undo{ workspace_dir: PathBuf },
+    Undo{ workspace_dir: RelativePathBuf },
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
 }
 
 #[derive(Debug, Clone)]
 pub enum CommitMessage {
-    Commit{ comment: String, workspace_dir: PathBuf },
+    Commit{ comment: String, workspace_dir: RelativePathBuf },
     InProgress,
     Result(Result<(), Arc<PVCSError>>)
 }
 
 #[derive(Debug, Clone)]
 pub enum DbQuery {
-    GetBraches{ workspace_dir: PathBuf },
-    GetPendingFiles{ workspace_dir: PathBuf },
-    UpdatePendingFileSelection{ workspace_dir: PathBuf, selected: bool, path: String },
-    UndoPendingFiles{ workspace_dir: PathBuf },
+    GetBraches{ workspace_dir: RelativePathBuf },
+    GetPendingFiles{ workspace_dir: RelativePathBuf },
+    UpdatePendingFileSelection{ workspace_dir: RelativePathBuf, selected: bool, path: String },
+    UndoPendingFiles{ workspace_dir: RelativePathBuf },
 
-    GetPendingComment{ workspace_dir: PathBuf, },
-    UpdatePendingComment{ workspace_dir: PathBuf, new_comment: String },
+    GetPendingComment{ workspace_dir: RelativePathBuf, },
+    UpdatePendingComment{ workspace_dir: RelativePathBuf, new_comment: String },
 
 }
 

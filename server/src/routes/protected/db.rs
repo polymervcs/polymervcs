@@ -1,7 +1,7 @@
 use axum::{debug_handler, extract::State, response::IntoResponse, routing::get, Router};
-use axum_extra::{response::FileStream, TypedHeader};
+use axum_extra::response::FileStream;
 use common::{pvcserror::PVCSError, snapshot_db};
-use headers::{authorization::Bearer, Authorization};
+use relative_path::RelativePathBuf;
 use tempfile::TempDir;
 use tokio::fs::File;
 use tokio_util::io::ReaderStream;
@@ -19,7 +19,7 @@ async fn get_db(
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;
     let temp_file = TempDir::new().unwrap().into_path().join("db");
-    let _ = snapshot_db(&state.db.db, &temp_file);
+    let _ = snapshot_db(&state.db.db, &RelativePathBuf::from_path(&temp_file)?);
 
     Ok(FileStream::<ReaderStream<File>>::from_path(temp_file)
         .await

@@ -2,18 +2,19 @@ use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
 
 use filetime::FileTime;
 use native_db::transaction::RwTransaction;
+use relative_path::RelativePathBuf;
 
-use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace_db_path};
+use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace_workspace_db_path};
 
 
-pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+pub async fn get_pending_files(workspace_dir: &RelativePathBuf) -> Result<Vec<PendingFile>, PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_workspace_db_path(workspace_dir))?;
     let workspace_db_r = workspace_db.r_transaction()?;
     Ok(PendingFile::get_all_r(&workspace_db_r)?)
 }
 
-pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+pub async fn update_pending_file_selection(workspace_dir: &RelativePathBuf, selected: bool, path: String) -> Result<(), PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_workspace_db_path(workspace_dir))?;
     let rw = workspace_db.rw_transaction()?;
     if let Some(old) = rw.get().secondary::<PendingFile>(PendingFileKey::path, path)? {
         let mut updated = old.clone();
@@ -25,13 +26,13 @@ pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bo
     Ok(())
 }
 
-pub async fn get_pending_comment(workspace_dir: &PathBuf) -> Result<String, PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+pub async fn get_pending_comment(workspace_dir: &RelativePathBuf) -> Result<String, PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_workspace_db_path(workspace_dir))?;
     Ok(get_workspace(&workspace_db)?.pending_comment)        
 }
 
-pub async fn update_pending_comment(workspace_dir: &PathBuf, new_comment: String) -> Result<String, PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+pub async fn update_pending_comment(workspace_dir: &RelativePathBuf, new_comment: String) -> Result<String, PVCSError> {
+    let workspace_db = open_workspace_db(&workspace_workspace_db_path(workspace_dir))?;
     let old = get_workspace(&workspace_db)?;
     let mut new = old.clone();
     new.pending_comment = new_comment.clone();
@@ -41,7 +42,7 @@ pub async fn update_pending_comment(workspace_dir: &PathBuf, new_comment: String
     Ok(new_comment)        
 }
 
-pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn refresh_pending(session_token: &String, db_path: &RelativePathBuf, workspace_db_path: &RelativePathBuf, blobs_dir: &RelativePathBuf) -> Result<(), PVCSError> {
     // let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
     
     // let db = if should_update_db(&workspace.repository_url, &session_token, &workspace_db, &db_path).await? {
@@ -99,10 +100,11 @@ pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspac
     Ok(())
 }
 
-fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), PVCSError> {
-    for path in fs::read_dir(current_path)? {
-        let path = path?.path();
-        let meta = fs::metadata(&path)?;
+fn collect_newer_children(set: &mut HashSet::<RelativePathBuf>, working_commit_time: DateTime, root_path: &RelativePathBuf, current_path: &RelativePathBuf) -> Result<(), PVCSError> {
+    for path_buf in fs::read_dir(current_path.to_path(""))? {
+        let path_buf = path_buf?.path();
+        let path = RelativePathBuf::from_path(&path_buf)?;
+        let meta = fs::metadata(&path_buf)?;
         if meta.is_dir() {
             if path.file_name().unwrap() == OsStr::new(".pvcs") {
                 continue;
@@ -114,8 +116,8 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
         let last_write_time = FileTime::from_last_modification_time(&meta);
         let last_write_time = chrono::DateTime::from_timestamp(last_write_time.seconds(), last_write_time.nanoseconds()).unwrap();
         if last_write_time > working_commit_time.0 {
-            let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
-            set.insert(relative_path.to_path_buf());
+            let relative_path = path.strip_prefix(root_path).unwrap().normalize();
+            set.insert(relative_path);
 
             collect_pending_parents(set, root_path, &path);       
         }
@@ -124,11 +126,13 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
     Ok(())
 }
 
-fn collect_all_children(set: &mut HashSet::<PathBuf>, full_path: &PathBuf) -> Result<(), PVCSError> {
-    for child_full_path in fs::read_dir(&full_path)? {
+fn collect_all_children(set: &mut HashSet::<RelativePathBuf>, full_path: &RelativePathBuf) -> Result<(), PVCSError> {
+    for child_full_path_buf in fs::read_dir(&full_path.to_path(""))? {
         
-        let child_full_path = child_full_path?.path();
-        if child_full_path.is_dir() {
+        let child_full_path_buf = child_full_path_buf?.path();
+        let child_full_path = RelativePathBuf::from_path(&child_full_path_buf)?;
+
+        if child_full_path_buf.is_dir() {
             if child_full_path.file_name().unwrap() == OsStr::new(".pvcs") {
                 continue;
             }
@@ -136,28 +140,28 @@ fn collect_all_children(set: &mut HashSet::<PathBuf>, full_path: &PathBuf) -> Re
             return collect_all_children(set, &child_full_path);
         }
 
-        let relative_path = child_full_path.strip_prefix(full_path).unwrap();
-        set.insert(relative_path.to_path_buf());
+        let relative_path = child_full_path.strip_prefix(full_path).unwrap().normalize();
+        set.insert(relative_path);
     }
 
     Ok(())
 }
 
-fn collect_pending_parents(set: &mut HashSet::<PathBuf>, root_path: &PathBuf, full_path: &PathBuf) {
+fn collect_pending_parents(set: &mut HashSet::<RelativePathBuf>, root_path: &RelativePathBuf, full_path: &RelativePathBuf) {
     let Some(parent_full_path) = full_path.parent() else {
         return;
     };
     
-    let parent_full_path = parent_full_path.to_path_buf();
+    let parent_full_path = parent_full_path.to_relative_path_buf();
     if &parent_full_path != root_path {
         return collect_pending_parents(set, &root_path, &parent_full_path);
     }    
 
-    let relative_path = parent_full_path.strip_prefix(root_path).unwrap().to_path_buf();
+    let relative_path = parent_full_path.strip_prefix(root_path).unwrap().normalize();
     set.insert(relative_path);
 }
 
-pub fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now: DateTime) -> Result<(), PVCSError> {
+pub fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<RelativePathBuf>, now: DateTime) -> Result<(), PVCSError> {
     // for relative_path in sorted_paths {
     //     match rw.get().secondary::<WorkingAncestries>(WorkingAncestriesKey::path, relative_path.to_str())? {
     //         Some(working_ancestry) => {

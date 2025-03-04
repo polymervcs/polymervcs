@@ -1,9 +1,8 @@
-use std::path::PathBuf;
-
 use common::{db::branch::Branch, workspace::manytomany::pendingfile::PendingFile};
 use iced::{widget::{button, column, row, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
 use iced_fonts::Bootstrap;
+use relative_path::RelativePathBuf;
 
 use crate::{pvcsmessage::{CommitMessage, DbQuery, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, UndoMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
 
@@ -56,7 +55,7 @@ pub enum WorkspaceModal {
 
 #[derive(Clone)]
 pub struct Workspace {
-    pub workspace_dir: PathBuf,
+    pub workspace_dir: RelativePathBuf,
     pub active_tab: WorkspaceTabId,
     pub modal: Option<WorkspaceModal>,
 
@@ -65,7 +64,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new<'a>(workspace_dir: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
+    pub fn new<'a>(workspace_dir: &RelativePathBuf) -> (Self, Task<PVCSGUIMessage>) {
         let (branches, branches_tasks) = Branches::new(workspace_dir);
         let (pending_changes, pending_changes_tasks) = PendingChanges::new(workspace_dir); 
 

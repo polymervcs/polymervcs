@@ -12,6 +12,7 @@ iced_aw = { version = "0.12.1", default-features = false, features = ["tabs"] }
 native_db = { version = "0.8.1" }
 native_model = "0.4.20"
 notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue", "serde"] }
+relative-path = "1.9.2"
 rfd = { version = "0.15.2" }
 serde = { version = "1.0.217", features = ["derive"] }
 thiserror = "2.0.11"

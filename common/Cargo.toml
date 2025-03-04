@@ -33,6 +33,7 @@ native_model = "0.4.20"
 notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue"] }
 once_cell = "1.20.2"
 predicates = "3.1.3"
+relative-path = { version = "1.9.2", features = ["serde"] }
 reqwest = { version = "0.12.12", default-features = false, features = ["json", "multipart", "rustls-tls", "stream"] }
 serde = { version = "1.0.217", features = ["derive"] }
 serde_bytes = "0.11.15"

@@ -5,13 +5,14 @@ mod views;
 mod widgets;
 mod watcher;
 
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
-use common::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace_db_path};
+use common::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace_workspace_db_path};
 
 use iced::{font, futures::{channel::mpsc::Sender, lock::Mutex}, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{PVCSGUIMessage, ViewMessage};
+use relative_path::RelativePathBuf;
 use tasks::{commit, createworkspace, dbquery, dbresult, server, signin, signout, view, workspace, workspacewatcher};
 use views::{home::Home, signin::Signin, workspace::Workspace};
 use watcher::ConfigEvent;
@@ -34,7 +35,7 @@ pub enum View {
 }
 struct PVCSGUI {
     pub active_view: View,
-    pub workspace_watcher: Option<Sender<Option<PathBuf>>>,
+    pub workspace_watcher: Option<Sender<Option<RelativePathBuf>>>,
     pub workspace_lock: Arc<Mutex<bool>>,
 }
 
@@ -67,7 +68,7 @@ impl PVCSGUI {
                     )
                 },
                 SignInState::ActiveWorkspace(user, url, dir) => {
-                    if !workspace_db_path(&dir).exists() { 
+                    if !workspace_workspace_db_path(&dir).to_path("").exists() { 
                         config.sign_in_state = Some(SignInState::SignedIn(user.clone(), Some(url.clone())));
                         let _ = config.write(&LocalConfig::path());
                         return Task::none();

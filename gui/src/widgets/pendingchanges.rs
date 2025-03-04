@@ -1,7 +1,6 @@
-use std::path::PathBuf;
-
 use common::workspace::manytomany::pendingfile::{PendindFileType, PendingFile};
-use iced::{alignment::{Horizontal, Vertical}, border::width, widget::{button, checkbox, column, container, keyed_column, row, text, text_input, Space}, Element, Length, Padding, Pixels, Task};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, checkbox, column, container, keyed_column, row, text, text_input}, Element, Padding, Task};
+use relative_path::RelativePathBuf;
 
 use crate::pvcsmessage::{CommitMessage, DbQuery, PVCSGUIMessage, UndoMessage};
 
@@ -22,21 +21,21 @@ pub enum Event {
     UpdatePendingComment(String),
     Commit {
         comment: String,
-        workspace_dir: PathBuf,
+        workspace_dir: RelativePathBuf,
     },
     PendingFileSelection{
-        workspace_dir: PathBuf,
+        workspace_dir: RelativePathBuf,
         selected: bool,
         path: String,
     },
     PendingFileUndo {
-        workspace_dir: PathBuf,
+        workspace_dir: RelativePathBuf,
     }
 }
 
 #[derive(Debug, Clone)]
 pub struct PendingChanges {
-    workspace_dir: PathBuf,
+    workspace_dir: RelativePathBuf,
     comment: String,
     selected_file: Option<usize>,
     all_files: Vec<PendingFile>,
@@ -46,7 +45,7 @@ pub struct PendingChanges {
 }
 
 impl PendingChanges {
-    pub fn new(workspace_dir: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
+    pub fn new(workspace_dir: &RelativePathBuf) -> (Self, Task<PVCSGUIMessage>) {
         (
             Self {
                 workspace_dir: workspace_dir.clone(),

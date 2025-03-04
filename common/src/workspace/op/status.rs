@@ -1,8 +1,8 @@
-use std::path::PathBuf;
+use relative_path::RelativePathBuf;
 
 use crate::{db::branch::Branch, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
-pub async fn status<'a>(local_config: &LocalConfig, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<Vec<String>, PVCSError> {
+pub async fn status<'a>(local_config: &LocalConfig, db_path: &RelativePathBuf, workspace_db_path: &RelativePathBuf, blobs_dir: &RelativePathBuf) -> Result<Vec<String>, PVCSError> {
     let workspace_db = open_workspace_db(workspace_db_path)?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;

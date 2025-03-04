@@ -3,19 +3,20 @@ use std::{collections::HashMap, path::{Path, PathBuf}};
 use bytes::Bytes;
 use fastcdc::v2020::StreamCDC;
 use native_db::transaction::RTransaction;
+use relative_path::RelativePathBuf;
 
-use crate::{blobs_dir, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{self, Ancestry, AncestryId, AncestryKey}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, db_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::shouldupdatedb::open_and_update_db}, workspace_db_path};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::shouldupdatedb::open_and_update_db}, workspace_blobs_dir, workspace_db_path, workspace_workspace_db_path};
 
-pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {    
+pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &RelativePathBuf) -> Result<(), PVCSError> {    
     let config = LocalConfig::read(&LocalConfig::path())?;
     let Some(user_id) = config.get_active_user_id() else {
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
     
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let workspace_db = open_workspace_db(&workspace_workspace_db_path(workspace_dir))?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
-    let db = open_and_update_db(&workspace.repository_url, &bearer_token, & db_path(workspace_dir), &blobs_dir(&workspace_dir)).await?;
+    let db = open_and_update_db(&workspace.repository_url, &bearer_token, & workspace_db_path(workspace_dir), &workspace_blobs_dir(&workspace_dir)).await?;
     let db_r = db.r_transaction()?;
     let workspace_rw = workspace_db.rw_transaction()?;
 
@@ -51,13 +52,13 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     commit_args_builder = commit_args_builder.merge(workspace.active_merge.as_ref().map(|active_merge| active_merge.commit_id.clone()));
     
     let workspace_r = workspace_db.r_transaction()?;
-    let blobs_dir = &blobs_dir(&workspace_dir);
+    let blobs_dir = &workspace_blobs_dir(workspace_dir);
 
     let pending_files = PendingFile::get_all_r(&workspace_r)?;
     let mut parent_file_ids = HashMap::new();
 
     for pending_file in pending_files {
-        let full_path = workspace_dir.join(&pending_file.path);
+        let full_path = workspace_dir.join(&pending_file.path).to_path("");
         if !Path::try_exists(&full_path)? {
             continue;
         }

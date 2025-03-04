@@ -5,8 +5,9 @@ use std::env;
 
 use clap::Parser;
 use command::Command;
-use common::{blobs_dir, client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::{self, user::UserId}, db_path, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}, workspace_db_path};
+use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::{self, user::UserId}, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}, workspace_blobs_dir, workspace_db_path, workspace_workspace_db_path, BLOBS_DIR};
 use find::FindCommands;
+use relative_path::RelativePathBuf;
 
 #[tokio::main]
 async fn main() -> Result<(), PVCSError> {
@@ -20,10 +21,10 @@ async fn main() -> Result<(), PVCSError> {
 }
 
 async fn run_command(command: &Command) -> Result<(), PVCSError> {
-    let current_dir = env::current_dir()?;
-    let db_path = db_path(&current_dir);
-    let workspace_db_path = workspace_db_path(&current_dir);
-    let blobs_dir = blobs_dir(&current_dir);
+    let current_dir = RelativePathBuf::from_path(env::current_dir()?)?;
+    let db_path = workspace_db_path(&current_dir);
+    let workspace_db_path = workspace_workspace_db_path(&current_dir);
+    let blobs_dir = workspace_blobs_dir(&current_dir);
 
     let local_config = LocalConfig::read(&LocalConfig::path())?;
 
