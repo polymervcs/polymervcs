@@ -6,14 +6,15 @@ edition = "2021"
 [dependencies]
 common = { path = "../common/" }
 
+futures-locks = "0.7.1"
 iced = { version = "0.13.1", features = ["advanced", "debug", "lazy", "svg", "tokio"]}
 iced_fonts = { version = "0.1.1", features = ["bootstrap"]}
 iced_aw = { version = "0.12.1", default-features = false, features = ["tabs"] }
 native_db = { version = "0.8.1" }
 native_model = "0.4.20"
 notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue", "serde"] }
+path-slash = "0.2.1"
 rfd = { version = "0.15.2" }
 serde = { version = "1.0.217", features = ["derive"] }
 thiserror = "2.0.11"
 url = { version = "2.5.4", features = ["serde"]}
-futures-locks = "0.7.1"

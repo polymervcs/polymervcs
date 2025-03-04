@@ -1,8 +1,9 @@
-use std::path::{PathBuf, MAIN_SEPARATOR};
+use std::path::PathBuf;
 
 use common::db::user::UserId;
 use iced::{alignment::{Horizontal, Vertical}, widget::{button, center, column, row, stack, text, text_input, Button}, Alignment, Element, Length};
 use iced_fonts::bootstrap;
+use path_slash::PathBufExt;
 use url::Url;
 
 use crate::pvcsmessage::CreateWorkspaceMessage;
@@ -59,7 +60,8 @@ impl CreateWorkspace {
                 self.dir = rfd::FileDialog::new()
                     .set_directory("~")
                     .set_title("Choose a Workspace directory")
-                    .pick_folder();
+                    .pick_folder()
+                    .and_then(|path| Some(PathBuf::from(String::from(path.to_slash_lossy().to_owned()))));
                 None
             },
             Message::NameChange(name) => {
@@ -125,7 +127,7 @@ impl CreateWorkspace {
             match self.name.is_empty() {
                 true => None,
                 false => Some(
-                    text(format!("Worspace Dir: {}{}{}", dir.to_str().unwrap(), MAIN_SEPARATOR, self.name))
+                    text(format!("Worspace Dir: {:?}", PathBuf::from(String::from(dir.join(&self.name).to_slash_lossy().to_owned()))))
                         .width(Length::Fill)
                 ),
             }
