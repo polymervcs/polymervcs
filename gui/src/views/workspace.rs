@@ -126,8 +126,14 @@ impl Workspace {
                 Task::none()
             },
             Message::SetPendingChanges(pending_changes) => {
-                let _ = self.pending_changes.update(pendingchanges::Message::SetPendingChanges(pending_changes));
-                Task::none()
+                let Some(event) = self.pending_changes.update(pendingchanges::Message::SetPendingChanges(pending_changes)) else {
+                    return Task::none();
+                };
+
+                match event {
+                    pendingchanges::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
+                    _ => Task::none(),
+                }
             },
             Message::SetPendingComment(comment) => {
                 let _ = self.pending_changes.update(pendingchanges::Message::SetPendingComment(comment));
