@@ -18,7 +18,6 @@ fn add_file_inner<'a>(workspace_rw: &RwTransaction<'a>, workspace_dir: &PathBuf,
         workspace_rw.remove(old)?;
     }
     workspace_rw.insert(PendingFile {
-        pending_file_id: PendingFileId::new(&DateTime(chrono::Utc::now())),
         path: relative_path.clone(),
         pending_file_type: PendindFileType::Add,
         is_dir: file_path.is_dir(),

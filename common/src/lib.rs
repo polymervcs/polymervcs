@@ -12,7 +12,8 @@ use bytes::{BufMut, BytesMut};
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
 use debug_stub_derive::DebugStub;
 use native_db::{Builder, Database};
-use tokio::{fs::create_dir_all, io::{AsyncReadExt, AsyncWriteExt}};
+use path_slash::PathBufExt;
+use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
@@ -66,6 +67,10 @@ pub fn new_workspace<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, user_id
     Ok(workspace_db)
 }
 
+pub fn current_dir() -> Result<PathBuf, PVCSError> {
+    Ok(PathBuf::from(String::from(std::env::current_dir()?.to_slash_lossy())))
+}
+
 pub fn create_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     Ok(Builder::new().create(&MODELS, db_path)?)
 }
@@ -86,20 +91,24 @@ pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSE
     Ok(workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
 }
 
+pub fn full_path(workspace_dir: &PathBuf, file_path: &String) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(file_path).to_slash_lossy()))
+}
+
 pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
-    workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH)
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH).to_slash_lossy()))
 }
 
 pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
-    workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH)
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
 }
 
 pub fn pvcs_dir(workspace_dir: &PathBuf) -> PathBuf {
-    workspace_dir.join(PVCS_ROOT_DIR)
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
 }
 
 pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
-    workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR)
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR).to_slash_lossy()))
 }
 
 pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> PathBuf {
@@ -107,7 +116,7 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> 
 }
 
 pub fn read(blobs_dir: &PathBuf, blob_id: &BlobId) -> Option<Blob> {
-    let blob_path = blobs_dir.join(blob_id.path());
+    let blob_path = PathBuf::from(String::from(blobs_dir.join(blob_id.path()).to_slash_lossy()));
     let Ok(bytes) = fs::read(blob_path) else {
         return None;
     };
@@ -135,7 +144,7 @@ pub async fn write_file_entry(workspace_dir: PathBuf, file_path: PathBuf, blobs_
 
 pub async fn write_file_entry_file(workspace_dir: PathBuf, file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), PVCSError> {
     // This all could probably be optimized
-    let path = workspace_dir.join(file_path);
+    let path = PathBuf::from(String::from(workspace_dir.join(file_path).to_slash_lossy()));
     
     tokio::fs::create_dir_all(&path.parent().unwrap()).await?;
     let mut new_file = tokio::fs::File::create(&path).await?;

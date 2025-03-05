@@ -26,7 +26,7 @@ impl BlobId {
     }
 }
 
-#[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone)]
+#[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, Hash)]
 pub struct Blob {
     pub blob_id: BlobId,
     pub bytes: Bytes

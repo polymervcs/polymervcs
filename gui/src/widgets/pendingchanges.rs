@@ -38,7 +38,6 @@ pub enum Event {
 pub struct PendingChanges {
     workspace_dir: PathBuf,
     comment: String,
-    selected_file: Option<usize>,
     all_files: Vec<PendingFile>,
     added_files: Vec<PendingFile>,
     deleted_files: Vec<PendingFile>,
@@ -51,7 +50,6 @@ impl PendingChanges {
             Self {
                 workspace_dir: workspace_dir.clone(),
                 comment: "".to_string(),
-                selected_file: None,
                 all_files: vec![],                
                 added_files: vec![],
                 deleted_files: vec![],
@@ -109,6 +107,7 @@ impl PendingChanges {
             ).padding(5)
             ,
         ]
+        .push_maybe(pending_files_group("Changed:".to_owned(), &self.changed_files))
         .push_maybe(pending_files_group("Added:".to_owned(), &self.added_files))
         .push_maybe(pending_files_group("Deleted:".to_owned(), &self.deleted_files))
         .padding(5)

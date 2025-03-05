@@ -15,7 +15,7 @@ pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFil
 pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
     let rw = workspace_db.rw_transaction()?;
-    if let Some(old) = rw.get().secondary::<PendingFile>(PendingFileKey::path, path)? {
+    if let Some(old) = PendingFile::get_rw(&rw, path)? {
         let mut updated = old.clone();
         updated.selected = selected;
         rw.update(old, updated)?;

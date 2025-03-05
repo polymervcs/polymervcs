@@ -38,9 +38,7 @@ impl FileId {
             .collect::<Vec<_>>();
             
         for ancestry in ancestries {
-            let Some(file) = CommittedFile::get(r, &ancestry.child_file_id)? else {
-                return Err(PVCSError::FindError(format!("Committed File {} does not exist", ancestry.child_file_id.0.to_string())));
-            };
+            let file = CommittedFile::get(r, &ancestry.file_id)?.expect("Commited File Does not exist");
     
             match (&file.entry, recurse) {
                 (FileEntry::Directory, true) => {

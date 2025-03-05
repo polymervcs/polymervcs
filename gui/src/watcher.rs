@@ -3,6 +3,7 @@ use std::{path::PathBuf, sync::Arc};
 use common::localconfig::localconfig::LocalConfig;
 use iced::{futures::{channel::mpsc::{self, Sender}, SinkExt, Stream, StreamExt}, stream::channel};
 use notify::{Config, EventKind, ReadDirectoryChangesWatcher, RecommendedWatcher, RecursiveMode, Watcher};
+use path_slash::PathBufExt;
 
 #[derive(Debug, Clone)]
 pub enum ConfigEvent {
@@ -53,7 +54,7 @@ pub fn watch_workspace() -> impl Stream<Item = WorkspaceWatcherEvent> {
                 move |res: Result<notify::Event, notify::Error>| { iced::futures::executor::block_on( async {
                     match res {
                         Ok(e) => for path in e.paths {
-                            let _ = notify_output.send(WorkspaceWatcherEvent::File(workspace_dir_inner.clone(), path, e.kind)).await;                            
+                            let _ = notify_output.send(WorkspaceWatcherEvent::File(workspace_dir_inner.clone(), PathBuf::from(String::from(path.to_slash_lossy())), e.kind)).await;                            
                         },
                         Err(err) => {
                             let _ = notify_output.send(WorkspaceWatcherEvent::NotifyError(err.into())).await;

@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use axum::extract::Multipart;
 use derive_builder::Builder;
 use reqwest::multipart::{Form, Part};
@@ -15,7 +17,7 @@ pub struct CommitArgs {
     pub parent: Option<Parent>,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,
-    pub new_blobs: Vec<Blob>,
+    pub new_blobs: HashSet<Blob>,
     pub new_ancestries: Vec<Ancestry>,
     pub new_files: Vec<CommittedFile>,
 }
@@ -23,7 +25,7 @@ pub struct CommitArgs {
 impl CommitArgs {
     pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSError> {
         let mut builder = CommitArgsBuilder::default();
-        let mut new_blobs = vec![];
+        let mut new_blobs = HashSet::new();
         let mut new_ancestries = vec![];
         let mut new_files = vec![];
         
@@ -60,7 +62,7 @@ impl CommitArgs {
                 }
                 "new_blobs" => {
                     let new_blob = serde_json::from_str(&field.text().await?)?;
-                    new_blobs.push(new_blob);
+                    new_blobs.insert(new_blob);
                 }
                 "new_ancestries" => {
                     let new_ancestry = serde_json::from_str(&field.text().await?)?;

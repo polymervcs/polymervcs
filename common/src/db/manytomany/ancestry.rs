@@ -52,7 +52,7 @@ pub struct Ancestry {
     #[secondary_key]
     pub parent_file_id: Option<FileId>,
     #[secondary_key(unique)]
-    pub child_file_id: FileId,
+    pub file_id: FileId,
     #[secondary_key]
     pub path: String,
 }
@@ -71,7 +71,7 @@ impl TryFromChunks for Ancestry {
 
 impl Ancestry {
     pub fn get_from_file_id<'a>(r: &RTransaction<'a>, file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
-        Ok(r.get().secondary::<Ancestry>(AncestryKey::child_file_id, file_id)?)
+        Ok(r.get().secondary::<Ancestry>(AncestryKey::file_id, file_id)?)
     }
 
     pub fn get_children<'a>(r: &RTransaction<'a>, parent_file_id: &FileId) -> Result<Vec<Ancestry>, PVCSError> {
@@ -90,7 +90,7 @@ impl Ancestry {
                         continue;
                     }
     
-                    return get_at_path_inner(r, hierarchy, &child.child_file_id)
+                    return get_at_path_inner(r, hierarchy, &child.file_id)
                 }
                 None
             } else {

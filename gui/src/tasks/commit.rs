@@ -20,6 +20,7 @@ pub fn task(gui: &mut PVCSGUI, msg: CommitMessage) -> Task<PVCSGUIMessage> {
                         PVCSGUIMessage::Commit(CommitMessage::Result(Err(Arc::new(err))))
                     },
                 };
+
                 let _ = output.send(result).await;
             }))
         },

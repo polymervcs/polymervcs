@@ -1,11 +1,11 @@
 mod command;
 mod find;
 
-use std::env;
+use std::{env, path::PathBuf};
 
 use clap::Parser;
 use command::Command;
-use common::{blobs_dir, client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, db::{self, user::UserId}, db_path, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}, workspace_db_path};
+use common::{blobs_dir, client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::{self, user::UserId}, db_path, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}, workspace_db_path};
 use find::FindCommands;
 
 #[tokio::main]
@@ -20,7 +20,7 @@ async fn main() -> Result<(), PVCSError> {
 }
 
 async fn run_command(command: &Command) -> Result<(), PVCSError> {
-    let current_dir = env::current_dir()?;
+    let current_dir = current_dir()?;
     let db_path = db_path(&current_dir);
     let workspace_db_path = workspace_db_path(&current_dir);
     let blobs_dir = blobs_dir(&current_dir);

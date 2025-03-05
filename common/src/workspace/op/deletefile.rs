@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, committedfile::CommittedFile, datetime::DateTime, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile, PendingFileId}, workspace_db_path, workspace_relative_path};
+use crate::{db::{commit::Commit, committedfile::CommittedFile, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_db_path, workspace_relative_path};
 
 pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(&workspace_db_path(&workspace_dir))?;
@@ -18,12 +18,11 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
                 if let Some(commit) = Commit::get(&db_r, &commit_id)? {
                     
                     let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &path)?.unwrap();
-                    let committed_file = CommittedFile::get(&db_r, &ancestry.child_file_id)?.unwrap();
+                    let committed_file = CommittedFile::get(&db_r, &ancestry.file_id)?.unwrap();
                     
                     workspace_rw.insert(PendingFile {
-                        pending_file_id: PendingFileId::new(&DateTime(chrono::Utc::now())),
                         path: path.clone(),
-                        pending_file_type: PendindFileType::Delete(ancestry.child_file_id),
+                        pending_file_type: PendindFileType::Delete(ancestry.file_id),
                         is_dir: committed_file.entry.is_dir(),
                         selected: true,
                     })?; 

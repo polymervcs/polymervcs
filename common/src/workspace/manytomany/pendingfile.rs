@@ -32,8 +32,6 @@ impl ToKey for PendingFileId {
 #[native_db]
 pub struct PendingFile {
     #[primary_key]
-    pub pending_file_id: PendingFileId,
-    #[secondary_key(unique)]
     pub path: String,
     #[secondary_key]
     pub pending_file_type: PendindFileType,
@@ -60,15 +58,15 @@ impl ToKey for PendindFileType {
 
 impl PendingFile {
     pub fn get_r(r: &RTransaction, path: String) -> Result<Option<PendingFile>, PVCSError> {
-        Ok(r.get().secondary::<PendingFile>(PendingFileKey::path, path)?)
+        Ok(r.get().primary::<PendingFile>(path)?)
     }
 
     pub fn get_rw(rw: &RwTransaction, path: String) -> Result<Option<PendingFile>, PVCSError> {
-        Ok(rw.get().secondary::<PendingFile>(PendingFileKey::path, path)?)
+        Ok(rw.get().primary::<PendingFile>(path)?)
     }
 
     pub fn get_descendants_r(r: &RTransaction, path: String) -> Result<Vec<PendingFile>, PVCSError> {
-        Ok(r.scan().secondary::<PendingFile>(PendingFileKey::path)?
+        Ok(r.scan().primary::<PendingFile>()?
             .start_with(path.clone())?
             .filter_map(|x| x.ok())
             .filter(|x| x.path != path ) //Remove the path itself
@@ -76,7 +74,7 @@ impl PendingFile {
     }
 
     pub fn get_descendants_rw(rw: &RwTransaction, path: String) -> Result<Vec<PendingFile>, PVCSError> {
-        Ok(rw.scan().secondary::<PendingFile>(PendingFileKey::path)?
+        Ok(rw.scan().primary::<PendingFile>()?
             .start_with(path.clone())?
             .filter_map(|x| x.ok())
             .filter(|x| x.path != path ) //Remove the path itself
