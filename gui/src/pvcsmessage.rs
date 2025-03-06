@@ -1,6 +1,6 @@
 use std::{fmt::Debug, path::PathBuf, sync::Arc};
 
-use common::{db::{branch::Branch, user::UserId}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use common::{db::{branch::Branch, commit::Commit, user::UserId}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 use iced::font;
 use url::Url;
 
@@ -85,6 +85,7 @@ pub enum CommitMessage {
 
 #[derive(Debug, Clone)]
 pub enum DbQuery {
+    GetCommits{ workspace_dir: PathBuf },
     GetBraches{ workspace_dir: PathBuf },
     GetPendingFiles{ workspace_dir: PathBuf },
     UpdatePendingFileSelection{ workspace_dir: PathBuf, selected: bool, path: String },
@@ -98,6 +99,7 @@ pub enum DbQuery {
 #[derive(Debug, Clone)]
 pub enum DbResult {
     GetBraches(Result<GetBrachesResult, Arc<PVCSError>>),
+    GetCommits(Result<GetCommitsResult, Arc<PVCSError>>),
     GetPendingFiles(Result<GetPendingFilesResult, Arc<PVCSError>>),
     UpdatePendingFileSelection(Result<(), Arc<PVCSError>>),
     Undo(Result<(), Arc<PVCSError>>),
@@ -110,6 +112,12 @@ pub enum DbResult {
 pub enum GetBrachesResult {
     InProgress,
     GetBraches(Vec<Branch>),
+}
+
+#[derive(Debug, Clone)]
+pub enum GetCommitsResult {
+    InProgress,
+    GetCommits(Vec<Commit>),
 }
 
 #[derive(Debug, Clone)]

@@ -1,8 +1,6 @@
 mod command;
 mod find;
 
-use std::{env, path::PathBuf};
-
 use clap::Parser;
 use command::Command;
 use common::{blobs_dir, client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::{self, user::UserId}, db_path, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}, workspace_db_path};
@@ -55,7 +53,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             FindCommands::Commits => { 
                 let commits = find_commits(&local_config, &db_path, &workspace_db_path, &blobs_dir).await?;
                 for commit in commits {
-                    println!("\t{}", commit);
+                    println!("\t{}/{}", commit.commit_id.0.to_string(), commit.message);
                 }
                 Ok(())
             },

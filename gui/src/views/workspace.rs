@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use common::{db::branch::Branch, workspace::manytomany::pendingfile::PendingFile};
+use common::{db::{branch::Branch, commit::Commit}, workspace::manytomany::pendingfile::PendingFile};
 use iced::{widget::{button, column, row, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
 use iced_fonts::Bootstrap;
 
-use crate::{pvcsmessage::{CommitMessage, DbQuery, GetBrachesResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, UndoMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, pendingchanges::{self, PendingChanges}}};
+use crate::{pvcsmessage::{CommitMessage, DbQuery, GetBrachesResult, GetCommitsResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, UndoMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, commits::{self, Commits}, pendingchanges::{self, PendingChanges}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -15,13 +15,24 @@ pub enum Message {
     CloseTab,
     PendingChanges(pendingchanges::Message),
     Branches(branches::Message),
+    Commits(commits::Message),
     SetPendingChanges(Vec<PendingFile>),
+    SetCommits(Vec<Commit>),
     SetBranches(Vec<Branch>),
     SetPendingComment(String),
     Close,
     
     Commit(CommitMessage),
     Undo(UndoMessage),
+}
+
+impl From<GetCommitsResult> for Message {
+    fn from(value: GetCommitsResult) -> Message {
+        match value {
+            GetCommitsResult::InProgress => Message::SetCommits(vec![]),
+            GetCommitsResult::GetCommits(commits) => Message::SetCommits(commits),
+        }
+    }
 }
 
 impl From<GetBrachesResult> for Message {
@@ -46,7 +57,8 @@ impl From<GetPendingFilesResult> for Message {
 pub enum WorkspaceTabId {
     Home,
     PendingChanges,
-    Branch,
+    Branches,
+    Commits,
     Settings,
 }
 
@@ -61,12 +73,14 @@ pub struct Workspace {
     pub modal: Option<WorkspaceModal>,
 
     pub pending_changes: PendingChanges,
+    pub commits: Commits,
     pub branches: Branches,
 }
 
 impl Workspace {
     pub fn new<'a>(workspace_dir: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
         let (branches, branches_tasks) = Branches::new(workspace_dir);
+        let (commits, commits_tasks) = Commits::new(workspace_dir);
         let (pending_changes, pending_changes_tasks) = PendingChanges::new(workspace_dir); 
 
         (
@@ -75,10 +89,12 @@ impl Workspace {
                 active_tab: WorkspaceTabId::Home,
                 modal: None,
                 pending_changes,
-                branches, 
+                branches,
+                commits,
             },
             Task::batch(vec![
                 branches_tasks,
+                commits_tasks,
                 pending_changes_tasks
             ])
         )
@@ -115,12 +131,20 @@ impl Workspace {
                 let Some(event) = self.branches.update(msg) else {
                     return Task::none();
                 };
-                
+        
                 match event {
                     branches::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
                 }
             },
+            Message::Commits(msg) => {
+                let _ = self.commits.update(msg);
+                Task::none()
+            },
             Message::Close => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Close)),
+            Message::SetCommits(commits) => {
+                let _ = self.commits.update(commits::Message::SetCommits(commits));
+                Task::none()
+            },
             Message::SetBranches(branches) => {
                 let _ = self.branches.update(branches::Message::SetBranches(branches));
                 Task::none()
@@ -173,7 +197,8 @@ impl Workspace {
             .on_close(|_| Message::CloseTab)
             .push(WorkspaceTabId::Home, TabLabel::Text("Home".to_owned()), home_container)
             .push(WorkspaceTabId::PendingChanges, TabLabel::Text("Pending Changes".to_owned()), self.pending_changes.view().map(Message::PendingChanges))
-            .push(WorkspaceTabId::Branch, TabLabel::Text("Branches".to_owned()), self.branches.view().map(Message::Branches))
+            .push(WorkspaceTabId::Commits, TabLabel::Text("Commits".to_owned()), self.commits.view().map(Message::Commits))
+            .push(WorkspaceTabId::Branches, TabLabel::Text("Branches".to_owned()), self.branches.view().map(Message::Branches))
             .width(Length::Fill)
             .height(Length::Fill)
             .set_active_tab(&self.active_tab)

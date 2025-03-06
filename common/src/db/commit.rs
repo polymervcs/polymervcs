@@ -59,7 +59,7 @@ impl TryFromChunks for CommitId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
 #[native_model(id = 1001, version = 1)]
 #[native_db]
 pub struct Commit {
