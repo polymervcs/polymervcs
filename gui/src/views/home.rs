@@ -3,6 +3,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 use common::db::user::UserId;
 use iced::{widget::{button, center, column, row, stack, text}, Element, Task};
 use iced_fonts::Bootstrap;
+use path_slash::PathBufExt;
 use url::Url;
 
 use crate::{pvcsmessage::{CreateWorkspaceMessage, PVCSGUIMessage, ServerMessage, SignOutMessage, WorkspaceMessage}, widgets::{createworkspace::{self, CreateWorkspace}, serverconnections::{self, ServerConnections}}};
@@ -63,7 +64,9 @@ impl Home {
                 match rfd::FileDialog::new()
                     .set_directory("~")
                     .set_title("Open a Workspace")
-                    .pick_folder() {
+                    .pick_folder()
+                    .and_then(|path| Some(PathBuf::from(String::from(path.to_slash_lossy())))) 
+                    {
                         Some(workspace_dir) => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Open { workspace_dir })),
                         None => Task::none(),
                     }
