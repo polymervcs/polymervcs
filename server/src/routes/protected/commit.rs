@@ -1,5 +1,5 @@
 use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
-use common::{db::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs}, pvcserror::PVCSError};
 
 use crate::AppState;
 
@@ -36,8 +36,9 @@ async fn post_commit(
     let commit_id = CommitId::new(&commit_args.creation_time);
     
     // TODO: Parallelize
+    let blobs_dir = blobs_dir(&state.current_dir);
     for new_blob in &commit_args.new_blobs {
-        new_blob.write(&state.blobs_dir)?;
+        new_blob.write(&blobs_dir)?;
     }
 
     let rw = db.rw_transaction()?;

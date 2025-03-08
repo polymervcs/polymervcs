@@ -6,13 +6,13 @@ use std::{path::PathBuf, sync::Arc};
 
 use clap::Parser;
 use command::Cli;
-use common::{blobs_dir, current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, db_path, pvcserror::PVCSError, PVCSDB};
+use common::{current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, db_path, pvcserror::PVCSError, PVCSDB};
 use native_db::Database;
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
 
 #[derive(Clone)]
 pub struct AppState {
-    blobs_dir: PathBuf,
+    current_dir: PathBuf,
     db: PVCSDB,
 }
 
@@ -20,13 +20,12 @@ pub struct AppState {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let command = Cli::parse();
     let current_dir = current_dir().unwrap();
-    let db_path = db_path(&current_dir);
     
-    let db = init_database(&db_path);
+    let db = init_database(&current_dir);
     init_database_watchers(db.clone())?;
 
     let state = AppState {
-        blobs_dir: blobs_dir(&current_dir), 
+        current_dir, 
         db: db.clone() 
     };
 
@@ -42,22 +41,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn init_database(db_path: &PathBuf) -> PVCSDB {
-    PVCSDB { db: Arc::new(open_db(&db_path).unwrap()) }
+fn init_database(current_dir: &PathBuf) -> PVCSDB {
+    PVCSDB { db: Arc::new(open_db(current_dir).unwrap()) }
 }
 
-fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    if let Ok(db) = common::open_db(db_path) {
+fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+    if let Ok(db) = common::open_db(current_dir) {
         return Ok(db)
     };
 
-    let Some(parent) = db_path.parent() else {
-        return Err(PVCSError::IOError(std::io::Error::new(std::io::ErrorKind::PermissionDenied, format!("Cannot create directory at {:?}", &db_path))));
-    };
-
     println!("Initializing database");
-    std::fs::create_dir_all(parent)?;    
-    let db = common::create_db(db_path)?;
+    let db = common::create_db(current_dir)?;
     let now = DateTime(chrono::Utc::now());
     let rw = db.rw_transaction()?;
     rw.insert(Repository {

@@ -11,8 +11,10 @@ use std::{fs, path::PathBuf, sync::Arc};
 use bytes::{BufMut, BytesMut};
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
 use debug_stub_derive::DebugStub;
+use fs2::FileExt;
 use native_db::{Builder, Database};
 use path_slash::PathBufExt;
+use tempfile::NamedTempFile;
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
@@ -22,9 +24,9 @@ use crate::pvcserror::PVCSError;
 pub const PVCS_ROOT_DIR: &str = ".pvcs/";
 pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
+pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
 pub const AUTH_DB_PATH: &str = "auth.db";
 
-pub(crate) const DATABASE_DIR: &str = "dbs/";
 pub(crate) const BLOBS_DIR: &str = "blobs/";
 
 #[derive(DebugStub, Clone)]
@@ -39,11 +41,11 @@ impl PVCSDB {
     }
 }
 
-pub fn new_workspace<'a>(db_path: &PathBuf, workspace_db_path: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
-    let db = open_db(db_path)?;    
-    let workspace_db = match Builder::new().create(&WORKSPACE_MODELS, workspace_db_path) {
+pub fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
+    let db = open_db(workspace_dir)?;    
+    let workspace_db = match create_workspace_db(workspace_dir) {
         Ok(workspace_db) => workspace_db,
-        Err(err) => return Err(PVCSError::DBError(err)),
+        Err(err) => return Err(err),
     };
 
     let db_r = db.r_transaction()?;
@@ -71,20 +73,36 @@ pub fn current_dir() -> Result<PathBuf, PVCSError> {
     Ok(PathBuf::from(String::from(std::env::current_dir()?.to_slash_lossy())))
 }
 
-pub fn create_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub fn create_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+    let db_path = db_path(workspace_dir);
+    std::fs::create_dir_all(&db_path.parent().unwrap())?;
     Ok(Builder::new().create(&MODELS, db_path)?)
 }
 
-pub fn open_db<'a>(db_path: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&MODELS, db_path)?)
+pub fn create_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+    let workspace_db_path = workspace_db_path(workspace_dir);
+    std::fs::create_dir_all(&workspace_db_path.parent().unwrap())?;
+    Ok(Builder::new().create(&WORKSPACE_MODELS, workspace_db_path)?)
+}
+
+pub fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    Ok(Builder::new().open(&MODELS, db_path(workspace_dir))?)
 }
 
 pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     Ok(db.snapshot(&MODELS, snapshot_path)?)
 }
 
-pub fn open_workspace_db<'a>(workspace_db_path: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&WORKSPACE_MODELS, workspace_db_path)?)
+pub fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<(Database<'a>, NamedTempFile), PVCSError>{
+    let workspace_lockfile = tempfile::Builder::new()
+        .append(true)
+        .prefix("WORKSPACE_LOCK")
+        .rand_bytes(0)
+        .tempfile_in(workspace_lock_dir(workspace_dir))?;
+
+    workspace_lockfile.as_file().lock_exclusive()?;
+
+    Ok((Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))?, workspace_lockfile))
 }
 
 pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSError> {
@@ -96,14 +114,14 @@ pub fn full_path(workspace_dir: &PathBuf, file_path: &String) -> PathBuf {
 }
 
 pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
-    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(DB_PATH).to_slash_lossy()))
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_PATH).to_slash_lossy()))
 }
 
 pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
-    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DATABASE_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
 }
 
-pub fn pvcs_dir(workspace_dir: &PathBuf) -> PathBuf {
+fn workspace_lock_dir(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
 }
 

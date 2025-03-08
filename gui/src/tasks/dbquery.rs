@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::{blobs_dir, client::{findbranches::find_branches, findcommits::find_commits}, db_path, localconfig::localconfig::LocalConfig, workspace::op::{pending::{get_pending_comment, get_pending_files, update_pending_comment, update_pending_file_selection}, undo::undo}, workspace_db_path};
+use common::{client::{findbranches::find_branches, findcommits::find_commits}, localconfig::localconfig::LocalConfig, workspace::op::{pending::{get_pending_comment, get_pending_files, update_pending_comment, update_pending_file_selection}, undo::undo}};
 use iced::{futures::SinkExt, stream::channel, Task};
 
 use crate::{pvcsmessage::{DbQuery, DbResult, GetBrachesResult, GetCommitsResult, GetPendingFilesResult, PVCSGUIMessage}, PVCSGUI};
@@ -13,10 +13,7 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
                 let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetCommits(Ok(GetCommitsResult::InProgress)))).await;
                 let mut _workspace_lock = workspace_lock.lock().await;
                 let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                let db_path = db_path(&workspace_dir);
-                let workspace_db_path = workspace_db_path(&workspace_dir);
-                let blobs_dir = blobs_dir(&workspace_dir);
-                let result = match find_commits(&local_config, &db_path, &workspace_db_path, &blobs_dir).await {
+                let result = match find_commits(&local_config, &workspace_dir).await {
                     Ok(commits) => PVCSGUIMessage::DbResult(DbResult::GetCommits(Ok(GetCommitsResult::GetCommits(commits)))),
                     Err(err) => {
                         eprintln!("{:?}", err);
@@ -32,10 +29,7 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
                 let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::InProgress)))).await;
                 let mut _workspace_lock = workspace_lock.lock().await;
                 let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-                let db_path = db_path(&workspace_dir);
-                let workspace_db_path = workspace_db_path(&workspace_dir);
-                let blobs_dir = blobs_dir(&workspace_dir);
-                let result = match find_branches(&local_config, &db_path, &workspace_db_path, &blobs_dir).await {
+                let result = match find_branches(&local_config, &workspace_dir).await {
                     Ok(branches) => PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::GetBraches(branches)))),
                     Err(err) => {
                         eprintln!("{:?}", err);

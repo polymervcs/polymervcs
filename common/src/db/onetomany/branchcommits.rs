@@ -1,10 +1,9 @@
-use fake::Opt;
 use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{branch::BranchId, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError, PVCSDB};
+use crate::{db::{branch::BranchId, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct BranchCommitsId(pub Uuid);

@@ -3,7 +3,7 @@ mod find;
 
 use clap::Parser;
 use command::Command;
-use common::{blobs_dir, client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::{self, user::UserId}, db_path, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}, workspace_db_path};
+use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{status::status, switch::switch}};
 use find::FindCommands;
 
 #[tokio::main]
@@ -19,15 +19,11 @@ async fn main() -> Result<(), PVCSError> {
 
 async fn run_command(command: &Command) -> Result<(), PVCSError> {
     let current_dir = current_dir()?;
-    let db_path = db_path(&current_dir);
-    let workspace_db_path = workspace_db_path(&current_dir);
-    let blobs_dir = blobs_dir(&current_dir);
-
     let local_config = LocalConfig::read(&LocalConfig::path())?;
 
     match command {
         Command::Branch { name } => { 
-            branch(&local_config, name.clone(), &db_path, &workspace_db_path, &blobs_dir).await
+            branch(&local_config, name.clone(), &current_dir).await
         },
         Command::Commit { message } => {
             commit(&local_config, message.clone(), &current_dir).await
@@ -45,13 +41,13 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
-                for branch_name in find_branches_names(&local_config, &db_path, &workspace_db_path, &blobs_dir).await? {
+                for branch_name in find_branches_names(&local_config, &current_dir).await? {
                     println!("\t{}", branch_name);
                 }
                 Ok(())
             },
             FindCommands::Commits => { 
-                let commits = find_commits(&local_config, &db_path, &workspace_db_path, &blobs_dir).await?;
+                let commits = find_commits(&local_config, &current_dir).await?;
                 for commit in commits {
                     println!("\t{}/{}", commit.commit_id.0.to_string(), commit.message);
                 }
@@ -68,20 +64,21 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             signout(&mut local_config).await
         },
         Command::Merge { branch_name } => { 
-            merge(&local_config, branch_name, &db_path, &workspace_db_path, &blobs_dir).await
+            merge(&local_config, branch_name, &current_dir).await
         },
         Command::MergeResolve => {
-            merge_resolve(&current_dir, &db_path, &workspace_db_path, &blobs_dir).await
+            merge_resolve(&current_dir).await
         }
         Command::RefreshPending => { 
-            refresh_pending(&local_config.get_active_session_access_token()?, &db_path, &workspace_db_path, &blobs_dir).await
+            //refresh_pending(&local_config.get_active_session_access_token()?, &current_dir).await
+            Ok(())
         },
         Command::Signin{ email, password } => {
             let _ = signin(email, password).await?;
             Ok(())
         },
         Command::Status => { 
-            let files = status(&local_config, &db_path, &workspace_db_path, &blobs_dir).await?;
+            let files = status(&local_config,&current_dir).await?;
 
             if files.len() > 0 {
                 for file in files {
@@ -94,7 +91,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             Ok(())            
         },
         Command::Switch { branch_name } => {             
-            switch(&local_config, branch_name, &db_path, &workspace_db_path, &blobs_dir).await
+            switch(&local_config, branch_name, &current_dir).await
         },
     }
 }

@@ -1,16 +1,14 @@
 use std::path::PathBuf;
 
-use crate::{blobs_dir, db::committedfile::CommittedFile, db_path, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_db_path, write_file_entry};
+use crate::{blobs_dir, db::committedfile::CommittedFile, db_path, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, write_file_entry};
 
 pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
-    let blobs_dir = blobs_dir(&workspace_dir);
-    
-    let workspace_db = open_workspace_db(&workspace_db_path(&workspace_dir))?;
+    let (workspace_db, _workspace_lock) = open_workspace_db(&workspace_dir)?;
     let workspace_rw = workspace_db.rw_transaction()?;
-    
     let db = open_db(&db_path(&workspace_dir))?;
     let db_r = db.r_transaction()?;
-    
+    let blobs_dir = blobs_dir(&workspace_dir);
+
     for pending_file in PendingFile::get_all_rw(&workspace_rw)? {
         if !pending_file.selected { continue; }
         

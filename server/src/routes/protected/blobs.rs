@@ -18,7 +18,7 @@ async fn get_blob(
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;
     
-    let blob_path = &state.blobs_dir.join(&path);
+    let blob_path = &state.current_dir.join(&path);
 
     Ok(FileStream::<ReaderStream<File>>::from_path(blob_path)
         .await

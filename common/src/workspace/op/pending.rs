@@ -3,17 +3,17 @@ use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
 use filetime::FileTime;
 use native_db::transaction::RwTransaction;
 
-use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileKey}, workspace_db_path};
+use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let (workspace_db, _workspace_lock) = open_workspace_db(workspace_dir)?;
     let workspace_db_r = workspace_db.r_transaction()?;
     Ok(PendingFile::get_all_r(&workspace_db_r)?)
 }
 
 pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let (workspace_db, _workspace_lock) = open_workspace_db(workspace_dir)?;
     let rw = workspace_db.rw_transaction()?;
     if let Some(old) = PendingFile::get_rw(&rw, path)? {
         let mut updated = old.clone();
@@ -26,12 +26,12 @@ pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bo
 }
 
 pub async fn get_pending_comment(workspace_dir: &PathBuf) -> Result<String, PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let (workspace_db, _workspace_lock) = open_workspace_db(workspace_dir)?;
     Ok(get_workspace(&workspace_db)?.pending_comment)        
 }
 
 pub async fn update_pending_comment(workspace_dir: &PathBuf, new_comment: String) -> Result<String, PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let (workspace_db, _workspace_lock) = open_workspace_db(workspace_dir)?;
     let old = get_workspace(&workspace_db)?;
     let mut new = old.clone();
     new.pending_comment = new_comment.clone();

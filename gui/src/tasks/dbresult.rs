@@ -1,6 +1,6 @@
 use iced::Task;
 
-use crate::{pvcsmessage::{DbResult, PVCSGUIMessage, UndoMessage}, views::workspace, View, PVCSGUI};
+use crate::{pvcsmessage::{DbResult, PVCSGUIMessage}, views::workspace, View, PVCSGUI};
 
 pub fn task(gui: &mut PVCSGUI, msg: DbResult) -> Task<PVCSGUIMessage> {
     match msg {

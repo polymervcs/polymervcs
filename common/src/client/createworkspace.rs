@@ -4,25 +4,23 @@ use futures_util::StreamExt;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{self, blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_db_path, write_file_entry, BLOBS_DIR};
+use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_db_path, write_file_entry, BLOBS_DIR};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let workspace_dir = dir.join(name);
+    if db_path(&workspace_dir).try_exists()? {
+        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
+    }
+    if workspace_db_path(&workspace_dir).try_exists()? {
+        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
+    }
+
     let db_path = db_path(&workspace_dir);
-    let workspace_db_path =  workspace_db_path(&workspace_dir);
-    let blobs_dir = blobs_dir(&workspace_dir);
-
-    if db_path.try_exists()? {
-        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
-    }
-
-    if workspace_db_path.try_exists()? {
-        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
-    }
-
     tokio::fs::create_dir_all(db_path.parent().unwrap()).await?;
-    println!("Downloading Db");
     let mut db_file = File::create(&db_path).await?;
+    drop(db_path);
+
+    println!("Downloading Db");
     let mut db_stream = reqwest::Client::new()
         .get(repo_url.join("db")?)
         .bearer_auth(session_token)
@@ -38,26 +36,27 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     println!("Download Db Complete");    
 
     println!("Downloading Blobs");
-    tokio::fs::create_dir_all(&blobs_dir).await?;
-    download_blobs(repo_url, session_token, &db_path, &blobs_dir).await?;
+    tokio::fs::create_dir_all(&blobs_dir(&workspace_dir)).await?;
+    download_blobs(repo_url, session_token, &workspace_dir).await?;
     println!("Download Blobs Complete");
     
     println!("Creating Workspace");
-    new_workspace(&db_path, &workspace_db_path, user_id, repo_url)?;
+    new_workspace(&workspace_dir, user_id, repo_url)?;
     println!("Creating Workspace Complete");
 
     println!("Building Workspace");
-    let working_parent = get_workspace(&open_workspace_db(&workspace_db_path)?)?.working_parent;
-    build_workspace(workspace_dir, &db_path, blobs_dir, &working_parent).await?;
+    let (workspace_db, _workspace_lock) = &open_workspace_db(&workspace_dir)?;
+    let working_parent = get_workspace(workspace_db)?.working_parent;
+    build_workspace(workspace_dir, &working_parent).await?;
     println!("Building Workspace Complete");
 
     Ok(())
 }
 
-pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let mut blob_ids = HashSet::<BlobId>::new();
     let mut join_set = JoinSet::new();
-    let db = open_db(db_path)?;
+    let db = open_db(workspace_dir)?;
     let db_r = db.r_transaction()?;
 
     // FIXME: parallelize
@@ -72,7 +71,7 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, db_path
     }
 
     for blob_id in blob_ids {
-        join_set.spawn(donwload_blob(server_url.clone(), bearer_token.clone(), blob_id, blobs_dir.clone()));
+        join_set.spawn(donwload_blob(server_url.clone(), bearer_token.clone(), blob_id, blobs_dir(workspace_dir)));
     }
 
     while let Some(_) = join_set.join_next().await { }
@@ -97,12 +96,12 @@ async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, b
     Ok(())
 }
 
-pub async fn build_workspace(workspace_dir: PathBuf, db_path: &PathBuf, blobs_dir: PathBuf, working_parent: &Option<Parent>) -> Result<(), PVCSError> {
+pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Option<Parent>) -> Result<(), PVCSError> {
     let Some(working_parent) = working_parent else {
         return Ok(())
     };
     
-    let db = open_db(db_path)?;   
+    let db = open_db(&workspace_dir)?;   
     let db_r = db.r_transaction()?;
 
     match working_parent {
@@ -115,7 +114,7 @@ pub async fn build_workspace(workspace_dir: PathBuf, db_path: &PathBuf, blobs_di
             let mut join_set = JoinSet::new();
 
             for (relative_file_path, committed_file) in file_entries {
-                join_set.spawn(write_file_entry(workspace_dir.clone(), relative_file_path.into(), blobs_dir.clone(), committed_file));
+                join_set.spawn(write_file_entry(workspace_dir.clone(), relative_file_path.into(), blobs_dir(&workspace_dir), committed_file));
             }
             
             while let Some(_) = join_set.join_next().await { }

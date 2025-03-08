@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, committedfile::CommittedFile, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_db_path, workspace_relative_path};
+use crate::{db::{commit::Commit, committedfile::CommittedFile, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_relative_path};
 
 pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_db_path(&workspace_dir))?;
+    let (workspace_db, _workspace_lock) = open_workspace_db(workspace_dir)?;
     let working_parent = get_workspace(&workspace_db)?.working_parent;
     let workspace_rw = workspace_db.rw_transaction()?;
     let db = open_db(&db_path(&workspace_dir))?;

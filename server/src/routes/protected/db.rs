@@ -1,7 +1,6 @@
 use axum::{debug_handler, extract::State, response::IntoResponse, routing::get, Router};
-use axum_extra::{response::FileStream, TypedHeader};
+use axum_extra::response::FileStream;
 use common::{pvcserror::PVCSError, snapshot_db};
-use headers::{authorization::Bearer, Authorization};
 use tempfile::TempDir;
 use tokio::fs::File;
 use tokio_util::io::ReaderStream;

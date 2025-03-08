@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 use bytes::Bytes;
 use fastcdc::v2020::StreamCDC;
 
-use crate::{blobs_dir, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, db_path, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}, workspace_db_path};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
 
 pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {    
     let config = LocalConfig::read(&LocalConfig::path())?;
@@ -11,11 +11,10 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 
-    let blobs_dir = &blobs_dir(&workspace_dir);
-    let workspace_db = open_workspace_db(&workspace_db_path(workspace_dir))?;
+    let (workspace_db, workspace_lock) = open_workspace_db(workspace_dir)?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
-    let db = open_and_update_db(&workspace.repository_url, &bearer_token, & db_path(workspace_dir), &blobs_dir).await?;
+    let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
     let db_r = db.r_transaction()?;
 
     let Some(repository) = db_r.get().primary::<Repository>(RepositoryId::default())? else {
@@ -140,7 +139,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     workspace_rw.update(workspace, new_workspace)?;
     workspace_rw.commit()?;
 
-    download_db(&url, &token, &db_path(workspace_dir), blobs_dir).await?;
+    download_db(&url, &token, workspace_dir).await?;
 
     Ok(())
 }
