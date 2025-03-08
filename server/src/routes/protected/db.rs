@@ -18,7 +18,7 @@ async fn get_db(
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;
     let temp_file = TempDir::new().unwrap().into_path().join("db");
-    let _ = snapshot_db(&state.db.db, &temp_file);
+    let _ = snapshot_db(&state.db, &temp_file);
 
     Ok(FileStream::<ReaderStream<File>>::from_path(temp_file)
         .await

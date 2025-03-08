@@ -11,11 +11,11 @@ use std::{fs, path::PathBuf, sync::Arc};
 use bytes::{BufMut, BytesMut};
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
 use debug_stub_derive::DebugStub;
-use fs2::FileExt;
 use native_db::{Builder, Database};
 use path_slash::PathBufExt;
-use tempfile::NamedTempFile;
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
+use tokio_retry::Retry;
+use tokio_retry::strategy::FixedInterval;
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
@@ -29,20 +29,8 @@ pub const AUTH_DB_PATH: &str = "auth.db";
 
 pub(crate) const BLOBS_DIR: &str = "blobs/";
 
-#[derive(DebugStub, Clone)]
-pub struct PVCSDB {
-    #[debug_stub="DB"]
-    pub db: Arc<native_db::Database<'static>>
-}
-
-impl PVCSDB {
-    pub fn open(path: &PathBuf) -> Self {
-        PVCSDB { db: Arc::new(open_db(&db_path(path)).expect("DB not found")) }
-    }
-}
-
-pub fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
-    let db = open_db(workspace_dir)?;    
+pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
+    let db = open_db(workspace_dir).await?;    
     let workspace_db = match create_workspace_db(workspace_dir) {
         Ok(workspace_db) => workspace_db,
         Err(err) => return Err(err),
@@ -85,24 +73,22 @@ pub fn create_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, 
     Ok(Builder::new().create(&WORKSPACE_MODELS, workspace_db_path)?)
 }
 
-pub fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&MODELS, db_path(workspace_dir))?)
+pub async fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    let retry = FixedInterval::from_millis(10).take(100); // 1 second max
+    Ok(Retry::spawn(retry, async move || {
+        Builder::new().open(&MODELS, db_path(workspace_dir))
+    }).await?)
 }
 
 pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     Ok(db.snapshot(&MODELS, snapshot_path)?)
 }
 
-pub fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<(Database<'a>, NamedTempFile), PVCSError>{
-    let workspace_lockfile = tempfile::Builder::new()
-        .append(true)
-        .prefix("WORKSPACE_LOCK")
-        .rand_bytes(0)
-        .tempfile_in(workspace_lock_dir(workspace_dir))?;
-
-    workspace_lockfile.as_file().lock_exclusive()?;
-
-    Ok((Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))?, workspace_lockfile))
+pub async fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    let retry = FixedInterval::from_millis(10).take(100); // 1 second max
+    Ok(Retry::spawn(retry, async move || {
+        Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))
+    }).await?)
 }
 
 pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSError> {
@@ -119,10 +105,6 @@ pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
 
 pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
-}
-
-fn workspace_lock_dir(workspace_dir: &PathBuf) -> PathBuf {
-    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
 }
 
 pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {

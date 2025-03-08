@@ -45,3 +45,4 @@ url = { version = "2.5.4", features = ["serde"]}
 uuid = { version = "1.12.1", features = ["v7", "fast-rng", "serde"] }
 winapi = { version = "0.3", features = ["winuser"] }
 tempfile = "3.18.0"
+tokio-retry = "0.3.0"

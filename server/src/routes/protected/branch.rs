@@ -13,7 +13,7 @@ pub fn branch_router(state: AppState) -> Router<> {
 async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>, Json(args): Json<BranchArgs>) -> Result<impl IntoResponse, PVCSError> {
     let _ = user(bearer.token()).await?;
     
-    let db = &state.db.db;
+    let db = &state.db;
     let r = db.r_transaction()?;
 
     let Some(working_branch) = r.get().primary::<Branch>(&args.working_branch_id)? else {

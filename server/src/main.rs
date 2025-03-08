@@ -6,14 +6,14 @@ use std::{path::PathBuf, sync::Arc};
 
 use clap::Parser;
 use command::Cli;
-use common::{current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, db_path, pvcserror::PVCSError, PVCSDB};
+use common::{current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, pvcserror::PVCSError};
 use native_db::Database;
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
 
 #[derive(Clone)]
 pub struct AppState {
     current_dir: PathBuf,
-    db: PVCSDB,
+    db: Arc<Database<'static>>,
 }
 
 #[tokio::main]
@@ -21,7 +21,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let command = Cli::parse();
     let current_dir = current_dir().unwrap();
     
-    let db = init_database(&current_dir);
+    let db = Arc::new(open_db(&current_dir).await?);
     init_database_watchers(db.clone())?;
 
     let state = AppState {
@@ -41,12 +41,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn init_database(current_dir: &PathBuf) -> PVCSDB {
-    PVCSDB { db: Arc::new(open_db(current_dir).unwrap()) }
-}
-
-fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    if let Ok(db) = common::open_db(current_dir) {
+async fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+    if let Ok(db) = common::open_db(current_dir).await {
         return Ok(db)
     };
 

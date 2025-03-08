@@ -41,12 +41,12 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     println!("Download Blobs Complete");
     
     println!("Creating Workspace");
-    new_workspace(&workspace_dir, user_id, repo_url)?;
+    new_workspace(&workspace_dir, user_id, repo_url).await?;
     println!("Creating Workspace Complete");
 
     println!("Building Workspace");
-    let (workspace_db, _workspace_lock) = &open_workspace_db(&workspace_dir)?;
-    let working_parent = get_workspace(workspace_db)?.working_parent;
+    let workspace_db = open_workspace_db(&workspace_dir).await?;
+    let working_parent = get_workspace(&workspace_db)?.working_parent;
     build_workspace(workspace_dir, &working_parent).await?;
     println!("Building Workspace Complete");
 
@@ -56,7 +56,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
 pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let mut blob_ids = HashSet::<BlobId>::new();
     let mut join_set = JoinSet::new();
-    let db = open_db(workspace_dir)?;
+    let db = open_db(workspace_dir).await?;
     let db_r = db.r_transaction()?;
 
     // FIXME: parallelize
@@ -101,7 +101,7 @@ pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Option<Par
         return Ok(())
     };
     
-    let db = open_db(&workspace_dir)?;   
+    let db = open_db(&workspace_dir).await?;   
     let db_r = db.r_transaction()?;
 
     match working_parent {

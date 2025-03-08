@@ -8,10 +8,10 @@ use crate::{client::lastupdated, db::op, db_path, open_db, pvcserror::PVCSError}
 use super::downloaddb::download_db;
 
 pub async fn open_and_update_db<'a>(repository_url: &Url, bearer_token: &String, workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    let db = open_db(&workspace_dir)?;
+    let db = open_db(&db_path(&workspace_dir)).await?;
     let db = if should_update_db(repository_url, &bearer_token, &db).await? {
         download_db(&repository_url, &bearer_token, workspace_dir).await?;
-        open_db(&workspace_dir)?
+        open_db(&db_path(&workspace_dir)).await?
     } else {
         db
     };

@@ -1,10 +1,13 @@
+use std::sync::Arc;
+
+use native_db::Database;
 use tokio::{spawn, sync::mpsc::{self, Receiver, Sender}, task::spawn_blocking};
 
-use crate::{pvcserror::PVCSError, PVCSDB};
+use crate::pvcserror::PVCSError;
 
 use super::{branch::Branch, commit::Commit, committedfile::CommittedFile, datetime::DateTime, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}, user::User};
 
-pub fn init_database_watchers(db: PVCSDB) -> Result<(), PVCSError> {
+pub fn init_database_watchers(db: Arc<Database<'static>>) -> Result<(), PVCSError> {
     let (tx, rx) = mpsc::channel::<DateTime>(16);
     spawn(update_time(db.clone(), rx));  
 
@@ -25,11 +28,11 @@ pub fn init_database_watchers(db: PVCSDB) -> Result<(), PVCSError> {
     Ok(())
 }
 
-async fn update_time(db: PVCSDB, mut rx: Receiver<DateTime>) -> Result<(), PVCSError> {
+async fn update_time<'a>(db: Arc<Database<'a>>, mut rx: Receiver<DateTime>) -> Result<(), PVCSError> {
     while let Some(update_time) = rx.recv().await {            
-        let repository = db.db.r_transaction()?.get().primary::<Repository>(RepositoryId::default())?.unwrap();
+        let repository = db.r_transaction()?.get().primary::<Repository>(RepositoryId::default())?.unwrap();
         if update_time.0 > repository.last_updated_time.0 {
-            let rw = db.db.rw_transaction()?;
+            let rw = db.rw_transaction()?;
             let mut new_metadata = repository.clone();
             new_metadata.last_updated_time = update_time;
             rw.update(repository, new_metadata)?;
@@ -40,8 +43,8 @@ async fn update_time(db: PVCSDB, mut rx: Receiver<DateTime>) -> Result<(), PVCSE
     Ok(())
 }
 
-fn init_database_watcher<T>(db: PVCSDB, tx: Sender<DateTime>) -> Result<(), PVCSError> where T: native_db::ToInput {
-    let (rx, _) = db.db.watch().scan().primary().all::<T>()?;
+fn init_database_watcher<'a, T>(db: Arc<Database<'a>>, tx: Sender<DateTime>) -> Result<(), PVCSError> where T: native_db::ToInput {
+    let (rx, _) = db.watch().scan().primary().all::<T>()?;
     spawn_blocking(move || {
         while let Some(_res) = rx.recv().ok() {
             tx.try_send(DateTime(chrono::Utc::now())).unwrap();

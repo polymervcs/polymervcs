@@ -16,7 +16,7 @@ async fn post_commit(
     //let _ = user(bearer.token()).await?;
     
     println!("Receiving Commmit");
-    let db = &state.db.db;
+    let db = &state.db;
     let r = db.r_transaction()?;
 
     let commit_args = CommitArgs::from_multipart(&mut multipart).await?;
