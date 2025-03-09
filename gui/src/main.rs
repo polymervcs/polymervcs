@@ -5,11 +5,11 @@ mod views;
 mod widgets;
 mod watcher;
 
-use std::{path::PathBuf, sync::Arc};
+use std::path::PathBuf;
 
 use common::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace_db_path};
 
-use iced::{font, futures::{channel::mpsc::Sender, lock::Mutex}, Element, Subscription, Task};
+use iced::{font, futures::channel::mpsc::Sender, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{PVCSGUIMessage, ViewMessage};
 use tasks::{commit, createworkspace, dbquery, dbresult, server, signin, signout, view, workspace, workspacewatcher};
@@ -35,7 +35,6 @@ pub enum View {
 struct PVCSGUI {
     pub active_view: View,
     pub workspace_watcher: Option<Sender<Option<PathBuf>>>,
-    pub workspace_lock: Arc<Mutex<bool>>,
 }
 
 impl PVCSGUI {
@@ -43,7 +42,6 @@ impl PVCSGUI {
         let mut new = Self {
             active_view: View::Signin(Signin::new()),
             workspace_watcher: None,
-            workspace_lock: Arc::new(Mutex::new(false)),
         };
 
         let tasks = Task::batch(vec![
@@ -114,12 +112,12 @@ impl PVCSGUI {
             },
             PVCSGUIMessage::Workspace(msg) => workspace::task(msg),
             PVCSGUIMessage::WorkspaceWatcher(msg) => workspacewatcher::task(self, msg),
-            PVCSGUIMessage::DbQuery(msg) => dbquery::task(self, msg),
+            PVCSGUIMessage::DbQuery(msg) => dbquery::task(msg),
             PVCSGUIMessage::DbResult(msg) => dbresult::task(self, msg),
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),
             PVCSGUIMessage::View(msg) => view::task(self, msg),
             PVCSGUIMessage::CreateWorkspace(msg) => createworkspace::task(msg),
-            PVCSGUIMessage::Commit(msg) => commit::task(self, msg),
+            PVCSGUIMessage::Commit(msg) => commit::task(msg),
             PVCSGUIMessage::Signin(msg) => signin::task(msg),
             PVCSGUIMessage::Signout(msg) => signout::task(msg),
             PVCSGUIMessage::Server(msg) => server::task(msg),

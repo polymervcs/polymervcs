@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use crate::{blobs_dir, db::committedfile::CommittedFile, db_path, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, write_file_entry};
+use crate::{blobs_dir, db::committedfile::CommittedFile, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, write_file_entry};
 
 pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
     let workspace_db = open_workspace_db(&workspace_dir).await?;
     let workspace_rw = workspace_db.rw_transaction()?;
-    let db = open_db(&db_path(&workspace_dir)).await?;
+    let db = open_db(&workspace_dir).await?;
     let db_r = db.r_transaction()?;
     let blobs_dir = blobs_dir(&workspace_dir);
 

@@ -14,15 +14,7 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
             eprintln!("{}", err.to_string());
             Task::none()
         },
-        WorkspaceWatcherEvent::File(workspace_dir, file_path, event_kind) => {
-            let workspace_lock = gui.workspace_lock.clone();
-            let workspace_lock = workspace_lock.try_lock();
-            if workspace_lock.is_none() {
-                // Ignore file changes when the workspace is locked
-                // We're most likely undoing one or more files
-                return Task::none();
-            } 
-            
+        WorkspaceWatcherEvent::File(workspace_dir, file_path, event_kind) => {           
             let relative_path = workspace_relative_path(&workspace_dir, &file_path).to_str().unwrap().to_string();
             if relative_path.starts_with(PVCS_ROOT_DIR) {
                 return Task::none();

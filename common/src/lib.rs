@@ -6,11 +6,10 @@ pub mod db;
 pub mod localconfig;
 pub mod workspace;
 
-use std::{fs, path::PathBuf, sync::Arc};
+use std::{fs, path::PathBuf};
 
 use bytes::{BufMut, BytesMut};
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
-use debug_stub_derive::DebugStub;
 use native_db::{Builder, Database};
 use path_slash::PathBufExt;
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
@@ -74,7 +73,7 @@ pub fn create_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, 
 }
 
 pub async fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    let retry = FixedInterval::from_millis(10).take(100); // 1 second max
+    let retry =  FixedInterval::new(tokio::time::Duration::from_micros(500)).take(2000); // 1 second max
     Ok(Retry::spawn(retry, async move || {
         Builder::new().open(&MODELS, db_path(workspace_dir))
     }).await?)
@@ -85,7 +84,7 @@ pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Dat
 }
 
 pub async fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    let retry = FixedInterval::from_millis(10).take(100); // 1 second max
+    let retry = FixedInterval::new(tokio::time::Duration::from_micros(500)).take(2000); // 1 second max
     Ok(Retry::spawn(retry, async move || {
         Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))
     }).await?)

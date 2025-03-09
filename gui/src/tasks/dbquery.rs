@@ -5,18 +5,16 @@ use iced::{futures::SinkExt, stream::channel, Task};
 
 use crate::{pvcsmessage::{DbQuery, DbResult, GetBrachesResult, GetCommitsResult, GetPendingFilesResult, PVCSGUIMessage}, PVCSGUI};
 
-pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
+pub fn task(msg: DbQuery) -> Task<PVCSGUIMessage> {
     match msg {
         DbQuery::GetCommits{ workspace_dir } => {
-            let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
                 let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetCommits(Ok(GetCommitsResult::InProgress)))).await;
-                let mut _workspace_lock = workspace_lock.lock().await;
                 let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
                 let result = match find_commits(&local_config, &workspace_dir).await {
                     Ok(commits) => PVCSGUIMessage::DbResult(DbResult::GetCommits(Ok(GetCommitsResult::GetCommits(commits)))),
                     Err(err) => {
-                        eprintln!("{:?}", err);
+                        eprintln!("find_commits: {:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::GetCommits(Err(Arc::new(err))))
                     } 
                 };
@@ -24,15 +22,13 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
             }))
         },
         DbQuery::GetBraches{ workspace_dir } => {
-            let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
                 let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::InProgress)))).await;
-                let mut _workspace_lock = workspace_lock.lock().await;
                 let local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
                 let result = match find_branches(&local_config, &workspace_dir).await {
                     Ok(branches) => PVCSGUIMessage::DbResult(DbResult::GetBraches(Ok(GetBrachesResult::GetBraches(branches)))),
                     Err(err) => {
-                        eprintln!("{:?}", err);
+                        eprintln!("find_branches: {:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::GetBraches(Err(Arc::new(err))))
                     } 
                 };
@@ -40,14 +36,12 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
             }))
         },
         DbQuery::GetPendingFiles { workspace_dir } => {
-            let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
                 let _ = output.send(PVCSGUIMessage::DbResult(DbResult::GetPendingFiles(Ok(GetPendingFilesResult::InProgress)))).await;
-                let mut _workspace_lock = workspace_lock.lock().await;
                 let result = match get_pending_files(&workspace_dir).await {
                     Ok(pending) => PVCSGUIMessage::DbResult(DbResult::GetPendingFiles(Ok(GetPendingFilesResult::GetPendingFiles(pending)))),
                     Err(err) => {
-                        eprintln!("{:?}", err);
+                        eprintln!("get_pending_files: {:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::GetPendingFiles(Err(Arc::new(err))))
                     }
                 };
@@ -55,13 +49,11 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
             }))
         },
         DbQuery::UndoPendingFiles { workspace_dir } => {
-            let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
-                let mut _workspace_lock = workspace_lock.lock().await;
                 let result = match undo(workspace_dir).await {
                     Ok(_) => PVCSGUIMessage::DbResult(DbResult::Undo(Ok(()))),
                     Err(err) => {
-                        eprintln!("{:?}", err);
+                        eprintln!("undo: {:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::Undo(Err(Arc::new(err))))
                     }
                 };
@@ -69,13 +61,11 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
             }))
         },
         DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path } => {
-            let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
-                let mut _workspace_lock = workspace_lock.lock().await;
                 let result = match update_pending_file_selection(&workspace_dir, selected, path).await {
                     Ok(_) => PVCSGUIMessage::DbResult(DbResult::UpdatePendingFileSelection(Ok(()))),
                     Err(err) => {
-                        eprintln!("{:?}", err);
+                        eprintln!("update_pending_file_selection: {:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::UpdatePendingFileSelection(Err(Arc::new(err))))
                     }
                 };
@@ -83,13 +73,11 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
             }))
         },
         DbQuery::GetPendingComment { workspace_dir } => {
-            let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
-                let mut _workspace_lock = workspace_lock.lock().await;
                 let result = match get_pending_comment(&workspace_dir).await {
                     Ok(comment) => PVCSGUIMessage::DbResult(DbResult::GetPendingComment(Ok(comment))),
                     Err(err) => {
-                        eprintln!("{:?}", err);
+                        eprintln!("get_pending_comment: {:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::GetPendingComment(Err(Arc::new(err))))
                     }
                 };
@@ -97,13 +85,11 @@ pub fn task(gui: &mut PVCSGUI, msg: DbQuery) -> Task<PVCSGUIMessage> {
             }))
         },
         DbQuery::UpdatePendingComment { workspace_dir, new_comment: new } => {
-            let workspace_lock = gui.workspace_lock.clone();
             Task::stream(channel(1, move |mut output| async move {
-                let mut _workspace_lock = workspace_lock.lock().await;
                 let result = match update_pending_comment(&workspace_dir, new).await {
                     Ok(new) => PVCSGUIMessage::DbResult(DbResult::UpdatePendingComment(Ok(new))),
                     Err(err) => {
-                        eprintln!("{:?}", err);
+                        eprintln!("update_pending_comment: {:?}", err);
                         PVCSGUIMessage::DbResult(DbResult::UpdatePendingComment(Err(Arc::new(err))))
                     }
                 };
