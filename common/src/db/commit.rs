@@ -1,22 +1,19 @@
-use axum::body::Bytes;
 use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
-use bytes::Buf;
+use bytes::{Buf, Bytes};
 use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
 use futures_util::stream::Stream;
 
-use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::UserId};
+use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository, user::UserId};
 use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord)]
-pub struct CommitId(pub Uuid);
+pub struct CommitId(pub u64);
 
 impl CommitId {
-    pub fn new(time: &DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
-        CommitId(Uuid::new_v7(timestamp))
+    pub fn new(repo: &Repository) -> Self {
+        CommitId(repo.commit_count)
     }
 
     pub fn get_branch(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> { 
@@ -30,7 +27,7 @@ impl CommitId {
 
 impl ToKey for CommitId {
     fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
+        Key::new(self.0.to_be_bytes().to_vec())
     }
 
     fn key_names() -> Vec<String> {
@@ -40,7 +37,7 @@ impl ToKey for CommitId {
 
 impl ToKey for &CommitId {
     fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
+        Key::new(self.0.to_be_bytes().to_vec())
     }
 
     fn key_names() -> Vec<String> {
@@ -54,8 +51,7 @@ impl TryFromChunks for CommitId {
         chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
         metadata: FieldMetadata,
     ) -> Result<Self, TypedMultipartError> {
-        let num = Bytes::try_from_chunks(chunks, metadata).await?.get_u128();
-        Ok(CommitId(Uuid::from_u128(num)))
+        Ok(CommitId(Bytes::try_from_chunks(chunks, metadata).await?.get_u64()))
     }
 }
 

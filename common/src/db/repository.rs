@@ -57,7 +57,7 @@ pub struct Repository {
     pub repository_id: RepositoryId,
     #[secondary_key]
     pub name: String,
-    pub creation_time: DateTime,
+    pub commit_count: u64,
     pub blob_size: BlobSize,
     pub last_updated_time: DateTime
 }

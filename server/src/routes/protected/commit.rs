@@ -1,5 +1,5 @@
 use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
-use common::{blobs_dir, db::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
 
 use crate::AppState;
 
@@ -18,6 +18,7 @@ async fn post_commit(
     println!("Receiving Commmit");
     let db = &state.db;
     let r = db.r_transaction()?;
+    let rw = db.rw_transaction()?;
 
     let commit_args = CommitArgs::from_multipart(&mut multipart).await?;
     let creation_time = commit_args.creation_time.clone();
@@ -32,8 +33,9 @@ async fn post_commit(
             }
         }
     }    
-    
-    let commit_id = CommitId::new(&commit_args.creation_time);
+
+    let repo = r.get().primary::<Repository>(RepositoryId::default())?.expect("Could not find repository");
+    let commit_id = CommitId::new(&repo);    
     
     // TODO: Parallelize
     let blobs_dir = blobs_dir(&state.current_dir);
@@ -41,7 +43,6 @@ async fn post_commit(
         new_blob.write(&blobs_dir)?;
     }
 
-    let rw = db.rw_transaction()?;
     rw.insert(Commit {
         commit_id,
         creation_time: commit_args.creation_time,
@@ -61,6 +62,12 @@ async fn post_commit(
         // TODO: validate file is within repository's blob size
         rw.insert(file)?;
     }
+
+    // Bump commit count
+    let mut updated_repo = repo.clone();
+    updated_repo.commit_count += 1;
+    rw.update(repo, updated_repo)?;
+
     rw.commit()?;
 
     Ok(Json(commit_id).into_response())
