@@ -110,6 +110,10 @@ pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR).to_slash_lossy()))
 }
 
+pub fn workspace_absolute_path(workspace_dir: &PathBuf, pending_file_path: &String) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(pending_file_path).to_slash_lossy()))
+}
+
 pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> PathBuf {
     file_path.as_path().strip_prefix(&workspace_dir).unwrap().to_path_buf()
 }

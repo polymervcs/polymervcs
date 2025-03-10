@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{blobs_dir, db::committedfile::CommittedFile, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, write_file_entry};
+use crate::{blobs_dir, db::committedfile::CommittedFile, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_absolute_path, write_file_entry};
 
 pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
     let workspace_db = open_workspace_db(&workspace_dir).await?;
@@ -16,8 +16,8 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
         let pending_file_path = pending_file.path.clone();
 
         match (&pending_file.pending_file_type, &pending_file.is_dir) {
-            (PendindFileType::Add, true) => tokio::fs::remove_dir_all(pending_file_path).await?,
-            (PendindFileType::Add, false) => tokio::fs::remove_file(pending_file_path).await?,
+            (PendindFileType::Add, true) => tokio::fs::remove_dir_all(workspace_absolute_path(&workspace_dir, &pending_file_path)).await?,
+            (PendindFileType::Add, false) => tokio::fs::remove_file(workspace_absolute_path(&workspace_dir, &pending_file_path)).await?,
             (PendindFileType::Changed(prev_file_id), true) => {
                 let prev_decendants = PendingFile::get_descendants_rw(&workspace_rw, pending_file_path)?;
                 for prev_desc in prev_decendants {
