@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::{db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_absolute_path};
 
-pub async fn rename_file(workspace_dir: PathBuf, from_path: String, to_path: String) -> Result<(), PVCSError> {
+pub async fn rename_file(workspace_dir: &PathBuf, from_path: String, to_path: String) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(&workspace_dir).await?;
     let working_parent = get_workspace(&workspace_db)?.working_parent;
     let workspace_rw = workspace_db.rw_transaction()?;

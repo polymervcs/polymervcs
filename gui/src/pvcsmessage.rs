@@ -4,7 +4,7 @@ use common::{db::{branch::Branch, commit::Commit, user::UserId}, pvcserror::PVCS
 use iced::font;
 use url::Url;
 
-use crate::{views::{home, signin, workspace::{self}}, watcher::{ConfigEvent, WorkspaceWatcherEvent}};
+use crate::{views::{home, signin, workspace::{self}}, watcher::{ConfigEvent, WorkspaceWatcherEvent, WorkspaceWatcherMessage}};
 
 #[derive(Debug, Clone)]
 pub enum PVCSGUIMessage {
@@ -14,7 +14,8 @@ pub enum PVCSGUIMessage {
     Workspace(WorkspaceMessage),
     
     ConfigEvent(ConfigEvent),
-    WorkspaceWatcher(WorkspaceWatcherEvent),
+    WorkspaceWatcherMessage(WorkspaceWatcherMessage),
+    WorkspaceWatcherEvent(WorkspaceWatcherEvent),
     IconFontLoaded(Result<(), font::Error>),
     
     DbQuery(DbQuery),

@@ -14,7 +14,7 @@ use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{PVCSGUIMessage, ViewMessage};
 use tasks::{commit, createworkspace, dbquery, dbresult, server, signin, signout, view, workspace, workspacewatcher};
 use views::{home::Home, signin::Signin, workspace::{Workspace, WorkspaceTabId}};
-use watcher::ConfigEvent;
+use watcher::{ConfigEvent, WorkspaceWatcherMessage};
 
 fn main() -> Result<(), PVCSError> {
     LocalConfig::ensure_exists(&LocalConfig::path())?;
@@ -34,7 +34,7 @@ pub enum View {
 }
 struct PVCSGUI {
     pub active_view: View,
-    pub workspace_watcher: Option<Sender<Option<PathBuf>>>,
+    pub workspace_watcher: Option<Sender<WorkspaceWatcherMessage>>,
     pub in_progress_rename: Option<String>,
 }
 
@@ -91,13 +91,13 @@ impl PVCSGUI {
         self.active_view = active_view;
 
         if let Some(ref mut workspace_watcher) = self.workspace_watcher {
-            let dir = if let Some(SignInState::ActiveWorkspace(_, _, ref dir)) = config.sign_in_state {
-                Some(dir.clone())
+            let msg = if let Some(SignInState::ActiveWorkspace(_, _, ref dir)) = config.sign_in_state {
+                WorkspaceWatcherMessage::Enable(dir.clone())
             } else {
-                None
+                WorkspaceWatcherMessage::Disable
             };
 
-            let _ = workspace_watcher.try_send(dir.clone());
+            let _ = workspace_watcher.try_send(msg);
         }
 
         tasks
@@ -119,7 +119,13 @@ impl PVCSGUI {
                 },
             },
             PVCSGUIMessage::Workspace(msg) => workspace::task(msg),
-            PVCSGUIMessage::WorkspaceWatcher(msg) => workspacewatcher::task(self, msg),
+            PVCSGUIMessage::WorkspaceWatcherMessage(msg) => {
+                if let Some(sender) = &mut self.workspace_watcher {
+                    let _ = sender.try_send(msg);
+                }
+                Task::none()
+            },
+            PVCSGUIMessage::WorkspaceWatcherEvent(evt) => workspacewatcher::task(self, evt),
             PVCSGUIMessage::DbQuery(msg) => dbquery::task(msg),
             PVCSGUIMessage::DbResult(msg) => dbresult::task(self, msg),
             PVCSGUIMessage::IconFontLoaded(_) => Task::none(),
@@ -143,7 +149,7 @@ impl PVCSGUI {
     fn subscription(&self) -> Subscription<PVCSGUIMessage> {
         Subscription::batch(vec![
             Subscription::run(watcher::watch_local_config).map(PVCSGUIMessage::ConfigEvent),
-            Subscription::run(watcher::watch_workspace).map(PVCSGUIMessage::WorkspaceWatcher),
+            Subscription::run(watcher::watch_workspace).map(PVCSGUIMessage::WorkspaceWatcherEvent),
         ])        
     }
 }

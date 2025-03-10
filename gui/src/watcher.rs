@@ -12,8 +12,15 @@ pub enum ConfigEvent {
 }
 
 #[derive(Debug, Clone)]
+pub enum WorkspaceWatcherMessage {
+    Enable(PathBuf),
+    Disable,
+}
+
+#[derive(Debug, Clone)]
 pub enum WorkspaceWatcherEvent {
-    Init(Sender<Option<PathBuf>>),
+    Enable(Sender<WorkspaceWatcherMessage>),
+    Disable,
     NotifyError(Arc<notify::Error>),
     File(PathBuf, PathBuf, EventKind),
 }
@@ -42,12 +49,12 @@ pub fn watch_local_config() -> impl Stream<Item = ConfigEvent> {
 
 pub fn watch_workspace() -> impl Stream<Item = WorkspaceWatcherEvent> {
     channel(128, move |mut output| async move {
-        let mut state: Option<(PathBuf, ReadDirectoryChangesWatcher)> = None;
+        let mut state: Option<ReadDirectoryChangesWatcher> = None;
 
         let (tx, mut rx) = mpsc::channel(4);
-        let _ = output.send(WorkspaceWatcherEvent::Init(tx)).await;      
+        let _ = output.send(WorkspaceWatcherEvent::Enable(tx)).await;      
 
-        fn init(output: &Sender<WorkspaceWatcherEvent>, workspace_dir: PathBuf) -> (PathBuf, ReadDirectoryChangesWatcher) {
+        fn init(output: &Sender<WorkspaceWatcherEvent>, workspace_dir: PathBuf) -> ReadDirectoryChangesWatcher {
             let mut notify_output = output.clone();
             let workspace_dir_inner = workspace_dir.clone();
             let mut workspace_watcher = RecommendedWatcher::new(
@@ -64,25 +71,26 @@ pub fn watch_workspace() -> impl Stream<Item = WorkspaceWatcherEvent> {
             ).unwrap();
 
             let _ = workspace_watcher.watch(&workspace_dir, RecursiveMode::Recursive);
-
-            (workspace_dir, workspace_watcher)
+            workspace_watcher
         }
 
         loop { match state {
-            Some(_) => match rx.select_next_some().await {
-                Some(new_dir) => {
-                    state = Some(init(&output, new_dir));
+            Some(watcher) => match rx.select_next_some().await {
+                WorkspaceWatcherMessage::Enable(workspace_dir) => {
+                    drop(watcher);
+                    state = Some(init(&output, workspace_dir))
                 },
-                None => {
+                WorkspaceWatcherMessage::Disable => {
+                    drop(watcher);
                     state = None;
                 },
             },
             None => match rx.select_next_some().await {
-                Some(dir) => {
-                    state = Some(init(&output, dir));
+                WorkspaceWatcherMessage::Enable(workspace_dir) => {
+                    state = Some(init(&output, workspace_dir))
                 },
-                None => continue,
+                WorkspaceWatcherMessage::Disable => continue,
             },
-        }}        
+        }}       
     })
 }

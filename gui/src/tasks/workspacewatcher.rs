@@ -1,15 +1,19 @@
 use common::{workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace_relative_path, PVCS_ROOT_DIR};
-use iced::Task;
+use iced::{futures::SinkExt, stream::channel, Task};
 use notify::{event::{ModifyKind, RenameMode}, EventKind};
 
-use crate::{pvcsmessage::PVCSGUIMessage, watcher::WorkspaceWatcherEvent, PVCSGUI};
+use crate::{pvcsmessage::PVCSGUIMessage, watcher::{WorkspaceWatcherEvent, WorkspaceWatcherMessage}, PVCSGUI};
 
-pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessage> {
-    match msg {
-        WorkspaceWatcherEvent::Init(sender) => {
+pub fn task(gui: &mut PVCSGUI, evt: WorkspaceWatcherEvent) -> Task<PVCSGUIMessage> {
+    match evt {
+        WorkspaceWatcherEvent::Enable(sender) => {
             gui.workspace_watcher = Some(sender);
             Task::done(PVCSGUIMessage::Refresh)
         },
+        WorkspaceWatcherEvent::Disable => {
+            gui.workspace_watcher = None;
+            Task::done(PVCSGUIMessage::Refresh)
+        }
         WorkspaceWatcherEvent::NotifyError(err) => {
             eprintln!("{}", err.to_string());
             Task::none()
@@ -21,35 +25,44 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
             }
 
             match event_kind {
-                EventKind::Create(_) => Task::perform(async move {
+                EventKind::Create(_) => Task::stream(channel(1, move |mut output| async move {
+                    let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Disable)).await;
                     match add_file(&workspace_dir, &file_path, relative_path).await {
                         Ok(_) => (),
                         Err(err) => {
                             eprintln!("{:?}", err);
                         }
                     }
-                }, |_| PVCSGUIMessage::Refresh),
+                    let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Enable(workspace_dir))).await;
+                    let _ = output.send(PVCSGUIMessage::Refresh).await;
+                })),
                 EventKind::Modify(modify_kind) => match modify_kind {
-                    ModifyKind::Any => Task::perform(async move {
+                    ModifyKind::Any => Task::stream(channel(1, move |mut output| async move {
+                        let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Disable)).await;
                         match change_file(&workspace_dir, &file_path).await {
                             Ok(_) => (),
                             Err(err) => {
                                 eprintln!("{:?}", err);
                             }
                         }
-                    }, |_| PVCSGUIMessage::Refresh),
+                        let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Enable(workspace_dir))).await;
+                        let _ = output.send(PVCSGUIMessage::Refresh).await;
+                    })),
                     ModifyKind::Name(rename_mode) => match rename_mode {
                         RenameMode::To => {
                             let in_progress_rename = gui.in_progress_rename.as_ref().expect("In Progress Rename doesn't exist yet").clone();
                             gui.in_progress_rename = None;
-                            Task::perform(async move {
-                                match rename_file(workspace_dir, in_progress_rename, relative_path).await {
+                            Task::stream(channel(1, move |mut output| async move {
+                                let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Disable));
+                                match rename_file(&workspace_dir, in_progress_rename, relative_path).await {
                                     Ok(_) => (),
                                     Err(err) => {
                                         eprintln!("{:?}", err);
                                     }
                                 }
-                            }, |_| PVCSGUIMessage::Refresh)
+                                let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Enable(workspace_dir))).await;
+                                let _ = output.send(PVCSGUIMessage::Refresh).await;
+                            }))
                         },
                         RenameMode::From => {
                             assert!(gui.in_progress_rename.is_none());
@@ -60,14 +73,17 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
                     },
                     _ => Task::none(),
                 },
-                EventKind::Remove(_) => Task::perform(async move {
+                EventKind::Remove(_) => Task::stream(channel(1, move |mut output| async move {
+                    let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Disable)).await;
                     match delete_file(&workspace_dir, &file_path).await {
                         Ok(_) => (),
                         Err(err) => {
                             eprintln!("{:?}", err);
                         }
                     }
-                }, |_| PVCSGUIMessage::Refresh),
+                    let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Enable(workspace_dir))).await;
+                    let _ = output.send(PVCSGUIMessage::Refresh).await;
+                })),
                 _ => Task::none(),
             }
         },
