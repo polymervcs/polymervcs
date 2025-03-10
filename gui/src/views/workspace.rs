@@ -78,7 +78,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn new<'a>(workspace_dir: &PathBuf) -> (Self, Task<PVCSGUIMessage>) {
+    pub fn new<'a>(workspace_dir: &PathBuf, active_tab: WorkspaceTabId) -> (Self, Task<PVCSGUIMessage>) {
         let (branches, branches_tasks) = Branches::new(workspace_dir);
         let (commits, commits_tasks) = Commits::new(workspace_dir);
         let (pending_changes, pending_changes_tasks) = PendingChanges::new(workspace_dir); 
@@ -86,7 +86,7 @@ impl Workspace {
         (
             Self {
                 workspace_dir: workspace_dir.clone(),
-                active_tab: WorkspaceTabId::Home,
+                active_tab,
                 modal: None,
                 pending_changes,
                 branches,

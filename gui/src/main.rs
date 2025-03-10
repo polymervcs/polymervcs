@@ -13,7 +13,7 @@ use iced::{font, futures::channel::mpsc::Sender, Element, Subscription, Task};
 use iced_fonts::BOOTSTRAP_FONT_BYTES;
 use pvcsmessage::{PVCSGUIMessage, ViewMessage};
 use tasks::{commit, createworkspace, dbquery, dbresult, server, signin, signout, view, workspace, workspacewatcher};
-use views::{home::Home, signin::Signin, workspace::Workspace};
+use views::{home::Home, signin::Signin, workspace::{Workspace, WorkspaceTabId}};
 use watcher::ConfigEvent;
 
 fn main() -> Result<(), PVCSError> {
@@ -73,7 +73,13 @@ impl PVCSGUI {
                         return Task::none();
                     };
                     
-                    let (workspace, workspace_tasks) = Workspace::new(dir);
+                    let active_workspace_tab = if let View::Workspace(workspace_view) = &self.active_view { 
+                        workspace_view.active_tab.clone()
+                    } else {
+                        WorkspaceTabId::Home
+                    };
+
+                    let (workspace, workspace_tasks) = Workspace::new(dir, active_workspace_tab);
                     (
                         View::Workspace(workspace),
                         workspace_tasks
