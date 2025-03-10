@@ -72,6 +72,8 @@ impl PendingChanges {
                                 PendindFileType::Add => self.added_files.push(pending_file.clone()),
                                 PendindFileType::Delete(file_id) => self.deleted_files.push(pending_file.clone()),
                                 PendindFileType::Changed(file_id) => self.changed_files.push(pending_file.clone()),
+                                PendindFileType::Renamed(file_id) => {},
+                                PendindFileType::RenamedAndChanged(file_id) => {},
                             }
                             self.all_files.push(pending_file);
                         }

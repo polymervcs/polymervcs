@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_db_path, write_file_entry, BLOBS_DIR};
+use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry, BLOBS_DIR};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let workspace_dir = dir.join(name);
@@ -114,7 +114,7 @@ pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Option<Par
             let mut join_set = JoinSet::new();
 
             for (relative_file_path, committed_file) in file_entries {
-                join_set.spawn(write_file_entry(workspace_dir.clone(), relative_file_path.into(), blobs_dir(&workspace_dir), committed_file));
+                join_set.spawn(write_file_entry(workspace_absolute_path(&workspace_dir.clone(), &relative_file_path), blobs_dir(&workspace_dir), committed_file));
             }
             
             while let Some(_) = join_set.join_next().await { }

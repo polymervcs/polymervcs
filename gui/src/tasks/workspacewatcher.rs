@@ -1,6 +1,6 @@
-use common::{workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file}, workspace_relative_path, PVCS_ROOT_DIR};
+use common::{workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace_relative_path, PVCS_ROOT_DIR};
 use iced::Task;
-use notify::{event::ModifyKind, EventKind};
+use notify::{event::{ModifyKind, RenameMode}, EventKind};
 
 use crate::{pvcsmessage::PVCSGUIMessage, watcher::WorkspaceWatcherEvent, PVCSGUI};
 
@@ -38,7 +38,26 @@ pub fn task(gui: &mut PVCSGUI, msg: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
                             }
                         }
                     }, |_| PVCSGUIMessage::Refresh),
-                    ModifyKind::Name(rename_mode) => Task::none(),
+                    ModifyKind::Name(rename_mode) => match rename_mode {
+                        RenameMode::To => {
+                            let in_progress_rename = gui.in_progress_rename.as_ref().expect("In Progress Rename doesn't exist yet").clone();
+                            gui.in_progress_rename = None;
+                            Task::perform(async move {
+                                match rename_file(workspace_dir, in_progress_rename, relative_path).await {
+                                    Ok(_) => (),
+                                    Err(err) => {
+                                        eprintln!("{:?}", err);
+                                    }
+                                }
+                            }, |_| PVCSGUIMessage::Refresh)
+                        },
+                        RenameMode::From => {
+                            assert!(gui.in_progress_rename.is_none());
+                            gui.in_progress_rename = Some(relative_path);
+                            Task::none()
+                        },
+                        _ => Task::none(),
+                    },
                     _ => Task::none(),
                 },
                 EventKind::Remove(_) => Task::perform(async move {

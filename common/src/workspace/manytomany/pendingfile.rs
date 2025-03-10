@@ -1,11 +1,9 @@
-use std::sync::Arc;
-
 use native_db::{transaction::{RTransaction, RwTransaction}, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}}, pvcserror::PVCSError};
+use crate::{db::{datetime::DateTime, file::FileId}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct PendingFileId(pub Uuid);
@@ -43,6 +41,8 @@ pub struct PendingFile {
 pub enum PendindFileType {
     Add,
     Changed(FileId),
+    Renamed(FileId),
+    RenamedAndChanged(FileId),
     Delete(FileId),
 }
 

@@ -81,20 +81,32 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         
         match pending_file.pending_file_type {
             PendindFileType::Add => {
-                new_committed_files.push(CommittedFile { 
-                    file_id,
-                    entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
-                });
-            },
+                        new_committed_files.push(CommittedFile { 
+                            file_id,
+                            entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
+                        });
+                    },
             PendindFileType::Changed(_) => {
+                        new_committed_files.push(CommittedFile { 
+                            file_id, 
+                            entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
+                        });
+                    },
+            PendindFileType::Delete(_) => {
+                        new_ancestries.remove(&pending_file.path);
+                    }
+            PendindFileType::Renamed(_) => {
                 new_committed_files.push(CommittedFile { 
                     file_id, 
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
                 });
             },
-            PendindFileType::Delete(_) => {
-                new_ancestries.remove(&pending_file.path);
-            }
+            PendindFileType::RenamedAndChanged(_) => {
+                new_committed_files.push(CommittedFile { 
+                    file_id, 
+                    entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
+                });
+            },
         } 
     }   
 

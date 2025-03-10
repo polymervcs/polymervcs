@@ -138,19 +138,17 @@ pub fn to_bytes(blob_ids: &Vec<BlobId>, blobs_dir: &PathBuf) -> Result<BytesMut,
     Ok(bytes)
 }
 
-pub async fn write_file_entry(workspace_dir: PathBuf, file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
+pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
     Ok(match committed_file.entry {
-        FileEntry::File(blob_ids) => write_file_entry_file(workspace_dir, file_path, blobs_dir, &blob_ids).await?,
-        FileEntry::Directory => create_dir_all(file_path).await?
+        FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
+        FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?
     })
 }
 
-pub async fn write_file_entry_file(workspace_dir: PathBuf, file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), PVCSError> {
-    // This all could probably be optimized
-    let path = PathBuf::from(String::from(workspace_dir.join(file_path).to_slash_lossy()));
-    
-    tokio::fs::create_dir_all(&path.parent().unwrap()).await?;
-    let mut new_file = tokio::fs::File::create(&path).await?;
+pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), PVCSError> {
+    // This all could probably be optimized    
+    tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
+    let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
     for blob_id in blob_ids {
         let blob =  Blob::read(&blob_id, &blobs_dir).ok_or(PVCSError::BlobError)?;
         new_file.write_all(&blob.bytes).await?;

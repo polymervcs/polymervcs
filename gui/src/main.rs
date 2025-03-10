@@ -35,6 +35,7 @@ pub enum View {
 struct PVCSGUI {
     pub active_view: View,
     pub workspace_watcher: Option<Sender<Option<PathBuf>>>,
+    pub in_progress_rename: Option<String>,
 }
 
 impl PVCSGUI {
@@ -42,6 +43,7 @@ impl PVCSGUI {
         let mut new = Self {
             active_view: View::Signin(Signin::new()),
             workspace_watcher: None,
+            in_progress_rename: None,
         };
 
         let tasks = Task::batch(vec![
