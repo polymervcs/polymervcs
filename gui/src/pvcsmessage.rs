@@ -74,7 +74,7 @@ pub enum CreateWorkspaceMessage {
 pub enum UndoMessage {
     Undo{ workspace_dir: PathBuf },
     InProgress,
-    Result(Result<(), Arc<PVCSError>>)
+    UndoResult(UndoResult)
 }
 
 #[derive(Debug, Clone)]
@@ -99,30 +99,61 @@ pub enum DbQuery {
 
 #[derive(Debug, Clone)]
 pub enum DbResult {
-    GetBraches(Result<GetBrachesResult, Arc<PVCSError>>),
-    GetCommits(Result<GetCommitsResult, Arc<PVCSError>>),
-    GetPendingFiles(Result<GetPendingFilesResult, Arc<PVCSError>>),
-    UpdatePendingFileSelection(Result<(), Arc<PVCSError>>),
-    Undo(Result<(), Arc<PVCSError>>),
-
-    GetPendingComment(Result<String, Arc<PVCSError>>),
-    UpdatePendingComment(Result<String, Arc<PVCSError>>),
+    // Reads    
+    GetBraches(GetBrachesResult),
+    GetCommits(GetCommitsResult),
+    GetPendingFiles(GetPendingFilesResult),
+    GetPendingComment(GetPendingCommentResult),
+    
+    // Writes
+    Undo(UndoResult),
+    UpdatePendingComment(UpdatePendingCommentResult),
+    UpdatePendingFileSelection(UpdatePendingFileSelectionResult),
 }
 
 #[derive(Debug, Clone)]
 pub enum GetBrachesResult {
     InProgress,
     GetBraches(Vec<Branch>),
+    Error(Arc<PVCSError>),
 }
 
 #[derive(Debug, Clone)]
 pub enum GetCommitsResult {
     InProgress,
     GetCommits(Vec<Commit>),
+    Error(Arc<PVCSError>),
 }
 
 #[derive(Debug, Clone)]
 pub enum GetPendingFilesResult {
     InProgress,
     GetPendingFiles(Vec<PendingFile>),
+    Error(Arc<PVCSError>),
 }
+
+#[derive(Debug, Clone)]
+pub enum GetPendingCommentResult {
+    InProgress,
+    GetPendingComment(String),
+    Error(Arc<PVCSError>),
+}
+
+#[derive(Debug, Clone)]
+pub enum UpdatePendingCommentResult {
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>),
+}
+
+#[derive(Debug, Clone)]
+pub enum UndoResult {
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>),
+}
+
+#[derive(Debug, Clone)]
+pub enum UpdatePendingFileSelectionResult {
+    InProgress,
+    Result(Result<(), Arc<PVCSError>>),
+}
+

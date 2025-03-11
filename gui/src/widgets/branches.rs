@@ -1,23 +1,25 @@
 use std::path::PathBuf;
 
 use common::db::branch::Branch;
+use common::pvcserror::PVCSError;
 use iced::widget::scrollable::{Anchor, Scrollbar};
 use iced::widget::{button, scrollable};
 use iced::Task;
 use iced::{alignment::Vertical, Element, widget::{column, scrollable::{Direction, RelativeOffset}, text}, Length};
 
-use crate::pvcsmessage::{DbQuery, PVCSGUIMessage};
+use crate::pvcsmessage::{DbQuery, GetBrachesResult, PVCSGUIMessage};
 
 #[derive(Debug, Clone)]
 pub enum Message {
     Refresh,
     Scrolled(scrollable::Viewport),
-    SetBranches(Vec<Branch>),
+    GetBranchesResult(GetBrachesResult),
 }
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    Refresh
+    Refresh,
+    ServerError,
 }
 
 #[derive(Debug, Clone)]
@@ -48,9 +50,16 @@ impl Branches {
                 self.scroll_pos = viewport.relative_offset();
                 None
             },
-            Message::SetBranches(branches) => {
-                self.branches = Some(branches);
-                None
+            Message::GetBranchesResult(msg) => match msg {
+                GetBrachesResult::InProgress => None,
+                GetBrachesResult::GetBraches(branches) => {
+                    self.branches = Some(branches);
+                    None
+                },
+                GetBrachesResult::Error(error) => match *error {
+                    PVCSError::ReqwestError(_) => Some(Event::ServerError),
+                    _ => None,
+                },
             },
         }
     }

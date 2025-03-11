@@ -1,75 +1,57 @@
 use iced::Task;
 
-use crate::{pvcsmessage::{DbResult, PVCSGUIMessage}, views::workspace, View, PVCSGUI};
+use crate::{pvcsmessage::{DbResult, PVCSGUIMessage, UndoMessage}, views::workspace, widgets::{branches, commits, pendingchanges}, View, PVCSGUI};
 
 pub fn task(gui: &mut PVCSGUI, msg: DbResult) -> Task<PVCSGUIMessage> {
     match msg {
-        DbResult::GetCommits(result) => {
-            let Ok(get_commits_result) = result else {
-                return Task::none();
-            };
-
+        DbResult::GetCommits(msg) => {
             let View::Workspace(workspace_view) = &mut gui.active_view else {
                 return Task::none();
             };
 
-            workspace_view.update(get_commits_result.into())
+            workspace_view.update(workspace::Message::Commits(commits::Message::GetCommitsResult(msg)))
         },
-        DbResult::GetBraches(result) => {    
-                let Ok(get_branches_result) = result else {
-                    return Task::none();
-                };
-
+        DbResult::GetBraches(msg) => {    
                 let View::Workspace(workspace_view) = &mut gui.active_view else {
                     return Task::none();
                 };
 
-                workspace_view.update(get_branches_result.into())
+                workspace_view.update(workspace::Message::Branches(branches::Message::GetBranchesResult(msg)))
             } ,
         DbResult::GetPendingFiles(result) => {
-                let Ok(get_pending_files_result) = result else {
-                    return Task::none()
-                };
-
                 let View::Workspace(workspace_view) = &mut gui.active_view else {
                     return Task::none();
                 };
 
-                workspace_view.update(get_pending_files_result.into())
+                workspace_view.update(workspace::Message::PendingChanges(pendingchanges::Message::GetPendingChangesResult(result)))
             },
-        DbResult::UpdatePendingFileSelection(_) => Task::done(PVCSGUIMessage::Refresh),
         DbResult::GetPendingComment(result) => {
-                let Ok(get_pending_comment_result) = result else {
-                    return Task::none()
-                };
-
-                let View::Workspace(workspace_view) = &mut gui.active_view else {
-                    return Task::none();
-                };
-
-                workspace_view.update(workspace::Message::SetPendingComment(get_pending_comment_result))
-            },
-        DbResult::UpdatePendingComment(result) => {
-                let Ok(update_pending_comment_result) = result else {
-                    return Task::none()
-                };
-
-                let View::Workspace(workspace_view) = &mut gui.active_view else {
-                    return Task::none();
-                };
-
-                workspace_view.update(workspace::Message::SetPendingComment(update_pending_comment_result))
-            },
-        DbResult::Undo(result) => {
-            let Ok(_) = result else {
-                return Task::none()
-            };
-
             let View::Workspace(workspace_view) = &mut gui.active_view else {
                 return Task::none();
             };
             
-            Task::done(PVCSGUIMessage::Refresh)
+            workspace_view.update(workspace::Message::PendingChanges(pendingchanges::Message::GetPendingCommentResult(result)))
+        },
+        DbResult::UpdatePendingFileSelection(msg) => {
+            let View::Workspace(workspace_view) = &mut gui.active_view else {
+                return Task::none();
+            };
+            
+            workspace_view.update(workspace::Message::PendingChanges(pendingchanges::Message::UpdatePendingFileSelectionResult(msg)))
+        },
+        DbResult::UpdatePendingComment(result) => {
+                let View::Workspace(workspace_view) = &mut gui.active_view else {
+                    return Task::none();
+                };
+
+                workspace_view.update(workspace::Message::PendingChanges(pendingchanges::Message::UpdatePendingCommentResult(result)))
+            },
+        DbResult::Undo(result) => {
+            let View::Workspace(workspace_view) = &mut gui.active_view else {
+                return Task::none();
+            };
+            
+            workspace_view.update(workspace::Message::Undo(UndoMessage::UndoResult(result)))
         },
     }
 }

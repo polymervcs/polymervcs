@@ -79,7 +79,7 @@ impl PVCSGUI {
                         WorkspaceTabId::Home
                     };
 
-                    let (workspace, workspace_tasks) = Workspace::new(dir, active_workspace_tab);
+                    let (workspace, workspace_tasks) = Workspace::new(dir, url, active_workspace_tab);
                     (
                         View::Workspace(workspace),
                         workspace_tasks

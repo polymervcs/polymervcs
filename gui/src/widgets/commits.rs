@@ -1,12 +1,13 @@
 use std::path::PathBuf;
 
 use common::db::commit::Commit;
+use common::pvcserror::PVCSError;
 use iced::widget::scrollable::{Anchor, Scrollbar};
 use iced::widget::{button, scrollable};
 use iced::Task;
 use iced::{alignment::Vertical, Element, widget::{column, scrollable::{Direction, RelativeOffset}, text}, Length};
 
-use crate::pvcsmessage::{DbQuery, PVCSGUIMessage};
+use crate::pvcsmessage::{DbQuery, GetCommitsResult, PVCSGUIMessage};
 
 
 
@@ -14,12 +15,13 @@ use crate::pvcsmessage::{DbQuery, PVCSGUIMessage};
 pub enum Message {
     Refresh,
     Scrolled(scrollable::Viewport),
-    SetCommits(Vec<Commit>),
+    GetCommitsResult(GetCommitsResult),
 }
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    Refresh
+    Refresh,
+    ServerError,
 }
 
 #[derive(Debug, Clone)]
@@ -50,9 +52,19 @@ impl Commits {
                 self.scroll_pos = viewport.relative_offset();
                 None
             },
-            Message::SetCommits(commits) => {
-                self.commits = Some(commits);
-                None
+            Message::GetCommitsResult(msg) => match msg {
+                GetCommitsResult::InProgress => {
+                    self.commits = None;
+                    None
+                },
+                GetCommitsResult::GetCommits(commits) => {
+                    self.commits = Some(commits);
+                    None
+                },
+                GetCommitsResult::Error(error) => match *error {
+                    PVCSError::ReqwestError(_) => Some(Event::ServerError),
+                    _ => None,
+                },
             },
         }
     }

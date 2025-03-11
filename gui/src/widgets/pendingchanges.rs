@@ -1,19 +1,24 @@
 use std::path::PathBuf;
 
-use common::workspace::manytomany::pendingfile::{PendindFileType, PendingFile};
-use iced::{alignment::{Horizontal, Vertical}, border::width, widget::{button, checkbox, column, container, keyed_column, row, text, text_input, Space}, Element, Length, Padding, Pixels, Task};
+use common::{pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}};
+use iced::{alignment::{Horizontal, Vertical}, widget::{button, checkbox, column, container, keyed_column, row, text, text_input}, Element, Padding, Task};
 
-use crate::pvcsmessage::{CommitMessage, DbQuery, PVCSGUIMessage, UndoMessage};
+use crate::pvcsmessage::{CommitMessage, DbQuery, GetPendingCommentResult, GetPendingFilesResult, PVCSGUIMessage, UndoMessage, UpdatePendingCommentResult, UpdatePendingFileSelectionResult};
 
 #[derive(Debug, Clone)]
 pub enum Message {
+    //UI
     PendingCommentChanged(String),
-    SetPendingChanges(Vec<PendingFile>),
-    SetPendingComment(String),
     Refresh,
     Undo(UndoMessage),
     Commit(CommitMessage),
     Select(bool, String),
+    
+    //DB
+    GetPendingChangesResult(GetPendingFilesResult),
+    GetPendingCommentResult(GetPendingCommentResult),
+    UpdatePendingCommentResult(UpdatePendingCommentResult),
+    UpdatePendingFileSelectionResult(UpdatePendingFileSelectionResult),
 }
 
 #[derive(Debug, Clone)]
@@ -31,7 +36,8 @@ pub enum Event {
     },
     PendingFileUndo {
         workspace_dir: PathBuf,
-    }
+    },
+    ServerError,
 }
 
 #[derive(Debug, Clone)]
@@ -66,33 +72,67 @@ impl PendingChanges {
         match msg {
             Message::PendingCommentChanged(comment) => Some(Event::UpdatePendingComment(comment)),
             Message::Refresh => Some(Event::Refresh),
-            Message::SetPendingChanges(pending_files) => {
-                        for pending_file in pending_files {
-                            match pending_file.pending_file_type {
-                                PendindFileType::Add => self.added_files.push(pending_file.clone()),
-                                PendindFileType::Delete(file_id) => self.deleted_files.push(pending_file.clone()),
-                                PendindFileType::Changed(file_id) => self.changed_files.push(pending_file.clone()),
-                                PendindFileType::Renamed(file_id) => {},
-                                PendindFileType::RenamedAndChanged(file_id) => {},
-                            }
-                            self.all_files.push(pending_file);
+            Message::GetPendingChangesResult(msg) => match msg {
+                GetPendingFilesResult::InProgress => None,
+                GetPendingFilesResult::GetPendingFiles(pending_files) => {
+                    for pending_file in pending_files {
+                        match pending_file.pending_file_type {
+                            PendindFileType::Add => self.added_files.push(pending_file.clone()),
+                            PendindFileType::Delete(_) => self.deleted_files.push(pending_file.clone()),
+                            PendindFileType::Changed(_) => self.changed_files.push(pending_file.clone()),
+                            PendindFileType::Renamed(_) => {},
+                            PendindFileType::RenamedAndChanged(file_id) => {},
                         }
-                        None
-                    },
-            Message::SetPendingComment(comment) => {
-                        self.comment = comment;
-                        None
+                        self.all_files.push(pending_file);
                     }
-            Message::Commit(msg) => match msg {
-                        CommitMessage::Commit { comment, workspace_dir } => Some(Event::Commit{ comment, workspace_dir }),
-                        CommitMessage::InProgress => None,
-                        CommitMessage::Result(_) => Some(Event::Refresh),
+                    None
+                },
+                GetPendingFilesResult::Error(error) => match *error {
+                    PVCSError::ReqwestError(_) => Some(Event::ServerError),
+                    _ => None,
+                },
+            },
+            Message::GetPendingCommentResult(msg) => match msg {
+                GetPendingCommentResult::InProgress => None,
+                GetPendingCommentResult::GetPendingComment(comment) => {
+                    self.comment = comment;
+                    None
+                },
+                GetPendingCommentResult::Error(error) => match *error {
+                    PVCSError::ReqwestError(_) => Some(Event::ServerError),
+                    _ => None,
+                },
+            },
+            Message::UpdatePendingCommentResult(msg) => match msg {
+                UpdatePendingCommentResult::InProgress => None,
+                UpdatePendingCommentResult::Result(res) => match res {
+                    Ok(_) => None,
+                    Err(err) => {
+                        eprintln!("{:?}", err);
+                        None
                     },
+                }
+            },
+            Message::Commit(msg) => match msg {
+                CommitMessage::Commit { comment, workspace_dir } => Some(Event::Commit{ comment, workspace_dir }),
+                CommitMessage::InProgress => None,
+                CommitMessage::Result(_) => Some(Event::Refresh),
+            },
             Message::Select(selected, path) => Some(Event::PendingFileSelection{ workspace_dir: self.workspace_dir.clone(), selected, path }),
             Message::Undo(msg) => match msg {
                 UndoMessage::Undo { workspace_dir } => Some(Event::PendingFileUndo {  workspace_dir }),
                 UndoMessage::InProgress => None,
-                UndoMessage::Result(_) => Some(Event::Refresh),
+                UndoMessage::UndoResult(_) => Some(Event::Refresh),
+            },
+            Message::UpdatePendingFileSelectionResult(msg) => match msg {
+                UpdatePendingFileSelectionResult::InProgress => None,
+                UpdatePendingFileSelectionResult::Result(res) => match res {
+                    Ok(_) => None,
+                    Err(err) => {
+                        eprintln!("{:?}", err);
+                        None
+                    },
+                },
             }
         }
     }

@@ -1,56 +1,26 @@
 use std::path::PathBuf;
 
-use common::{db::{branch::Branch, commit::Commit}, workspace::manytomany::pendingfile::PendingFile};
 use iced::{widget::{button, column, row, stack, text}, Element, Length, Task};
 use iced_aw::{TabLabel, Tabs};
 use iced_fonts::Bootstrap;
+use url::Url;
 
-use crate::{pvcsmessage::{CommitMessage, DbQuery, GetBrachesResult, GetCommitsResult, GetPendingFilesResult, PVCSGUIMessage, SignOutMessage, UndoMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, commits::{self, Commits}, pendingchanges::{self, PendingChanges}}};
+use crate::{pvcsmessage::{CommitMessage, DbQuery, PVCSGUIMessage, SignOutMessage, UndoMessage, WorkspaceMessage}, widgets::{branches::{self, Branches}, commits::{self, Commits}, pendingchanges::{self, PendingChanges}, servererror::{self, ServerError}}};
 
 #[derive(Debug, Clone)]
 pub enum Message {
     SignOutPressed,
-    SetModal(Option<WorkspaceModal>),
     OpenTab(WorkspaceTabId),
     CloseTab,
     PendingChanges(pendingchanges::Message),
     Branches(branches::Message),
     Commits(commits::Message),
-    SetPendingChanges(Vec<PendingFile>),
-    SetCommits(Vec<Commit>),
-    SetBranches(Vec<Branch>),
-    SetPendingComment(String),
     Close,
     
     Commit(CommitMessage),
     Undo(UndoMessage),
-}
-
-impl From<GetCommitsResult> for Message {
-    fn from(value: GetCommitsResult) -> Message {
-        match value {
-            GetCommitsResult::InProgress => Message::SetCommits(vec![]),
-            GetCommitsResult::GetCommits(commits) => Message::SetCommits(commits),
-        }
-    }
-}
-
-impl From<GetBrachesResult> for Message {
-    fn from(value: GetBrachesResult) -> Message {
-        match value {
-            GetBrachesResult::InProgress => Message::SetBranches(vec![]),
-            GetBrachesResult::GetBraches(branches) => Message::SetBranches(branches),
-        }
-    }
-}
-
-impl From<GetPendingFilesResult> for Message {
-    fn from(value: GetPendingFilesResult) -> Self {
-        match value {
-            GetPendingFilesResult::InProgress => Message::SetPendingChanges(vec![]),
-            GetPendingFilesResult::GetPendingFiles(pending_files) => Message::SetPendingChanges(pending_files),
-        }
-    }
+    
+    Server404Message(servererror::Message),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -64,6 +34,7 @@ pub enum WorkspaceTabId {
 
 #[derive(Debug, Clone)]
 pub enum WorkspaceModal {
+    ServerNotFound
 }
 
 #[derive(Clone)]
@@ -75,10 +46,12 @@ pub struct Workspace {
     pub pending_changes: PendingChanges,
     pub commits: Commits,
     pub branches: Branches,
+
+    pub server404: ServerError,
 }
 
 impl Workspace {
-    pub fn new<'a>(workspace_dir: &PathBuf, active_tab: WorkspaceTabId) -> (Self, Task<PVCSGUIMessage>) {
+    pub fn new<'a>(workspace_dir: &PathBuf, repo_url: &Url, active_tab: WorkspaceTabId) -> (Self, Task<PVCSGUIMessage>) {
         let (branches, branches_tasks) = Branches::new(workspace_dir);
         let (commits, commits_tasks) = Commits::new(workspace_dir);
         let (pending_changes, pending_changes_tasks) = PendingChanges::new(workspace_dir); 
@@ -91,6 +64,7 @@ impl Workspace {
                 pending_changes,
                 branches,
                 commits,
+                server404: ServerError::new(repo_url),
             },
             Task::batch(vec![
                 branches_tasks,
@@ -102,10 +76,6 @@ impl Workspace {
 
     pub fn update(&mut self, msg: Message) -> Task<PVCSGUIMessage> {        
         match msg {
-            Message::SetModal(modal) => {
-                self.modal = modal;
-                Task::none()
-            },
             Message::OpenTab(tab_id) => {            
                 self.active_tab = tab_id;
                 Task::none()
@@ -118,13 +88,16 @@ impl Workspace {
                     return Task::none()
                 };
 
-                use pendingchanges::Event;
                 match event {
-                    Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
-                    Event::UpdatePendingComment(comment) => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingComment { workspace_dir: self.workspace_dir.clone(), new_comment: comment })),
-                    Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
-                    Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path })),
-                    Event::PendingFileUndo { workspace_dir } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UndoPendingFiles { workspace_dir })),
+                    pendingchanges::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
+                    pendingchanges::Event::UpdatePendingComment(comment) => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingComment { workspace_dir: self.workspace_dir.clone(), new_comment: comment })),
+                    pendingchanges::Event::Commit{ comment, workspace_dir} => Task::done(PVCSGUIMessage::Commit(CommitMessage::Commit { comment, workspace_dir })),
+                    pendingchanges::Event::PendingFileSelection{ workspace_dir, selected, path } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UpdatePendingFileSelection { workspace_dir, selected, path })),
+                    pendingchanges::Event::PendingFileUndo { workspace_dir } => Task::done(PVCSGUIMessage::DbQuery(DbQuery::UndoPendingFiles { workspace_dir })),
+                    pendingchanges::Event::ServerError => {
+                        self.modal = Some(WorkspaceModal::ServerNotFound);
+                        Task::none()
+                    }
                 }
             },
             Message::Branches(msg) => {
@@ -134,35 +107,26 @@ impl Workspace {
         
                 match event {
                     branches::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
+                    branches::Event::ServerError => {
+                        self.modal = Some(WorkspaceModal::ServerNotFound);
+                        Task::none()
+                    }
                 }
             },
             Message::Commits(msg) => {
-                let _ = self.commits.update(msg);
-                Task::none()
-            },
-            Message::Close => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Close)),
-            Message::SetCommits(commits) => {
-                let _ = self.commits.update(commits::Message::SetCommits(commits));
-                Task::none()
-            },
-            Message::SetBranches(branches) => {
-                let _ = self.branches.update(branches::Message::SetBranches(branches));
-                Task::none()
-            },
-            Message::SetPendingChanges(pending_changes) => {
-                let Some(event) = self.pending_changes.update(pendingchanges::Message::SetPendingChanges(pending_changes)) else {
-                    return Task::none();
+                let Some(event) = self.commits.update(msg) else {
+                    return Task::none();                    
                 };
 
                 match event {
-                    pendingchanges::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
-                    _ => Task::none(),
+                    commits::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
+                    commits::Event::ServerError => {
+                        self.modal = Some(WorkspaceModal::ServerNotFound);
+                        Task::none()
+                    }
                 }
             },
-            Message::SetPendingComment(comment) => {
-                let _ = self.pending_changes.update(pendingchanges::Message::SetPendingComment(comment));
-                Task::none()
-            }
+            Message::Close => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Close)),
             Message::Commit(msg) => {
                 let _ = self.pending_changes.update(pendingchanges::Message::Commit(msg));
                 Task::none()
@@ -172,6 +136,16 @@ impl Workspace {
                 Task::none()
             }
             Message::SignOutPressed => Task::done(PVCSGUIMessage::Signout(SignOutMessage::SignOut)),
+            Message::Server404Message(msg) => {
+                let Some(evt) = self.server404.update(msg) else {
+                    return Task::none();
+                };
+
+                match evt {
+                    servererror::Event::Refresh => Task::done(PVCSGUIMessage::Refresh),
+                    servererror::Event::CloseWorkspace => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Close)),
+                }                
+            },
         }
     }
 
@@ -204,12 +178,12 @@ impl Workspace {
             .set_active_tab(&self.active_tab)
             .into();
 
-        // let overlay: Option<Element<_>> = match &self.modal {
-        //     WorkspaceModal::None => None,
-        // };
+        let overlay: Option<Element<_>> =  self.modal.as_ref().and_then(|modal| { match modal {
+            WorkspaceModal::ServerNotFound => Some(self.server404.view_modal().map(Message::Server404Message)),
+        }});
 
         stack![underlay]
-            //.push_maybe(overlay)
+            .push_maybe(overlay)
             .into()
     }
 }

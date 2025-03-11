@@ -65,8 +65,7 @@ impl Home {
                     .set_directory("~")
                     .set_title("Open a Workspace")
                     .pick_folder()
-                    .and_then(|path| Some(PathBuf::from(String::from(path.to_slash_lossy())))) 
-                    {
+                    .and_then(|path| Some(PathBuf::from(String::from(path.to_slash_lossy())))) {
                         Some(workspace_dir) => Task::done(PVCSGUIMessage::Workspace(WorkspaceMessage::Open { workspace_dir })),
                         None => Task::none(),
                     }
