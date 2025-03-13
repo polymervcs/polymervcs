@@ -70,7 +70,10 @@ impl PendingChanges {
 
     pub fn update(&mut self, msg: Message) -> Option<Event> {
         match msg {
-            Message::PendingCommentChanged(comment) => Some(Event::UpdatePendingComment(comment)),
+            Message::PendingCommentChanged(comment) => {
+                self.comment = comment.clone();
+                Some(Event::UpdatePendingComment(comment))
+            },
             Message::Refresh => Some(Event::Refresh),
             Message::GetPendingChangesResult(msg) => match msg {
                 GetPendingFilesResult::InProgress => None,
