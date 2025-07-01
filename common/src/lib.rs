@@ -27,6 +27,7 @@ pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
 pub const AUTH_DB_PATH: &str = "auth.db";
 
 pub(crate) const BLOBS_DIR: &str = "blobs/";
+pub(crate) const DB_DIR: &str = "db/";
 
 pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
     let db = open_db(workspace_dir).await?;    
@@ -99,7 +100,7 @@ pub fn full_path(workspace_dir: &PathBuf, file_path: &String) -> PathBuf {
 }
 
 pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
-    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_PATH).to_slash_lossy()))
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).join(DB_PATH).to_slash_lossy()))
 }
 
 pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
