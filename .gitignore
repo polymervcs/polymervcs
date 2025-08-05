@@ -15,3 +15,6 @@ Cargo.lock
 
 # Polymer VCS databases
 .pvcs/
+
+# NodeJS Modules (tailwindcss cli)
+**/node_modules
