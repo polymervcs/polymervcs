@@ -54,6 +54,8 @@ pub enum PVCSError {
     #[error(transparent)]
     CommitArgsBuilderError(#[from] CommitArgsBuilderError),
     #[error(transparent)]
+    NotifyError(#[from] notify::Error),
+    #[error(transparent)]
     ReqwestError(#[from] reqwest::Error),
     #[error(transparent)]
     SerdeJsonError(#[from] serde_json::Error),

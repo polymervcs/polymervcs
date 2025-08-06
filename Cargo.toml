@@ -1,3 +1,15 @@
 [workspace]
-members = ["cmd", "common", "gui", "server",]
+members = ["cmd", "common", "gui", "gui2", "server",]
 resolver = "2"
+
+[profile]
+
+[profile.wasm-dev]
+inherits = "dev"
+opt-level = 1
+
+[profile.server-dev]
+inherits = "dev"
+
+[profile.android-dev]
+inherits = "dev"

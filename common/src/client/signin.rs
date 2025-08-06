@@ -6,7 +6,7 @@ use crate::{auth::{session::Session, user::Signin}, db::user::UserId, localconfi
 
 pub async fn signin(email: &String, password: &String) -> Result<Session, PVCSError> {
     let session = reqwest::Client::new()
-        .post("https://polymervcs.com/api/v1/signin")
+        .post("https://pvcscloud.com/api/v1/signin")
         .json(&Signin { email: email.clone(), password: password.clone() })
         .send().await?
         .json::<Session>().await?;
