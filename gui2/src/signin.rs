@@ -18,6 +18,7 @@ pub fn signin() -> Element {
             },
         };
 
+        // TODO: Cleanup
         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
         let user_id = UserId::from(&session.user.id);
         local_config.sessions.insert(user_id, session); 
