@@ -2,7 +2,9 @@ use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInSta
 use dioxus::{logger::tracing, prelude::*};
 use url::Url;
 
-use crate::localconfig::LocalConfigState;
+use crate::{components::modal, localconfig::LocalConfigState};
+use crate::components;
+use crate::components::modal::ModalProps;
 
 #[component]
 pub fn servers(user_id: UserId) -> Element {
@@ -10,11 +12,6 @@ pub fn servers(user_id: UserId) -> Element {
 
     let mut show_modal = use_signal(|| false);
     let mut server_url = use_signal(|| String::new());
-
-    let on_show_modal = move |e: Event<FormData>| async move {
-        let old = *show_modal.read();
-        show_modal.set(!old);
-    };
 
     let on_server_url = move |e: Event<FormData>| async move {
         server_url.set(e.value())
@@ -48,8 +45,8 @@ pub fn servers(user_id: UserId) -> Element {
     let remove = move |e: Event<MouseData>| async move {
         e.stop_propagation();
         
-    };
-    
+    };   
+
     rsx! {
         div { class: "flex", class: "w-full", class: "gap-1",
             select { class: "select", class: "grow", value: "inactive",
@@ -60,16 +57,18 @@ pub fn servers(user_id: UserId) -> Element {
             label { class: "btn", r#for: "add_server_modal", "+" }
             button { onclick: remove, class: "btn", "-" }
 
-            input { oninput: on_show_modal, class: "modal-toggle", id: "add_server_modal", r#type: "checkbox", checked: show_modal.into_value() }
-            div { class: "modal", role: "dialog",
-                div { class: "modal-box", class: "w-11/12", class: "max-w-full",
-                    div { class: "flex", class: "w-full", class: "gap-1",
-                        input { oninput: on_server_url, class: "input", class: "grow", placeholder: "Server URL", value: "{server_url}" }
-                        button { r#type: "submit", onclick: add, class: "btn", "Add" }
-                        div { class: "pl-5", 
-                            label { class: "btn", class: "btn-error", r#for: "add_server_modal", "x" }
-                        }                       
-                    }                    
+           modal::modal { 
+                on_show_modal: move |_| {
+                    let old = *show_modal.read();
+                    show_modal.set(!old);
+                },
+                show_modal,
+                header: rsx! {
+                    h3 { "Add Server" }
+                },
+                children: rsx! {
+                    input { oninput: on_server_url, class: "input", class: "grow", placeholder: "Server URL", value: "{server_url}" }
+                    button { r#type: "submit", onclick: add, class: "btn", "Add" }
                 }
             }
         }

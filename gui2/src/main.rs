@@ -6,6 +6,8 @@ use crate::home::homeProps;
 use crate::localconfig::LocalConfigState;
 use crate::workspace::workspaceProps;
 
+mod components;
+
 mod home;
 mod localconfig;
 mod servers;
