@@ -2,15 +2,14 @@ use dioxus::prelude::*;
 
 #[derive(PartialEq, Clone, Props)]
 pub struct ModalProps {
-    pub on_show_modal: EventHandler<Event<FormData>>,
     pub show_modal: Signal<bool>,
     pub header: Element,
     pub children: Element,
 }
 
-pub fn modal(props: ModalProps) -> Element {
+pub fn modal(mut props: ModalProps) -> Element {
     rsx! {
-        input { oninput: move |e: Event<FormData>| props.on_show_modal.call(e), class: "modal-toggle", id: "add_server_modal", r#type: "checkbox", checked: props.show_modal.into_value() }
+        input { oninput: move |_| {let old = *props.show_modal.read(); props.show_modal.set(!old) }, class: "modal-toggle", id: "add_server_modal", r#type: "checkbox", checked: props.show_modal.into_value() }
         div { class: "modal", role: "dialog",
             div { class: "modal-box w-11/12 max-w-full",
                 div { class: "flex w-full items-center justify-between",
