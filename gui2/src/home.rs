@@ -2,9 +2,9 @@ use std::path::PathBuf;
 use url::Url;
 
 use common::{db::user::UserId, localconfig::localconfig::LocalConfig};
-use dioxus::{html::button::disabled, prelude::*};
+use dioxus::prelude::*;
 
-use crate::servers::{self, serversProps};
+use crate::servers::{self};
 
 #[component]
 pub fn home(user_id: UserId, last_workspace: Option<PathBuf>, selected: Option<Url>,) -> Element {
@@ -26,7 +26,7 @@ pub fn home(user_id: UserId, last_workspace: Option<PathBuf>, selected: Option<U
     };
 
     rsx! {
-        div { class: "grid", class: "grid-cols-1", class: "h-screen", class: "w-screen", class: "p-16", class: "gap-4", class: "place-content-center",
+        div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
             servers::servers { user_id },
             button { onclick: open_workspace, disabled: true, class: "btn", "Open Workspace" }
             button { onclick: create_workspace, disabled: true, class: "btn", "Create Workspace" }    

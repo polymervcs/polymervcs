@@ -1,5 +1,5 @@
 use common::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
-use dioxus::{logger::tracing::{self, trace}, signals::{Signal, Writable}};
+use dioxus::{logger::tracing::{self}, signals::{Signal, Writable}};
 use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
 

@@ -3,32 +3,35 @@ use dioxus::{logger::tracing, prelude::*};
 use url::Url;
 
 use crate::{components::modal, localconfig::LocalConfigState};
-use crate::components;
-use crate::components::modal::ModalProps;
 
 #[component]
 pub fn servers(user_id: UserId) -> Element {
     let local_config = use_context::<LocalConfigState>().local_config;
-
+    
     let mut show_modal = use_signal(|| false);
-    let mut server_url = use_signal(|| String::new());
-    let mut selected_server = use_signal(|| {
-        let servers = local_config.read().get_servers(&user_id);
-        if servers.len() > 0 {
-            Some(0)
-        } else {
-            None
-        }
+    let mut added_server_url = use_signal(|| String::new());
+    
+    let mut selected_server_url = use_signal(|| String::new());
+    use_effect(move|| {
+        let local_config = local_config();
+        let servers = local_config.get_servers(&user_id);
+        selected_server_url.set(servers.first().cloned().unwrap_or(String::new()));
     });
 
-    let on_server_url = move |e: Event<FormData>| async move {
-        server_url.set(e.value())
+    let onchange_server = move |e: Event<FormData>| async move {
+        let value = e.data.value();
+        tracing::info!("onchange_server: {value}");
+        selected_server_url.set(value);
     };
 
-    let add = move |e: Event<MouseData>| async move {
+    let on_added_server_url = move |e: Event<FormData>| async move {
+        added_server_url.set(e.value())
+    };
+
+    let onclick_add = move |e: Event<MouseData>| async move {
         e.stop_propagation();
 
-        let str = server_url.read();
+        let str = added_server_url.read();
         tracing::info!("Trying to add server: {str}");        
         
         let Ok(server_url) = Url::parse(&str) else {
@@ -39,6 +42,7 @@ pub fn servers(user_id: UserId) -> Element {
         
         tracing::info!("Adding server: {server_url}");        
         show_modal.set(false);
+        selected_server_url.set(server_url.to_string());
         
         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
         let mut servers = config.servers.remove(&user_id).unwrap_or_default();
@@ -49,20 +53,14 @@ pub fn servers(user_id: UserId) -> Element {
 
     };
 
-    let remove = move |e: Event<MouseData>| async move {
+    let onclick_remove = move |e: Event<MouseData>| async move {
         e.stop_propagation();
+        tracing::info!("onclick_remove");
+
+        let Ok(selected_server) = Url::parse(&selected_server_url.read()) else {
+            return;
+        };
         
-        let Some(selected_server) = *selected_server.read() else {
-            return;
-        };
-
-        let servers = local_config.read().get_servers(&user_id);
-        let Some(selected_server) = servers.get(selected_server) else {
-            return;
-        };
-
-        let selected_server = Url::parse(&selected_server).unwrap();
-
         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
         let mut servers = config.servers.remove(&user_id).unwrap_or_default();
         servers.remove(&selected_server);
@@ -72,14 +70,21 @@ pub fn servers(user_id: UserId) -> Element {
     };   
 
     rsx! {
-        div { class: "flex", class: "w-full", class: "gap-1",
-            select { class: "select", class: "grow",
+        div { class: "flex w-full gap-1",
+            select { class: "select grow", onchange: onchange_server,
                 for server in local_config.read().get_servers(&user_id) {
-                    option { "{server}" }
+                    if server == **selected_server_url.read() {
+                        option { "selected": true,
+                            "{server}" 
+                        }
+                    } else {
+                        option { "{server}" }
+                    }   
+
                 }
             }
             label { class: "btn", r#for: "add_server_modal", "+" }
-            button { onclick: remove, class: "btn", "-" }
+            button { onclick: onclick_remove, class: "btn", "-" }
 
             modal::modal {
                 show_modal,
@@ -87,8 +92,8 @@ pub fn servers(user_id: UserId) -> Element {
                     h3 { "Add Server" }
                 },
                 children: rsx! {
-                    input { oninput: on_server_url, class: "input", class: "grow", placeholder: "Server URL", value: "{server_url}" }
-                    button { r#type: "submit", onclick: add, class: "btn", "Add" }
+                    input { oninput: on_added_server_url, class: "input grow", placeholder: "Server URL", value: "{added_server_url}" }
+                    button { r#type: "submit", onclick: onclick_add, class: "btn", "Add" }
                 }
             }
         }

@@ -28,9 +28,9 @@ pub fn signin() -> Element {
 
     rsx! {
         form { onsubmit: submit,
-            div { class: "grid", class: "grid-cols-1", class: "h-screen", class: "w-screen", class: "p-16", class: "gap-4", class: "place-content-center",
-                input { r#type: "email", class: "w-full", class: "input", name: "email", placeholder: "Email", required: true, }
-                input { r#type: "password", class: "w-full", class: "input", name: "password", placeholder: "Password", required: true }
+            div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
+                input { r#type: "email", class: "w-full input email", placeholder: "Email", required: true, }
+                input { r#type: "password", class: "w-full input password", placeholder: "Password", required: true }
                 button { r#type: "submit", class: "btn", "Submit", }
             }
         }
