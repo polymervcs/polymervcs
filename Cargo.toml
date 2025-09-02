@@ -1,6 +1,9 @@
 [workspace]
-members = ["cmd", "common", "gui", "gui2", "server",]
+members = ["cmd", "common", "gui2", "server",]
 resolver = "2"
+
+[workspace.dependencies]
+common = { path = "./common/" }
 
 [profile]
 
