@@ -2,6 +2,10 @@
 name = "gui2"
 default_platform = "desktop"
 
+[application.plugins]
+available = true
+required = []
+
 [web.app]
 
 # HTML title tag content

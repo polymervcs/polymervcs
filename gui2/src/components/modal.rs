@@ -8,8 +8,10 @@ pub struct ModalProps {
 }
 
 pub fn modal(mut props: ModalProps) -> Element {
+    let show_modal = *props.show_modal.read();
+
     rsx! {
-        input { oninput: move |_| {let old = *props.show_modal.read(); props.show_modal.set(!old) }, class: "modal-toggle", id: "add_server_modal", r#type: "checkbox", checked: props.show_modal.into_value() }
+        input { oninput: move |_| {let old = show_modal; props.show_modal.set(!old) }, class: "modal-toggle", id: "add_server_modal", r#type: "checkbox", checked: show_modal.to_string() }
         div { class: "modal", role: "dialog",
             div { class: "modal-box w-11/12 max-w-full",
                 div { class: "flex w-full items-center justify-between",
