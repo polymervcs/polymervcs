@@ -11,6 +11,7 @@ common = { path = "../common/" }
 
 dioxus = { version = "0.7.0-rc.0", features = ["desktop", "router"] }
 notify = { version = "7.0.0", default-features = false, features = ["macos_kqueue", "serde"] }
+rand = { version = "0.9.2" }
 reqwest = { version = "0.12.23", features = ["json", "rustls-tls"] }
 tokio = { version = "1.47.1", features = ["full"] }
 url = { version = "2.5.7", features = ["serde"]}

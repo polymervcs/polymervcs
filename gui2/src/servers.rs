@@ -8,7 +8,7 @@ use crate::{components::modal, localconfig::LocalConfigState};
 pub fn servers(user_id: UserId) -> Element {
     let local_config = use_context::<LocalConfigState>().local_config;
     
-    let mut show_modal = use_signal(|| false);
+    let mut show_add_server = use_signal(|| false);
     let mut added_server_url = use_signal(|| String::new());
     
     let mut selected_server_url = use_signal(|| String::new());
@@ -41,7 +41,7 @@ pub fn servers(user_id: UserId) -> Element {
         // https://pvcscloud.com/andoowhy/testing123
         
         tracing::info!("Adding server: {server_url}");        
-        show_modal.set(false);
+        show_add_server.set(false);
         selected_server_url.set(server_url.to_string());
         
         let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
@@ -83,15 +83,15 @@ pub fn servers(user_id: UserId) -> Element {
 
                 }
             }
-            label { class: "btn", r#for: "add_server_modal", "+" }
-            button { onclick: onclick_remove, class: "btn", "-" }
+            label { class: "btn btn-neutral", r#for: "add_server_modal", "+" }
+            button { onclick: onclick_remove, class: "btn btn-neutral", "-" }
 
             modal::modal {
-                show_modal,
+                show_modal: show_add_server,
                 header: rsx! {
                     h3 { "Add Server" }
                 },
-                children: rsx! {
+                body: rsx! {
                     input { oninput: on_added_server_url, class: "input grow", placeholder: "Server URL", value: "{added_server_url}" }
                     button { r#type: "submit", onclick: onclick_add, class: "btn", "Add" }
                 }

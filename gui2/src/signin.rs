@@ -31,7 +31,7 @@ pub fn signin() -> Element {
             div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
                 input { r#type: "email", class: "w-full input email", placeholder: "Email", required: true, }
                 input { r#type: "password", class: "w-full input password", placeholder: "Password", required: true }
-                button { r#type: "submit", class: "btn", "Submit", }
+                button { r#type: "submit", class: "btn btn-submit", "Submit", }
             }
         }
     }
