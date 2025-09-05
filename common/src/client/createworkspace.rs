@@ -7,6 +7,10 @@ use url::Url;
 use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry, BLOBS_DIR};
 
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
+    let mut repo_db_url  = repo_url.clone();
+    repo_db_url.path_segments_mut().unwrap().pop_if_empty().extend(&["db"]);
+    
+    
     let workspace_dir = dir.join(name);
     if db_path(&workspace_dir).try_exists()? {
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
@@ -22,7 +26,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
 
     println!("Downloading Db");
     let mut db_stream = reqwest::Client::new()
-        .get(repo_url.join("db")?)
+        .get(repo_db_url)
         .bearer_auth(session_token)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?

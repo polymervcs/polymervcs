@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::db::user::UserId;
+use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}};
 use dioxus::{logger::tracing, prelude::*};
 use url::Url;
 
@@ -28,17 +28,16 @@ pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
         // Dioxus form submission is inconsistent between web & desktop
         // Must call prevent_default() immediately and synchronously
         e.prevent_default();
-
-        tracing::debug!("Creating Workspace");
-
         spawn(async move {
             use common::client::createworkspace::create_workspace;
             
+            tracing::debug!("Creating Workspace");
             let Some(dir) = create_workspace_dir.read().clone() else { return; }; 
             let dir = PathBuf::from(dir);
 
+            tracing::debug!("Selected: {}", selected);
             let selected = selected.read().clone();
-            let config = local_config_state.local_config.read().clone();
+            let mut config = local_config_state.local_config.read().clone();
             let name = create_workspace_name.read().clone();
 
             let Ok(token) = config.get_active_session_access_token() else { return; };
@@ -46,6 +45,11 @@ pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
                 Ok(_) => (),
                 Err(err) => tracing::debug!("{:?}", err),
             }
+
+            tracing::debug!("Writing To LocalConfig");
+            config.workspaces.insert(dir.clone());
+            config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, selected, dir));
+            let _ = config.write(&LocalConfig::path());
         });
     };
     
