@@ -5,10 +5,11 @@ use dioxus::{logger::tracing, prelude::*};
 #[component]
 pub fn signin() -> Element {
     let submit = move |e: Event<FormData>| async move {
-        e.stop_propagation();
-        
-        let email = e.data.values().get("email").unwrap().as_value();
-        let password = e.data.values().get("password").unwrap().as_value();
+        e.prevent_default();
+
+        let values = e.data.values();
+        let email = values.get("email").unwrap().as_value();
+        let password = values.get("password").unwrap().as_value();
 
         let session = match common::client::signin::signin(&email, &password).await {
             Ok(session) => session,
@@ -29,8 +30,8 @@ pub fn signin() -> Element {
     rsx! {
         form { onsubmit: submit,
             div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
-                input { r#type: "email", class: "w-full input email", placeholder: "Email", required: true, }
-                input { r#type: "password", class: "w-full input password", placeholder: "Password", required: true }
+                input { r#type: "email", name: "email", class: "w-full input email", placeholder: "Email", required: true, }
+                input { r#type: "password", name: "password", class: "w-full input password", placeholder: "Password", required: true }
                 button { r#type: "submit", class: "btn btn-submit", "Submit", }
             }
         }

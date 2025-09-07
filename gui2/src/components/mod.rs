@@ -3,3 +3,4 @@ pub mod commits;
 pub mod createworkspace;
 pub mod modal;
 pub mod pendingchanges;
+pub mod pendingitem;

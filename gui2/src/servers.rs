@@ -29,7 +29,8 @@ pub fn servers(user_id: UserId) -> Element {
     };
 
     let onclick_add = move |e: Event<MouseData>| async move {
-        e.stop_propagation();
+        e.prevent_default();
+        tracing::info!("onclick_add");
 
         let str = added_server_url.read();
         tracing::info!("Trying to add server: {str}");        
@@ -54,7 +55,7 @@ pub fn servers(user_id: UserId) -> Element {
     };
 
     let onclick_remove = move |e: Event<MouseData>| async move {
-        e.stop_propagation();
+        e.prevent_default();
         tracing::info!("onclick_remove");
 
         let Ok(selected_server) = Url::parse(&selected_server_url.read()) else {
@@ -83,7 +84,7 @@ pub fn servers(user_id: UserId) -> Element {
 
                 }
             }
-            label { class: "btn btn-neutral", r#for: "add_server_modal", "+" }
+            button { onclick: move |_| { show_add_server.set(true) }, class: "btn btn-neutral", "+" }
             button { onclick: onclick_remove, class: "btn btn-neutral", "-" }
 
             modal::modal {

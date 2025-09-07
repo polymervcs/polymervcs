@@ -47,6 +47,8 @@ pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
             }
 
             tracing::debug!("Writing To LocalConfig");
+            let dir = dir.join(name);
+            tracing::debug!("dir: {dir:?}");
             config.workspaces.insert(dir.clone());
             config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, selected, dir));
             let _ = config.write(&LocalConfig::path());
