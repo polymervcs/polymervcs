@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::pending::{get_pending_files, update_pending_file_selection, update_pending_file_selections}, workspace::Workspace};
+use common::workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_file_selection, update_pending_file_selections}, undo::undo}, workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
@@ -20,7 +20,7 @@ pub fn pending_changes(workspace_resource: Resource<Workspace>, workspace_dir: P
     let workspace_dir_pending = workspace_dir.clone();
     let response = use_resource(move || {
         let _ = workspace_resource();
-
+        
         let workspace_dir_pending = workspace_dir_pending.clone();
         async move { 
             let pending_files = match get_pending_files(&workspace_dir_pending).await {
@@ -30,7 +30,7 @@ pub fn pending_changes(workspace_resource: Resource<Workspace>, workspace_dir: P
                     vec![]
                 }
             };
-
+            
             let mut result = PendingFilesResult::default();
             for pending_file in pending_files {
                 match pending_file.pending_file_type {
@@ -42,18 +42,28 @@ pub fn pending_changes(workspace_resource: Resource<Workspace>, workspace_dir: P
                 }
                 result.all_files.push(pending_file);
             }
-
+            
             result
         }
     });
-
+    
     let Some(pending_files) = response.cloned() else { return rsx! { }; };
+    
+    let workspace_dir_on_undo = workspace_dir.clone();
+    let on_undo = move |e: Event<MouseData>| {
+        e.prevent_default();
+        let workspace_dir_on_undo = workspace_dir_on_undo.clone();
+        spawn(async move {
+            let _ = undo(workspace_dir_on_undo).await;
+            workspace_resource.restart();
+        });
+    };
 
     rsx! {
         div { class: "grid grid-cols-12 w-full max-w-full gap-1",
-            button { class: "btn col-span-2", b { "Refresh" } },
-            button { class: "btn col-span-2", b { "Commit" } },
-            button { class: "btn col-span-2 col-start-11", b { "Undo" } },
+            button { class: "btn col-span-2", "Refresh" },
+            button { class: "btn col-span-2", "Commit" },
+            button { onclick: on_undo, class: "btn col-span-2 col-start-11", "Undo" },
         },
         textarea { class: "textarea textarea-info w-full", placeholder: "Comment" },
         pending_item_group {
