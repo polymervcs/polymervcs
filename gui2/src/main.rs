@@ -2,17 +2,14 @@ use common::localconfig::localconfig::{LocalConfig, SignInState};
 use dioxus::desktop::{Config, WindowBuilder};
 use dioxus::prelude::*;
 
-use crate::home::homeProps;
 use crate::localconfig::LocalConfigState;
-use crate::workspace::workspaceProps;
 
 mod components;
 
-mod home;
 mod localconfig;
-mod servers;
 mod signin;
-mod workspace;
+mod views;
+mod workspacewatcher;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
@@ -30,7 +27,7 @@ fn app() -> Element {
     use_hook(|| {spawn( async move {
         let _ = localconfig::watch(local_config_state.local_config).await;
     })});
-    
+
     rsx! {
         document::Stylesheet {
             href: TAILWIND_CSS
@@ -39,14 +36,14 @@ fn app() -> Element {
         match &local_config_state.local_config.read().sign_in_state {
             Some(sign_in_state) => match sign_in_state {
                 SignInState::SignedIn(user_id, selected) => {
-                    home::home(homeProps { 
+                    views::home::home(views::home::homeProps { 
                         user_id: user_id.clone(),
                         last_workspace: None,
                         selected: selected.clone()
                     })
                 },
                 SignInState::ActiveWorkspace(user_id, url, dir) => {
-                    workspace::workspace(workspaceProps { 
+                    views::workspace::workspace(views::workspace::workspaceProps { 
                         user_id: user_id.clone(),
                         url: url.clone(),
                         dir: dir.clone()

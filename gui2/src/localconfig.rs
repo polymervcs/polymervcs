@@ -17,7 +17,7 @@ impl LocalConfigState {
 }
 
 pub async fn watch(mut local_config_state: Signal<LocalConfig>) -> Result<(), PVCSError> {
-    let (tx, mut rx) = channel::<()>(1);
+    let (tx, mut rx) = channel(1);
 
     let mut watcher = RecommendedWatcher::new(
         move |ev: notify::Result<Event>| {

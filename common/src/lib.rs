@@ -20,14 +20,14 @@ use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
 use crate::pvcserror::PVCSError;
 
-pub const PVCS_ROOT_DIR: &str = ".pvcs/";
+pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
 pub const AUTH_DB_PATH: &str = "auth.db";
 
-pub(crate) const BLOBS_DIR: &str = "blobs/";
-pub(crate) const DB_DIR: &str = "db/";
+pub(crate) const BLOBS_DIR: &str = "blobs";
+pub(crate) const DB_DIR: &str = "db";
 
 pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
     let db = open_db(workspace_dir).await?;    

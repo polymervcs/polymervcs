@@ -54,7 +54,7 @@ pub fn task(gui: &mut PVCSGUI, evt: WorkspaceWatcherEvent) -> Task<PVCSGUIMessag
                             gui.in_progress_rename = None;
                             Task::stream(channel(1, move |mut output| async move {
                                 let _ = output.send(PVCSGUIMessage::WorkspaceWatcherMessage(WorkspaceWatcherMessage::Disable));
-                                match rename_file(&workspace_dir, in_progress_rename, relative_path).await {
+                                match rename_file(&workspace_dir, &in_progress_rename, relative_path).await {
                                     Ok(_) => (),
                                     Err(err) => {
                                         eprintln!("{:?}", err);

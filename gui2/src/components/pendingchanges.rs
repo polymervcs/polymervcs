@@ -12,36 +12,38 @@ struct PendingFilesResult {
     added_files: Vec<PendingFile>,
     deleted_files: Vec<PendingFile>,
     changed_files: Vec<PendingFile>,
+    renamed_files: Vec<PendingFile>,
 }
 
 #[component]
 pub fn pending_changes(workspace_dir: PathBuf) -> Element {
-    let workspace_dir = use_signal(|| workspace_dir);
+    
+    let workspace_dir_pending = workspace_dir.clone();
+    let response = use_resource(move || {
+        let workspace_dir_pending = workspace_dir_pending.clone();
+        async move { 
+            let pending_files = match get_pending_files(&workspace_dir_pending).await {
+                Ok(pending) => pending,
+                Err(err) => {
+                    tracing::debug!("Error getting pending files: {:?}", err);
+                    vec![]
+                }
+            };
 
-    let response = use_resource(move || async move {
-        tracing::debug!("workspace_dir: {:?}", workspace_dir);
-        
-        let pending_files = match get_pending_files(&*workspace_dir.read()).await {
-            Ok(pending) => pending,
-            Err(err) => {
-                tracing::debug!("Error getting pending files: {:?}", err);
-                vec![]
+            let mut result = PendingFilesResult::default();
+            for pending_file in pending_files {
+                match pending_file.pending_file_type {
+                    PendindFileType::Add        => result.added_files.push(pending_file.clone()),
+                    PendindFileType::Delete(_)  => result.deleted_files.push(pending_file.clone()),
+                    PendindFileType::Changed(_) => result.changed_files.push(pending_file.clone()),
+                    PendindFileType::Renamed(_) => result.renamed_files.push(pending_file.clone()),
+                    PendindFileType::RenamedAndChanged(file_id) => {},
+                }
+                result.all_files.push(pending_file);
             }
-        };
 
-        let mut result = PendingFilesResult::default();
-        for pending_file in pending_files {
-            match pending_file.pending_file_type {
-                PendindFileType::Add => result.added_files.push(pending_file.clone()),
-                PendindFileType::Delete(_) => result.deleted_files.push(pending_file.clone()),
-                PendindFileType::Changed(_) => result.changed_files.push(pending_file.clone()),
-                PendindFileType::Renamed(_) => {},
-                PendindFileType::RenamedAndChanged(file_id) => {},
-            }
-            result.all_files.push(pending_file);
+            result
         }
-
-        result
     });
 
     let Some(pending_files) = response.cloned() else { return rsx! { }; };
@@ -54,37 +56,49 @@ pub fn pending_changes(workspace_dir: PathBuf) -> Element {
         },
         textarea { class: "textarea textarea-info w-full", placeholder: "Comment" },
         pending_item_group {
+            workspace_dir: workspace_dir.clone(),
             group_name: "Changed items".to_string(),
             badge_class: "badge-info".to_string(),
             badge_letter: "C".to_string(),
             pending_files: pending_files.changed_files,
         },
         pending_item_group {
+            workspace_dir: workspace_dir.clone(),
             group_name: "Added items".to_string(),
             badge_class: "badge-primary".to_string(),
             badge_letter: "A".to_string(),
             pending_files: pending_files.added_files,
         },
         pending_item_group {
+            workspace_dir: workspace_dir.clone(),
             group_name: "Deleted items".to_string(),
             badge_class: "badge-error".to_string(),
             badge_letter: "D".to_string(),
             pending_files: pending_files.deleted_files,
+        },
+        pending_item_group {
+            workspace_dir: workspace_dir.clone(),
+            group_name: "Renamed items".to_string(),
+            badge_class: "badge-secondary".to_string(),
+            badge_letter: "R".to_string(),
+            pending_files: pending_files.renamed_files,
         }
     }
 }
 
 #[component]
 fn pending_item_group(
+    workspace_dir: PathBuf,
     group_name: String, 
     badge_class: String, 
     badge_letter: String,
     pending_files: Vec<PendingFile>,
 ) -> Element {
+    if pending_files.len() <= 0 { return rsx! {} };
+    
     let on_select_all = move |e:Event<MouseData>| {
         e.stop_propagation();
-    };
-    
+    };    
     
     rsx! {
         Collapsible {
@@ -103,6 +117,7 @@ fn pending_item_group(
                         for pending_file in pending_files {
                             li { class: "list-row py-0.5 pl-13",
                                 pendingitem::pending_item {
+                                    workspace_dir: workspace_dir.clone(),
                                     pending_item: pending_file,
                                 },
                             },

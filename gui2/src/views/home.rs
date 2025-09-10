@@ -4,7 +4,7 @@ use url::Url;
 use common::{db::user::UserId, localconfig::localconfig::LocalConfig};
 use dioxus::prelude::*;
 
-use crate::{components::{createworkspace, modal}, servers::{self}};
+use crate::{components::{createworkspace, modal, servers}};
 
 #[component]
 pub fn home(user_id: UserId, last_workspace: Option<PathBuf>, selected: Option<Url>,) -> Element {
