@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::pending::get_pending_files};
+use common::workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::pending::{get_pending_files, update_pending_file_selection, update_pending_file_selections}, workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
@@ -16,10 +16,11 @@ struct PendingFilesResult {
 }
 
 #[component]
-pub fn pending_changes(workspace_dir: PathBuf) -> Element {
-    
+pub fn pending_changes(workspace_resource: Resource<Workspace>, workspace_dir: PathBuf) -> Element {    
     let workspace_dir_pending = workspace_dir.clone();
     let response = use_resource(move || {
+        let _ = workspace_resource();
+
         let workspace_dir_pending = workspace_dir_pending.clone();
         async move { 
             let pending_files = match get_pending_files(&workspace_dir_pending).await {
@@ -95,9 +96,22 @@ fn pending_item_group(
     pending_files: Vec<PendingFile>,
 ) -> Element {
     if pending_files.len() <= 0 { return rsx! {} };
-    
-    let on_select_all = move |e:Event<MouseData>| {
-        e.stop_propagation();
+
+    let mut workspace_resource = use_context::<Resource<Workspace>>();
+
+    let all_selected = pending_files.iter().all(|p| p.selected);
+
+    let on_select_all_workspace_dir = workspace_dir.clone();
+    let on_select_all_workspace_pending_files = pending_files.clone();
+    let on_select_all = move |e:Event<FormData>| {
+        e.prevent_default();
+        let on_select_all_workspace_dir = on_select_all_workspace_dir.clone();
+        let on_select_all_workspace_pending_files = on_select_all_workspace_pending_files.clone();
+        let pending_files = on_select_all_workspace_pending_files.iter().map(|p| p.path.clone()).collect();
+        spawn(async move {
+            let _ = update_pending_file_selections(&on_select_all_workspace_dir, !all_selected, pending_files).await;
+            workspace_resource.restart();
+        });
     };    
     
     rsx! {
@@ -105,14 +119,14 @@ fn pending_item_group(
             CollapsibleTrigger {
                 div { class: "flex flex-row px-1 gap-2 justify-center items-center",
                 arrow_up_down { },
-                input { r#type: "checkbox", onclick: on_select_all, class: "checkbox checkbox-xs "  },
+                input { r#type: "checkbox", oninput: on_select_all, onclick: move |e| { e.stop_propagation(); }, class: "checkbox checkbox-xs", checked: all_selected },
                 div { class: format!("badge badge-xs font-medium {badge_class}"), { badge_letter } },                  
                 { group_name },
             }
         },
         
             CollapsibleContent {
-                if pending_files.len() > 0 {
+                if pending_files.len() > 0usize {
                     ul { class: "list",
                         for pending_file in pending_files {
                             li { class: "list-row py-0.5 pl-13",

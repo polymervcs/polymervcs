@@ -24,6 +24,20 @@ pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bo
     Ok(())
 }
 
+pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: bool, paths: Vec<String>) -> Result<(), PVCSError> {
+    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let rw = workspace_db.rw_transaction()?;
+    for path in paths {
+        let Some(old) = PendingFile::get_rw(&rw, path)? else { continue; };
+        let mut updated = old.clone();
+        updated.selected = selected;
+        rw.update(old, updated)?;
+    }
+    rw.commit()?;
+
+    Ok(())
+}
+
 pub async fn get_pending_comment(workspace_dir: &PathBuf) -> Result<String, PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir).await?;
     Ok(get_workspace(&workspace_db)?.pending_comment)        
