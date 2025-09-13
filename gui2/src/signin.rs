@@ -22,8 +22,13 @@ pub fn signin() -> Element {
         // TODO: Cleanup
         let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
         let user_id = UserId::from(&session.user.id);
-        local_config.sessions.insert(user_id, session); 
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, None));
+        local_config.sessions.insert(user_id, session);
+
+        let selected = local_config.servers.get(&user_id)
+            .map(|s| s.iter().take(1).next() )
+            .unwrap_or(None);
+
+        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected.cloned()));
         let _ = local_config.write(&LocalConfig::path());
     };
 

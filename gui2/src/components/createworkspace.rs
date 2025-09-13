@@ -4,12 +4,10 @@ use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInSta
 use dioxus::{logger::tracing, prelude::*};
 use url::Url;
 
-use crate::localconfig::LocalConfigState;
-
 #[component]
 pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
     let selected = use_signal(|| selected);
-    let local_config_state = use_context::<LocalConfigState>();
+    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else { return rsx! { } };
     let mut create_workspace_dir: Signal<Option<String>> = use_signal(|| None);
     let mut create_workspace_name: Signal<String> = use_signal(|| String::new());
     
@@ -28,6 +26,7 @@ pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
         // Dioxus form submission is inconsistent between web & desktop
         // Must call prevent_default() immediately and synchronously
         e.prevent_default();
+        let mut local_config = local_config.clone();
         spawn(async move {
             use common::client::createworkspace::create_workspace;
             
@@ -37,10 +36,9 @@ pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
 
             tracing::debug!("Selected: {}", selected);
             let selected = selected.read().clone();
-            let mut config = local_config_state.local_config.read().clone();
             let name = create_workspace_name.read().clone();
 
-            let Ok(token) = config.get_active_session_access_token() else { return; };
+            let Ok(token) = local_config.get_active_session_access_token() else { return; };
             match create_workspace(&token, &selected, &user_id, &name, &dir,).await {
                 Ok(_) => (),
                 Err(err) => tracing::debug!("{:?}", err),
@@ -49,9 +47,9 @@ pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
             tracing::debug!("Writing To LocalConfig");
             let dir = dir.join(name);
             tracing::debug!("dir: {dir:?}");
-            config.workspaces.insert(dir.clone());
-            config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, selected, dir));
-            let _ = config.write(&LocalConfig::path());
+            local_config.workspaces.insert(dir.clone());
+            local_config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, selected, dir));
+            let _ = local_config.write(&LocalConfig::path());
         });
     };
     

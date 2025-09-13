@@ -96,10 +96,15 @@ impl LocalConfig {
    }
 
    pub fn get_servers(&self, user_id: &UserId) -> Vec<String> {
-      let Some(servers) = &self.servers.get(&user_id) else {
+      let Some(servers) = self.servers.get(&user_id) else {
          return vec![]
       };
       
       servers.iter().map(|server| server.to_string()).collect()
+   }
+
+   pub fn has_server(&self, user_id: &UserId, url: &Url) -> bool{
+      let Some(servers) = self.servers.get(&user_id) else { return false; };
+      servers.contains(&url)
    }
 }

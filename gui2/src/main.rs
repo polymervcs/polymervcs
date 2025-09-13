@@ -1,12 +1,11 @@
-use common::localconfig::localconfig::{LocalConfig, SignInState};
+use common::localconfig::localconfig::{self, LocalConfig, SignInState};
+use common::pvcserror::PVCSError;
 use dioxus::desktop::{Config, WindowBuilder};
-use dioxus::prelude::*;
-
-use crate::localconfig::LocalConfigState;
+use dioxus::{logger::tracing, prelude::*};
+use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
+use tokio::sync::mpsc::channel;
 
 mod components;
-
-mod localconfig;
 mod signin;
 mod views;
 mod workspacewatcher;
@@ -21,24 +20,27 @@ fn main() {
 
 #[component]
 fn app() -> Element {
-    use_context_provider(|| LocalConfigState::new(LocalConfig::read(&LocalConfig::path()).unwrap()));
-    let local_config_state = use_context::<LocalConfigState>();
+    let local_config_resource = use_resource(move || async move {
+        LocalConfig::read(&LocalConfig::path()).unwrap()
+    });
 
-    use_hook(|| {spawn( async move {
-        let _ = localconfig::watch(local_config_state.local_config).await;
-    })});
+    spawn(async move {
+        let _ = watch_local_config(local_config_resource).await;
+    });    
+
+    use_context_provider(|| local_config_resource);
+    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else {return rsx! { } };
 
     rsx! {
         document::Stylesheet {
             href: TAILWIND_CSS
         }
 
-        match &local_config_state.local_config.read().sign_in_state {
+        match local_config.sign_in_state {
             Some(sign_in_state) => match sign_in_state {
                 SignInState::SignedIn(user_id, selected) => {
                     views::home::home(views::home::homeProps { 
                         user_id: user_id.clone(),
-                        last_workspace: None,
                         selected: selected.clone()
                     })
                 },
@@ -53,4 +55,28 @@ fn app() -> Element {
             None => signin::signin(),
         }
     }
+}
+
+async fn watch_local_config(mut local_config_resource: Resource<LocalConfig>) -> Result<(), PVCSError> {
+    let (tx, mut rx) = channel(1);
+
+    let mut watcher = RecommendedWatcher::new(
+        move |ev: notify::Result<Event>| {
+            if let Ok(ev) = ev {
+                if ev.kind.is_modify() {
+                    tx.blocking_send(()).unwrap();
+                }
+            }
+        },
+        notify::Config::default(),
+    )?;
+    
+    watcher.watch(&LocalConfig::path(), RecursiveMode::NonRecursive)?;
+
+    while rx.recv().await.is_some() {
+        tracing::debug!("Local Config Modified, re-reading");
+        local_config_resource.restart();
+    } 
+
+    Ok(())
 }

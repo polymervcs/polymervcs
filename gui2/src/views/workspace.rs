@@ -31,7 +31,7 @@ pub fn workspace(user_id: UserId, url: Url, dir: PathBuf) -> Element {
         div { class: "tabs tabs-border",
             input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Pending Changes", checked: true },
             div { class: "tab-content p-1",
-                pendingchanges::pending_changes { workspace_resource, workspace_dir: dir }
+                pendingchanges::pending_changes { workspace_dir: dir }
             },
 
             input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branches" },

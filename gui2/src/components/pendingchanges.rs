@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use common::{client::commit::commit, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_comment, update_pending_file_selection, update_pending_file_selections}, undo::undo}, workspace::Workspace}};
+use common::{client::commit::commit, localconfig::localconfig::LocalConfig, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_comment, update_pending_file_selection, update_pending_file_selections}, undo::undo}, workspace::Workspace}};
 use dioxus::{logger::tracing, prelude::*};
 
-use crate::{components::pendingitemgroup::pending_item_group, localconfig::LocalConfigState};
+use crate::components::pendingitemgroup::pending_item_group;
 
 #[derive(Debug, Clone, Default)]
 struct PendingFilesResult {
@@ -15,10 +15,12 @@ struct PendingFilesResult {
 }
 
 #[component]
-pub fn pending_changes(workspace_resource: Resource<Workspace>, workspace_dir: PathBuf) -> Element {        
-    let Some(workspace) = workspace_resource.cloned() else { return rsx! { }; };
-    let local_config = use_context::<LocalConfigState>().local_config.cloned();
-    let Some(pending_files) = use_resource_pending_files(workspace_resource, workspace_dir.clone()).cloned() else { return rsx! { }; };
+pub fn pending_changes(workspace_dir: PathBuf) -> Element {        
+    let mut workspace_resource = use_context::<Resource<Workspace>>();
+    let Some(workspace) = workspace_resource() else {return rsx! { } };
+
+    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else {return rsx! { } };
+    let Some(pending_files) = use_resource_pending_files(workspace_dir.clone()).cloned() else { return rsx! { }; };
     
     let on_refresh = move |e: Event<MouseData>| {
         e.prevent_default();
@@ -95,10 +97,8 @@ pub fn pending_changes(workspace_resource: Resource<Workspace>, workspace_dir: P
     }
 }
 
-fn use_resource_pending_files(workspace_resource: Resource<Workspace>, workspace_dir: PathBuf) -> Resource<PendingFilesResult> {
-    use_resource(move || {
-        let _ = workspace_resource();
-        
+fn use_resource_pending_files(workspace_dir: PathBuf) -> Resource<PendingFilesResult> {
+    use_resource(move || {        
         let workspace_dir = workspace_dir.clone();
         async move { 
             let pending_files = match get_pending_files(&workspace_dir).await {

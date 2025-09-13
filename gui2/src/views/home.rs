@@ -1,37 +1,65 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use path_slash::PathBufExt;
 use url::Url;
 
-use common::{db::user::UserId, localconfig::localconfig::LocalConfig};
-use dioxus::prelude::*;
+use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, workspace_db_path};
+use dioxus::{html::HasFileData, logger::tracing, prelude::*};
 
 use crate::{components::{createworkspace, modal, servers}};
 
 #[component]
-pub fn home(user_id: UserId, last_workspace: Option<PathBuf>, selected: Option<Url>,) -> Element {
+pub fn home(user_id: UserId, selected: Option<Url>) -> Element {    
+    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else {return rsx! {}; };
     let mut show_create_workspace = use_signal(|| false);
     let has_selection = selected.is_some();
 
-    let open_workspace = move |e: Event<MouseData>| async move {
+    let local_config_open_workspace = local_config.clone();
+    let selected_open_workspace = selected.clone();
+    let open_workspace = move |e: Event<FormData>| {
         e.stop_propagation();
+
+        let Some(selected) = selected_open_workspace.clone() else { return; };
+
+        let Some(files) = e.files() else { return; };
+        let files = files.files();
+        let Some(workspace_dir) = files.get(0) else { return; };
+        let workspace_dir = PathBuf::from(workspace_dir);
+
+        let mut local_config = local_config_open_workspace.clone();
+
+        spawn(async move {
+            let Ok(_) = open_workspace_db(&workspace_dir).await else { return; };
+            local_config.workspaces.insert(workspace_dir.clone());
+            local_config.sign_in_state = Some(
+                SignInState::ActiveWorkspace(user_id, selected, workspace_dir)
+            );
+            let _ = local_config.write(&LocalConfig::path());
+        });        
     };
 
-    let create_workspace = move |e: Event<MouseData>| async move {
+    let create_workspace = move |e: Event<MouseData>| {
         e.stop_propagation();
         show_create_workspace.set(has_selection);
     };    
 
-    let sign_out = move |e: Event<MouseData>| async move {
+    let local_config_sign_out = local_config.clone();
+    let sign_out = move |e: Event<MouseData>| {
         e.stop_propagation();
-        
-        let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-        let _ = common::client::signout::signout(&mut local_config).await;
+        let mut local_config = local_config_sign_out.clone();
+        spawn( async move { 
+            let _ = common::client::signout::signout(&mut local_config).await;
+        });
     };
 
     rsx! {
         div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
             servers::servers { user_id },
-            button { onclick: open_workspace, class: "btn btn-neutral", disabled: (!has_selection).to_string(), "Open Workspace" }
-            button { onclick: create_workspace, class: "btn btn-neutral", disabled: (!has_selection).to_string(), "Create Workspace" }    
+            if has_selection {
+                label { r#for: "open-workspace", class: "btn btn-neutral", "Open Workspace",
+                    input { r#type: "file", onchange: open_workspace, directory: true, id: "open-workspace", hidden: true }
+                }
+            }
+            button { onclick: create_workspace, class: "btn", disabled: (!has_selection).to_string(), "Create Workspace" }    
             button { onclick: sign_out, class: "btn btn-error", "Sign Out" }
         }, {
         if let Some(selected) = selected {
