@@ -117,12 +117,18 @@ async fn handle_file(
                 ModifyKind::Name(rename_mode) => match rename_mode {
                     RenameMode::From => {
                         assert!(in_progress_rename.is_none());
-                        in_progress_rename = &mut Some(relative_path);
+                        #[allow(unused_assignments)]
+                        {
+                            in_progress_rename = &mut Some(relative_path);
+                        }
                     },
                     RenameMode::To => {
                         let from_path = in_progress_rename.as_ref().expect("in_progress_rename has no value!");
                         let _ = rename_file(&workspace_dir, from_path, relative_path).await;
-                        in_progress_rename = &mut None;
+                        #[allow(unused_assignments)]
+                        {
+                            in_progress_rename = &mut None;
+                        }
                         workspace_resource.restart();
                     },
                     _ => (),
