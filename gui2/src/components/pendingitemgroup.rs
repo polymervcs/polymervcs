@@ -8,6 +8,7 @@ use crate::components::pendingitem;
 
 #[component]
 pub fn pending_item_group(
+    workspace_resource: Resource<Option<Workspace>>,
     workspace_dir: PathBuf,
     group_name: String, 
     badge_class: String, 
@@ -15,8 +16,6 @@ pub fn pending_item_group(
     pending_files: Vec<PendingFile>,
 ) -> Element {
     if pending_files.len() <= 0 { return rsx! {} };
-
-    let mut workspace_resource = use_context::<Resource<Workspace>>();
 
     let all_selected = pending_files.iter().all(|p| p.selected);
 

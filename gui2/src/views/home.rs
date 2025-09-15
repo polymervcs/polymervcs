@@ -9,7 +9,7 @@ use crate::{components::{createworkspace, modal, servers}};
 
 #[component]
 pub fn home(user_id: UserId, selected: Option<Url>) -> Element {    
-    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else {return rsx! {}; };
+    let local_config = use_context::<Resource<LocalConfig>>()().unwrap();
     let mut show_create_workspace = use_signal(|| false);
     let has_selection = selected.is_some();
 
