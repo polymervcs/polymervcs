@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{client::commit::commit, localconfig::localconfig::LocalConfig, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_comment, update_pending_file_selection, update_pending_file_selections}, undo::undo}, workspace::Workspace}};
+use common::{client::commit::commit, localconfig::localconfig::LocalConfig, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_comment}, undo::undo}, workspace::Workspace}};
 use dioxus::{logger::tracing, prelude::*};
 
 use crate::components::pendingitemgroup::pending_item_group;
@@ -41,7 +41,7 @@ pub fn pending_changes(
                     PendindFileType::Delete(_)  => result.deleted_files.push(pending_file.clone()),
                     PendindFileType::Changed(_) => result.changed_files.push(pending_file.clone()),
                     PendindFileType::Renamed(_) => result.renamed_files.push(pending_file.clone()),
-                    PendindFileType::RenamedAndChanged(file_id) => {},
+                    PendindFileType::RenamedAndChanged(_) => {},
                 }
                 result.all_files.push(pending_file);
             }

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use common::workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selections, workspace::Workspace};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
 use crate::components::pendingitem;
@@ -49,6 +49,7 @@ pub fn pending_item_group(
                         for pending_file in pending_files {
                             li { class: "list-row py-0.5 pl-13",
                                 pendingitem::pending_item {
+                                    workspace_resource,
                                     workspace_dir: workspace_dir.clone(),
                                     pending_item: pending_file,
                                 },

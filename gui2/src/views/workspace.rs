@@ -1,12 +1,15 @@
 use std::path::PathBuf;
 
-use common::{db::user::UserId, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, workspace::workspace::Workspace};
-use dioxus::{core::use_drop, logger::tracing, prelude::*};
-use futures::StreamExt;
-use notify::{RecursiveMode, Watcher};
+use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path, PVCS_ROOT_DIR};
+use dioxus::{logger::tracing, prelude::*};
+
+use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Result, Watcher};
+use path_slash::PathBufExt;
+use tokio::sync::mpsc::channel;
 use url::Url;
 
-use crate::{components::{branches, commits, pendingchanges}, workspacewatcher};
+
+use crate::components::{branches, commits, pendingchanges};
 
 #[component]
 pub fn workspace(
@@ -18,18 +21,43 @@ pub fn workspace(
     let mut local_config_resource = use_context::<Resource<LocalConfig>>();
     let Some(mut local_config) = local_config_resource() else {return rsx! { } };
 
-    // let workspace_resource = use_context::<Resource<Option<Workspace>>>();
-    // let Some(Some(workspace)) = workspace_resource() else {return rsx! { } };
+    let workspace_dir = dir.clone();
+    spawn(async move {       
+        let (tx, mut rx) = channel(16);
 
-    // let mut watcher = workspacewatcher::watch(dir.clone(), workspace_resource).unwrap();
-    
-    // use_hook(|| {
-    //     watcher.watch(&dir, RecursiveMode::Recursive).unwrap();
-    // });
-    
-    // use_drop(move || {
-    //     let _ = watcher.unwatch(&dir);
-    // });
+        let workspace_dir_watcher = dir.clone();
+        let mut watcher = RecommendedWatcher::new(
+            move |ev: Result<notify::Event>| {
+                
+                let tx = tx.clone();
+                let Ok(ev) = ev else { return; };
+                
+                // Ignore any changes in PVCS_ROOT_DIR
+                for path in &ev.paths {                
+                    if workspace_relative_path(&workspace_dir_watcher, path).starts_with(PVCS_ROOT_DIR) {
+                        return;
+                    }
+                }
+                
+                match ev.kind {
+                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => tx.blocking_send(ev).unwrap(),
+                    _ => (),
+                }
+            },
+            Config::default(),
+        ).unwrap();
+        
+        watcher.watch(&dir, RecursiveMode::Recursive).unwrap();
+        // watcher should stop watching on drop
+        
+        let mut in_progress_rename = None;
+        while let Some(ev) = rx.recv().await {
+            for file_path in ev.paths {
+                handle_file(&dir, file_path, ev.kind, &mut in_progress_rename, workspace_resource).await;
+            }
+        }
+        
+    });
 
     let on_click_home_url = url.clone();
     let on_click_home = move |e: Event<MouseData>| {
@@ -47,7 +75,7 @@ pub fn workspace(
 
             input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Pending Changes", checked: true },
             div { class: "tab-content p-1",
-                pendingchanges::pending_changes { workspace_resource, workspace_dir: dir }
+                pendingchanges::pending_changes { workspace_resource, workspace_dir }
             },
 
             input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branches" },
@@ -61,4 +89,51 @@ pub fn workspace(
             },
         }
     }
+}
+
+#[inline(always)]
+async fn handle_file(
+    workspace_dir: &PathBuf,
+    file_path: PathBuf,
+    kind: EventKind,
+    mut in_progress_rename: &mut Option<String>,
+    mut workspace_resource: Resource<Option<Workspace>>,
+) {
+    let relative_path = String::from(file_path.to_slash_lossy());
+    match kind {
+        EventKind::Any => { },
+        EventKind::Access(_) => { },
+        EventKind::Create(_) => {
+            let _ = add_file(workspace_dir, &file_path, relative_path).await;
+            workspace_resource.restart();
+        },
+        EventKind::Modify(modify_kind) => {
+            tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
+            match modify_kind {
+                ModifyKind::Any => {
+                    let _ = change_file(&workspace_dir, &file_path).await;
+                    workspace_resource.restart();
+                },
+                ModifyKind::Name(rename_mode) => match rename_mode {
+                    RenameMode::From => {
+                        assert!(in_progress_rename.is_none());
+                        in_progress_rename = &mut Some(relative_path);
+                    },
+                    RenameMode::To => {
+                        let from_path = in_progress_rename.as_ref().expect("in_progress_rename has no value!");
+                        let _ = rename_file(&workspace_dir, from_path, relative_path).await;
+                        in_progress_rename = &mut None;
+                        workspace_resource.restart();
+                    },
+                    _ => (),
+                },
+                _ => { },
+            }
+        },
+        EventKind::Remove(_) => {
+            let _ = delete_file(&workspace_dir, &file_path).await;
+            workspace_resource.restart();
+        },
+        EventKind::Other => { },
+    };
 }

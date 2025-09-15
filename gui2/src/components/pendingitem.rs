@@ -4,9 +4,11 @@ use common::{workspace::{manytomany::pendingfile::PendingFile, op::pending::upda
 use dioxus::prelude::*;
 
 #[component]
-pub fn pending_item(workspace_dir: PathBuf, pending_item: PendingFile) -> Element {
-    let mut workspace_resource = use_context::<Resource<Workspace>>();
-    
+pub fn pending_item(
+    workspace_resource: Resource<Option<Workspace>>,
+    workspace_dir: PathBuf,
+    pending_item: PendingFile
+) -> Element {   
     let path = workspace_relative_path(&workspace_dir, &pending_item.path.clone().into()).to_str().unwrap().to_string();
     
     let on_select_pending_item = pending_item.clone();

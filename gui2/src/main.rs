@@ -3,7 +3,6 @@ use common::localconfig::localconfig::{LocalConfig, SignInState};
 use common::{get_workspace, open_workspace_db};
 use common::pvcserror::PVCSError;
 use dioxus::desktop::{Config, WindowBuilder};
-use dioxus::html::div;
 use dioxus::{logger::tracing, prelude::*};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
@@ -11,7 +10,6 @@ use tokio::sync::mpsc::channel;
 mod components;
 mod signin;
 mod views;
-mod workspacewatcher;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 

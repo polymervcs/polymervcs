@@ -1,9 +1,8 @@
-use std::path::{Path, PathBuf};
-use path_slash::PathBufExt;
+use std::path::PathBuf;
 use url::Url;
 
-use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, workspace_db_path};
-use dioxus::{html::HasFileData, logger::tracing, prelude::*};
+use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db};
+use dioxus::prelude::*;
 
 use crate::{components::{createworkspace, modal, servers}};
 
