@@ -8,7 +8,6 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
 
 mod components;
-mod signin;
 mod views;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
@@ -65,7 +64,7 @@ fn app() -> Element {
                     })
                 },
             },
-            None => signin::signin(),
+            None => views::signin::signin(),
         }
     }
 }
