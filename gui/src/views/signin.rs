@@ -3,33 +3,39 @@ use dioxus::{logger::tracing, prelude::*};
 
 
 #[component]
-pub fn signin() -> Element {
-    let submit = move |e: Event<FormData>| async move {
-        e.prevent_default();
+pub fn signin(
+    local_config_resource: Resource<LocalConfig>,
+) -> Element {
+    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };   
 
-        let values = e.data.values();
-        let email = values.get("email").unwrap().as_value();
-        let password = values.get("password").unwrap().as_value();
+    let submit = move |e: Event<FormData>| {
+        let mut local_config = local_config.clone();   
+        async move {
+            e.prevent_default();
 
-        let session = match common::client::signin::signin(&email, &password).await {
-            Ok(session) => session,
-            Err(err) => {
-                tracing::error!("{:?}", err);
-                return;
-            },
-        };
+            let values = e.data.values();
+            let email = values.get("email").unwrap().as_value();
+            let password = values.get("password").unwrap().as_value();
 
-        // TODO: Cleanup
-        let mut local_config = LocalConfig::read(&LocalConfig::path()).unwrap();
-        let user_id = UserId::from(&session.user.id);
-        local_config.sessions.insert(user_id, session);
+            let session = match common::client::signin::signin(&email, &password).await {
+                Ok(session) => session,
+                Err(err) => {
+                    tracing::error!("{:?}", err);
+                    return;
+                },
+            };
 
-        let selected = local_config.servers.get(&user_id)
-            .map(|s| s.iter().take(1).next() )
-            .unwrap_or(None);
+            // TODO: Cleanup
+            let user_id = UserId::from(&session.user.id);
+            local_config.sessions.insert(user_id, session);
 
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected.cloned()));
-        let _ = local_config.write(&LocalConfig::path());
+            let selected = local_config.servers.get(&user_id)
+                .map(|s| s.iter().take(1).next() )
+                .unwrap_or(None);
+
+            local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected.cloned()));
+            let _ = local_config.write(&LocalConfig::path());
+        }
     };
 
     rsx! {

@@ -5,8 +5,11 @@ use url::Url;
 use crate::components::modal;
 
 #[component]
-pub fn servers(user_id: UserId) -> Element {
-    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else {return rsx! { } }; 
+pub fn servers(
+    local_config_resource: Resource<LocalConfig>,
+    user_id: UserId,
+) -> Element {
+    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };   
     let Some(sign_in_state) = local_config.sign_in_state.clone() else {return rsx! { } }; 
 
     let mut show_add_server = use_signal(|| false);

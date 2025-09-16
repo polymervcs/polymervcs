@@ -5,9 +5,13 @@ use dioxus::{logger::tracing, prelude::*};
 use url::Url;
 
 #[component]
-pub fn create_workspace(selected: Url, user_id: UserId) -> Element {
+pub fn create_workspace(
+    local_config_resource: Resource<LocalConfig>,
+    selected: Url,
+    user_id: UserId
+) -> Element {
+    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };   
     let selected = use_signal(|| selected);
-    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else { return rsx! { } };
     let mut create_workspace_dir: Signal<Option<String>> = use_signal(|| None);
     let mut create_workspace_name: Signal<String> = use_signal(|| String::new());
     

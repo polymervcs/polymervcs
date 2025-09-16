@@ -7,24 +7,29 @@ use dioxus::prelude::*;
 use crate::{components::{createworkspace, modal, servers}};
 
 #[component]
-pub fn home(user_id: UserId, selected: Option<Url>) -> Element {    
-    let local_config = use_context::<Resource<LocalConfig>>()().unwrap();
+pub fn home(
+    local_config_resource: Resource<LocalConfig>,
+    user_id: UserId,
+    selected: Option<Url>
+) -> Element {    
+    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };   
+
     let mut show_create_workspace = use_signal(|| false);
     let has_selection = selected.is_some();
 
-    let local_config_open_workspace = local_config.clone();
-    let selected_open_workspace = selected.clone();
+    let open_workspace_selected = selected.clone();
+    let open_workspace_local_config = local_config.clone();
     let open_workspace = move |e: Event<FormData>| {
         e.stop_propagation();
+        let mut local_config = open_workspace_local_config.clone();
 
-        let Some(selected) = selected_open_workspace.clone() else { return; };
+        let Some(selected) = open_workspace_selected.clone() else { return; };
 
         let Some(files) = e.files() else { return; };
         let files = files.files();
         let Some(workspace_dir) = files.get(0) else { return; };
         let workspace_dir = PathBuf::from(workspace_dir);
 
-        let mut local_config = local_config_open_workspace.clone();
 
         spawn(async move {
             let Ok(_) = open_workspace_db(&workspace_dir).await else { return; };
@@ -52,7 +57,7 @@ pub fn home(user_id: UserId, selected: Option<Url>) -> Element {
 
     rsx! {
         div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
-            servers::servers { user_id },
+            servers::servers { local_config_resource, user_id },
             if has_selection {
                 label { r#for: "open-workspace", class: "btn btn-neutral", "Open Workspace",
                     input { r#type: "file", onchange: open_workspace, directory: true, id: "open-workspace", hidden: true }
@@ -66,6 +71,7 @@ pub fn home(user_id: UserId, selected: Option<Url>) -> Element {
                 show_modal: show_create_workspace,
                 header: rsx ! { "Create Workspace" },
                 body: rsx! { createworkspace::create_workspace {
+                    local_config_resource,
                     selected,
                     user_id,
                 } }

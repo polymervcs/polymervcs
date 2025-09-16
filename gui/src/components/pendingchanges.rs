@@ -16,10 +16,11 @@ struct PendingFilesResult {
 
 #[component]
 pub fn pending_changes(
+    local_config_resource: Resource<LocalConfig>,
     workspace_resource: Resource<Option<Workspace>>,
-     workspace_dir: PathBuf
-) -> Element {        
-    let Some(local_config) = use_context::<Resource<LocalConfig>>()() else {return rsx! { } };
+    workspace_dir: PathBuf,
+) -> Element {
+    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };   
     
     let pending_changes_resource_workspace_dir = workspace_dir.clone();
     let pending_changes_resource = use_resource(move || {        

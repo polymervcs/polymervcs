@@ -26,7 +26,6 @@ fn app() -> Element {
     spawn(async move {
         let _ = watch_local_config(local_config_resource).await;
     });
-    use_context_provider(|| local_config_resource);
 
     let workspace_resource= use_resource(move || async move {
         tracing::debug!("workspace_resource running");
@@ -50,21 +49,25 @@ fn app() -> Element {
         match local_config.sign_in_state {
             Some(sign_in_state) => match sign_in_state {
                 SignInState::SignedIn(user_id, selected) => {
-                    views::home::home(views::home::homeProps { 
+                    rsx! { views::home::home { 
+                        local_config_resource,
                         user_id: user_id.clone(),
                         selected: selected.clone()
-                    })
+                    }}
                 },
                 SignInState::ActiveWorkspace(user_id, url, dir) => {
-                    views::workspace::workspace(views::workspace::workspaceProps {
+                    rsx! { views::workspace::workspace {
+                        local_config_resource,
                         workspace_resource,
                         user_id,
                         url,
                         dir,
-                    })
+                    }}
                 },
             },
-            None => views::signin::signin(),
+            None => rsx! { views::signin::signin {
+                local_config_resource
+            }},
         }
     }
 }

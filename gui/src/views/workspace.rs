@@ -13,12 +13,12 @@ use crate::components::{branches, commits, pendingchanges};
 
 #[component]
 pub fn workspace(
+    local_config_resource: Resource<LocalConfig>,
     workspace_resource: Resource<Option<Workspace>>,
     user_id: UserId,
     url: Url,
     dir: PathBuf
 ) -> Element {
-    let mut local_config_resource = use_context::<Resource<LocalConfig>>();
     let Some(mut local_config) = local_config_resource() else {return rsx! { } };
 
     let workspace_dir = dir.clone();
@@ -75,12 +75,20 @@ pub fn workspace(
 
             input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Pending Changes", checked: true },
             div { class: "tab-content p-1",
-                pendingchanges::pending_changes { workspace_resource, workspace_dir }
+                pendingchanges::pending_changes {
+                    local_config_resource,
+                    workspace_resource,
+                    workspace_dir: workspace_dir.clone(),
+                }
             },
 
             input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branches" },
             div { class: "tab-content", 
-                branches::branches {  }
+                branches::branches { 
+                    local_config_resource,
+                    workspace_resource,
+                    workspace_dir: workspace_dir.clone(),
+                }
             },
 
             input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Commits" },
