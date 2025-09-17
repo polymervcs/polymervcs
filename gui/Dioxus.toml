@@ -1,5 +1,5 @@
 [application]
-name = "gui2"
+name = "gui"
 default_platform = "desktop"
 
 [application.plugins]
@@ -9,7 +9,7 @@ required = []
 [web.app]
 
 # HTML title tag content
-title = "gui2"
+title = "gui"
 
 [web.watcher]
 

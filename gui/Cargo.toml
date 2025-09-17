@@ -1,5 +1,5 @@
 [package]
-name = "gui2"
+name = "gui"
 version = "0.1.0"
 authors = ["Andrew Macdonald <andrew.dot.macdonald@gmail.com>"]
 edition = "2021"
