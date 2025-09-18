@@ -16,7 +16,7 @@ pub fn signin(
         .suspend()?
         .cloned();
 
-    let mut sign_in_state = use_signal(|| ComponentState::None);
+    let mut component_state = use_signal(|| ComponentState::None);
 
     let submit = move |e: Event<FormData>| {
         let mut local_config = local_config.clone();   
@@ -27,13 +27,13 @@ pub fn signin(
             let email = values.get("email").unwrap().as_value();
             let password = values.get("password").unwrap().as_value();
 
-            sign_in_state.set(ComponentState::SigningIn);
+            component_state.set(ComponentState::SigningIn);
             tracing::debug!("Signing In");
             let sign_in_result = common::client::signin::signin(&email, &password).await;
             tracing::debug!("Signing In: Result");
-            sign_in_state.set(ComponentState::Result(sign_in_result));
+            component_state.set(ComponentState::Result(sign_in_result));
 
-            let ComponentState::Result(Ok(session)) = &*sign_in_state.read() else { return; };
+            let ComponentState::Result(Ok(session)) = &*component_state.read() else { return; };
             let session = session.clone();
 
             // TODO: Cleanup
@@ -49,7 +49,7 @@ pub fn signin(
         }
     };
 
-    let sign_in_state = &*sign_in_state.read();
+    let sign_in_state = &*component_state.read();
 
     rsx! {
         div { class: "flex h-screen w-screen",

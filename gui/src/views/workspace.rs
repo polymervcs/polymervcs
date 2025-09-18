@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path, PVCS_ROOT_DIR};
-use dioxus::{logger::tracing, prelude::*};
+use common::{db::user::UserId, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path, PVCS_ROOT_DIR};
+use dioxus::{html::g::local, logger::tracing, prelude::*};
 
-use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Result, Watcher};
+use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
 use tokio::sync::mpsc::channel;
 use url::Url;
@@ -14,12 +14,27 @@ use crate::components::{branches, commits, pendingchanges};
 #[component]
 pub fn workspace(
     local_config_resource: Resource<LocalConfig>,
-    workspace_resource: Resource<Option<Workspace>>,
     user_id: UserId,
     url: Url,
     dir: PathBuf
 ) -> Element {
-    let Some(mut local_config) = local_config_resource() else {return rsx! { } };
+    let local_config = local_config_resource
+        .suspend()?
+        .cloned();
+
+    let workspace_resource_local_config = local_config.clone();
+    let workspace_resource= use_resource(move || {
+        let local_config = workspace_resource_local_config.clone();
+        async move {
+            tracing::debug!("workspace_resource running");
+            let Some(SignInState::ActiveWorkspace(_, _, workspace_dir)) = local_config.sign_in_state else { return None; };
+
+            let Ok(workspace_db) = open_workspace_db(&workspace_dir).await else { return None; };
+
+            tracing::debug!("workspace_resource finished with some workspace");
+            Some(get_workspace(&workspace_db).unwrap()) 
+        }
+    });
 
     let workspace_dir = dir.clone();
     spawn(async move {       
@@ -27,7 +42,7 @@ pub fn workspace(
 
         let workspace_dir_watcher = dir.clone();
         let mut watcher = RecommendedWatcher::new(
-            move |ev: Result<notify::Event>| {
+            move |ev: notify::Result<notify::Event>| {
                 
                 let tx = tx.clone();
                 let Ok(ev) = ev else { return; };
@@ -62,9 +77,9 @@ pub fn workspace(
     let on_click_home_url = url.clone();
     let on_click_home = move |e: Event<MouseData>| {
         e.prevent_default();
+        let Some(mut local_config) = local_config_resource() else {return; };
         local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(on_click_home_url.clone())));
         let _ = local_config.write(&LocalConfig::path());
-        local_config_resource.restart();
     };
 
     rsx! {
