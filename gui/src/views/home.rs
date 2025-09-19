@@ -11,6 +11,7 @@ enum ComponentState {
     None,
     Opening,
     Creating(Url),
+    #[allow(dead_code)]
     Result(Option<PVCSError>),
 }
 

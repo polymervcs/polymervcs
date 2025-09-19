@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use common::{workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selection, workspace::Workspace}, workspace_relative_path};
+use common::{workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selection}, workspace_relative_path};
 use dioxus::prelude::*;
 
 #[component]
 pub fn pending_item(
-    workspace_resource: Resource<Option<Workspace>>,
+    workspace_reload: Callback,
     workspace_dir: PathBuf,
     pending_item: PendingFile
 ) -> Element {   
@@ -18,7 +18,7 @@ pub fn pending_item(
         let on_select_pending_item = on_select_pending_item.clone();
         spawn(async move {
             let _ = update_pending_file_selection(&workspace_dir, !on_select_pending_item.selected, on_select_pending_item.path).await;
-            workspace_resource.restart();
+            workspace_reload.call(());
         });
     };
     

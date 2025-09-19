@@ -18,21 +18,28 @@ pub fn workspace(
     url: Url,
     dir: PathBuf
 ) -> Element {
-    let workspace_resource_local_config = local_config.clone();   
     
-    let mut workspace_resource= use_resource(move || {
-        let local_config = workspace_resource_local_config.clone();
-        async move {
-            tracing::debug!("workspace_resource running");
-            let Some(SignInState::ActiveWorkspace(_, _, workspace_dir)) = local_config.sign_in_state else { return None; };
-
-            let Ok(workspace_db) = open_workspace_db(&workspace_dir).await else { return None; };
-
-            tracing::debug!("workspace_resource finished with some workspace");
-            Some(get_workspace(&workspace_db).unwrap()) 
+    let workspace_resource_dir = dir.clone();
+    let mut workspace_resource: Resource<Result<Workspace, PVCSError>>= use_resource(move || {
+        let workspace_dir = workspace_resource_dir.clone();
+        async move {            
+            let workspace_db = open_workspace_db(&workspace_dir).await?;
+            Ok(get_workspace(&workspace_db)?)
         }
     });
-    workspace_resource.suspend()?;
+
+    let workspace_reload = move || {
+        workspace_resource.restart();
+    };
+
+    let workspace = match workspace_resource.suspend()?.read().as_ref() {
+        Ok(workspace) => workspace.clone(),
+        Err(err) => return rsx! {
+            div {  
+                { format!("Workspace Error : {:?}", err) }
+            }
+        },
+    };
 
     let workspace_dir = dir.clone();
 
@@ -102,7 +109,8 @@ pub fn workspace(
                 div { class: "tab-content p-1",
                     pendingchanges::pending_changes {
                         local_config: local_config.clone(),
-                        workspace_resource,
+                        pending_comment: workspace.pending_comment.clone(),
+                        workspace_reload,
                         workspace_dir: workspace_dir.clone(),
                     }
                 },
@@ -111,7 +119,7 @@ pub fn workspace(
                 div { class: "tab-content", 
                     branches::branches { 
                         local_config: local_config.clone(),
-                        workspace_resource,
+                        _workspace: workspace.clone(),
                         workspace_dir: workspace_dir.clone(),
                     }
                 },

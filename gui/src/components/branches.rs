@@ -6,12 +6,11 @@ use dioxus::{logger::tracing, prelude::*};
 #[component]
 pub fn branches(
     local_config: LocalConfig,
-    workspace_resource: Resource<Option<Workspace>>,
+    _workspace: Workspace,
     workspace_dir: PathBuf,
 ) -> Element {   
     let branches_resource_workspace_dir = workspace_dir.clone();
-    let branches_resource = use_resource(move || {        
-        let _ = workspace_resource();
+    let branches_resource = use_resource(move || {
         let workspace_dir = branches_resource_workspace_dir.clone();
         let local_config = local_config.clone();
         async move { 
