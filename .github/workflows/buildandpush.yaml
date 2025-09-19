@@ -35,7 +35,7 @@ jobs:
 
       - name: Build and Push Container
         run: |-
-          docker build -t "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" --build-context root=./ .\docker\server\
+          docker build -t "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" --build-context root=./ ./docker/server/
           docker tag "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:latest"
           docker push "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
           docker push "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:latest"
