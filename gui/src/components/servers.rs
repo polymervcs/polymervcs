@@ -1,5 +1,5 @@
-use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
-use dioxus::prelude::*;
+use common::{client::heartbeat::heartbeat, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
+use dioxus::{logger::tracing, prelude::*};
 use url::Url;
 
 use crate::components::modal;
@@ -7,7 +7,8 @@ use crate::components::modal;
 #[derive(Debug)]
 enum ComponentState {
     None,
-    Adding,
+    AddServer,
+    AddingServer,
     Result(Result<(), PVCSError>),
 }
 
@@ -38,7 +39,7 @@ pub fn servers(
         let _ = local_config.write(&LocalConfig::path());
     };
 
-    let on_added_server_url = move |e: Event<FormData>| {
+    let oninput_added_server_url = move |e: Event<FormData>| {
         e.prevent_default();
         added_server_url.set(e.value())
     };
@@ -46,24 +47,30 @@ pub fn servers(
     let local_config_onclick_add = local_config.clone();
     let onclick_add = move |e: Event<MouseData>| {
         e.prevent_default();
+        component_state.set(ComponentState::AddingServer);
         let mut local_config = local_config_onclick_add.clone();
-        let str = added_server_url.read();
-        
-        let server_url = match Url::parse(&str) {
-            Ok(server_url) => server_url,
-            Err(err) => {
+        async move {
+            let server_url = match Url::parse(&*added_server_url.read()) {
+                Ok(server_url) => server_url,
+                Err(err) => {
+                    component_state.set(ComponentState::Result(Err(err.into())));
+                    return;
+                }
+            };
+
+            if let Err(err) = heartbeat(&server_url).await {
                 component_state.set(ComponentState::Result(Err(err.into())));
                 return;
             }
-        };
-                
-        let mut servers = local_config.servers.remove(&user_id).unwrap_or_default();
-        servers.insert(server_url.clone());
-        local_config.servers.insert(user_id, servers.clone());
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(server_url)));
-        let _ = local_config.write(&LocalConfig::path());
+                    
+            let mut servers = local_config.servers.remove(&user_id).unwrap_or_default();
+            servers.insert(server_url.clone());
+            local_config.servers.insert(user_id, servers.clone());
+            local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(server_url)));
+            let _ = local_config.write(&LocalConfig::path());
 
-        component_state.set(ComponentState::Result(Ok(())));
+            component_state.set(ComponentState::Result(Ok(())));
+        }        
     };
 
     let local_config_onclick_remove = local_config.clone();
@@ -72,12 +79,19 @@ pub fn servers(
         let mut local_config = local_config_onclick_remove.clone();
         let Some(SignInState::SignedIn(_, Some(selected_server))) = local_config.sign_in_state else { return; };
         
-        let mut servers = local_config.servers.remove(&user_id).unwrap_or_default();
+        let Some(servers) = local_config.servers.get_mut(&user_id) else { return; };
         servers.remove(&selected_server);
-        local_config.servers.insert(user_id, servers.clone());
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(selected_server)));
+        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, None));
         let _ = local_config.write(&LocalConfig::path());
-    };   
+    };
+
+    let show_modal = match &*component_state.read() {
+        ComponentState::None => false,
+        ComponentState::AddServer => true,
+        ComponentState::AddingServer => true,
+        ComponentState::Result(Ok(_)) => false,
+        ComponentState::Result(Err(_)) => true,
+    };
 
     rsx! {
         div { class: "flex w-full gap-1",
@@ -86,18 +100,32 @@ pub fn servers(
                     option { "selected": is_server_selected(server, &selected), "{server}" }  
                 }
             },
-            button { onclick: move |_| { component_state.set(ComponentState::Adding); }, class: "btn", "+" },
+            button { onclick: move |_| { component_state.set(ComponentState::AddServer); }, class: "btn", "+" },
             button { onclick: onclick_remove, class: "btn", "-" },
 
-            if let ComponentState::Adding = &*component_state.read() {
+            if show_modal {
                 modal::modal {
                     onclose: move || { component_state.set(ComponentState::None); },
                     header: rsx! {
                         h3 { "Add Server" }
                     },
                     body: rsx! {
-                        input { oninput: on_added_server_url, class: "input grow", placeholder: "Server URL", value: "{added_server_url}" }
-                        button { r#type: "submit", onclick: onclick_add, class: "btn", "Add" }
+                        div { class: "overflow-visible relative flex flex-col w-full m-auto px-16 gap-4 place-content-center",
+                            input { oninput: oninput_added_server_url, class: "input grow w-full", placeholder: "Server URL", value: "{added_server_url}" }
+                            button { r#type: "submit", onclick: onclick_add, class: "btn w-full", "Add" },
+                            if let ComponentState::AddingServer = &*component_state.read() {
+                                div {
+                                    class: "overflow-visible absolute flex overflow-x-auto items-center justify-center left-16 right-16 -bottom-12",
+                                    span { class: "loading loading-xl loading-spinner text-primary" },
+                                },                    
+                            }
+                            if let ComponentState::Result(Err(_)) = &*component_state.read() {
+                                div {
+                                    class: "overflow-visible absolute alert alert-error left-16 right-16 -bottom-16", role: "alert",
+                                    span { "PVCS Server could not be reached. Please check the server URL." },
+                                },                    
+                            }
+                        }
                     }
                 },
             }

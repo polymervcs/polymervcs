@@ -13,7 +13,7 @@ pub fn modal(onclose: Callback, header: Element, body: Element) -> Element {
     rsx! {
         input { oninput: move |_| { onclose(()) }, class: "modal-toggle", id: id.clone(), r#type: "checkbox", checked: true }
         div { class: "modal", role: "dialog",
-            div { class: "modal-box w-11/12 max-w-full",
+            div { class: "modal-box w-11/12 max-w-full overflow-visible",
                 div { class: "flex w-full items-center justify-between",
                     { header }
                     label { class: "btn btn-sm btn-circle btn-neutral", r#for: id, "x" }

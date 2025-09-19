@@ -1,7 +1,7 @@
-use std::{path::PathBuf, str::FromStr};
+use std::path::PathBuf;
 use url::Url;
 
-use common::{db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, pvcserror::PVCSError};
+use common::{client::signout::signout, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, pvcserror::PVCSError};
 use dioxus::{logger::tracing, prelude::*};
 
 use crate::{components::{createworkspace, modal, servers}};
@@ -67,7 +67,7 @@ pub fn home(
         e.stop_propagation();
         let mut local_config = onclick_sign_out_local_config.clone();
         async move { 
-            let _ = common::client::signout::signout(&mut local_config).await;
+            let _ = signout(&mut local_config).await;
         }
     };
 

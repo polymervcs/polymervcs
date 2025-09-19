@@ -3,6 +3,7 @@ pub mod commit;
 pub mod createworkspace;
 pub mod findbranches;
 pub mod findcommits;
+pub mod heartbeat;
 pub mod lastupdated;
 pub mod merge;
 pub mod mergeresolve;
