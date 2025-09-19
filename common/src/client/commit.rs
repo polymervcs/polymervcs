@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 
 use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
 
-pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {    
+pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {    
     let config = LocalConfig::read(&LocalConfig::path())?;
     let Some(user_id) = config.get_active_user_id() else {
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
@@ -153,7 +153,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
     download_db(&url, &token, workspace_dir).await?;
 
-    Ok(())
+    Ok(commit_id)
 }
 
 fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, new_blobs: &mut HashSet<Blob>) -> FileEntry {

@@ -102,9 +102,7 @@ pub fn servers(
             if show_modal {
                 modal::modal {
                     onclose: move || { component_state.set(ComponentState::None); },
-                    header: rsx! {
-                        h3 { "Add Server" }
-                    },
+                    header: rsx! { "Add Server" },
                     body: rsx! {
                         div { class: "overflow-visible relative flex flex-col w-full m-auto px-16 gap-4 place-content-center",
                             input { oninput: oninput_added_server_url, class: "input grow w-full", placeholder: "Server URL", value: "{added_server_url}" }

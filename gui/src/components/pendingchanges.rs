@@ -1,15 +1,16 @@
 use std::path::PathBuf;
 
-use common::{client::commit::commit, db::commit::Commit, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_comment}, undo::undo}, workspace::Workspace}};
+use common::{client::commit::commit, db::commit::{Commit, CommitId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_comment}, undo::undo}, workspace::Workspace}};
 use dioxus::{logger::tracing, prelude::*};
+use rand::{distr::Alphanumeric, Rng};
 
-use crate::components::pendingitemgroup::pending_item_group;
+use crate::components::{modal, pendingitemgroup::pending_item_group};
 
 #[derive(Debug)]
 enum ComponentState {
     None,
     Committing,
-    Committed(Result<Commit, PVCSError>),
+    Committed(Result<CommitId, PVCSError>),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -27,7 +28,9 @@ pub fn pending_changes(
     pending_comment: String,
     workspace_reload: Callback,
     workspace_dir: PathBuf,
-) -> Element {   
+) -> Element {
+    let mut component_state = use_signal(|| ComponentState::None);
+
     let pending_changes_resource_workspace_dir = workspace_dir.clone();
     let pending_changes = use_resource(move || {        
         let workspace_dir = pending_changes_resource_workspace_dir.clone();
@@ -65,13 +68,21 @@ pub fn pending_changes(
     let onclick_commit_local_config = local_config.clone();
     let onclick_commit_pending_comment = pending_comment.clone();  
     let onclick_commit = move |e: Event<MouseData>| {
+        e.prevent_default();
+        
         let local_config = onclick_commit_local_config.clone();
         let workspace_dir = onclick_commit_workspace_dir.clone();
         let pending_comment = onclick_commit_pending_comment.clone();
-        e.prevent_default();
         async move {
-            let _ = commit(&local_config, pending_comment, &workspace_dir).await;
-            workspace_reload.call(());
+            match commit(&local_config, pending_comment, &workspace_dir).await {
+                Ok(commit_id) => {
+                    component_state.set(ComponentState::Committed(Ok(commit_id)));
+                    workspace_reload.call(());
+                },
+                Err(err) => {
+                    component_state.set(ComponentState::Committed(Err(err)));
+                },
+            }
         }
     };
     
@@ -96,6 +107,16 @@ pub fn pending_changes(
     };
 
     rsx! {
+        match &*component_state.read() {
+            ComponentState::Committing => rsx! { committing_modal { } },
+            ComponentState::Committed(Err(err)) => rsx! { 
+                commit_error_modal {
+                    errStr: format!("{:?}", err),
+                    onclose: move || { component_state.set(ComponentState::None); }
+                } 
+            },
+            _ => rsx! { }
+        }
         div { class: "grid grid-cols-12 w-full max-w-full gap-1",
             button { onclick: onclick_refresh, class: "btn col-span-2", "Refresh" },
             button { onclick: onclick_commit, class: "btn col-span-2", "Commit" },
@@ -133,6 +154,53 @@ pub fn pending_changes(
             badge_class: "badge-secondary".to_string(),
             badge_letter: "R".to_string(),
             pending_files: pending_changes.renamed_files,
+        }
+    }
+}
+
+
+#[component]
+fn committing_modal() -> Element {
+    let id: String = rand::rng().sample_iter(Alphanumeric)
+        .take(7)
+        .map(char::from)
+        .collect();
+    
+    rsx! {
+        input { class: "modal-toggle", id: id.clone(), r#type: "checkbox", checked: true }
+        div { class: "modal", role: "dialog",
+            div { class: "modal-box w-11/12 max-w-full overflow-visible",
+                div { class: "flex flex-row f-full m-auto gap-2",
+                    "Committing",
+                    span { class: "loading loading-xs loading-spinner text-primary" },
+                },
+            }
+        }
+    }
+}
+
+#[component]
+fn commit_error_modal(errStr: String, onclose: Callback) -> Element {
+    let id: String = rand::rng().sample_iter(Alphanumeric)
+        .take(7)
+        .map(char::from)
+        .collect();
+    
+    rsx! {
+        input { oninput: move |_| { onclose(()) }, class: "modal-toggle", id: id.clone(), r#type: "checkbox", checked: true }
+        div { class: "modal", role: "dialog",
+            div { class: "modal-box w-11/12 max-w-full overflow-visible",
+                div { class: "flex flex-row w-full",
+                    div { class: "grow text-2xl", 
+                        "Commit Error"
+                    },
+                    label { class: "btn btn-sm btn-circle btn-neutral", r#for: id.clone(), "x" }
+                }          
+                hr { class: "h-px my-6 border-0 bg-error" }      
+                div { class: "text-sm",
+                    { errStr }
+                }
+            }
         }
     }
 }

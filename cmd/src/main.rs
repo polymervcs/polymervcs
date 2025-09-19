@@ -27,6 +27,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Commit { message } => {
             commit(&local_config, message.clone(), &current_dir).await
+                .and_then(|_| Ok(()))
         },
         Command::CreateWorkspace { repository_url: repo_url, name, email, password } => {
             let session = signin(email, password).await?;
