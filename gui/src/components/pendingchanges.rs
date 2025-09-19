@@ -16,14 +16,12 @@ struct PendingFilesResult {
 
 #[component]
 pub fn pending_changes(
-    local_config_resource: Resource<LocalConfig>,
+    local_config: LocalConfig,
     workspace_resource: Resource<Option<Workspace>>,
     workspace_dir: PathBuf,
-) -> Element {
-    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };   
-    
+) -> Element {   
     let pending_changes_resource_workspace_dir = workspace_dir.clone();
-    let pending_changes_resource = use_resource(move || {        
+    let pending_changes = use_resource(move || {        
         let _ = workspace_resource();
         let workspace_dir = pending_changes_resource_workspace_dir.clone();
         async move { 
@@ -49,54 +47,52 @@ pub fn pending_changes(
             
             result
         }
-    });
+    }).suspend()?.cloned();
 
-    let Some(pending_changes) = pending_changes_resource.cloned() else { return rsx !{ }; };
-
-    let on_refresh = move |e: Event<MouseData>| {
+    let onclick_refresh = move |e: Event<MouseData>| {
         e.prevent_default();
         workspace_resource.restart();
     };
 
-    let workspace_dir_on_commit = workspace_dir.clone();
-    let on_commit = move |e: Event<MouseData>| {
+    let onclick_commit_workspace_dir = workspace_dir.clone();
+    let onclick_commit = move |e: Event<MouseData>| {
         let Some(Some(workspace)) = workspace_resource() else { return; };
         let local_config = local_config.clone();
-        let workspace_dir_on_commit = workspace_dir_on_commit.clone();
+        let workspace_dir = onclick_commit_workspace_dir.clone();
         e.prevent_default();
         spawn(async move {
-            let _ = commit(&local_config, workspace.pending_comment, &workspace_dir_on_commit).await;
+            let _ = commit(&local_config, workspace.pending_comment, &workspace_dir).await;
             workspace_resource.restart();
         });
     };
     
-    let workspace_dir_on_undo = workspace_dir.clone();
-    let on_undo = move |e: Event<MouseData>| {
+    let onclick_undo_workspace = workspace_dir.clone();
+    let onclick_undo = move |e: Event<MouseData>| {
         e.prevent_default();
-        let workspace_dir_on_undo = workspace_dir_on_undo.clone();
+        let workspace_dir = onclick_undo_workspace.clone();
         spawn(async move {
-            let _ = undo(workspace_dir_on_undo).await;
+            let _ = undo(workspace_dir).await;
             workspace_resource.restart();
         });
     };
     
-    let workspace_dir_pending_comment = workspace_dir.clone();
-    let on_input_pending_comment = move |e: Event<FormData>| {
+    let oninput_pending_comment_workspace_dir = workspace_dir.clone();
+    let oninput_pending_comment = move |e: Event<FormData>| {
         e.prevent_default();
-        let workspace_dir_pending_comment = workspace_dir_pending_comment.clone();
+        let workspace_dir = oninput_pending_comment_workspace_dir.clone();
         spawn(async move {
-            let _ = update_pending_comment(&workspace_dir_pending_comment, e.value()).await;
+            let _ = update_pending_comment(&workspace_dir, e.value()).await;
             workspace_resource.restart();
         });
     };
 
     rsx! {
         div { class: "grid grid-cols-12 w-full max-w-full gap-1",
-            button { onclick: on_refresh, class: "btn col-span-2", "Refresh" },
-            button { onclick: on_commit, class: "btn col-span-2", "Commit" },
-            button { onclick: on_undo, class: "btn col-span-2 col-start-11", "Undo" },
+            button { onclick: onclick_refresh, class: "btn col-span-2", "Refresh" },
+            button { onclick: onclick_commit, class: "btn col-span-2", "Commit" },
+            button { onclick: onclick_undo, class: "btn col-span-2 col-start-11", "Undo" },
         },
-        textarea { oninput: on_input_pending_comment, class: "textarea textarea-info w-full", placeholder: "Comment" },
+        textarea { oninput: oninput_pending_comment, class: "textarea textarea-info w-full", placeholder: "Comment" },
         pending_item_group {
             workspace_resource,
             workspace_dir: workspace_dir.clone(),

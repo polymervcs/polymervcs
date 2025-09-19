@@ -13,17 +13,14 @@ use crate::components::{branches, commits, pendingchanges};
 
 #[component]
 pub fn workspace(
-    local_config_resource: Resource<LocalConfig>,
+    local_config: LocalConfig,
     user_id: UserId,
     url: Url,
     dir: PathBuf
 ) -> Element {
-    let local_config = local_config_resource
-        .suspend()?
-        .cloned();
-
-    let workspace_resource_local_config = local_config.clone();
-    let workspace_resource= use_resource(move || {
+    let workspace_resource_local_config = local_config.clone();   
+    
+    let mut workspace_resource= use_resource(move || {
         let local_config = workspace_resource_local_config.clone();
         async move {
             tracing::debug!("workspace_resource running");
@@ -35,8 +32,10 @@ pub fn workspace(
             Some(get_workspace(&workspace_db).unwrap()) 
         }
     });
+    workspace_resource.suspend()?;
 
     let workspace_dir = dir.clone();
+
     spawn(async move {       
         let (tx, mut rx) = channel(16);
 
@@ -67,60 +66,71 @@ pub fn workspace(
         
         let mut in_progress_rename = None;
         while let Some(ev) = rx.recv().await {
-            for file_path in ev.paths {
-                handle_file(&dir, file_path, ev.kind, &mut in_progress_rename, workspace_resource).await;
+            for file_path in &ev.paths {
+                handle_file(&dir, file_path, &ev.kind, &mut in_progress_rename).await;
             }
-        }
-        
+            if ev.paths.len() > 0 {
+                workspace_resource.restart();
+            }
+        }        
     });
 
-    let on_click_home_url = url.clone();
-    let on_click_home = move |e: Event<MouseData>| {
+    let onclick_home_url = url.clone();
+    let onclick_local_config = local_config.clone();
+    let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
-        let Some(mut local_config) = local_config_resource() else {return; };
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(on_click_home_url.clone())));
+        let mut local_config = onclick_local_config.clone();
+        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(onclick_home_url.clone())));
         let _ = local_config.write(&LocalConfig::path());
     };
 
     rsx! {
-        div { class: "tabs tabs-border",
-            input { r#type: "radio", onclick: on_click_home, name: "workspace", class: "tab", aria_label: "Home" },
-            // input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Home" },
-            div { class: "tab-content p-1", },
-
-            input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Pending Changes", checked: true },
-            div { class: "tab-content p-1",
-                pendingchanges::pending_changes {
-                    local_config_resource,
-                    workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
-                }
+        SuspenseBoundary {  
+            fallback: |_| rsx! {
+                div { class: "flex h-screen w-screen",
+                    div { class: "flex flex-row f-full m-auto gap-2",
+                        "Loading Workspace",
+                        span { class: "loading loading-xs loading-spinner text-primary" },
+                    },
+                },
             },
+            div { class: "tabs tabs-border",
+                input { r#type: "radio", onclick: onclick_home, name: "workspace", class: "tab", aria_label: "Home" },
+                div { class: "tab-content p-1", },
 
-            input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branches" },
-            div { class: "tab-content", 
-                branches::branches { 
-                    local_config_resource,
-                    workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
-                }
-            },
+                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Pending Changes", checked: true },
+                div { class: "tab-content p-1",
+                    pendingchanges::pending_changes {
+                        local_config: local_config.clone(),
+                        workspace_resource,
+                        workspace_dir: workspace_dir.clone(),
+                    }
+                },
 
-            input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Commits" },
-            div { class: "tab-content", 
-                commits::commits {  }
-            },
+                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branches" },
+                div { class: "tab-content", 
+                    branches::branches { 
+                        local_config: local_config.clone(),
+                        workspace_resource,
+                        workspace_dir: workspace_dir.clone(),
+                    }
+                },
+
+                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Commits" },
+                div { class: "tab-content", 
+                    commits::commits {  }
+                },
+            }
         }
-    }
+    } 
 }
 
 #[inline(always)]
 async fn handle_file(
     workspace_dir: &PathBuf,
-    file_path: PathBuf,
-    kind: EventKind,
+    file_path: &PathBuf,
+    kind: &EventKind,
     mut in_progress_rename: &mut Option<String>,
-    mut workspace_resource: Resource<Option<Workspace>>,
 ) {
     let relative_path = String::from(file_path.to_slash_lossy());
     match kind {
@@ -128,14 +138,12 @@ async fn handle_file(
         EventKind::Access(_) => { },
         EventKind::Create(_) => {
             let _ = add_file(workspace_dir, &file_path, relative_path).await;
-            workspace_resource.restart();
         },
         EventKind::Modify(modify_kind) => {
             tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
             match modify_kind {
                 ModifyKind::Any => {
                     let _ = change_file(&workspace_dir, &file_path).await;
-                    workspace_resource.restart();
                 },
                 ModifyKind::Name(rename_mode) => match rename_mode {
                     RenameMode::From => {
@@ -152,7 +160,6 @@ async fn handle_file(
                         {
                             in_progress_rename = &mut None;
                         }
-                        workspace_resource.restart();
                     },
                     _ => (),
                 },
@@ -161,7 +168,6 @@ async fn handle_file(
         },
         EventKind::Remove(_) => {
             let _ = delete_file(&workspace_dir, &file_path).await;
-            workspace_resource.restart();
         },
         EventKind::Other => { },
     };

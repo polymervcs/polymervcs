@@ -26,34 +26,44 @@ fn app() -> Element {
         let _ = watch_local_config(local_config_resource).await;
     });
     
-    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };    
-
+    let local_config = local_config_resource.suspend()?.cloned();    
+    let match_local_config = local_config.clone();
     rsx! {
         document::Stylesheet {
             href: TAILWIND_CSS
         }
 
-        match local_config.sign_in_state {
-            Some(sign_in_state) => match sign_in_state {
-                SignInState::SignedIn(user_id, selected) => {
-                    rsx! { views::home::home { 
-                        local_config_resource,
-                        user_id,
-                        selected,
-                    }}
-                },
-                SignInState::ActiveWorkspace(user_id, url, dir) => {
-                    rsx! { views::workspace::workspace {
-                        local_config_resource,
-                        user_id,
-                        url,
-                        dir,
-                    }}
+        SuspenseBoundary {  
+            fallback: |_| rsx! {
+                div { class: "flex h-screen w-screen",
+                    div { class: "flex flex-row f-full m-auto gap-2",
+                        "Loading...",
+                        span { class: "loading loading-xs loading-spinner text-primary" },
+                    },
                 },
             },
-            None => rsx! { views::signin::signin {
-                local_config_resource
-            }},
+            match match_local_config.sign_in_state {
+                Some(sign_in_state) => match sign_in_state {
+                    SignInState::SignedIn(user_id, selected) => {
+                        rsx! { views::home::home { 
+                            local_config: local_config.clone(),
+                            user_id,
+                            selected,
+                        }}
+                    },
+                    SignInState::ActiveWorkspace(user_id, url, dir) => {
+                        rsx! { views::workspace::workspace {
+                            local_config: local_config.clone(),
+                            user_id,
+                            url,
+                            dir,
+                        }}
+                    },
+                },
+                None => rsx! { views::signin::signin {
+                    local_config_resource
+                }},
+            }
         }
     }
 }

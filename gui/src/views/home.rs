@@ -11,19 +11,15 @@ enum ComponentState {
     None,
     Opening,
     Creating(Url),
-    Result(Result<(), PVCSError>),
+    Result(Option<PVCSError>),
 }
 
 #[component]
 pub fn home(
-    local_config_resource: Resource<LocalConfig>,
+    local_config: LocalConfig,
     user_id: UserId,
     selected: Option<Url>
 ) -> Element {
-    let local_config = local_config_resource
-        .suspend()?
-        .cloned();
-    
     let mut component_state = use_signal(|| ComponentState::None);
 
     let open_workspace_selected = selected.clone();
@@ -41,7 +37,7 @@ pub fn home(
 
         spawn(async move {
             if let Err(err) = open_workspace_db(&workspace_dir).await { 
-                component_state.set(ComponentState::Result(Err(err)));
+                component_state.set(ComponentState::Result(Some(err)));
                 return;
             };
 
@@ -51,7 +47,7 @@ pub fn home(
             );
             let _ = local_config.write(&LocalConfig::path());
 
-            component_state.set(ComponentState::Result(Ok(())));
+            component_state.set(ComponentState::Result(None));
         });        
     };
     let onclick_create_workspace_selected = selected.clone();
@@ -71,8 +67,9 @@ pub fn home(
         }
     };
 
+    let on_create_workspace_local_config = local_config.clone();
     let on_create_workspace = move |(selected, dir, name)| {
-        let mut local_config = local_config.clone();
+        let mut local_config = on_create_workspace_local_config.clone();
         
         async move {
             use common::client::createworkspace::create_workspace;
@@ -82,13 +79,13 @@ pub fn home(
             let token = match local_config.get_active_session_access_token() {
                 Ok(token) => token,
                 Err(err) => {
-                    component_state.set(ComponentState::Result(Err(err)));
+                    component_state.set(ComponentState::Result(Some(err)));
                     return;
                 },
             };
 
             if let Err(err) = create_workspace(&token, &selected, &user_id, &name, &dir,).await {   
-                component_state.set(ComponentState::Result(Err(err)));
+                component_state.set(ComponentState::Result(Some(err)));
                 return;
             };
 
@@ -97,13 +94,13 @@ pub fn home(
             local_config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, selected, dir));
             let _ = local_config.write(&LocalConfig::path());
 
-            component_state.set(ComponentState::Result(Ok(())));
+            component_state.set(ComponentState::Result(None));
         }
     };
 
     rsx! {
         div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
-            servers::servers { local_config_resource, user_id },
+            servers::servers { local_config: local_config.clone(), user_id },
             if selected.is_some() {
                 label { r#for: "open-workspace", class: "btn btn-neutral", "Open Workspace",
                     input { r#type: "file", onchange: open_workspace, directory: true, id: "open-workspace", hidden: true }

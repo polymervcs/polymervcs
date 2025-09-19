@@ -5,12 +5,10 @@ use dioxus::{logger::tracing, prelude::*};
 
 #[component]
 pub fn branches(
-    local_config_resource: Resource<LocalConfig>,
+    local_config: LocalConfig,
     workspace_resource: Resource<Option<Workspace>>,
     workspace_dir: PathBuf,
-) -> Element {
-    let Some(local_config) = local_config_resource.cloned() else { return rsx!{ }; };
-    
+) -> Element {   
     let branches_resource_workspace_dir = workspace_dir.clone();
     let branches_resource = use_resource(move || {        
         let _ = workspace_resource();
@@ -27,7 +25,7 @@ pub fn branches(
         }
     });
 
-    let Some(branches) = branches_resource() else { return rsx! { } };
+    let branches = branches_resource.suspend()?.cloned();
 
     rsx! {
         ul { class: "list",

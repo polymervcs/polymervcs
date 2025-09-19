@@ -8,13 +8,13 @@ use crate::{auth::session::Session, db::user::UserId, localconfig::root_dir, pvc
 
 use super::mergetool::MergeTool;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SignInState {
    SignedIn(UserId, Option<Url>),
    ActiveWorkspace(UserId, Url, PathBuf)
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    

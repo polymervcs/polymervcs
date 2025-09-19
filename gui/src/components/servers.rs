@@ -1,5 +1,5 @@
 use common::{client::heartbeat::heartbeat, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::prelude::*;
 use url::Url;
 
 use crate::components::modal;
@@ -14,14 +14,10 @@ enum ComponentState {
 
 #[component]
 pub fn servers(
-    local_config_resource: Resource<LocalConfig>,
+    local_config: LocalConfig,
     user_id: UserId,
     selected: Option<Url>,
-) -> Element {
-    let local_config = local_config_resource
-        .suspend()?
-        .cloned();
-    
+) -> Element {    
     let mut component_state = use_signal(|| ComponentState::None);
 
     let mut added_server_url = use_signal(|| String::new());
