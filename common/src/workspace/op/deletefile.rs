@@ -10,8 +10,9 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
     let db_r = db.r_transaction()?;
     
     let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
-    
+
     if let Some(working_parent) = working_parent {
+        tracing::debug!("working_parent: {:?}", working_parent);
         match working_parent {
             Parent::Branch(branch_id) => todo!(),
             Parent::Commit(commit_id) => {
@@ -30,6 +31,10 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
             },
         }
     }
+
+    if let Some(old) = PendingFile::get_rw(&workspace_rw, path)? {
+        workspace_rw.remove(old)?;
+    };
     
     // Path should have already been deleted on disk
     workspace_rw.commit()?;    

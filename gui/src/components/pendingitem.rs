@@ -8,9 +8,7 @@ pub fn pending_item(
     workspace_resource: Resource<Result<Workspace, PVCSError>>,
     workspace_dir: PathBuf,
     pending_item: PendingFile
-) -> Element {   
-    let path = workspace_relative_path(&workspace_dir, &pending_item.path.clone().into()).to_str().unwrap().to_string();
-    
+) -> Element {
     let on_select_pending_item = pending_item.clone();
     let on_select = move |e:Event<FormData>| {
         e.prevent_default();
@@ -31,7 +29,7 @@ pub fn pending_item(
                 class: "checkbox checkbox-sm",
                 checked: pending_item.selected,
             },
-            { path }
+            { pending_item.path }
         }
     }
 }
