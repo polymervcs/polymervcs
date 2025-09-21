@@ -121,7 +121,11 @@ pub fn workspace(
 
                 input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Commits" },
                 div { class: "tab-content", 
-                    commits::commits {  }
+                    commits::commits { 
+                        local_config: local_config.clone(),
+                        _workspace: workspace.clone(),
+                        workspace_dir: workspace_dir.clone(),
+                     }
                 },
             }
         }
