@@ -1,24 +1,36 @@
 
 use common::localconfig::localconfig::{LocalConfig, SignInState};
 use common::pvcserror::PVCSError;
-use dioxus::desktop::{Config, WindowBuilder};
+use dioxus::desktop::muda::MenuItem;
+use dioxus::desktop::trayicon::{default_tray_icon, init_tray_icon, DioxusTrayMenu};
+use dioxus::desktop::{use_tray_menu_event_handler, Config, WindowBuilder};
 use dioxus::{logger::tracing, prelude::*};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
 
+use crate::tray::init_tray;
+
 mod components;
+mod tray;
 mod views;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
 fn main() {
     dioxus::LaunchBuilder::desktop()
-        .with_cfg(Config::new().with_window(WindowBuilder::new().with_resizable(true)))
+        .with_cfg(
+            Config::new()
+                .with_window(WindowBuilder::new()
+                .with_resizable(true)
+            )
+        )
         .launch(app)
 }
 
 #[component]
-fn app() -> Element {   
+fn app() -> Element {
+    //init_tray();
+
     let local_config_resource = use_resource(move || async move {
         LocalConfig::read(&LocalConfig::path()).unwrap()
     });
