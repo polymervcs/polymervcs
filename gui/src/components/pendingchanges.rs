@@ -71,7 +71,7 @@ pub fn pending_changes(
     let onclick_commit_local_config = local_config.clone();
     let onclick_commit = move |e: Event<MouseData>| {
         e.prevent_default();
-        
+        component_state.set(ComponentState::Committing);
         let local_config = onclick_commit_local_config.clone();
         let workspace_dir = onclick_commit_workspace_dir.clone();
         async move {
