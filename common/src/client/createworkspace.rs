@@ -6,11 +6,13 @@ use url::Url;
 
 use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry, BLOBS_DIR};
 
+pub fn extend_repo_url<I>(repo_url: &Url, segments: I) -> Url where I: IntoIterator, I::Item: AsRef<str>, {
+    let mut extended_url  = repo_url.clone();
+    extended_url.path_segments_mut().unwrap().pop_if_empty().extend(segments);
+    extended_url
+}
+
 pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &UserId, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
-    let mut repo_db_url  = repo_url.clone();
-    repo_db_url.path_segments_mut().unwrap().pop_if_empty().extend(&["db"]);
-    
-    
     let workspace_dir = dir.join(name);
     if db_path(&workspace_dir).try_exists()? {
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
@@ -26,7 +28,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
 
     println!("Downloading Db");
     let mut db_stream = reqwest::Client::new()
-        .get(repo_db_url)
+        .get(extend_repo_url(repo_url, &["db"]))
         .bearer_auth(session_token)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
@@ -85,7 +87,7 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspa
 
 async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), PVCSError> {
     let blob_path = blob_id.path();
-    let blob_url = server_url.join(BLOBS_DIR)?.join(blob_path.to_str().unwrap())?;
+    let blob_url = extend_repo_url(&server_url, &[BLOBS_DIR, blob_path.to_str().unwrap()]);
     let bytes = reqwest::Client::new()
         .get(blob_url)
         .bearer_auth(bearer_token)
@@ -93,7 +95,7 @@ async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, b
         .bytes().await?;
 
     let full_path = blobs_dir.join(blob_path);
-    println!("Creating {:?} | Size: {}", &full_path, &bytes.len());
+    tracing::debug!("Creating {:?} | Size: {}", &full_path, &bytes.len());
     tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
     tokio::fs::write(full_path, &bytes).await?;  
         

@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 use bytes::Bytes;
 use fastcdc::v2020::StreamCDC;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
+use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
 
 pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {    
     let config = LocalConfig::read(&LocalConfig::path())?;
@@ -124,9 +124,13 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         .build()?;
 
     let url = workspace.repository_url.clone();
+
+    let commit_url = extend_repo_url(&url, &["commit"]);
+    tracing::debug!("commit(): commit_url: {commit_url}");
+
     let token = local_config.get_active_session_access_token()?;
     let commit_id = match reqwest::Client::new()
-        .post((&url).join("commit")?)
+        .post(commit_url)
         .bearer_auth(&token)
         .multipart(commit_args.to_form())
         .send().await?
