@@ -28,10 +28,6 @@ pub fn workspace(
         }
     });
 
-    let workspace_reload = move || {
-        workspace_resource.restart();
-    };
-
     let workspace = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
         Err(err) => return rsx! {
