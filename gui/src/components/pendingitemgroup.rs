@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selections};
+use common::{pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selections, workspace::Workspace}};
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
@@ -8,7 +8,7 @@ use crate::components::pendingitem;
 
 #[component]
 pub fn pending_item_group(
-    workspace_reload: Callback,
+    workspace_resource: Resource<Result<Workspace, PVCSError>>,
     workspace_dir: PathBuf,
     group_name: String, 
     badge_class: String, 
@@ -28,7 +28,7 @@ pub fn pending_item_group(
         let pending_files = on_select_all_workspace_pending_files.iter().map(|p| p.path.clone()).collect();
         spawn(async move {
             let _ = update_pending_file_selections(&on_select_all_workspace_dir, !all_selected, pending_files).await;
-            workspace_reload.call(());
+            workspace_resource.restart();
         });
     };    
     
@@ -49,7 +49,7 @@ pub fn pending_item_group(
                         for pending_file in pending_files {
                             li { class: "list-row py-0.5 pl-13",
                                 pendingitem::pending_item {
-                                    workspace_reload,
+                                    workspace_resource,
                                     workspace_dir: workspace_dir.clone(),
                                     pending_item: pending_file,
                                 },

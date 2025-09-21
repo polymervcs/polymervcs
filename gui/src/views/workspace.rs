@@ -20,7 +20,7 @@ pub fn workspace(
 ) -> Element {
     
     let workspace_resource_dir = dir.clone();
-    let mut workspace_resource: Resource<Result<Workspace, PVCSError>>= use_resource(move || {
+    let mut workspace_resource: Resource<Result<Workspace, PVCSError>> = use_resource(move || {
         let workspace_dir = workspace_resource_dir.clone();
         async move {            
             let workspace_db = open_workspace_db(&workspace_dir).await?;
@@ -46,7 +46,7 @@ pub fn workspace(
     spawn(async move {       
         let (tx, mut rx) = channel(16);
 
-        let workspace_dir_watcher = dir.clone();
+        let watcher_workspace_dir = dir.clone();
         let mut watcher = RecommendedWatcher::new(
             move |ev: notify::Result<notify::Event>| {
                 
@@ -55,7 +55,7 @@ pub fn workspace(
                 
                 // Ignore any changes in PVCS_ROOT_DIR
                 for path in &ev.paths {                
-                    if workspace_relative_path(&workspace_dir_watcher, path).starts_with(PVCS_ROOT_DIR) {
+                    if workspace_relative_path(&watcher_workspace_dir, path).starts_with(PVCS_ROOT_DIR) {
                         return;
                     }
                 }
@@ -109,7 +109,7 @@ pub fn workspace(
                 div { class: "tab-content p-1",
                     pendingchanges::pending_changes {
                         local_config: local_config.clone(),
-                        workspace_reload,
+                        workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                     }
                 },

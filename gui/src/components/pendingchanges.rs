@@ -25,7 +25,7 @@ struct PendingFilesResult {
 #[component]
 pub fn pending_changes(
     local_config: LocalConfig,
-    workspace_reload: Callback,
+    workspace_resource: Resource<Result<Workspace, PVCSError>>,
     workspace_dir: PathBuf,
 ) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
@@ -33,7 +33,8 @@ pub fn pending_changes(
     let mut pending_comment = use_signal(|| String::new());
 
     let pending_changes_resource_workspace_dir = workspace_dir.clone();
-    let pending_changes = use_resource(move || {        
+    let pending_changes = use_resource(move || {
+        let _ = workspace_resource.read();
         let workspace_dir = pending_changes_resource_workspace_dir.clone();
         async move { 
             let pending_files = match get_pending_files(&workspace_dir).await {
@@ -62,7 +63,7 @@ pub fn pending_changes(
 
     let onclick_refresh = move |e: Event<MouseData>| {
         e.prevent_default();
-        workspace_reload.call(());
+        workspace_resource.restart();
     };
 
     let onclick_commit_workspace_dir = workspace_dir.clone();
@@ -76,7 +77,7 @@ pub fn pending_changes(
             match commit(&local_config, pending_comment.cloned(), &workspace_dir).await {
                 Ok(commit_id) => {
                     component_state.set(ComponentState::Committed(Ok(commit_id)));
-                    workspace_reload.call(());
+                    workspace_resource.restart();
                 },
                 Err(err) => {
                     component_state.set(ComponentState::Committed(Err(err)));
@@ -91,7 +92,7 @@ pub fn pending_changes(
         let workspace_dir = onclick_undo_workspace.clone();
         async move {
             let _ = undo(workspace_dir).await;
-            workspace_reload.call(());
+            workspace_resource.restart();
         }
     };
 
@@ -118,7 +119,7 @@ pub fn pending_changes(
         },
         textarea { oninput: oninput_pending_comment, class: "textarea textarea-info w-full", placeholder: "Comment" },
         pending_item_group {
-            workspace_reload,
+            workspace_resource,
             workspace_dir: workspace_dir.clone(),
             group_name: "Changed items".to_string(),
             badge_class: "badge-info".to_string(),
@@ -126,7 +127,7 @@ pub fn pending_changes(
             pending_files: pending_changes.changed_files,
         },
         pending_item_group {
-            workspace_reload,
+            workspace_resource,
             workspace_dir: workspace_dir.clone(),
             group_name: "Added items".to_string(),
             badge_class: "badge-primary".to_string(),
@@ -134,7 +135,7 @@ pub fn pending_changes(
             pending_files: pending_changes.added_files,
         },
         pending_item_group {
-            workspace_reload,
+            workspace_resource,
             workspace_dir: workspace_dir.clone(),
             group_name: "Deleted items".to_string(),
             badge_class: "badge-error".to_string(),
@@ -142,7 +143,7 @@ pub fn pending_changes(
             pending_files: pending_changes.deleted_files,
         },
         pending_item_group {
-            workspace_reload,
+            workspace_resource,
             workspace_dir: workspace_dir.clone(),
             group_name: "Renamed items".to_string(),
             badge_class: "badge-secondary".to_string(),
