@@ -11,6 +11,7 @@ enum ComponentState {
     None,
     Committing,
     Committed(Result<CommitId, PVCSError>),
+    Undoing,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -90,8 +91,10 @@ pub fn pending_changes(
     let onclick_undo = move |e: Event<MouseData>| {
         e.prevent_default();
         let workspace_dir = onclick_undo_workspace.clone();
+        component_state.set(ComponentState::Undoing);
         async move {
             let _ = undo(workspace_dir).await;
+            component_state.set(ComponentState::None);
             workspace_resource.restart();
         }
     };
@@ -110,6 +113,7 @@ pub fn pending_changes(
                     onclose: move || { component_state.set(ComponentState::None); }
                 } 
             },
+            ComponentState::Undoing => rsx! { undoing_modal { } },
             _ => rsx! { }
         }
         div { class: "grid grid-cols-12 w-full max-w-full gap-1",
@@ -195,6 +199,26 @@ fn commit_error_modal(errStr: String, onclose: Callback) -> Element {
                 div { class: "text-sm",
                     { errStr }
                 }
+            }
+        }
+    }
+}
+
+#[component]
+fn undoing_modal() -> Element {
+    let id: String = rand::rng().sample_iter(Alphanumeric)
+        .take(7)
+        .map(char::from)
+        .collect();
+    
+    rsx! {
+        input { class: "modal-toggle", id: id.clone(), r#type: "checkbox", checked: true }
+        div { class: "modal", role: "dialog",
+            div { class: "modal-box w-11/12 max-w-full overflow-visible",
+                div { class: "flex flex-row f-full m-auto gap-2",
+                    "Undoing pending changes",
+                    span { class: "loading loading-xs loading-spinner text-primary" },
+                },
             }
         }
     }
