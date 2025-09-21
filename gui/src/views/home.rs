@@ -80,12 +80,14 @@ pub fn home(
             let token = match local_config.get_active_session_access_token() {
                 Ok(token) => token,
                 Err(err) => {
+                    tracing::debug!("create_workspace() error: {:?}", err);
                     component_state.set(ComponentState::Result(Some(err)));
                     return;
                 },
             };
 
             if let Err(err) = create_workspace(&token, &selected, &user_id, &name, &dir,).await {   
+                tracing::debug!("create_workspace() error: {:?}", err);
                 component_state.set(ComponentState::Result(Some(err)));
                 return;
             };

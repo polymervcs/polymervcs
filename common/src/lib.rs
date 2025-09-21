@@ -98,6 +98,10 @@ pub fn full_path(workspace_dir: &PathBuf, file_path: &String) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(file_path).to_slash_lossy()))
 }
 
+pub fn root_dir(workspace_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
+}
+
 pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).join(DB_PATH).to_slash_lossy()))
 }

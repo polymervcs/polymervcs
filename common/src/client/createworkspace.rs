@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry, BLOBS_DIR};
+use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry, BLOBS_DIR};
 
 pub fn extend_repo_url<I>(repo_url: &Url, segments: I) -> Url where I: IntoIterator, I::Item: AsRef<str>, {
     let mut extended_url  = repo_url.clone();
@@ -26,7 +26,9 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     let mut db_file = File::create(&db_path).await?;
     drop(db_path);
 
-    println!("Downloading Db");
+    hf::hide(root_dir(&workspace_dir))?;
+
+    tracing::debug!("Downloading Db");
     let mut db_stream = reqwest::Client::new()
         .get(extend_repo_url(repo_url, &["db"]))
         .bearer_auth(session_token)
@@ -39,22 +41,22 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
         db_file.write_all(&chunk).await?;
     }
     db_file.flush().await?;
-    println!("Download Db Complete");    
+    tracing::debug!("Download Db Complete");    
 
-    println!("Downloading Blobs");
+    tracing::debug!("Downloading Blobs");
     tokio::fs::create_dir_all(&blobs_dir(&workspace_dir)).await?;
     download_blobs(repo_url, session_token, &workspace_dir).await?;
-    println!("Download Blobs Complete");
+    tracing::debug!("Download Blobs Complete");
     
-    println!("Creating Workspace");
+    tracing::debug!("Creating Workspace");
     new_workspace(&workspace_dir, user_id, repo_url).await?;
-    println!("Creating Workspace Complete");
+    tracing::debug!("Creating Workspace Complete");
 
-    println!("Building Workspace");
+    tracing::debug!("Building Workspace");
     let workspace_db = open_workspace_db(&workspace_dir).await?;
     let working_parent = get_workspace(&workspace_db)?.working_parent;
     build_workspace(workspace_dir, &working_parent).await?;
-    println!("Building Workspace Complete");
+    tracing::debug!("Building Workspace Complete");
 
     Ok(())
 }
