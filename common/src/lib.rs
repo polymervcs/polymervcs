@@ -50,7 +50,6 @@ pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, reposi
         working_branch_id: main_branch.branch_id,
         working_parent,
         active_merge: None,
-        pending_comment: String::new(),
     })?;
     rw.commit()?;
 

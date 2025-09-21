@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{client::commit::commit, db::commit::{Commit, CommitId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::{get_pending_files, update_pending_comment}, undo::undo}, workspace::Workspace}};
+use common::{client::commit::commit, db::commit::{Commit, CommitId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}, workspace::Workspace}};
 use dioxus::{logger::tracing, prelude::*};
 use rand::{distr::Alphanumeric, Rng};
 
@@ -25,11 +25,12 @@ struct PendingFilesResult {
 #[component]
 pub fn pending_changes(
     local_config: LocalConfig,
-    pending_comment: String,
     workspace_reload: Callback,
     workspace_dir: PathBuf,
 ) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
+
+    let mut pending_comment = use_signal(|| String::new());
 
     let pending_changes_resource_workspace_dir = workspace_dir.clone();
     let pending_changes = use_resource(move || {        
@@ -66,15 +67,13 @@ pub fn pending_changes(
 
     let onclick_commit_workspace_dir = workspace_dir.clone();
     let onclick_commit_local_config = local_config.clone();
-    let onclick_commit_pending_comment = pending_comment.clone();  
     let onclick_commit = move |e: Event<MouseData>| {
         e.prevent_default();
         
         let local_config = onclick_commit_local_config.clone();
         let workspace_dir = onclick_commit_workspace_dir.clone();
-        let pending_comment = onclick_commit_pending_comment.clone();
         async move {
-            match commit(&local_config, pending_comment, &workspace_dir).await {
+            match commit(&local_config, pending_comment.cloned(), &workspace_dir).await {
                 Ok(commit_id) => {
                     component_state.set(ComponentState::Committed(Ok(commit_id)));
                     workspace_reload.call(());
@@ -95,15 +94,10 @@ pub fn pending_changes(
             workspace_reload.call(());
         }
     };
-    
-    let oninput_pending_comment_workspace_dir = workspace_dir.clone();
+
     let oninput_pending_comment = move |e: Event<FormData>| {
         e.prevent_default();
-        let workspace_dir = oninput_pending_comment_workspace_dir.clone();
-        async move {
-            let _ = update_pending_comment(&workspace_dir, e.value()).await;
-            workspace_reload.call(());
-        }
+        pending_comment.set(e.value());
     };
 
     rsx! {

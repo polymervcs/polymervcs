@@ -109,7 +109,6 @@ pub fn workspace(
                 div { class: "tab-content p-1",
                     pendingchanges::pending_changes {
                         local_config: local_config.clone(),
-                        pending_comment: workspace.pending_comment.clone(),
                         workspace_reload,
                         workspace_dir: workspace_dir.clone(),
                     }

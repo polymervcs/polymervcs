@@ -145,7 +145,6 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         workspace_rw.remove(pending_file)?;
     }    
     let mut new_workspace = workspace.clone();
-    new_workspace.pending_comment = String::new();
     new_workspace.active_merge = None;
     new_workspace.working_parent = Some(Parent::Commit(commit_id));
     workspace_rw.update(workspace, new_workspace)?;

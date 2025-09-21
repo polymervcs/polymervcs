@@ -46,5 +46,4 @@ pub struct Workspace {
     pub working_branch_id: BranchId,
     pub working_parent: Option<Parent>,
     pub active_merge: Option<ActiveMerge>,
-    pub pending_comment: String,
 }

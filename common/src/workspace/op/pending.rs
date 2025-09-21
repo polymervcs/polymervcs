@@ -38,22 +38,6 @@ pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: b
     Ok(())
 }
 
-pub async fn get_pending_comment(workspace_dir: &PathBuf) -> Result<String, PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
-    Ok(get_workspace(&workspace_db)?.pending_comment)        
-}
-
-pub async fn update_pending_comment(workspace_dir: &PathBuf, new_comment: String) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
-    let old = get_workspace(&workspace_db)?;
-    let mut new = old.clone();
-    new.pending_comment = new_comment.clone();
-    let rw = workspace_db.rw_transaction()?;
-    rw.update(old, new)?;
-    rw.commit()?;
-    Ok(())        
-}
-
 pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     // let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
     
