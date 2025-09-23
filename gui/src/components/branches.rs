@@ -12,7 +12,6 @@ pub fn branches(
     let branches_resource_workspace_dir = workspace_dir.clone();
     let branches_display_data_resource = use_resource(move || {
         let workspace_dir = branches_resource_workspace_dir.clone();
-        let local_config = local_config.clone();
         async move {
             let branches_display_data = match find_branches_and_display_data(&workspace_dir).await {
                 Ok(b) => b,
@@ -34,18 +33,15 @@ pub fn branches(
                 table { class: "table table-auto table-pin-rows" },
                     thead {
                         tr { class: "bg-base-200", 
-                            th { class: "min-w-12 text-left p-1", "ID" },
-                            td { class: "min-w-36 text-left p-1", "Branch" },
-                            td { class: "min-w-36 text-left p-1", "User" },
-                            td { class: "min-w-48 text-left p-1", "Creation Date" },
+                        td { class: "min-w-36 text-left p-1", "Branch" },
+                        td { class: "min-w-36 text-left p-1", "User" },
+                        td { class: "min-w-48 text-left p-1", "Creation Date" },
+                        th { class: "min-w-12 text-left p-1", "ID" },
                         }
                     }
                     tbody {
                         for branch_display_data in branches_display_data {
                             tr {
-                                td { class: "min-w-12 p-1", 
-                                    { branch_display_data.branch.branch_id.0.to_string() } 
-                                },
                                 td { class: "min-w-36 p-1", 
                                     { branch_display_data.branch.name } 
                                 }
@@ -55,6 +51,9 @@ pub fn branches(
                                 td { class: "min-w-48 p-1", 
                                     { branch_display_data.branch.creation_time.0.to_string() } 
                                 }
+                                td { class: "min-w-12 p-1", 
+                                    { branch_display_data.branch.branch_id.0.to_string() } 
+                                },
                             }
                         }
                     }

@@ -10,7 +10,7 @@ pub fn commits(
     workspace_dir: PathBuf,
 ) -> Element {
     let commits_resource_workspace_dir = workspace_dir.clone();
-    let commits_resource = use_resource(move || {
+    let commits_display_data_resource = use_resource(move || {
         let workspace_dir = commits_resource_workspace_dir.clone();
         async move {
             let commits_display_data = match find_commits_and_display_data(&workspace_dir).await {
@@ -25,7 +25,7 @@ pub fn commits(
         }
     });
 
-    let commits_display_data = commits_resource.suspend()?.cloned();
+    let commits_display_data = commits_display_data_resource.suspend()?.cloned();
 
     rsx! {
         div { class: "overflow-x-hidden",

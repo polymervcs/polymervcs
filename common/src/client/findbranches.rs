@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::{Branch, BranchId}, repository::RepositoryId, user::User}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{db::{branch::Branch, repository::RepositoryId, user::User}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindBranchesArgs {
