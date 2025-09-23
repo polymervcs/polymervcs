@@ -94,6 +94,7 @@ async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, b
         .get(blob_url)
         .bearer_auth(bearer_token)
         .send().await?
+        .error_for_status()?
         .bytes().await?;
 
     let full_path = blobs_dir.join(blob_path);

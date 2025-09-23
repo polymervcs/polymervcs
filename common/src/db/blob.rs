@@ -1,7 +1,6 @@
 use std::{fs, hash::Hash, path::PathBuf};
 
 use base64::{engine::general_purpose::URL_SAFE, Engine as _};
-use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
 use crate::pvcserror::PVCSError;
@@ -29,7 +28,7 @@ impl BlobId {
 #[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, Hash)]
 pub struct Blob {
     pub blob_id: BlobId,
-    pub bytes: Bytes
+    pub bytes: Vec<u8>,
 }
 
 impl Blob {
@@ -39,13 +38,14 @@ impl Blob {
             return None;
         };
         
-        bincode::deserialize(&bytes).ok()
+        tracing::debug!("bytes.len() {:?}", bytes.len());
+        Some(postcard::from_bytes(&bytes).unwrap())
     }
 
     pub fn write(&self, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
         let blob_path = blobs_dir.join(self.blob_id.path());
         fs::create_dir_all(blob_path.parent().unwrap())?;
-        let bytes = bincode::serialize(&self)?;
+        let bytes = postcard::to_stdvec(&self).unwrap();
         fs::write(blob_path, bytes)?;
         Ok(())
     }

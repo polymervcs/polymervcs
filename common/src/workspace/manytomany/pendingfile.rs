@@ -48,7 +48,7 @@ pub enum PendindFileType {
 
 impl ToKey for PendindFileType {
     fn to_key(&self) -> native_db::Key {
-        Key::new(bincode::serialize(self).unwrap())
+        Key::new(postcard::to_stdvec(self).unwrap())
     }
 
     fn key_names() -> Vec<String> {

@@ -122,26 +122,6 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> 
     file_path.as_path().strip_prefix(&workspace_dir).unwrap().to_path_buf()
 }
 
-pub fn read(blobs_dir: &PathBuf, blob_id: &BlobId) -> Option<Blob> {
-    let blob_path = PathBuf::from(String::from(blobs_dir.join(blob_id.path()).to_slash_lossy()));
-    let Ok(bytes) = fs::read(blob_path) else {
-        return None;
-    };
-    
-    bincode::deserialize(&bytes).ok()
-}
-
-pub fn to_bytes(blob_ids: &Vec<BlobId>, blobs_dir: &PathBuf) -> Result<BytesMut, PVCSError> {
-    let mut bytes = BytesMut::new();
-    for blob_id in blob_ids {
-        let Some(blob) = Blob::read(blob_id, blobs_dir) else {
-            return Err(PVCSError::BlobError);
-        };
-        bytes.put(blob.bytes)
-    }
-    Ok(bytes)
-}
-
 pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
     Ok(match committed_file.entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,

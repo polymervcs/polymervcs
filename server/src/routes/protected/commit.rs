@@ -39,7 +39,7 @@ async fn post_commit(
     
     // TODO: Parallelize
     let blobs_dir = blobs_dir(&state.current_dir);
-    for new_blob in &commit_args.new_blobs {
+    for new_blob in commit_args.new_blobs {
         new_blob.write(&blobs_dir)?;
     }
 

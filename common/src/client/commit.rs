@@ -179,7 +179,7 @@ fn to_blobs(path: &PathBuf, blob_size: &BlobSize) -> Vec<Blob> {
         let chunk = &result.unwrap().data[..];
         blobs.push(Blob {
             blob_id: BlobId::new(chunk),
-            bytes: Bytes::copy_from_slice(chunk),
+            bytes: chunk.into(),
         });
     }
 

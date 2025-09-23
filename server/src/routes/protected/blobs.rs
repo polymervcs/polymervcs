@@ -1,6 +1,6 @@
 use axum::{debug_handler, extract::{Path, State}, http::Uri, response::IntoResponse, routing::get, Router};
 use axum_extra::response::FileStream;
-use common::pvcserror::PVCSError;
+use common::{blobs_dir, pvcserror::PVCSError};
 use tokio::fs::File;
 use tokio_util::io::ReaderStream;
 
@@ -18,7 +18,8 @@ async fn get_blob(
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;
     
-    let blob_path = &state.current_dir.join(&path);
+    let blob_path = blobs_dir(&state.current_dir).join(path);
+    tracing::debug!("blob_path: {:?}", blob_path);
 
     Ok(FileStream::<ReaderStream<File>>::from_path(blob_path)
         .await
