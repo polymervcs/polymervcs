@@ -78,6 +78,7 @@ pub fn pending_changes(
             match commit(&local_config, pending_comment.cloned(), &workspace_dir).await {
                 Ok(commit_id) => {
                     component_state.set(ComponentState::Committed(Ok(commit_id)));
+                    pending_comment.set(String::new());
                     workspace_resource.restart();
                 },
                 Err(err) => {
@@ -109,7 +110,7 @@ pub fn pending_changes(
             ComponentState::Committing => rsx! { committing_modal { } },
             ComponentState::Committed(Err(err)) => rsx! { 
                 commit_error_modal {
-                    errStr: format!("{:?}", err),
+                    err_str: format!("{:?}", err),
                     onclose: move || { component_state.set(ComponentState::None); }
                 } 
             },
@@ -179,7 +180,7 @@ fn committing_modal() -> Element {
 }
 
 #[component]
-fn commit_error_modal(errStr: String, onclose: Callback) -> Element {
+fn commit_error_modal(err_str: String, onclose: Callback) -> Element {
     let id: String = rand::rng().sample_iter(Alphanumeric)
         .take(7)
         .map(char::from)
@@ -197,7 +198,7 @@ fn commit_error_modal(errStr: String, onclose: Callback) -> Element {
                 }          
                 hr { class: "h-px my-6 border-0 bg-error" }      
                 div { class: "text-sm",
-                    { errStr }
+                    { err_str }
                 }
             }
         }
