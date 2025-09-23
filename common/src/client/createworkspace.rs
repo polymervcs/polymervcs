@@ -88,16 +88,28 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspa
 }
 
 async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), PVCSError> {
-    let blob_path = blob_id.path();
-    let blob_url = extend_repo_url(&server_url, &[BLOBS_DIR, blob_path.to_str().unwrap()]);
-    let bytes = reqwest::Client::new()
+    let blob_url = extend_repo_url(&server_url, blob_id.url());
+    let response = match reqwest::Client::new()
         .get(blob_url)
         .bearer_auth(bearer_token)
         .send().await?
-        .error_for_status()?
-        .bytes().await?;
+        .error_for_status() {
+        Ok(res) => res,
+        Err(err) => {
+            tracing::error!("{:?}", err);
+            return Err(PVCSError::ReqwestError(err));
+        }
+    };
+        
+    let bytes = match response.bytes().await {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            tracing::error!("{:?}", err);
+            return Err(PVCSError::ReqwestError(err));
+        }
+    };
 
-    let full_path = blobs_dir.join(blob_path);
+    let full_path = blobs_dir.join(blob_id.path());
     tracing::debug!("Creating {:?} | Size: {}", &full_path, &bytes.len());
     tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
     tokio::fs::write(full_path, &bytes).await?;  

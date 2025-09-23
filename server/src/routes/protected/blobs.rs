@@ -19,7 +19,7 @@ async fn get_blob(
     //let _ = user(bearer.token()).await?;
     
     let blob_path = blobs_dir(&state.current_dir).join(path);
-    tracing::debug!("blob_path: {:?}", blob_path);
+    println!("blob_path: {:?}", blob_path);
 
     Ok(FileStream::<ReaderStream<File>>::from_path(blob_path)
         .await
