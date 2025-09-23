@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use transaction::RTransaction;
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::pvcserror::PVCSError;
+use crate::{db::user::UserId, pvcserror::PVCSError};
 use crate::db::datetime::DateTime;
 
 use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey, Parent}}};
@@ -111,7 +111,9 @@ pub struct Branch {
     #[secondary_key(unique)]
     pub name: String,
     #[secondary_key]
-    pub creation_time: DateTime
+    pub creation_time: DateTime,
+    #[secondary_key]
+    pub user_id: UserId,
 }
 
 impl Branch {

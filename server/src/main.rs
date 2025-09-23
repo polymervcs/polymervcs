@@ -6,7 +6,7 @@ use std::{path::PathBuf, sync::Arc};
 
 use clap::Parser;
 use command::Cli;
-use common::{current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, watchers::init_database_watchers}, pvcserror::PVCSError};
+use common::{current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, user::UserId, watchers::init_database_watchers}, pvcserror::PVCSError};
 use native_db::Database;
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
 
@@ -61,6 +61,7 @@ async fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
         branch_id: BranchId::new(&now),
         name: "main".to_owned(),
         creation_time: now,
+        user_id: UserId::default(),
     })?;
     rw.commit()?;
     

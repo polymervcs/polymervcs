@@ -32,6 +32,7 @@ async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
         branch_id: branch_id.clone(),
         name: args.name,
         creation_time: now.clone(),
+        user_id: args.user_id,
     })?;
     if let Some(parent) = args.working_parent {
         rw.insert(BranchParents {

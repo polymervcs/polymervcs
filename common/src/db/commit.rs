@@ -66,6 +66,7 @@ pub struct Commit {
     pub message: String,
     #[secondary_key]
     pub creation_time: DateTime,
+    #[secondary_key]
     pub user_id: UserId,
 }
 

@@ -3,7 +3,7 @@ mod find;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches_names, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{status::status, switch::switch}};
+use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{status::status, switch::switch}};
 use find::FindCommands;
 
 #[tokio::main]
@@ -42,9 +42,9 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Find(find) => { match find.command {
             FindCommands::Branches => { 
-                for branch_name in find_branches_names(&local_config, &current_dir).await? {
-                    println!("\t{}", branch_name);
-                }
+                // for branch_name in find_branches_names(&local_config, &current_dir).await? {
+                //     println!("\t{}", branch_name);
+                // }
                 Ok(())
             },
             FindCommands::Commits => { 
