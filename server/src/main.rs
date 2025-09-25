@@ -42,7 +42,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    if let Ok(db) = common::open_db(current_dir).await {
+    if let Ok(db) = common::open_db(current_dir) {
         return Ok(db)
     };
 
