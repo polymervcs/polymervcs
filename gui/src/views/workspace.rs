@@ -37,6 +37,8 @@ pub fn workspace(
         },
     };
 
+    let undo_in_progress = use_signal(|| false);
+
     let workspace_dir = dir.clone();
 
     spawn(async move {       
@@ -67,10 +69,12 @@ pub fn workspace(
         watcher.watch(&dir, RecursiveMode::Recursive).unwrap();
         // watcher should stop watching on drop
         
-        let mut in_progress_rename = None;
+        let in_progress_rename = use_signal(|| None);
         while let Some(ev) = rx.recv().await {
+            if *undo_in_progress.peek() { continue; };
+
             for file_path in &ev.paths {
-                handle_file(&dir, file_path, &ev.kind, &mut in_progress_rename).await;
+                handle_file(&dir, file_path, &ev.kind, in_progress_rename).await;
             }
             if ev.paths.len() > 0 {
                 workspace_resource.restart();
@@ -107,6 +111,7 @@ pub fn workspace(
                         local_config: local_config.clone(),
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
+                        undo_in_progress,
                     }
                 },
 
@@ -137,7 +142,7 @@ async fn handle_file(
     workspace_dir: &PathBuf,
     file_path: &PathBuf,
     kind: &EventKind,
-    mut in_progress_rename: &mut Option<String>,
+    mut in_progress_rename: Signal<Option<String>>,
 ) {
     let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
     match kind {
@@ -147,28 +152,31 @@ async fn handle_file(
             let _ = add_file(workspace_dir, &file_path, relative_path).await;
         },
         EventKind::Modify(modify_kind) => {
-            tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
+            tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
             match modify_kind {
                 ModifyKind::Any => {
                     let _ = change_file(&workspace_dir, &file_path).await;
                 },
-                ModifyKind::Name(rename_mode) => match rename_mode {
-                    RenameMode::From => {
-                        assert!(in_progress_rename.is_none());
-                        #[allow(unused_assignments)]
-                        {
-                            in_progress_rename = &mut Some(relative_path);
-                        }
-                    },
-                    RenameMode::To => {
-                        let from_path = in_progress_rename.as_ref().expect("in_progress_rename has no value!");
-                        let _ = rename_file(&workspace_dir, from_path, relative_path).await;
-                        #[allow(unused_assignments)]
-                        {
-                            in_progress_rename = &mut None;
-                        }
-                    },
-                    _ => (),
+                ModifyKind::Name(rename_mode) => {
+                    match rename_mode {
+                        RenameMode::From => {
+                            assert!(!in_progress_rename.cloned().is_some());
+                            #[allow(unused_assignments)]
+                            {
+                                tracing::debug!("RenameMode::From: {:?}", relative_path);                             
+                                in_progress_rename.set(Some(relative_path));
+                            }
+                        },
+                        RenameMode::To => {
+                            let from_path = in_progress_rename.peek().clone().expect("in_progress_rename has no value!");
+                            let _ = rename_file(&workspace_dir, &from_path, relative_path).await;
+                            #[allow(unused_assignments)]
+                            {
+                                in_progress_rename.set(None);
+                            }
+                        },
+                        _ => (),
+                    }
                 },
                 _ => { },
             }

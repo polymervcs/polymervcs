@@ -40,12 +40,12 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
             match working_parent {
                 Parent::Branch(branch_id) => todo!(),
                 Parent::Commit(commit_id) => {
-                    if let Some(commit) = Commit::get(&db_r, &commit_id)? {                    
+                    if let Some(commit) = Commit::get(&db_r, &commit_id)? {               
                         let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &from_path)?.unwrap();
                         if PendingFile::get_rw(&workspace_rw, from_path.clone())?.is_none() {
                             workspace_rw.insert(PendingFile {
                                 path: to_path.clone(),
-                                pending_file_type: PendindFileType::Changed(ancestry.file_id),
+                                pending_file_type: PendindFileType::Renamed(ancestry.file_id),
                                 is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
                                 selected: true,
                             })?; 

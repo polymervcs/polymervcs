@@ -28,6 +28,7 @@ pub fn pending_changes(
     local_config: LocalConfig,
     workspace_resource: Resource<Result<Workspace, PVCSError>>,
     workspace_dir: PathBuf,
+    mut undo_in_progress: Signal<bool>,
 ) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
 
@@ -92,10 +93,12 @@ pub fn pending_changes(
     let onclick_undo = move |e: Event<MouseData>| {
         e.prevent_default();
         let workspace_dir = onclick_undo_workspace.clone();
+        undo_in_progress.set(true);
         component_state.set(ComponentState::Undoing);
         async move {
             let _ = undo(workspace_dir).await;
             component_state.set(ComponentState::None);
+            undo_in_progress.set(false);
             workspace_resource.restart();
         }
     };
