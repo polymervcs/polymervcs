@@ -53,7 +53,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     tracing::debug!("Creating Workspace Complete");
 
     tracing::debug!("Building Workspace");
-    let workspace_db = open_workspace_db(&workspace_dir).await?;
+    let workspace_db = open_workspace_db(&workspace_dir)?;
     let working_parent = get_workspace(&workspace_db)?.working_parent;
     build_workspace(workspace_dir, &working_parent).await?;
     tracing::debug!("Building Workspace Complete");
@@ -64,7 +64,7 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
 pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let mut blob_ids = HashSet::<BlobId>::new();
     let mut join_set = JoinSet::new();
-    let db = open_db(workspace_dir).await?;
+    let db = open_db(workspace_dir)?;
     let db_r = db.r_transaction()?;
 
     // FIXME: parallelize
@@ -122,7 +122,7 @@ pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Option<Par
         return Ok(())
     };
     
-    let db = open_db(&workspace_dir).await?;   
+    let db = open_db(&workspace_dir)?;   
     let db_r = db.r_transaction()?;
 
     match working_parent {

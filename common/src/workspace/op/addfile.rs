@@ -5,7 +5,7 @@ use native_db::transaction::RwTransaction;
 use crate::{open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_relative_path};
 
 pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let workspace_rw = workspace_db.rw_transaction()?;
     add_file_inner(&workspace_rw, workspace_dir, file_path, &relative_path)?;
     workspace_rw.commit()?;

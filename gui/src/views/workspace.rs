@@ -18,12 +18,11 @@ pub fn workspace(
     url: Url,
     dir: PathBuf
 ) -> Element {
-    
     let workspace_resource_dir = dir.clone();
     let mut workspace_resource: Resource<Result<Workspace, PVCSError>> = use_resource(move || {
         let workspace_dir = workspace_resource_dir.clone();
         async move {            
-            let workspace_db = open_workspace_db(&workspace_dir).await?;
+            let workspace_db = open_workspace_db(&workspace_dir)?;
             Ok(get_workspace(&workspace_db)?)
         }
     });
@@ -32,7 +31,18 @@ pub fn workspace(
     let workspace = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
         Err(err) => {
-            workspace_local_config.sign_in_state = Some(SignInState::SignedIn(user_id, None));
+            tracing::debug!("Error opening workspace");
+
+            let servers = local_config.get_servers(&user_id);
+            let selected = if servers.len() == 1 {
+                let server = servers.get(0).unwrap();
+                let server = Url::parse(server).unwrap();
+                Some(server)
+            } else {
+                None
+            };
+
+            workspace_local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected));
             let _ = workspace_local_config.write(&LocalConfig::path());
             return rsx! { };
         },

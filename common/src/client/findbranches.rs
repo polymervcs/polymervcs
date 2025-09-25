@@ -10,7 +10,7 @@ pub struct FindBranchesArgs {
 }
 
 pub async fn find_branches<'a>(local_config: &LocalConfig, workspace_dir: &PathBuf) -> Result<Vec<Branch>, PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
@@ -27,7 +27,7 @@ pub struct BranchDisplayData {
 }
 
 pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<Vec<BranchDisplayData>, PVCSError> {
-    let db = open_db(&workspace_dir).await?;
+    let db = open_db(&workspace_dir)?;
     let r = db.r_transaction()?;
 
     let branches: Vec<Branch> = r.scan().primary::<Branch>()?.all()?

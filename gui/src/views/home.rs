@@ -37,7 +37,7 @@ pub fn home(
         let workspace_dir = PathBuf::from(workspace_dir);
 
         spawn(async move {
-            if let Err(err) = open_workspace_db(&workspace_dir).await { 
+            if let Err(err) = open_workspace_db(&workspace_dir) { 
                 component_state.set(ComponentState::Result(Some(err)));
                 return;
             };
@@ -103,7 +103,11 @@ pub fn home(
 
     rsx! {
         div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
-            servers::servers { local_config: local_config.clone(), user_id },
+            servers::servers {
+                local_config: local_config.clone(),
+                user_id,
+                selected: selected.clone() 
+            },
             if selected.is_some() {
                 label { r#for: "open-workspace", class: "btn btn-neutral", "Open Workspace",
                     input { r#type: "file", onchange: open_workspace, directory: true, id: "open-workspace", hidden: true }

@@ -30,7 +30,7 @@ pub(crate) const BLOBS_DIR: &str = "blobs";
 pub(crate) const DB_DIR: &str = "db";
 
 pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
-    let db = open_db(workspace_dir).await?;    
+    let db = open_db(workspace_dir)?;    
     let workspace_db = match create_workspace_db(workspace_dir) {
         Ok(workspace_db) => workspace_db,
         Err(err) => return Err(err),
@@ -72,22 +72,16 @@ pub fn create_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, 
     Ok(Builder::new().create(&WORKSPACE_MODELS, workspace_db_path)?)
 }
 
-pub async fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    let retry =  FixedInterval::new(tokio::time::Duration::from_micros(500)).take(2000); // 1 second max
-    Ok(Retry::spawn(retry, async move || {
-        Builder::new().open(&MODELS, db_path(workspace_dir))
-    }).await?)
+pub fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    Ok(Builder::new().open(&MODELS, db_path(workspace_dir))?)
 }
 
 pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
     Ok(db.snapshot(&MODELS, snapshot_path)?)
 }
 
-pub async fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    let retry = FixedInterval::new(tokio::time::Duration::from_micros(500)).take(2000); // 1 second max
-    Ok(Retry::spawn(retry, async move || {
-        Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))
-    }).await?)
+pub fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
+    Ok(Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))?)
 }
 
 pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSError> {

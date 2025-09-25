@@ -6,13 +6,13 @@ use native_db::transaction::RwTransaction;
 use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let workspace_db_r = workspace_db.r_transaction()?;
     Ok(PendingFile::get_all_r(&workspace_db_r)?)
 }
 
 pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let rw = workspace_db.rw_transaction()?;
     if let Some(old) = PendingFile::get_rw(&rw, path)? {
         let mut updated = old.clone();
@@ -25,7 +25,7 @@ pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bo
 }
 
 pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: bool, paths: Vec<String>) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let rw = workspace_db.rw_transaction()?;
     for path in paths {
         let Some(old) = PendingFile::get_rw(&rw, path)? else { continue; };

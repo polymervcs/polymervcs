@@ -3,7 +3,7 @@ use std::{collections::HashMap, path::PathBuf};
 use crate::{db::{commit::{Commit, CommitId}, user::User}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 pub async fn find_commits<'a>(local_config: &LocalConfig, workspace_dir: &PathBuf) -> Result<Vec<Commit>, PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
@@ -23,7 +23,7 @@ pub struct CommitDisplayData {
 }
 
 pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Vec<CommitDisplayData>, PVCSError> {
-    let db = open_db(&workspace_dir).await?;
+    let db = open_db(&workspace_dir)?;
     let r = db.r_transaction()?;
 
     let commits: Vec<Commit> = r.scan().primary::<Commit>()?.all()?

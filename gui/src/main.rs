@@ -7,6 +7,7 @@ use dioxus::desktop::{use_tray_menu_event_handler, Config, WindowBuilder};
 use dioxus::{logger::tracing, prelude::*};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
+use url::Url;
 
 use crate::tray::init_tray;
 
@@ -39,7 +40,7 @@ fn app() -> Element {
     });
     
     let local_config = local_config_resource.suspend()?.cloned();    
-    let match_local_config = local_config.clone();
+
     rsx! {
         document::Stylesheet {
             href: TAILWIND_CSS
@@ -54,21 +55,21 @@ fn app() -> Element {
                     },
                 },
             },
-            match match_local_config.sign_in_state {
+            match &local_config.sign_in_state {
                 Some(sign_in_state) => match sign_in_state {
                     SignInState::SignedIn(user_id, selected) => {
                         rsx! { views::home::home { 
                             local_config: local_config.clone(),
-                            user_id,
-                            selected,
+                            user_id: user_id.clone(),
+                            selected: selected.clone(),
                         }}
                     },
                     SignInState::ActiveWorkspace(user_id, url, dir) => {
                         rsx! { views::workspace::workspace {
                             local_config: local_config.clone(),
-                            user_id,
-                            url,
-                            dir,
+                            user_id: user_id.clone(),
+                            url: url.clone(),
+                            dir: dir.clone(),
                         }}
                     },
                 },

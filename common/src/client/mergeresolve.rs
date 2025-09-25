@@ -5,7 +5,7 @@ use native_db::Database;
 use crate::{get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 
 pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let workspace = get_workspace(&workspace_db)?;
     let Some(active_merge) = &workspace.active_merge else {
         return Err(PVCSError::MergeResolveError("No active merge".to_owned()));
@@ -16,7 +16,7 @@ pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError>
         return Ok(());
     };
     
-    let db = open_db(workspace_dir).await?;
+    let db = open_db(workspace_dir)?;
     let r = db.r_transaction()?;
 
     println!("Merge Resolution");

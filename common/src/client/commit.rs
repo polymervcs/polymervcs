@@ -11,7 +11,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;

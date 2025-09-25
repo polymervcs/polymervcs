@@ -5,7 +5,7 @@ use crate::{db::{branch::Branch, onetomany::branchparents::Parent}, get_workspac
 use super::shouldupdatedb::open_and_update_db;
 
 pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError>{
-    let workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace_db = open_workspace_db(workspace_dir)?;
     let workspace = get_workspace(&workspace_db)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
 
