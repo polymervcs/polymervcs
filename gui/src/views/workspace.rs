@@ -144,6 +144,7 @@ async fn handle_file(
     kind: &EventKind,
     mut in_progress_rename: Signal<Option<String>>,
 ) {
+    tracing::debug!("path: {:?} | kind: {:?}", file_path, kind);
     let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
     match kind {
         EventKind::Any => { },
