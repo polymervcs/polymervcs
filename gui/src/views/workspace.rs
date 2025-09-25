@@ -28,12 +28,13 @@ pub fn workspace(
         }
     });
 
+    let mut workspace_local_config = local_config.clone();  
     let workspace = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
-        Err(err) => return rsx! {
-            div {  
-                { format!("Workspace Error : {:?}", err) }
-            }
+        Err(err) => {
+            workspace_local_config.sign_in_state = Some(SignInState::SignedIn(user_id, None));
+            let _ = workspace_local_config.write(&LocalConfig::path());
+            return rsx! { };
         },
     };
 
