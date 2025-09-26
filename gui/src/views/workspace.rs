@@ -9,7 +9,7 @@ use tokio::sync::mpsc::channel;
 use url::Url;
 
 
-use crate::components::{branches, commits, pendingchanges};
+use crate::components::{branches, branchexplorer, commits, pendingchanges};
 
 #[component]
 pub fn workspace(
@@ -106,23 +106,32 @@ pub fn workspace(
         SuspenseBoundary {  
             fallback: |_| rsx! {
                 div { class: "flex h-screen w-screen",
-                    div { class: "flex flex-row f-full m-auto gap-2",
+                    div { class: "flex flex-row m-auto gap-2",
                         "Loading Workspace",
                         span { class: "loading loading-xs loading-spinner text-primary" },
                     },
                 },
             },
-            div { class: "tabs tabs-border",
+            div { class: "tabs tabs-border h-screen",
                 input { r#type: "radio", onclick: onclick_home, name: "workspace", class: "tab", aria_label: "Home" },
-                div { class: "tab-content p-1", },
+                div { class: "tab-content", },
 
                 input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Pending Changes", checked: true },
-                div { class: "tab-content p-1",
+                div { class: "tab-content p-2",
                     pendingchanges::pending_changes {
                         local_config: local_config.clone(),
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         undo_in_progress,
+                    },                   
+                },
+
+                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branch Explorer" },
+                div { class: "tab-content pt-2", 
+                    branchexplorer::branch_explorer {  
+                        local_config: local_config.clone(),
+                        workspace_resource,
+                        workspace_dir: workspace_dir.clone(),
                     }
                 },
 

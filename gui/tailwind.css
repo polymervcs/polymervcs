@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @plugin "daisyui" {
-  themes: light --default, halloween --prefersdark;
+  themes: light --default, forest --prefersdark;
 }
 @source "./src/**/*.{rs,html,css}";
 
@@ -14,4 +14,12 @@
 }
 .checkbox::before {
   transition: none;
+}
+
+.tabs {
+  --border: 0px;
+}
+
+.badge {
+  --border: 1px;
 }

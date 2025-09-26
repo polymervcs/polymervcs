@@ -1,4 +1,5 @@
 pub mod branches;
+pub mod branchexplorer;
 pub mod commits;
 pub mod createworkspace;
 pub mod modal;
