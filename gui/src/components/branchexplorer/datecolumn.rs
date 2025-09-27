@@ -26,16 +26,20 @@ pub fn datecolumn(
                     grid_template_columns: format!("repeat({inner_cols}, auto)"),
                     grid_template_rows: format!("1fr"),
                     commit::commit { 
-                        commit_position: CommitPosition::First
+                        commit_position: CommitPosition::First,
+                        branch_name: "/main/Branch-Name/"
                     },                  
                     commit::commit { 
-                        commit_position: CommitPosition::InBetween
+                        commit_position: CommitPosition::InBetween,
+                        branch_name: "/main/Branch-Name/"
                     },                  
                     commit::commit { 
-                        commit_position: CommitPosition::InBetween
+                        commit_position: CommitPosition::InBetween,
+                        branch_name: "/main/Branch-Name/"
                     }, 
                     commit::commit { 
-                        commit_position: CommitPosition::Last
+                        commit_position: CommitPosition::Last,
+                        branch_name: "/main/Branch-Name/"
                     },     
                 }
             }            

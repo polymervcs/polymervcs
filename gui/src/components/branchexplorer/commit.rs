@@ -4,18 +4,24 @@ use crate::components::branchexplorer::CommitPosition;
 
 #[component]
 pub fn commit(
-    commit_position: CommitPosition
+    commit_position: CommitPosition,
+    branch_name: String,
 ) -> Element {
-    let border_modifyer = match commit_position {
-        CommitPosition::First => "border-l-2 rounded-l-sm",
+    let border_modifyer = match &commit_position {
+        CommitPosition::First => "border-l-1 rounded-l-sm",
         CommitPosition::InBetween => "",
-        CommitPosition::Last => "border-r-2 rounded-r-sm",
+        CommitPosition::Last => "border-r-1 rounded-r-sm",
     };
 
     rsx! {
-        div { class: "relative h-12 w-12 flex justify-center items-center",
-            div { class: format!("bg-neutral h-1/4 w-full border-y-2 border-secondary {border_modifyer}") },
-            div { class: "absolute inset-0 flex justify-center items-center",
+        div { class: "relative h-24 pt-8 w-12 flex justify-center items-center",
+            if let CommitPosition::First = commit_position {
+                div { class: "absolute top-4 left-0 p-1 text-xs text-nowrap bg-info text-info-content rounded-sm",
+                    { branch_name }
+                },
+            },
+            div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-secondary {border_modifyer}") },
+            div { class: "absolute flex justify-center items-center",
                 div { class: "badge badge-xl bg-primary border-none" },
             },
         }
