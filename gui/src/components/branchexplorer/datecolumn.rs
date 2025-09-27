@@ -1,4 +1,4 @@
-use dioxus::prelude::*;
+use dioxus::{logger::tracing, prelude::*};
 
 use crate::components::branchexplorer::{commit, CommitPosition};
 
@@ -8,17 +8,29 @@ pub fn datecolumn(
     column: usize,
 ) -> Element {
     let row = row + 1;
+
+    let inner_cols = 3;
+
     rsx! {
-        div { class: format!("row-start-{row} col-start-{column} grid auto-cols-auto grid-flow-col w-full odd:bg-base-100 even:bg-base-200"),
-            commit::commit { 
-                commit_position: CommitPosition::First
-            },                  
-            commit::commit { 
-                commit_position: CommitPosition::InBetween
-            },                  
-            commit::commit { 
-                commit_position: CommitPosition::Last
-            },     
+        div { class: format!("odd:primary even:bg-base-200"),
+            grid_column_start: column,
+            grid_row_start: row,
+            div { display: "flex",
+                div {
+                    display: "grid",
+                    grid_template_columns: format!("repeat({inner_cols}, minmax(0, 1fr))"),
+                    grid_template_rows: format!("repeat(1, minmax(0, 1fr))"),
+                    commit::commit { 
+                        commit_position: CommitPosition::First
+                    },                  
+                    commit::commit { 
+                        commit_position: CommitPosition::InBetween
+                    },                  
+                    commit::commit { 
+                        commit_position: CommitPosition::Last
+                    },     
+                }
+            }            
         },
     }
 }
