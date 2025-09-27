@@ -56,7 +56,7 @@ pub fn branch_explorer(
         workspace_resource.restart();
     };
     
-    let cols = 5;
+    let cols = 10;
     let rows = 2;
 
     // Use regular css grid functionality instead of tailwind classes
@@ -65,10 +65,10 @@ pub fn branch_explorer(
 
     rsx! {
         div { display: "flex",
-            div { class: "px-2",
+            div { class: "px-2 overflow-auto",
                 display: "grid",
-                grid_template_columns: format!("repeat({cols}, minmax(0, 1fr))"),
-                grid_template_rows: format!("repeat({rows}, minmax(0, 1fr))"),
+                grid_template_columns: format!("auto)"),
+                grid_template_rows: format!("auto"),
                 datecolumntitle::datecolumntitle {  
                     date: "2025-09-25".to_string(),
                 },
@@ -84,13 +84,32 @@ pub fn branch_explorer(
                 datecolumntitle::datecolumntitle {  
                     date: "2025-09-25".to_string(),
                 },
+                datecolumntitle::datecolumntitle {  
+                    date: "2025-09-25".to_string(),
+                },
+                datecolumntitle::datecolumntitle {  
+                    date: "2025-09-25".to_string(),
+                },
+                datecolumntitle::datecolumntitle {  
+                    date: "2025-09-25".to_string(),
+                },
+                datecolumntitle::datecolumntitle {  
+                    date: "2025-09-25".to_string(),
+                },
+                datecolumntitle::datecolumntitle {  
+                    date: "2025-09-25".to_string(),
+                },
+                
                                 
+                datecolumn::datecolumn {
+                    row: 1, column: 2,
+                },
+                branch::branch {  
+                    row: 1, column: 3,
+                },
                 datecolumn::datecolumn {
                     row: 1, column: 4,
                 },
-                // datecolumn::datecolumn {
-                //     row: 1, column: 3,
-                // },
             }    
         } 
     }

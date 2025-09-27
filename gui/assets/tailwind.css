@@ -2048,9 +2048,6 @@
   .h-12 {
     height: calc(var(--spacing) * 12);
   }
-  .h-auto {
-    height: auto;
-  }
   .h-px {
     height: 1px;
   }
@@ -2171,6 +2168,9 @@
   .gap-6 {
     gap: calc(var(--spacing) * 6);
   }
+  .overflow-auto {
+    overflow: auto;
+  }
   .overflow-visible {
     overflow: visible;
   }
@@ -2232,6 +2232,9 @@
   }
   .border-secondary {
     border-color: var(--color-secondary);
+  }
+  .bg-base-100 {
+    background-color: var(--color-base-100);
   }
   .bg-base-200 {
     background-color: var(--color-base-200);
