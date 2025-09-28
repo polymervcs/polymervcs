@@ -8,12 +8,12 @@ use futures_util::stream::Stream;
 use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository, user::UserId};
 use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash)]
 pub struct CommitId(pub u64);
 
 impl CommitId {
-    pub fn new(repo: &Repository) -> Self {
-        CommitId(repo.commit_count)
+    pub fn new(repo_commit_count: u64) -> Self {
+        CommitId(repo_commit_count)
     }
 
     pub fn get_branch(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> { 

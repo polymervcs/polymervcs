@@ -1,12 +1,16 @@
+pub mod arrows;
 pub mod branch;
 pub mod commit;
 pub mod datecolumn;
 pub mod datecolumntitle;
 
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, path::PathBuf, rc::Rc};
 
 use common::{client::findcommits::find_commits_and_display_data, db::{branch::BranchId, commit::CommitId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::{html::geometry::PixelsRect, logger::tracing, prelude::*};
+
+type CommitMountedDataMap = HashMap<usize, Rc<MountedData>>;
+type CommitRectMap = HashMap<usize, PixelsRect>;
 
 enum BranchExplorerSelection {
     None,
@@ -45,6 +49,17 @@ pub fn branch_explorer(
     });
     let commits_display_data = commits_display_data_resource.suspend()?.cloned();
     
+    let commit_mounted_data = use_signal(|| CommitMountedDataMap::new());
+    let mut commit_rects = use_resource(move || async move {
+        let commit_mounted_data = &*commit_mounted_data.read();
+
+        let mut rects = HashMap::new();
+        for (commit, mounted) in commit_mounted_data {
+            rects.insert(commit.clone(), mounted.get_client_rect().await.unwrap());
+        }
+        rects
+    });
+
     let dates = commits_display_data.iter()
         .map(|c| c.commit.creation_time.clone())
         .collect::<HashSet<_>>();
@@ -65,7 +80,7 @@ pub fn branch_explorer(
 
     rsx! {
         div { display: "flex",
-            div { class: "px-2 overflow-auto",
+            div { class: "relative px-2 overflow-auto",
                 display: "grid",
                 grid_template_columns: format!("auto)"),
                 grid_template_rows: format!("auto"),
@@ -102,15 +117,26 @@ pub fn branch_explorer(
                 
                                 
                 datecolumn::datecolumn {
-                    row: 1, column: 2,
+                    row: 1,
+                    column: 2,
+                    commit_mounted_data,
                 },
                 branch::branch {  
-                    row: 1, column: 3,
+                    row: 1,
+                    column: 3,
                 },
                 datecolumn::datecolumn {
-                    row: 1, column: 4,
+                    row: 1,
+                    column: 4,
+                    commit_mounted_data,
                 },
-            }    
+                div { class: "absolute inset-0 size-full",
+                    onresize: move |_| { commit_rects.restart(); },
+                    arrows::arrows {
+                        commit_rects
+                    }
+                }  
+            },
         } 
     }
 }

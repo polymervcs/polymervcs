@@ -35,7 +35,7 @@ async fn post_commit(
     }    
 
     let repo = r.get().primary::<Repository>(RepositoryId::default())?.expect("Could not find repository");
-    let commit_id = CommitId::new(&repo);    
+    let commit_id = CommitId::new(repo.commit_count);    
     
     // TODO: Parallelize
     let blobs_dir = blobs_dir(&state.current_dir);

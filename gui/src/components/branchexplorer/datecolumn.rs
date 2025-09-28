@@ -1,11 +1,12 @@
 use dioxus::{logger::tracing, prelude::*};
 
-use crate::components::branchexplorer::{commit, CommitPosition};
+use crate::components::branchexplorer::{commit, CommitPosition, CommitMountedDataMap};
 
 #[component]
 pub fn datecolumn(
     row: usize,
     column: usize,
+    commit_mounted_data: Signal<CommitMountedDataMap>,
 ) -> Element {
     let row = row + 1;
     let bg = if column % 2 == 0 {
@@ -27,19 +28,23 @@ pub fn datecolumn(
                     grid_template_rows: format!("1fr"),
                     commit::commit { 
                         commit_position: CommitPosition::First,
-                        branch_name: "/main/Branch-Name/"
+                        branch_name: "/main/Branch-Name/",
+                        commit_mounted_data
+                    },
+                    commit::commit { 
+                        commit_position: CommitPosition::InBetween,
+                        branch_name: "/main/Branch-Name/",
+                        commit_mounted_data
                     },                  
                     commit::commit { 
                         commit_position: CommitPosition::InBetween,
-                        branch_name: "/main/Branch-Name/"
-                    },                  
-                    commit::commit { 
-                        commit_position: CommitPosition::InBetween,
-                        branch_name: "/main/Branch-Name/"
+                        branch_name: "/main/Branch-Name/",
+                        commit_mounted_data
                     }, 
                     commit::commit { 
                         commit_position: CommitPosition::Last,
-                        branch_name: "/main/Branch-Name/"
+                        branch_name: "/main/Branch-Name/",
+                        commit_mounted_data
                     },     
                 }
             }            
