@@ -11,6 +11,7 @@ use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, pr
 
 type CommitMountedDataMap = HashMap<usize, Rc<MountedData>>;
 type CommitRectMap = HashMap<usize, PixelsRect>;
+type CommitParentMap = HashMap<usize, usize>;
 
 enum BranchExplorerSelection {
     None,
@@ -57,12 +58,19 @@ pub fn branch_explorer(
         for (commit, mounted) in commit_mounted_data {
             let client_rect = mounted.get_client_rect().await.unwrap();
             let client_rect = client_rect.translate(Vector2D::new(0.0, -1.5 * client_rect.height()));
-
-            tracing::debug!("{:?}", client_rect);
-
             rects.insert(commit.clone(), client_rect);
         }
         rects
+    });
+
+    let mut commit_parents = use_resource(move || async move {
+        let commit_mounted_data = &*commit_mounted_data.read();
+
+        let mut parents = HashMap::new();
+        for (commit, _) in commit_mounted_data {
+            parents.insert(commit + 1, commit.clone());
+        }
+        parents
     });
 
     let dates = commits_display_data.iter()
@@ -136,9 +144,10 @@ pub fn branch_explorer(
                     commit_mounted_data,
                 },
                 div { class: "absolute inset-0 size-full",
-                    onresize: move |_| { commit_rects.restart(); },
+                    onresize: move |_| { commit_rects.restart(); commit_parents.restart(); },
                     arrows::arrows {
-                        commit_rects
+                        commit_rects,
+                        commit_parents,
                     }
                 }  
             },
