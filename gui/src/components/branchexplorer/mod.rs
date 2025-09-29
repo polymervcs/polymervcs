@@ -7,7 +7,7 @@ pub mod datecolumntitle;
 use std::{collections::{HashMap, HashSet}, path::PathBuf, rc::Rc};
 
 use common::{client::findcommits::find_commits_and_display_data, db::{branch::BranchId, commit::CommitId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
-use dioxus::{html::geometry::PixelsRect, logger::tracing, prelude::*};
+use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
 
 type CommitMountedDataMap = HashMap<usize, Rc<MountedData>>;
 type CommitRectMap = HashMap<usize, PixelsRect>;
@@ -55,7 +55,12 @@ pub fn branch_explorer(
 
         let mut rects = HashMap::new();
         for (commit, mounted) in commit_mounted_data {
-            rects.insert(commit.clone(), mounted.get_client_rect().await.unwrap());
+            let client_rect = mounted.get_client_rect().await.unwrap();
+            let client_rect = client_rect.translate(Vector2D::new(0.0, -1.5 * client_rect.height()));
+
+            tracing::debug!("{:?}", client_rect);
+
+            rects.insert(commit.clone(), client_rect);
         }
         rects
     });

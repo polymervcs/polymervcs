@@ -19,10 +19,10 @@ pub fn arrows(
             width: Some("100%"),
             stroke: Some("#ff0000"),
             for (_, rect) in circles {
-                circle {  
-                    cx: rect.origin.x,
-                    cy: rect.origin.y,
-                    r: 10,
+                circle {
+                    cx: rect.origin.x + rect.width() / 2.0,
+                    cy: rect.origin.y + rect.height() / 2.0,
+                    r: 8,
                 }
             }
         }
