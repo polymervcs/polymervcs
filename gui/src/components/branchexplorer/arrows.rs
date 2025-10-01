@@ -45,10 +45,10 @@ pub fn arrows(
             // },
             for (child_rect, parent_rect) in arrows {
                 line {
-                    x1: Some((child_rect.max_x()).to_string()),
-                    y1: Some((child_rect.origin.y + child_rect.height() / 2.0).to_string()),
-                    x2: Some((parent_rect.min_x()).to_string()),
-                    y2: Some((parent_rect.origin.y + parent_rect.height() / 2.0).to_string()),
+                    x1: Some((parent_rect.min_x()).to_string()),
+                    y1: Some((parent_rect.origin.y + parent_rect.height() / 2.0).to_string()),
+                    x2: Some((child_rect.max_x()).to_string()),
+                    y2: Some((child_rect.origin.y + child_rect.height() / 2.0).to_string()),
                     marker_end: Some("url(#arrow)"),
                 },
             },            
