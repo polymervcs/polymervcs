@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use common::{client::findcommits::find_commits_and_display_data, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
@@ -17,7 +17,7 @@ pub fn commits(
                 Ok(c) => c,
                 Err(err) => {
                     tracing::debug!("Error getting commits display data: {:?}", err);
-                    vec![]
+                    (vec![], HashMap::new())
                 }
             };
 
@@ -25,7 +25,7 @@ pub fn commits(
         }
     });
 
-    let commits_display_data = commits_display_data_resource.suspend()?.cloned();
+    let (commits_display_data, _) = commits_display_data_resource.suspend()?.cloned();
 
     rsx! {
         div { class: "overflow-x-hidden",

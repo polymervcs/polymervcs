@@ -1,15 +1,15 @@
-use common::db::commit::Commit;
+use common::client::findcommits::CommitDisplayData;
 use dioxus::prelude::*;
 
 use crate::components::branchexplorer::CommitMountedDataMap;
 
 #[component]
 pub fn commit(
-    branch_name: String,
+    commit_display_data: CommitDisplayData,
     index: usize,
     last: usize,
-    commit: common::db::commit::Commit,
     commit_mounted_data: Signal<CommitMountedDataMap>,
+    bg_class: String,
 ) -> Element {
     
     let border_left = if index == 0 {
@@ -31,10 +31,11 @@ pub fn commit(
     };
 
     rsx! {
-        div { class: "relative h-24 pt-8 w-12 flex justify-center items-center",
+        div { class: format!("relative {bg_class} h-24 pt-8 flex justify-center items-center"),
+            grid_column_start: Some(index + 1),
             if index == 0 {
                 div { class: "absolute top-4 left-0 p-1 text-xs text-nowrap bg-info text-info-content rounded-sm",
-                    { branch_name }
+                    { commit_display_data.branch_name }
                 },
             },
             div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-secondary {border_left} {border_right}") },

@@ -1,3 +1,4 @@
+use chrono::{NaiveTime, Utc};
 use native_db::*;
 use serde::{Deserialize, Serialize};
 
@@ -11,5 +12,11 @@ impl ToKey for DateTime {
 
     fn key_names() -> Vec<String> {
         vec!["DateTime".to_string()]
+    }
+}
+
+impl DateTime {
+    pub fn get_date(&self) -> chrono::DateTime<Utc> {
+        self.0.with_time(NaiveTime::MIN).single().expect("Could not create date")
     }
 }
