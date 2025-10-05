@@ -57,25 +57,27 @@ fn app() -> Element {
             },
             match &local_config.sign_in_state {
                 Some(sign_in_state) => match sign_in_state {
-                    SignInState::SignedIn(user_id, selected) => {
-                        rsx! { views::home::home { 
+                    SignInState::SignedIn(user_id, selected) => rsx! {
+                        views::home::home { 
                             local_config: local_config.clone(),
                             user_id: user_id.clone(),
                             selected: selected.clone(),
-                        }}
+                        }
                     },
-                    SignInState::ActiveWorkspace(user_id, url, dir) => {
-                        rsx! { views::workspace::workspace {
+                    SignInState::ActiveWorkspace(user_id, url, dir) => rsx! { 
+                        views::workspace::workspace {
                             local_config: local_config.clone(),
                             user_id: user_id.clone(),
                             url: url.clone(),
                             dir: dir.clone(),
-                        }}
+                        }
                     },
                 },
-                None => rsx! { views::signin::signin {
-                    local_config_resource
-                }},
+                None => rsx! {
+                    views::signin::signin {
+                        local_config_resource
+                    }
+                },
             }
         }
     }

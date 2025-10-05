@@ -108,6 +108,8 @@ pub fn branch_explorer(
         &commits_display_data.0,
         &commits_display_data.1,
         commit_mounted_data,
+        commit_rects,
+        commit_parents,
     )
 }
 
@@ -116,6 +118,8 @@ fn get_display_data_rsx(
     commits_display_data: &Vec<CommitDisplayData>,
     branch_parent_lookup: &HashMap<String, String>,
     commit_mounted_data: Signal<CommitMountedDataMap>,
+    mut commit_rects: Resource<CommitRectMap>,
+    mut commit_parents: Resource<CommitParentMap>,
 ) -> Element {
     let unique_sorted_dates = commits_display_data.iter()
         .map(|c| c.commit.creation_time.get_date())
@@ -199,7 +203,14 @@ fn get_display_data_rsx(
                         is_working_parent: is_working_parent(&workspace, &cdd.commit.commit_id),
                     },
                 },
-            }
+                div { class: "absolute inset-0 size-full",
+                    onresize: move |_| { commit_rects.restart(); commit_parents.restart(); },
+                    arrows::arrows {
+                        commit_rects,
+                        commit_parents,
+                    }
+                },
+            },
         }
     }.clone().clone()
 }
