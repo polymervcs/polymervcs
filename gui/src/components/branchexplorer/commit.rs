@@ -1,7 +1,7 @@
 use common::client::findcommits::CommitDisplayData;
 use dioxus::prelude::*;
 
-use crate::components::branchexplorer::CommitMountedDataMap;
+use crate::components::{branchexplorer::CommitMountedDataMap, icons};
 
 #[component]
 pub fn commit(
@@ -10,19 +10,11 @@ pub fn commit(
     last: usize,
     commit_mounted_data: Signal<CommitMountedDataMap>,
     bg_class: String,
+    is_working_parent: bool,
 ) -> Element {
     
-    let border_left = if index == 0 {
-        "border-l-1 rounded-l-sm"
-    } else {
-        ""
-    };
-
-    let border_right = if index == last {
-        "border-r-1 rounded-r-sm"
-    } else {
-        ""
-    };
+    let border_left = if index == 0 { "border-l-1 rounded-l-sm" } else { "" };
+    let border_right = if index == last { "border-r-1 rounded-r-sm" } else { "" };
 
     let onmounted = move |e: Event<MountedData>| {
         let len = commit_mounted_data.read().len();
@@ -41,7 +33,11 @@ pub fn commit(
             div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-secondary {border_left} {border_right}") },
             div { class: "absolute flex justify-center items-center",
                 onmounted,
-                div { class: "badge badge-xl bg-primary border-none", },
+                div { class: "badge badge-xl bg-primary border-none", 
+                    if is_working_parent {
+                        icons::home::home { class: "absolute text-primary-content" }
+                    }
+                },
             },
         }
     }

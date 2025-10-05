@@ -1,12 +1,12 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{client::findcommits::find_commits_and_display_data, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
+use common::{client::findcommits::find_commits_and_display_data, db::{commit::CommitId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 
 #[component]
 pub fn commits(
     local_config: LocalConfig,
-    _workspace: Workspace,
+    workspace: Workspace,
     workspace_dir: PathBuf,
 ) -> Element {
     let commits_resource_workspace_dir = workspace_dir.clone();
@@ -30,19 +30,21 @@ pub fn commits(
     rsx! {
         div { class: "overflow-x-hidden",
             div { class: "overflow-x-auto",
-                table { class: "table table-auto table-pin-rows" },
+                table { class: "table table-auto table-pin-rows",
                     thead {
-                        tr { class: "bg-base-200", 
+                        tr { class: "bg-base-200 text-sm", 
                             th { class: "min-w-12 text-left p-1", "ID" },
                             td { class: "min-w-36 text-left p-1", "User" },
                             th { class: "min-w-84 text-left p-1", "Message" },
                             td { class: "min-w-36 text-left p-1", "Branch" },
                             td { class: "min-w-48 text-left p-1", "Creation Date" },
                         }
-                    }
+                    },
                     tbody {
+                        class: "text-xs",
                         for commit_display_data in commits_display_data {
                             tr {
+                                class: get_text_class(&workspace.working_parent, &commit_display_data.commit.commit_id),
                                 td { class: "min-w-12 p-1", 
                                     { commit_display_data.commit.commit_id.0.to_string() } 
                                 },
@@ -61,7 +63,15 @@ pub fn commits(
                             }
                         }
                     }
+                }
             }
         }
     }
+}
+
+fn get_text_class(working_parent: &Option<Parent>, commit_id: &CommitId) -> String {
+    let Some(Parent::Commit(parent_commit_id)) = working_parent else { return "".to_string() };
+    if parent_commit_id != commit_id { return "".to_string() }
+    
+    "font-bold".to_string()
 }

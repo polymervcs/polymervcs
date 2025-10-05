@@ -131,6 +131,7 @@ pub fn workspace(
                     branchexplorer::branch_explorer {  
                         local_config: local_config.clone(),
                         workspace_resource,
+                        workspace: workspace.clone(),
                         workspace_dir: workspace_dir.clone(),
                     }
                 },
@@ -148,7 +149,7 @@ pub fn workspace(
                 div { class: "tab-content", 
                     commits::commits { 
                         local_config: local_config.clone(),
-                        _workspace: workspace.clone(),
+                        workspace: workspace.clone(),
                         workspace_dir: workspace_dir.clone(),
                      }
                 },
