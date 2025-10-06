@@ -6,6 +6,7 @@ pub fn arrows_up_down() -> Element {
     rsx! {
         svg {
             class: "size-4",
+            pointer_events: "none",
             fill: "none",
             stroke: "currentColor",
             stroke_width: "1.5",

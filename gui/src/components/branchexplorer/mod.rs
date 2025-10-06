@@ -7,7 +7,7 @@ use std::{collections::{HashMap, HashSet}, ops::Index, path::PathBuf, rc::Rc};
 
 use chrono::{DateTime, FixedOffset, NaiveTime, TimeDelta, TimeZone, Utc};
 use common::{client::findcommits::{find_commits_and_display_data, CommitDisplayData}, db::{branch::BranchId, commit::{Commit, CommitId}, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
-use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
+use dioxus::{html::{g::pointer_events, geometry::{euclid::Vector2D, PixelsRect}}, logger::tracing, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
 
 type CommitMountedDataMap = HashMap<usize, Rc<MountedData>>;
@@ -203,7 +203,9 @@ fn get_display_data_rsx(
                         is_working_parent: is_working_parent(&workspace, &cdd.commit.commit_id),
                     },
                 },
-                div { class: "absolute inset-0 size-full",
+                div { 
+                    class: "absolute inset-0 size-full",
+                    pointer_events: "none",
                     onresize: move |_| { commit_rects.restart(); commit_parents.restart(); },
                     arrows::arrows {
                         commit_rects,

@@ -1620,6 +1620,9 @@
   .absolute {
     position: absolute;
   }
+  .fixed {
+    position: fixed;
+  }
   .relative {
     position: relative;
   }
@@ -1774,6 +1777,24 @@
   }
   .col-start-11 {
     grid-column-start: 11;
+  }
+  .container {
+    width: 100%;
+    @media (width >= 40rem) {
+      max-width: 40rem;
+    }
+    @media (width >= 48rem) {
+      max-width: 48rem;
+    }
+    @media (width >= 64rem) {
+      max-width: 64rem;
+    }
+    @media (width >= 80rem) {
+      max-width: 80rem;
+    }
+    @media (width >= 96rem) {
+      max-width: 96rem;
+    }
   }
   .m-auto {
     margin: auto;
@@ -2083,6 +2104,9 @@
   .w-11\/12 {
     width: calc(11/12 * 100%);
   }
+  .w-56 {
+    width: calc(var(--spacing) * 56);
+  }
   .w-full {
     width: 100%;
   }
@@ -2277,14 +2301,8 @@
   .fill-\(--color-info\) {
     fill: var(--color-info);
   }
-  .fill-\(--color-info-content\) {
-    fill: var(--color-info-content);
-  }
   .stroke-\(--color-info\) {
     stroke: var(--color-info);
-  }
-  .stroke-\(--color-info-content\) {
-    stroke: var(--color-info-content);
   }
   .checkbox-sm {
     padding: 0.1875rem;

@@ -21,6 +21,7 @@ pub fn arrows(
     rsx! { 
         svg {
             class: "stroke-(--color-info) fill-(--color-info)",
+            pointer_events: "none",
             height: Some("100%"),
             width: Some("100%"),
             marker {  

@@ -6,6 +6,7 @@ pub fn home(class: String) -> Element {
     rsx! {
         svg {
             class: format!("{class} size-6"),
+            pointer_events: "none",
             fill: "none",
             stroke: "currentColor",
             stroke_width: "1.5",
