@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use common::{db::user::UserId, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path, PVCS_ROOT_DIR};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::{html::g::prevent_default, logger::tracing, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
@@ -102,6 +102,13 @@ pub fn workspace(
         let _ = local_config.write(&LocalConfig::path());
     };
 
+    let onkeydown = move|e: Event<KeyboardData>| {
+        e.prevent_default();
+        if !e.modifiers().ctrl() { return; };
+        if e.code() != Code::KeyN { return; };
+        tracing::debug!("ctrl+n");
+    };
+
     rsx! {
         SuspenseBoundary {  
             fallback: |_| rsx! {
@@ -112,7 +119,10 @@ pub fn workspace(
                     },
                 },
             },
-            div { class: "tabs tabs-border h-screen",
+            div {
+                class: "tabs tabs-border h-screen focus:outline-none",
+                tabindex: "-1",
+                onkeydown,
                 input { r#type: "radio", onclick: onclick_home, name: "workspace", class: "tab", aria_label: "Home" },
                 div { class: "tab-content", },
 

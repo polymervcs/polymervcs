@@ -7,7 +7,7 @@ use std::{collections::{HashMap, HashSet}, ops::Index, path::PathBuf, rc::Rc};
 
 use chrono::{DateTime, FixedOffset, NaiveTime, TimeDelta, TimeZone, Utc};
 use common::{client::findcommits::{find_commits_and_display_data, CommitDisplayData}, db::{branch::BranchId, commit::{Commit, CommitId}, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
-use dioxus::{html::{g::pointer_events, geometry::{euclid::Vector2D, PixelsRect}}, logger::tracing, prelude::*};
+use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
 
 type CommitMountedDataMap = HashMap<usize, Rc<MountedData>>;
