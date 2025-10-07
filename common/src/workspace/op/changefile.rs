@@ -16,14 +16,15 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
             Parent::Branch(branch_id) => todo!(),
             Parent::Commit(commit_id) => {
                 if let Some(commit) = Commit::get(&db_r, &commit_id)? {                    
-                    let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &path)?.unwrap();
-                    if PendingFile::get_rw(&workspace_rw, path.clone())?.is_none() {
-                        workspace_rw.insert(PendingFile {
-                            path,
-                            pending_file_type: PendindFileType::Changed(ancestry.file_id),
-                            is_dir: file_path.is_dir(),
-                            selected: true,
-                        })?; 
+                    if let Some(ancestry) = Ancestry::get_at_path(&db_r, &commit.root_file_id, &path)? {
+                        if PendingFile::get_rw(&workspace_rw, path.clone())?.is_none() {
+                            workspace_rw.insert(PendingFile {
+                                path,
+                                pending_file_type: PendindFileType::Changed(ancestry.file_id),
+                                is_dir: file_path.is_dir(),
+                                selected: true,
+                            })?; 
+                        }
                     }
                 }
             },
