@@ -1,10 +1,11 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use futures_util::StreamExt;
+use native_db::transaction::RTransaction;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry, BLOBS_DIR};
+use crate::{blobs_dir, db::{blob::BlobId, branch::{Branch, BranchId}, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry, BLOBS_DIR};
 
 pub fn extend_repo_url<I>(repo_url: &Url, segments: I) -> Url where I: IntoIterator, I::Item: AsRef<str>, {
     let mut extended_url  = repo_url.clone();
@@ -117,30 +118,36 @@ async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, b
     Ok(())
 }
 
-pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Option<Parent>) -> Result<(), PVCSError> {
-    let Some(working_parent) = working_parent else {
-        return Ok(())
-    };
-    
+pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) -> Result<(), PVCSError> {
     let db = open_db(&workspace_dir)?;   
     let db_r = db.r_transaction()?;
 
     match working_parent {
-        Parent::Branch(branch_id) => todo!(),
+        Parent::Branch(branch_id) => {
+            if let Some(parent_commit) = branch_id.get_parent_commit(&db_r)? {
+                build_workspace_files(&workspace_dir, &parent_commit, &db_r).await?;
+            }
+        },
         Parent::Commit(commit_id) => {
             let commit = Commit::get(&db_r, commit_id)?.unwrap();
-            let mut file_entries = HashMap::new();
-            let _ = &commit.root_file_id.get_all_file_entries(&db_r, &mut file_entries, true)?;
-            
-            let mut join_set = JoinSet::new();
-
-            for (relative_file_path, committed_file) in file_entries {
-                join_set.spawn(write_file_entry(workspace_absolute_path(&workspace_dir.clone(), &relative_file_path), blobs_dir(&workspace_dir), committed_file));
-            }
-            
-            while let Some(_) = join_set.join_next().await { }
+            build_workspace_files(&workspace_dir, &commit, &db_r).await?;
         },
     };
+
+    Ok(())
+}
+
+async fn build_workspace_files<'a>(workspace_dir: &PathBuf, commit: &Commit, db_r: &RTransaction<'a>) -> Result<(), PVCSError> {
+    let mut file_entries = HashMap::new();
+    let _ = &commit.root_file_id.get_all_file_entries(&db_r, &mut file_entries, true)?;
+    
+    let mut join_set = JoinSet::new();
+
+    for (relative_file_path, committed_file) in file_entries {
+        join_set.spawn(write_file_entry(workspace_absolute_path(&workspace_dir.clone(), &relative_file_path), blobs_dir(&workspace_dir), committed_file));
+    }
+    
+    while let Some(_) = join_set.join_next().await { }
 
     Ok(())
 }

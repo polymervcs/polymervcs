@@ -5,7 +5,7 @@ use serde::{Serialize, Deserialize};
 use url::Url;
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId};
+use crate::db::{onetomany::branchparents::Parent, user::UserId};
 
 use super::activemerge::ActiveMerge;
 
@@ -43,7 +43,6 @@ pub struct Workspace {
     pub name: String,
     pub user_id: UserId,
     pub repository_url: Url,
-    pub working_branch_id: BranchId,
-    pub working_parent: Option<Parent>,
+    pub working_parent: Parent,
     pub active_merge: Option<ActiveMerge>,
 }

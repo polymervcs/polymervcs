@@ -2,6 +2,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use bytes::Bytes;
 use fastcdc::v2020::StreamCDC;
+use native_db::transaction::RTransaction;
 
 use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
 
@@ -48,32 +49,18 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     }
 
     // Add previous children to all new directories
-    if let Some(parent) = &workspace.working_parent {
-        match parent {
-            Parent::Branch(branch_id) => todo!(),
-            Parent::Commit(commit_id) => {
-                let commit = Commit::get(&db_r, commit_id)?.expect("Could not find commit");
-                for pending_file in &pending_files {
-                    if !pending_file.is_dir { continue; }
-
-                    let old_ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &pending_file.path)?.expect("Could not find ancestry");
-                    let new_ancestry_file_id = new_ancestries.get(&pending_file.path).unwrap().file_id.clone();
-
-                    let mut file_entries = HashMap::new();
-                    old_ancestry.file_id.get_all_file_entries(&db_r, &mut file_entries, false)?;
-
-                    for (path, committed_file) in file_entries {
-                        new_ancestries.insert(path.clone(), Ancestry {
-                            ancestry_id: AncestryId::new(&creation_time),
-                            parent_file_id: Some(new_ancestry_file_id),
-                            file_id: committed_file.file_id,
-                            path,
-                        });
-                    }
-                }
-            },
-        }        
-    }
+    match &workspace.working_parent {
+        Parent::Branch(branch_id) => {
+            if let Some(parent_commit) = branch_id.get_parent_commit(&db_r)?
+            {
+                create_new_ancestries(&db_r, &pending_files, &parent_commit.root_file_id, &creation_time, &mut new_ancestries)?;
+            }
+        },
+        Parent::Commit(commit_id) => {
+            let commit = Commit::get(&db_r, commit_id)?.expect("Could not find commit");
+            create_new_ancestries(&db_r, &pending_files, &commit.root_file_id, &creation_time, &mut new_ancestries)?;
+        },
+    } 
 
     // Create new committed files and remove deleted ancestries
     for pending_file in &pending_files {
@@ -114,7 +101,6 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         .message(message)
         .user_id(user_id)
         .creation_time(creation_time.clone())
-        .branch_id(workspace.working_branch_id.clone())
         .parent(workspace.working_parent.clone())
         .root_file_id(new_root.file_id.clone())
         .merge(workspace.active_merge.as_ref().map(|active_merge| active_merge.commit_id.clone()))
@@ -150,13 +136,36 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     }    
     let mut new_workspace = workspace.clone();
     new_workspace.active_merge = None;
-    new_workspace.working_parent = Some(Parent::Commit(commit_id));
+    new_workspace.working_parent = Parent::Commit(commit_id);
     workspace_rw.update(workspace, new_workspace)?;
     workspace_rw.commit()?;
 
     download_db(&url, &token, workspace_dir).await?;
 
     Ok(commit_id)
+}
+
+fn create_new_ancestries(db_r: &RTransaction, pending_files: &Vec<PendingFile>, root_file_id: &FileId, creation_time: &DateTime, new_ancestries: &mut HashMap<String, Ancestry>) -> Result<(), PVCSError> {
+    for pending_file in pending_files {
+        if !pending_file.is_dir { continue; }
+
+        let old_ancestry = Ancestry::get_at_path(&db_r, root_file_id, &pending_file.path)?.expect("Could not find ancestry");
+        let new_ancestry_file_id = new_ancestries.get(&pending_file.path).unwrap().file_id.clone();
+
+        let mut file_entries = HashMap::new();
+        old_ancestry.file_id.get_all_file_entries(&db_r, &mut file_entries, false)?;
+
+        for (path, committed_file) in file_entries {
+            new_ancestries.insert(path.clone(), Ancestry {
+                ancestry_id: AncestryId::new(&creation_time),
+                parent_file_id: Some(new_ancestry_file_id),
+                file_id: committed_file.file_id,
+                path,
+            });
+        }
+    }
+
+    Ok(())
 }
 
 fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, new_blobs: &mut HashSet<Blob>) -> FileEntry {

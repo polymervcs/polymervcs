@@ -4,11 +4,11 @@ use common::{pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingF
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
-use crate::components::{icons, pendingitem};
+use crate::{components::{icons, pendingitem}, views::workspace::WorkspaceResource};
 
 #[component]
 pub fn pending_item_group(
-    workspace_resource: Resource<Result<Workspace, PVCSError>>,
+    workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     group_name: String, 
     badge_class: String, 

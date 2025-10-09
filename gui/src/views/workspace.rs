@@ -1,15 +1,23 @@
 use std::path::PathBuf;
 
-use common::{db::user::UserId, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path, PVCS_ROOT_DIR};
-use dioxus::{html::g::prevent_default, logger::tracing, prelude::*};
+use common::{db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path, PVCS_ROOT_DIR};
+use dioxus::{logger::tracing, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
 use tokio::sync::mpsc::channel;
 use url::Url;
 
+use crate::components::{branches, branchexplorer, commits, createbranch, modal, pendingchanges};
 
-use crate::components::{branches, branchexplorer, commits, pendingchanges};
+pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), PVCSError>>;
+
+#[derive(Debug)]
+enum ComponentState {
+    None,
+    CreatingBranch,
+    Result(Option<PVCSError>),
+}
 
 #[component]
 pub fn workspace(
@@ -19,11 +27,17 @@ pub fn workspace(
     dir: PathBuf
 ) -> Element {
     let workspace_resource_dir = dir.clone();
-    let mut workspace_resource: Resource<Result<Workspace, PVCSError>> = use_resource(move || {
+    let mut workspace_resource: WorkspaceResource = use_resource(move || {
         let workspace_dir = workspace_resource_dir.clone();
         async move {            
+            let db = open_db(&workspace_dir)?;
+            let db_r = db.r_transaction()?;
+
             let workspace_db = open_workspace_db(&workspace_dir)?;
-            Ok(get_workspace(&workspace_db)?)
+            let workspace = get_workspace(&workspace_db)?;
+
+            let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&db_r, &workspace.working_parent)?; 
+            Ok((workspace, (parent_branch, parent_branch_full_name), parent_commit))
         }
     });
 
@@ -31,7 +45,7 @@ pub fn workspace(
     let workspace = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
         Err(err) => {
-            tracing::debug!("Error opening workspace");
+            tracing::debug!("Error opening workspace: {:?}", err);
 
             let servers = local_config.get_servers(&user_id);
             let selected = if servers.len() == 1 {
@@ -47,6 +61,8 @@ pub fn workspace(
             return rsx! { };
         },
     };
+
+    let mut component_state = use_signal(|| ComponentState::None);
 
     let undo_in_progress = use_signal(|| false);
 
@@ -102,11 +118,15 @@ pub fn workspace(
         let _ = local_config.write(&LocalConfig::path());
     };
 
-    let onkeydown = move|e: Event<KeyboardData>| {
+    let onkeydown_create_branch = move|e: Event<KeyboardData>| {
         e.prevent_default();
         if !e.modifiers().ctrl() { return; };
         if e.code() != Code::KeyN { return; };
-        tracing::debug!("ctrl+n");
+        component_state.set(ComponentState::CreatingBranch);
+    };
+
+    let on_create_branch = move |e| {
+
     };
 
     rsx! {
@@ -122,7 +142,7 @@ pub fn workspace(
             div {
                 class: "tabs tabs-border h-screen focus:outline-none",
                 tabindex: "-1",
-                onkeydown,
+                onkeydown: onkeydown_create_branch,
                 input { r#type: "radio", onclick: onclick_home, name: "workspace", class: "tab", aria_label: "Home" },
                 div { class: "tab-content", },
 
@@ -141,7 +161,7 @@ pub fn workspace(
                     branchexplorer::branch_explorer {  
                         local_config: local_config.clone(),
                         workspace_resource,
-                        workspace: workspace.clone(),
+                        workspace: workspace.0.clone(),
                         workspace_dir: workspace_dir.clone(),
                     }
                 },
@@ -150,7 +170,7 @@ pub fn workspace(
                 div { class: "tab-content", 
                     branches::branches { 
                         local_config: local_config.clone(),
-                        _workspace: workspace.clone(),
+                        _workspace: workspace.0.clone(),
                         workspace_dir: workspace_dir.clone(),
                     }
                 },
@@ -159,11 +179,26 @@ pub fn workspace(
                 div { class: "tab-content", 
                     commits::commits { 
                         local_config: local_config.clone(),
-                        workspace: workspace.clone(),
+                        workspace: workspace.0.clone(),
                         workspace_dir: workspace_dir.clone(),
                      }
                 },
-            }
+            },
+            if let ComponentState::CreatingBranch = &*component_state.read() {
+                modal::modal {
+                    onclose: move || { component_state.set(ComponentState::None); },
+                    header: rsx ! { "Create Branch" },
+                    body: rsx! {
+                        createbranch::create_branch {  
+                            url,
+                            user_id,
+                            parent_branch: workspace.1.clone(),
+                            parent_commit: workspace.2.clone(),
+                            on_create_branch,
+                        },
+                    }
+                }
+            },
         }
     } 
 }

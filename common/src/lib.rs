@@ -8,17 +8,14 @@ pub mod workspace;
 
 use std::{fs, path::PathBuf};
 
-use bytes::{BufMut, BytesMut};
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
-use native_db::{Builder, Database};
+use native_db::{transaction::RTransaction, Builder, Database};
 use path_slash::PathBufExt;
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
-use tokio_retry::Retry;
-use tokio_retry::strategy::FixedInterval;
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
-use crate::pvcserror::PVCSError;
+use crate::{db::commit::{Commit, CommitId}, pvcserror::PVCSError};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
@@ -38,8 +35,11 @@ pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, reposi
 
     let db_r = db.r_transaction()?;
 
-    let main_branch = Branch::get(&db_r, "main")?.expect("Main Branch not found");
-    let working_parent = main_branch.branch_id.get_latest_commit(&db_r)?.map(|latest_commit| Parent::Commit(latest_commit.commit_id));
+    let main_branch = Branch::get_from_full_branch_name(&db_r, "main")?.expect("Main Branch not found");
+    let working_parent = main_branch.branch_id
+        .get_latest_commit(&db_r)?
+        .and_then(|c| Some(Parent::Commit(c.commit_id)))
+        .unwrap_or(Parent::Branch(main_branch.branch_id));
     
     let rw = workspace_db.rw_transaction()?;
     rw.insert(Workspace {
@@ -47,7 +47,6 @@ pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, reposi
         user_id: user_id.clone(),
         name: "Workspace".to_owned(),
         repository_url: repository_url.clone(),
-        working_branch_id: main_branch.branch_id,
         working_parent,
         active_merge: None,
     })?;
@@ -86,6 +85,22 @@ pub fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PV
 
 pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSError> {
     Ok(workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
+}
+
+pub fn get_working_parent_branch_and_commit(r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {   
+    match working_parent {
+        Parent::Branch(branch_id) => {
+            let branch = r.get().primary::<Branch>(branch_id)?.expect(&format!("Branch {:?} not found", branch_id));
+            let full_branch_name = branch.branch_id.get_full_branch_name(&r)?;
+            Ok(((branch, full_branch_name), None))
+        },
+        Parent::Commit(commit_id) => {
+            let commit = Commit::get(&r, commit_id)?.expect("Commit not found");
+            let branch = CommitId::get_branch(&r, commit_id)?.expect("Branch not found");
+            let full_branch_name = branch.branch_id.get_full_branch_name(&r)?;
+            Ok(((branch, full_branch_name), Some(commit)))
+        },
+    }
 }
 
 pub fn full_path(workspace_dir: &PathBuf, file_path: &String) -> PathBuf {

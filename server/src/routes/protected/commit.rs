@@ -1,5 +1,5 @@
 use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
-use common::{blobs_dir, db::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
 
 use crate::AppState;
 
@@ -24,9 +24,17 @@ async fn post_commit(
     let creation_time = commit_args.creation_time.clone();
 
     // Check if there's a later commit
-    if let Some(branch_parent) =  BranchParents::get(&r, &commit_args.branch_id)? {
+    let parent_branch = match &commit_args.parent {
+        Parent::Branch(branch_id) => Branch::get(&r, branch_id)?.unwrap(),
+        Parent::Commit(commit_id) => {
+            let branch_commit = BranchCommits::get_from_commit_id(&r, commit_id)?.unwrap();
+            Branch::get(&r, &branch_commit.branch_id)?.unwrap()
+        },
+    };
+
+    if let Some(branch_parent) =  BranchParents::get(&r, &parent_branch.branch_id)? {
         if let Parent::Commit(parent_commit_id) = branch_parent.parent {
-            if let Some(latest_commit) = &commit_args.branch_id.get_latest_commit(&r)? {
+            if let Some(latest_commit) = &parent_branch.branch_id.get_latest_commit(&r)? {
                 if latest_commit.commit_id != parent_commit_id {
                     return Err(PVCSError::CommitError("Branch has commits beyond given parent".to_owned()));
                 }
@@ -52,7 +60,7 @@ async fn post_commit(
     })?;
     rw.insert(BranchCommits {
         branch_commits_id: BranchCommitsId::new(&creation_time),
-        branch_id: commit_args.branch_id.clone(),
+        branch_id: parent_branch.branch_id,
         commit_id,
     })?;
     for ancestry in commit_args.new_ancestries {

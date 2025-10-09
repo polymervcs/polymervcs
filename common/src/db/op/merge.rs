@@ -31,7 +31,7 @@ pub fn merge(r: &RTransaction, to_commit_id: &CommitId, from_branch_name: &Strin
         return Err(PVCSError::FindError(format!("Commit {} does not exist", to_commit_id.0.to_string())));
     };
 
-    let Some(from_branch) = Branch::get(r, &from_branch_name)? else {
+    let Some(from_branch) = Branch::get_from_full_branch_name(r, &from_branch_name)? else {
         return Err(PVCSError::FindError(format!("Branch named {} does not exist", from_branch_name)));
     };
 

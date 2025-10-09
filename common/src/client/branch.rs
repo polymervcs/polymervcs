@@ -13,7 +13,6 @@ pub async fn branch<'a>(local_config: &LocalConfig, name: String, workspace_dir:
         .bearer_auth(&bearer_token)
         .json(&BranchArgs {
             name: name.clone(),
-            working_branch_id: workspace.working_branch_id.clone(),
             working_parent: workspace.working_parent.clone(),
             user_id: workspace.user_id,
         })

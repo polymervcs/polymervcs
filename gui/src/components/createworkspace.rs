@@ -11,14 +11,14 @@ pub fn create_workspace(
     let mut create_workspace_dir: Signal<Option<String>> = use_signal(|| None);
     let mut create_workspace_name: Signal<String> = use_signal(|| String::new());
     
-    let on_select_dir = move |e: Event<FormData>| async move {
+    let onchange_select_dir = move |e: Event<FormData>| async move {
         let Some(dir) = e.files() else { return; };
         let dir = dir.files();
         let Some(dir) = dir.get(0) else { return; };
         create_workspace_dir.set(Some(dir.clone()));
     };
 
-    let on_name = move |e: Event<FormData>| async move {
+    let onchange_workspace_name = move |e: Event<FormData>| async move {
         create_workspace_name.set(e.value());
     };
     
@@ -42,13 +42,13 @@ pub fn create_workspace(
                 label { class: "label col-span-9", { selected.to_string() } },
                 
                 label { class: "label col-span-3", b { "Workspace Name" } },
-                input { r#type: "text", onchange: on_name, class: "label col-span-9", placeholder: "Workspace Name"},    
+                input { r#type: "text", onchange: onchange_workspace_name, class: "label col-span-9", placeholder: "Workspace Name"},    
                 
                 label { class: "label col-span-3", b { "Parent Directory:" } }
                 input { class: "label col-span-8", readonly: true, placeholder: "Choose Parent Directory", value: create_workspace_dir.read().as_deref().unwrap_or(&"") }
                 div { class: "col-span-1",
                     label { r#for: "create-workspace-dir", class: "btn btn-neutral", "...",
-                        input { r#type: "file", onchange: on_select_dir, directory: true, id: "create-workspace-dir", hidden: true }
+                        input { r#type: "file", onchange: onchange_select_dir, directory: true, id: "create-workspace-dir", hidden: true }
                     }
                 }
  

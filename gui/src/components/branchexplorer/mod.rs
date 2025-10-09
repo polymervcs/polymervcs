@@ -10,6 +10,8 @@ use common::{client::findcommits::{find_commits_and_display_data, CommitDisplayD
 use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
 
+use crate::views::workspace::WorkspaceResource;
+
 type CommitMountedDataMap = HashMap<usize, Rc<MountedData>>;
 type CommitRectMap = HashMap<usize, PixelsRect>;
 type CommitParentMap = HashMap<usize, usize>;
@@ -50,7 +52,7 @@ impl BranchBox {
 #[component]
 pub fn branch_explorer(
     local_config: LocalConfig,
-    workspace_resource: Resource<Result<Workspace, PVCSError>>,
+    workspace_resource: WorkspaceResource,
     workspace: Workspace,
     workspace_dir: PathBuf,
 ) -> Element { 
@@ -102,7 +104,7 @@ pub fn branch_explorer(
         e.prevent_default();
         workspace_resource.restart();
     };
-        
+    
     get_display_data_rsx(
         &workspace,
         &commits_display_data.0,
@@ -218,6 +220,6 @@ fn get_display_data_rsx(
 }
 
 fn is_working_parent(workspace: &Workspace, commit_id: &CommitId) -> bool {
-    let Some(Parent::Commit(parent_commit_id)) = workspace.working_parent else { return false };
+    let Parent::Commit(parent_commit_id) = workspace.working_parent else { return false };
     parent_commit_id == *commit_id
 }

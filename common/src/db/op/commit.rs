@@ -13,8 +13,7 @@ pub struct CommitArgs {
     pub message: String,
     pub user_id: UserId,
     pub creation_time: DateTime,
-    pub branch_id: BranchId,
-    pub parent: Option<Parent>,
+    pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,
     pub new_blobs: HashSet<Blob>,
@@ -43,10 +42,6 @@ impl CommitArgs {
                 "creation_time" => {
                     let creation_time = serde_json::from_str(&field.text().await?)?;
                     builder = builder.creation_time(creation_time);
-                },
-                "branch_id" => {
-                    let branch_id = serde_json::from_str(&field.text().await?)?;
-                    builder = builder.branch_id(branch_id);
                 },
                 "parent" => {
                     let parent = serde_json::from_str(&field.text().await?)?;
@@ -88,7 +83,6 @@ impl CommitArgs {
             .part("message", Part::text(self.message.clone()))
             .part("user_id", Part::text(serde_json::to_string(&self.user_id).unwrap()))
             .part("creation_time", Part::text(serde_json::to_string(&self.creation_time).unwrap()))
-            .part("branch_id", Part::text(serde_json::to_string(&self.branch_id).unwrap()))
             .part("parent", Part::text(serde_json::to_string(&self.parent).unwrap()))
             .part("merge", Part::text(serde_json::to_string(&self.merge).unwrap()))
             .part("root_file_id", Part::text(serde_json::to_string(&self.root_file_id).unwrap()));

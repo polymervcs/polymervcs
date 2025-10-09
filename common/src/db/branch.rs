@@ -37,7 +37,7 @@ impl BranchId {
         })
     }
 
-    pub fn get_full_branch_name(&self, r: &RTransaction) -> Result<String, PVCSError> {
+    pub fn get_full_branch_name<'a>(&self, r:  &RTransaction) -> Result<String, PVCSError> {
         let Some(branch) = r.get().primary::<Branch>(self)? else {
             return Err(PVCSError::FindError("Branch doesn't exist".to_owned()));
         };
@@ -117,11 +117,15 @@ pub struct Branch {
 }
 
 impl Branch {
+    pub fn get(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Branch>, PVCSError> { 
+        Ok(r.get().primary::<Branch>(branch_id)?)
+    }
+
     pub fn get_all(r: &RTransaction) -> Result<Vec<Branch>, PVCSError> {
         Ok(r.scan().primary::<Branch>()?.all()?.filter_map(|b| b.ok()).collect())
     }
 
-    pub fn get(r: &RTransaction, full_branch_name: &str) -> Result<Option<Branch>, PVCSError> {    
+    pub fn get_from_full_branch_name(r: &RTransaction, full_branch_name: &str) -> Result<Option<Branch>, PVCSError> {    
         let (_, branch_name) = full_branch_name.rsplit_once("/").unwrap_or(("", full_branch_name));
         for branch in r.scan().secondary::<Branch>(BranchKey::name)?.start_with(branch_name)?.filter_map(|b| b.ok()) {
             if full_branch_name == branch.branch_id.get_full_branch_name(r)? {

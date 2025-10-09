@@ -4,7 +4,7 @@ use common::{client::commit::commit, db::commit::{Commit, CommitId}, localconfig
 use dioxus::{logger::tracing, prelude::*};
 use rand::{distr::Alphanumeric, Rng};
 
-use crate::components::{modal, pendingitemgroup::pending_item_group};
+use crate::{components::{modal, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -26,7 +26,7 @@ struct PendingFilesResult {
 #[component]
 pub fn pending_changes(
     local_config: LocalConfig,
-    workspace_resource: Resource<Result<Workspace, PVCSError>>,
+    workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     mut undo_in_progress: Signal<bool>,
 ) -> Element {

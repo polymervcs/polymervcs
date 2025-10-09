@@ -69,8 +69,8 @@ pub fn commits(
     }
 }
 
-fn get_text_class(working_parent: &Option<Parent>, commit_id: &CommitId) -> String {
-    let Some(Parent::Commit(parent_commit_id)) = working_parent else { return "".to_string() };
+fn get_text_class(working_parent: &Parent, commit_id: &CommitId) -> String {
+    let Parent::Commit(parent_commit_id) = working_parent else { return "".to_string() };
     if parent_commit_id != commit_id { return "".to_string() }
     
     "font-bold".to_string()

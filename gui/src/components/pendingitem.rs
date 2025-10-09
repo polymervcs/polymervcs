@@ -3,9 +3,11 @@ use std::path::PathBuf;
 use common::{pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selection, workspace::Workspace}, workspace_relative_path};
 use dioxus::prelude::*;
 
+use crate::views::workspace::WorkspaceResource;
+
 #[component]
 pub fn pending_item(
-    workspace_resource: Resource<Result<Workspace, PVCSError>>,
+    workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     pending_item: PendingFile
 ) -> Element {

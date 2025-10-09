@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::{self}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db}};
+use crate::{db::{self, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db}};
 
 pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir)?;
@@ -13,16 +13,16 @@ pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, wo
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
     let r = db.r_transaction()?;
 
-    let Some(latest_workspace_commit) = &workspace.working_branch_id.get_latest_commit(&r)? else {
+    let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent else {
         return Err(PVCSError::MergeError("Branch does not exist".to_owned()));
     };
 
     // TODO: support merging from arbitrary commits
-    let conflicts = db::op::merge::merge(&r, &latest_workspace_commit.commit_id, &from_branch_name)?;
+    let conflicts = db::op::merge::merge(&r, &latest_workspace_commit_id, &from_branch_name)?;
 
     let mut new_workspace = workspace.clone();
     new_workspace.active_merge = Some(ActiveMerge {
-        commit_id: latest_workspace_commit.commit_id,
+        commit_id: *latest_workspace_commit_id,
         conflicts 
     });
     let workspace_rw = workspace_db.rw_transaction()?;
