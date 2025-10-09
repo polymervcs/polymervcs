@@ -87,17 +87,17 @@ pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSE
     Ok(workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
 }
 
-pub fn get_working_parent_branch_and_commit(r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {   
+pub fn get_working_parent_branch_and_commit(db_r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {   
     match working_parent {
         Parent::Branch(branch_id) => {
-            let branch = r.get().primary::<Branch>(branch_id)?.expect(&format!("Branch {:?} not found", branch_id));
-            let full_branch_name = branch.branch_id.get_full_branch_name(&r)?;
+            let branch = db_r.get().primary::<Branch>(branch_id)?.expect(&format!("Branch {:?} not found", branch_id));
+            let full_branch_name = branch.branch_id.get_full_branch_name(&db_r)?;
             Ok(((branch, full_branch_name), None))
         },
         Parent::Commit(commit_id) => {
-            let commit = Commit::get(&r, commit_id)?.expect("Commit not found");
-            let branch = CommitId::get_branch(&r, commit_id)?.expect("Branch not found");
-            let full_branch_name = branch.branch_id.get_full_branch_name(&r)?;
+            let commit = Commit::get(&db_r, commit_id)?.expect("Commit not found");
+            let branch = CommitId::get_branch(&db_r, commit_id)?.expect("Branch not found");
+            let full_branch_name = branch.branch_id.get_full_branch_name(&db_r)?;
             Ok(((branch, full_branch_name), Some(commit)))
         },
     }

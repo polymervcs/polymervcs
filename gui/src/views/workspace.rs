@@ -13,7 +13,7 @@ use crate::components::{branches, branchexplorer, commits, createbranch, modal, 
 pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), PVCSError>>;
 
 #[derive(Debug)]
-enum ComponentState {
+pub(crate) enum ComponentState {
     None,
     CreatingBranch,
     Result(Option<PVCSError>),
@@ -67,6 +67,26 @@ pub fn workspace(
     let undo_in_progress = use_signal(|| false);
 
     let workspace_dir = dir.clone();
+
+    let on_create_branch_dir = dir.clone();
+    let on_create_branch_local_config = local_config.clone();
+    let on_create_branch = move |e: (Url, String, (Branch, String), Option<Commit>)| {
+        tracing::debug!("Creating New Branch");
+        let local_config = on_create_branch_local_config.clone();
+        let dir = on_create_branch_dir.clone();
+        let name = e.1;
+        spawn(async move {
+            match common::client::branch::branch(&local_config, name, &dir).await {
+                Ok(_) => {
+                    component_state.set(ComponentState::None)
+                },
+                Err(err) => {
+                    tracing::debug!("Error Creating Branch: {:?}", err);
+                    component_state.set(ComponentState::Result(Some(err)));
+                },
+            }
+        });
+    };
 
     spawn(async move {       
         let (tx, mut rx) = channel(16);
@@ -123,10 +143,6 @@ pub fn workspace(
         if !e.modifiers().ctrl() { return; };
         if e.code() != Code::KeyN { return; };
         component_state.set(ComponentState::CreatingBranch);
-    };
-
-    let on_create_branch = move |e| {
-
     };
 
     rsx! {
@@ -189,7 +205,8 @@ pub fn workspace(
                     onclose: move || { component_state.set(ComponentState::None); },
                     header: rsx ! { "Create Branch" },
                     body: rsx! {
-                        createbranch::create_branch {  
+                        createbranch::create_branch {
+                            workspace_state: component_state,
                             url,
                             user_id,
                             parent_branch: workspace.1.clone(),

@@ -1,9 +1,12 @@
-use common::db::{branch::Branch, commit::Commit, user::UserId};
+use common::{db::{branch::Branch, commit::Commit, user::UserId}, workspace::workspace::Workspace};
 use dioxus::prelude::*;
 use url::Url;
 
+use crate::views::workspace;
+
 #[component]
 pub fn create_branch(
+    workspace_state: Signal<workspace::ComponentState>,
     url: Url,
     user_id: UserId,
     parent_branch: (Branch, String),
@@ -48,6 +51,12 @@ pub fn create_branch(
                 input { r#type: "text", onchange: onchange_branch_name, class: "label col-span-9", placeholder: "Branch Name"},    
                 
                 button { r#type: "submit", class: "btn btn-primary col-span-full", "Create Branch", }
+                if let workspace::ComponentState::CreatingBranch = &*workspace_state.read() {
+                    div {
+                        class: "absolute flex overflow-x-auto items-center justify-center left-16 right-16 -bottom-12",
+                        span { class: "loading loading-xl loading-spinner text-primary" },
+                    },
+                }
             }            
         }
     }
