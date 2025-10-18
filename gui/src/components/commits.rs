@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{client::findcommits::find_commits_and_display_data, db::{commit::CommitId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
+use common::{client::{findcommits::find_commits_and_display_data, FindCommitsAndDisplayData}, db::{commit::CommitId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 
 #[component]
@@ -17,7 +17,7 @@ pub fn commits(
                 Ok(c) => c,
                 Err(err) => {
                     tracing::debug!("Error getting commits display data: {:?}", err);
-                    (vec![], HashMap::new())
+                    FindCommitsAndDisplayData::default()
                 }
             };
 
@@ -25,7 +25,7 @@ pub fn commits(
         }
     });
 
-    let (commits_display_data, _) = commits_display_data_resource.suspend()?.cloned();
+    let find_commits_and_display_data = commits_display_data_resource.suspend()?.cloned();
 
     rsx! {
         div { class: "overflow-x-hidden",
@@ -42,7 +42,7 @@ pub fn commits(
                     },
                     tbody {
                         class: "text-xs",
-                        for commit_display_data in commits_display_data {
+                        for commit_display_data in find_commits_and_display_data.commits {
                             tr {
                                 class: get_text_class(&workspace.working_parent, &commit_display_data.commit.commit_id),
                                 td { class: "min-w-12 p-1", 

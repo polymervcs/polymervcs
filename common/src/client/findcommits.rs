@@ -1,9 +1,9 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use chrono::{Days, Utc};
-use uuid::Uuid;
 
-use crate::{db::{branch::Branch, commit::{Commit, CommitId}, datetime::DateTime, file::FileId, onetomany::branchparents::BranchParents, user::{User, UserId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
+use itertools::Itertools;
+
+use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime, file::FileId, onetomany::branchparents::BranchParents, user::{User, UserId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 pub async fn find_commits<'a>(local_config: &LocalConfig, workspace_dir: &PathBuf) -> Result<Vec<Commit>, PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir)?;
@@ -18,15 +18,7 @@ pub async fn find_commits<'a>(local_config: &LocalConfig, workspace_dir: &PathBu
     )
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct CommitDisplayData {
-    pub commit: Commit,
-    pub branch_name: String,
-    pub user_email: String,
-}
-
-pub async fn find_commits_and_display_data(workspace_dir: &PathBuf)
-    -> Result<(Vec<CommitDisplayData>, HashMap<String, String>), PVCSError> {    
+pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<FindCommitsAndDisplayData, PVCSError> {    
     let db = open_db(&workspace_dir)?;
     let r = db.r_transaction()?;
 
@@ -35,9 +27,12 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf)
         .collect();
 
     let mut branch_parents = HashMap::new();
-    for branch in branches {
-        let Some(parent) = Branch::get_parent(&r, &branch)? else { continue; };
-        branch_parents.insert(branch.name, parent.name);
+    for branch in &branches {
+        let Some(parent_branch) = Branch::get_parent(&r, &branch)? else { continue; };
+        branch_parents.insert(branch.branch_id.clone(), BranchParentDisplayData{
+            branch: branch.clone(),
+            parent_branch,
+        });
     }    
 
     let commits: Vec<Commit> = r.scan().primary::<Commit>()?.all()?
@@ -68,14 +63,27 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf)
             .and_then(|b| branch_lookup.get(b))
             .and_then(|b| Some(b.name.clone()))
             .unwrap_or_default();
+        
+        let branch_id = commit_branch_lookup.get(&c.commit_id.0)
+            .and_then(|b| branch_lookup.get(b))
+            .and_then(|b| Some(b.branch_id.clone()))
+            .unwrap_or_default();
 
         let user_name = commit_user_lookup.get(&c.commit_id.0)
             .and_then(|u| user_lookup.get(u))
             .and_then(|u| Some(u.email.clone()))
             .unwrap_or_default();
 
-        CommitDisplayData { commit: c.clone(), branch_name, user_email: user_name }
+        CommitDisplayData { commit: c.clone(), branch_name, branch_id, user_email: user_name }
     }).collect();
 
-    Ok((commit_display_data, branch_parents))
+    let branch_lookup = branches.into_iter()
+        .map(|b| (b.branch_id.clone(), b))
+        .collect::<HashMap<_, _>>();
+
+    Ok(FindCommitsAndDisplayData {
+        commits: commit_display_data,
+        branches: branch_lookup, 
+        branch_parents
+    })
 }

@@ -13,7 +13,7 @@ use crate::db::datetime::DateTime;
 
 use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey, Parent}}};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone)]
 pub struct BranchId(pub Uuid);
 
 impl BranchId {

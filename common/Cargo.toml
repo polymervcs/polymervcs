@@ -26,6 +26,7 @@ filetime = "0.2"
 fs2 = "0.4.3"
 futures-util = "0.3.31"
 hf = { version = "0.5.1", default-features = false }
+itertools = "0.14.0"
 jsonwebtoken = "9.3.1"
 native_db = { version = "0.8.2" }
 native_model = "0.4.20"

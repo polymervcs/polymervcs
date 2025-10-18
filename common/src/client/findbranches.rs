@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, repository::RepositoryId, user::User}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{client::BranchDisplayData, db::{branch::Branch, repository::RepositoryId, user::User}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindBranchesArgs {
@@ -18,12 +18,6 @@ pub async fn find_branches<'a>(local_config: &LocalConfig, workspace_dir: &PathB
         .filter_map(|b| b.ok())
         .collect()
     )
-}
-
-#[derive(Debug, Clone)]
-pub struct BranchDisplayData {
-    pub branch: Branch,
-    pub user_email: String,
 }
 
 pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<Vec<BranchDisplayData>, PVCSError> {
@@ -50,6 +44,6 @@ pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<V
             .and_then(|u| Some(u.email.clone()))
             .unwrap_or_default();
 
-        BranchDisplayData { branch: b.clone(), user_email: user_name }
+        BranchDisplayData { branch: b.clone() }
     }).collect())
 }

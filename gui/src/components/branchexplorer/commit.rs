@@ -1,4 +1,4 @@
-use common::client::findcommits::CommitDisplayData;
+use common::client::CommitDisplayData;
 use dioxus::prelude::*;
 
 use crate::components::{branchexplorer::CommitMountedDataMap, icons};

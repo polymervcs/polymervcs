@@ -45,9 +45,9 @@ pub fn branches(
                                 td { class: "min-w-36 p-1", 
                                     { branch_display_data.branch.name } 
                                 }
-                                td { class: "min-w-36 p-1", 
-                                    { branch_display_data.user_email } 
-                                }
+                                // td { class: "min-w-36 p-1", 
+                                //     { branch_display_data.user_email } 
+                                // }
                                 td { class: "min-w-48 p-1", 
                                     { branch_display_data.branch.creation_time.0.to_string() } 
                                 }
