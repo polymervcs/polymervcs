@@ -74,7 +74,14 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
             .and_then(|u| Some(u.email.clone()))
             .unwrap_or_default();
 
-        CommitDisplayData { commit: c.clone(), branch_name, branch_id, user_email: user_name }
+        CommitDisplayData {
+            branch_name,
+            branch_id,
+            user_email: user_name,
+            commit_id: c.commit_id.clone(),
+            message: c.message.clone(),
+            creation_time: c.creation_time.clone(),
+        }
     }).collect();
 
     let branch_lookup = branches.into_iter()

@@ -6,15 +6,17 @@ use crate::components::{branchexplorer::CommitMountedDataMap, icons};
 #[component]
 pub fn commit(
     commit_display_data: CommitDisplayData,
-    index: usize,
-    last: usize,
+    show_as_first: bool,
+    show_as_last: bool,
     commit_mounted_data: Signal<CommitMountedDataMap>,
     bg_class: String,
+    grid_column_start: usize,
+    grid_row_start: usize,
     is_working_parent: bool,
 ) -> Element {
     
-    let border_left = if index == 0 { "border-l-1 rounded-l-sm" } else { "" };
-    let border_right = if index == last { "border-r-1 rounded-r-sm" } else { "" };
+    let border_left = if show_as_first { "border-l-1 rounded-l-sm" } else { "" };
+    let border_right = if show_as_last { "border-r-1 rounded-r-sm" } else { "" };
 
     let onmounted = move |e: Event<MountedData>| {
         let len = commit_mounted_data.read().len();
@@ -24,12 +26,8 @@ pub fn commit(
 
     rsx! {
         div { class: format!("relative {bg_class} h-24 pt-8 flex justify-center items-center"),
-            grid_column_start: Some(index + 1),
-            if index == 0 {
-                div { class: "absolute top-4 left-0 p-1 text-xs text-nowrap bg-info text-info-content rounded-sm",
-                    { commit_display_data.branch_name }
-                },
-            },
+            grid_column_start: Some(grid_column_start),
+            grid_row_start: Some(grid_row_start),
             div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-secondary {border_left} {border_right}") },
             div { class: "absolute flex justify-center items-center",
                 onmounted,

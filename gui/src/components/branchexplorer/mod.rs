@@ -1,12 +1,13 @@
 pub mod arrows;
+pub mod branch;
 pub mod branchstart;
 pub mod commit;
 pub mod datecolumntitle;
 
 use std::{collections::{HashMap, HashSet}, ops::Index, path::PathBuf, rc::Rc};
 
-use chrono::{DateTime, FixedOffset, NaiveTime, TimeDelta, TimeZone, Utc};
-use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
+use chrono::{FixedOffset, NaiveTime, TimeDelta, TimeZone, Utc};
+use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
 
@@ -22,31 +23,16 @@ enum BranchExplorerSelection {
     Branch(BranchId),
 }
 
-#[derive(Debug, Clone)]
-struct BranchBox {
-    id: BranchId,
-    sorted_dates: Vec<String>,
-}
-
-impl BranchBox {
-    fn new(id: BranchId, set: HashSet<String>) -> BranchBox {
-        BranchBox {
-            id,
-            sorted_dates: set.into_iter().sorted().collect(),
-        }
-    }
-
-    fn first(&self) -> &String {
-        self.sorted_dates.first().unwrap()
-    }
-
-    fn last(&self) -> &String {
-        self.sorted_dates.last().unwrap()
-    }
-
-    fn width(&self) -> usize {
-        self.sorted_dates.len()
-    }
+enum Display {
+    BranchStart{ 
+        bdd: BranchDisplayData,
+    },
+    BranchEmpty{
+        bdd: BranchDisplayData,
+    },
+    Commit { 
+        cdd: CommitDisplayData,
+    },
 }
 
 #[component]
@@ -55,8 +41,7 @@ pub fn branch_explorer(
     workspace_resource: WorkspaceResource,
     workspace: Workspace,
     workspace_dir: PathBuf,
-) -> Element { 
-    
+) -> Element {
     let commits_resource_workspace_dir = workspace_dir.clone();
     let commits_display_data_resource = use_resource(move || {
         let workspace_dir = commits_resource_workspace_dir.clone();
@@ -104,67 +89,18 @@ pub fn branch_explorer(
         workspace_resource.restart();
     };
 
-    let all_unique_sorted_dates = get_all_unique_sorted_dates(&display_data.commits, &display_data.branches);
-
-    let bg_class_lookup = { &all_unique_sorted_dates.iter()
-        .enumerate()
-        .map(|(i, d)| {
-            let bg_class = if i % 2 == 0 { "bg-base-100".to_string() } else { "bg-base-200".to_string() };
-            (d, bg_class)
-        })
-        .collect::<HashMap<_, _>>()
-    };
-
-    let date_commit_count_map = { display_data.commits.iter()
-        .map(|cdd| {
-            (cdd.branch_id.clone(), cdd.commit.creation_time.get_date())
-         })
-        .counts_by(|(_, d)| d)
-    };
-        
-    let branch_to_cdd_map = { display_data.commits.iter()
-        .into_group_map_by(| a| a.branch_id.clone())
-    };
-        
-    let sorted_branch_boxes = { branch_to_cdd_map.iter()
-        .map(|(b, cdd)| {
-            let set = cdd.iter()
-                .map(|c| c.commit.creation_time.0.format("%Y-%m-%d").to_string())
-                .collect::<HashSet<_>>();
-            BranchBox::new(b.clone(), set)
-        })
-        .sorted_by(|a, b| Ord::cmp(&a.sorted_dates.first(), &b.sorted_dates.first()))
-        .collect::<Vec<_>>()
-    };
-
-    //let mut last_per_row = HashMap::new();
-    let mut branch_rows = HashMap::new();
-    for branch_box in &sorted_branch_boxes {
-        // Always display child branches "above" their parent
-        let row = if let Some(bpdd) = display_data.branch_parents.get(&branch_box.id) {
-            branch_rows.get(&bpdd.parent_branch.branch_id).unwrap_or(&0usize) + 1
-        } else {
-            // Main branch
-            0usize
-        };
-
-        branch_rows.insert(branch_box.id.clone(), row);
-        //last_per_row.insert(row, date_to_dateindex_map.get(branch_box.last()).unwrap());
-    }
-
-    let branch_starts_without_commits = { display_data.branches.iter()
-        .filter(|(id, _)| !branch_to_cdd_map.contains_key(id))
-        .map(|(id, branch)| BranchDisplayData { branch: branch.clone() })
-        .collect_vec()
-    };
-
+    
+    let branchid_to_commits_lookup = get_branch_id_to_date_sorted_commits(&display_data.commits);
+    let date_widths = get_date_widths(&display_data.commits, &display_data.branches);
+    let rows = get_branch_id_to_row_lookup(&branchid_to_commits_lookup, &display_data.branches);
+    
     let width = display_data.commits.len();
-    let height = branch_rows.len();
-    let commits_display_data_len = display_data.commits.len();
-
+    let height = 1usize; //branch_rows.len();
+    
+    let all_unique_sorted_dates = get_all_unique_sorted_dates(&display_data.commits, &display_data.branches);
+    let bg_class_lookup = get_bg_class_lookup(&all_unique_sorted_dates);
     // Use regular css grid functionality instead of tailwind classes
     // as most of the data is dynamic and won't be generated by tailwind
-
     rsx! {
         div { display: "flex",
             div { class: "relative px-2 overflow-auto",
@@ -173,25 +109,33 @@ pub fn branch_explorer(
                 grid_template_rows: format!("auto repeat({height}, auto)"),               
                 for date in &all_unique_sorted_dates {
                     datecolumntitle::datecolumntitle {  
-                        date: date.clone(),
-                        col_span: *date_commit_count_map.get(date).unwrap_or(&1usize),
+                        date: *date,
+                        col_span: *date_widths.get(date).unwrap_or(&1usize),
                     },
-                },
-                for bdd in branch_starts_without_commits {
-                    branchstart::branch_start {
-                        branch_display_data: bdd.clone(),
-                        bg_class: bg_class_lookup.get(&bdd.branch.creation_time.get_date()).unwrap(),
-                    }
-                },
-                for (index, cdd) in display_data.commits.iter().enumerate() {
-                    commit::commit {
-                        commit_display_data: cdd.clone(),
-                        index,
-                        last: commits_display_data_len - 1,
-                        commit_mounted_data,
-                        bg_class: bg_class_lookup.get(&cdd.commit.creation_time.get_date()).unwrap(),
-                        is_working_parent: is_working_parent(&workspace, &cdd.commit.commit_id),
-                    },
+                    // for display in &displays { match display {
+                    //     Display::BranchStart { bdd, col } => rsx! { branchstart::branch_start {
+                    //         branch_display_data: bdd.clone(),
+                    //         bg_class: bg_class_lookup.get(&bdd.branch.creation_time.get_date()).unwrap(),
+                    //         grid_column_start: *col,
+                    //         grid_row_start: *row,
+                    //     }},
+                    //     Display::BranchEmpty { bdd, col } => rsx! { branch::branch {
+                    //         branch_display_data: bdd.clone(),
+                    //         bg_class: bg_class_lookup.get(&bdd.branch.creation_time.get_date()).unwrap(),
+                    //         grid_column_start: *col,
+                    //         grid_row_start: *row,
+                    //     }},
+                    //     Display::Commit{ cdd, col } => rsx! { commit::commit {
+                    //         commit_display_data: cdd.clone(),
+                    //         show_as_first: true,
+                    //         show_as_last: true,
+                    //         commit_mounted_data,
+                    //         bg_class: bg_class_lookup.get(date).unwrap(),
+                    //         grid_column_start: *col,
+                    //         grid_row_start: *row,
+                    //         is_working_parent: is_working_parent(&workspace, &cdd.commit_id),
+                    //     }},
+                    // }}
                 },
                 div { 
                     class: "absolute inset-0 size-full",
@@ -212,9 +156,9 @@ fn is_working_parent(workspace: &Workspace, commit_id: &CommitId) -> bool {
     parent_commit_id == *commit_id
 }
 
-fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &HashMap<BranchId, Branch>) -> Vec<DateTime<Utc>> {
+fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &HashMap<BranchId, Branch>) -> Vec<chrono::DateTime<Utc>> {
     let commit_dates = commits.iter()
-        .map(|c| c.commit.creation_time.get_date());
+        .map(|c| c.creation_time.get_date());
 
     let branch_creation_dates = branches.iter()
         .map(|(_, b)| b.creation_time.get_date())    ;
@@ -223,4 +167,116 @@ fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &Hash
         .sorted()
         .dedup()
         .collect::<Vec<_>>()
+}
+
+fn get_branch_id_to_date_sorted_commits(commits: &Vec<CommitDisplayData>) -> HashMap<BranchId, Vec<&CommitDisplayData>> {
+    let mut branch_to_commits_lookup = { commits.iter()
+        .into_group_map_by(|cdd| cdd.branch_id.clone())
+    };
+    for (_, commits) in &mut branch_to_commits_lookup {
+        commits.sort_by(|a, b| a.creation_time.cmp(&b.creation_time));
+    }
+    branch_to_commits_lookup
+}
+
+fn get_date_widths(
+    commits: &Vec<CommitDisplayData>,
+    branches: &HashMap<BranchId, Branch>,
+) -> HashMap<chrono::DateTime<Utc>, usize> {
+    let mut counts = branches.iter()
+        .map(|(_, branch)| (branch.creation_time.get_date(), 1usize))
+        .collect::<HashMap<_, _>>();
+    
+    let commit_counts = commits.iter().counts_by(|commit| commit.creation_time.get_date());
+
+    for (date, count) in counts.iter_mut() {
+        let commit_count = *commit_counts.get(date).expect("branch not found");
+        *count = count.clone().max(commit_count);
+    }
+
+    counts
+}
+
+fn get_branch_id_to_row_lookup(
+    branchid_to_commits_lookup: &HashMap<BranchId, Vec<&CommitDisplayData>>,
+    branches: &HashMap<BranchId, Branch>,
+) -> HashMap<BranchId, Vec<Display>> {
+    let mut displays = HashMap::new();
+    for (branch_id, commits) in branchid_to_commits_lookup {
+        let branch = branches.get(&branch_id).expect("branch not found");
+        let branch_creation_date = branch.creation_time.get_date();
+        
+        if commits.is_empty() {
+            displays.insert(
+                branch_id.clone(),
+                vec![Display::BranchStart {
+                    bdd: BranchDisplayData { branch: branch.clone() },
+                }]
+            );
+            continue;
+        }
+
+        let mut displays = vec![];
+        if let Some(first_commit) = commits.get(0) {
+            // Add spacers between branch creation date and first commit
+            let first_commit_creation_date = first_commit.creation_time.get_date();
+            let delta = first_commit_creation_date - branch_creation_date;
+
+            if delta >= TimeDelta::days(1) {
+                displays.push(Display::BranchStart {
+                    bdd: BranchDisplayData { branch: branch.clone() },
+                });
+            }
+
+            for _ in 1..delta.num_days() {
+                displays.push(Display::BranchEmpty {
+                    bdd: BranchDisplayData { branch: branch.clone() },
+                });
+            }
+
+            displays.push(Display::Commit {
+                cdd: CommitDisplayData {
+                    commit_id: first_commit.commit_id.clone(),
+                    message: first_commit.message.clone(),
+                    creation_time: first_commit.creation_time.clone(),
+                    branch_name: branch.name.clone(),
+                    branch_id: branch_id.clone(),
+                    user_email: first_commit.user_email.clone(),
+                }
+            });
+        }
+
+        for (a, b) in commits.iter().tuple_windows() {
+            let delta = b.creation_time.get_date() - a.creation_time.get_date();
+
+            for _ in 1..delta.num_days() {
+                displays.push(Display::BranchEmpty {
+                    bdd: BranchDisplayData { branch: branch.clone() },
+                });
+            }
+
+            displays.push(Display::Commit {
+                cdd: CommitDisplayData {
+                    commit_id: b.commit_id.clone(),
+                    message: b.message.clone(),
+                    creation_time: b.creation_time.clone(),
+                    branch_name: branch.name.clone(),
+                    branch_id: branch_id.clone(),
+                    user_email: b.user_email.clone(),
+                }
+            });
+        }
+    }
+
+    displays
+}
+
+fn get_bg_class_lookup(all_unique_sorted_dates: &Vec<chrono::DateTime<Utc>>) -> HashMap<chrono::DateTime<Utc>, String>{
+    all_unique_sorted_dates.iter()
+        .enumerate()
+        .map(|(i, d)| {
+            let bg_class = if i % 2 == 0 { "bg-base-100".to_string() } else { "bg-base-200".to_string() };
+            (d.clone(), bg_class)
+        })
+        .collect::<HashMap<_, _>>()
 }

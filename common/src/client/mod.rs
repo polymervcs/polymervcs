@@ -12,11 +12,15 @@ pub mod signout;
 
 use std::collections::HashMap;
 
-use crate::db::{branch::{Branch, BranchId}, commit::Commit, datetime::DateTime};
+use chrono::Date;
+
+use crate::db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommitDisplayData {
-    pub commit: Commit,
+    pub commit_id: CommitId,
+    pub message: String, 
+    pub creation_time: DateTime,
     pub branch_name: String,
     pub branch_id: BranchId,
     pub user_email: String,

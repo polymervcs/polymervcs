@@ -44,21 +44,21 @@ pub fn commits(
                         class: "text-xs",
                         for commit_display_data in find_commits_and_display_data.commits {
                             tr {
-                                class: get_text_class(&workspace.working_parent, &commit_display_data.commit.commit_id),
+                                class: get_text_class(&workspace.working_parent, &commit_display_data.commit_id),
                                 td { class: "min-w-12 p-1", 
-                                    { commit_display_data.commit.commit_id.0.to_string() } 
+                                    { commit_display_data.commit_id.0.to_string() } 
                                 },
                                 td { class: "min-w-36 p-1", 
                                     { commit_display_data.user_email } 
                                 }
                                 td { class: "min-w-84 p-1", 
-                                    { commit_display_data.commit.message } 
+                                    { commit_display_data.message } 
                                 }
                                 td { class: "min-w-36 p-1", 
                                     { commit_display_data.branch_name } 
                                 }
                                 td { class: "min-w-48 p-1", 
-                                    { commit_display_data.commit.creation_time.0.to_string() } 
+                                    { commit_display_data.creation_time.0.to_string() } 
                                 }
                             }
                         }
