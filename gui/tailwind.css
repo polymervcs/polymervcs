@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @plugin "daisyui" {
-  themes: light --default, forest --prefersdark;
+  themes: light, dark --default --prefersdark;
 }
 @source "./src/**/*.{rs,html,css}";
 

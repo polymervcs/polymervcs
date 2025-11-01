@@ -27,7 +27,11 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     let mut db_file = File::create(&db_path).await?;
     drop(db_path);
 
-    hf::hide(root_dir(&workspace_dir))?;
+    #[cfg(not(unix))]
+    {
+        tracing::debug!("Hiding Workspace");
+        hf::hide(root_dir(&workspace_dir))?;
+    }
 
     tracing::debug!("Downloading Db");
     let mut db_stream = reqwest::Client::new()

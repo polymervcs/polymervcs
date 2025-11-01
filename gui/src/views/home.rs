@@ -31,10 +31,9 @@ pub fn home(
         let mut local_config = open_workspace_local_config.clone();
         let Some(selected) = open_workspace_selected.clone() else { return; };
 
-        let Some(files) = e.files() else { return; };
-        let files = files.files();
+        let files = e.data.files();
         let Some(workspace_dir) = files.get(0) else { return; };
-        let workspace_dir = PathBuf::from(workspace_dir);
+        let workspace_dir = workspace_dir.path();
 
         spawn(async move {
             if let Err(err) = open_workspace_db(&workspace_dir) { 
@@ -80,7 +79,7 @@ pub fn home(
             let token = match local_config.get_active_session_access_token() {
                 Ok(token) => token,
                 Err(err) => {
-                    tracing::debug!("create_workspace() error: {:?}", err);
+                    tracing::debug!("create_workspace() token error: {:?}", err);
                     component_state.set(ComponentState::Result(Some(err)));
                     return;
                 },

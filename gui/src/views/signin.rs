@@ -23,9 +23,8 @@ pub fn signin(
         async move {
             e.prevent_default();
 
-            let values = e.data.values();
-            let email = values.get("email").unwrap().as_value();
-            let password = values.get("password").unwrap().as_value();
+            let FormValue::Text(email) = e.data.get_first(&"email").unwrap() else { return; };
+            let FormValue::Text(password) = e.data.get_first(&"password").unwrap() else { return; };
 
             component_state.set(ComponentState::SigningIn);
             tracing::debug!("Signing In");

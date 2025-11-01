@@ -10,7 +10,7 @@ edition = "2021"
 common = { path = "../common/" }
 
 chrono = { version = "0.4.42", features = ["serde", "rkyv-validation", "rkyv-32"]}
-dioxus = { version = "0.7.0-rc.0", features = ["desktop", "router"] }
+dioxus = { version = "0.7.0", features = ["desktop", "router"] }
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components", version = "0.0.1" }
 futures = "0.3.31"
 itertools = "0.14.0"

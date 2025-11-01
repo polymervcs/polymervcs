@@ -1,5 +1,5 @@
 use common::db::user::UserId;
-use dioxus::prelude::*;
+use dioxus::{logger::tracing, prelude::*};
 use url::Url;
 
 #[component]
@@ -12,10 +12,11 @@ pub fn create_workspace(
     let mut create_workspace_name: Signal<String> = use_signal(|| String::new());
     
     let onchange_select_dir = move |e: Event<FormData>| async move {
-        let Some(dir) = e.files() else { return; };
-        let dir = dir.files();
+        let dir = e.data.files();
         let Some(dir) = dir.get(0) else { return; };
-        create_workspace_dir.set(Some(dir.clone()));
+        let dir = dir.path();
+        let Some(dir) = dir.to_str() else { return; };
+        create_workspace_dir.set(Some(dir.into()));
     };
 
     let onchange_workspace_name = move |e: Event<FormData>| async move {
@@ -28,11 +29,11 @@ pub fn create_workspace(
         // Must call prevent_default() immediately and synchronously
         e.prevent_default();
         let selected = onsubmit_selected.clone();
-        spawn(async move {
+        async move {
             let Some(create_workspace_dir) = create_workspace_dir.cloned() else { return; };
             let create_workspace_name = create_workspace_name.cloned();
             on_create_workspace.call((selected.clone(), create_workspace_dir, create_workspace_name));
-        });
+        }
     };
     
     rsx! {
