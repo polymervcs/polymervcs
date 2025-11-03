@@ -190,8 +190,8 @@ fn get_date_widths(
     let commit_counts = commits.iter().counts_by(|commit| commit.creation_time.get_date());
 
     for (date, count) in counts.iter_mut() {
-        let commit_count = *commit_counts.get(date).expect("branch not found");
-        *count = count.clone().max(commit_count);
+        let Some(commit_count) = commit_counts.get(date) else { continue; };
+        *count = count.clone().max(*commit_count);
     }
 
     counts
