@@ -2,6 +2,7 @@
 use common::localconfig::localconfig::{LocalConfig, SignInState};
 use common::pvcserror::PVCSError;
 use dioxus::desktop::muda::MenuItem;
+use dioxus::desktop::tao::platform::windows::WindowBuilderExtWindows;
 use dioxus::desktop::trayicon::{default_tray_icon, init_tray_icon, DioxusTrayMenu};
 use dioxus::desktop::{use_tray_menu_event_handler, Config, WindowBuilder};
 use dioxus::{logger::tracing, prelude::*};
@@ -19,11 +20,12 @@ const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
 fn main() {
     dioxus::LaunchBuilder::desktop()
-        .with_cfg(
-            Config::new()
-                .with_window(WindowBuilder::new()
+        .with_cfg(Config::new()
+            .with_window(WindowBuilder::new()
                 .with_resizable(true)
+                .with_title("PolymerVCS")
             )
+            .with_menu(None)
         )
         .launch(app)
 }
