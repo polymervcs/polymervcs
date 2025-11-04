@@ -111,6 +111,7 @@ pub fn branch_explorer(
                     datecolumntitle::datecolumntitle {  
                         date: *date,
                         col_span: *date_widths.get(date).unwrap_or(&1usize),
+                        bg_class: bg_class_lookup.get(date).unwrap(),
                     },
                     // for display in &displays { match display {
                     //     Display::BranchStart { bdd, col } => rsx! { branchstart::branch_start {
