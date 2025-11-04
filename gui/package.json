@@ -4,6 +4,6 @@
     "tailwindcss": "^4.1.16"
   },
   "devDependencies": {
-    "daisyui": "^5.3.11"
+    "daisyui": "^5.4.3"
   }
 }
