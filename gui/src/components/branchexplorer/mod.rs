@@ -109,24 +109,24 @@ pub fn branch_explorer(
                 grid_template_rows: format!("auto repeat({height}, auto)"),               
                 for date in &all_unique_sorted_dates {
                     datecolumntitle::datecolumntitle {  
-                        date: *date,
+                        date: date.format("%Y-%m-%d"),
                         col_span: *date_widths.get(date).unwrap_or(&1usize),
                         bg_class: bg_class_lookup.get(date).unwrap(),
                     },
-                    // for display in &displays { match display {
-                    //     Display::BranchStart { bdd, col } => rsx! { branchstart::branch_start {
+                    // for display in displays { match display {
+                    //     Display::BranchStart { bdd } => rsx! { branchstart::branch_start {
                     //         branch_display_data: bdd.clone(),
                     //         bg_class: bg_class_lookup.get(&bdd.branch.creation_time.get_date()).unwrap(),
                     //         grid_column_start: *col,
                     //         grid_row_start: *row,
                     //     }},
-                    //     Display::BranchEmpty { bdd, col } => rsx! { branch::branch {
+                    //     Display::BranchEmpty { bdd } => rsx! { branch::branch {
                     //         branch_display_data: bdd.clone(),
                     //         bg_class: bg_class_lookup.get(&bdd.branch.creation_time.get_date()).unwrap(),
                     //         grid_column_start: *col,
                     //         grid_row_start: *row,
                     //     }},
-                    //     Display::Commit{ cdd, col } => rsx! { commit::commit {
+                    //     Display::Commit{ cdd } => rsx! { commit::commit {
                     //         commit_display_data: cdd.clone(),
                     //         show_as_first: true,
                     //         show_as_last: true,
@@ -162,7 +162,7 @@ fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &Hash
         .map(|c| c.creation_time.get_date());
 
     let branch_creation_dates = branches.iter()
-        .map(|(_, b)| b.creation_time.get_date())    ;
+        .map(|(_, b)| b.creation_time.get_date());
 
     commit_dates.merge(branch_creation_dates)
         .sorted()
