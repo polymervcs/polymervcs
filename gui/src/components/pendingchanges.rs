@@ -29,6 +29,7 @@ pub fn pending_changes(
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     mut undo_in_progress: Signal<bool>,
+    onclick_create_branch: Callback<Event<MouseData>>,
 ) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
 
@@ -71,6 +72,8 @@ pub fn pending_changes(
     let onclick_commit_workspace_dir = workspace_dir.clone();
     let onclick_commit_local_config = local_config.clone();
     let onclick_commit = move |e: Event<MouseData>| {
+        // Dioxus form submission is inconsistent between web & desktop
+        // Must call prevent_default() immediately and synchronously
         e.prevent_default();
         component_state.set(ComponentState::Committing);
         let local_config = onclick_commit_local_config.clone();
@@ -106,7 +109,7 @@ pub fn pending_changes(
     let oninput_pending_comment = move |e: Event<FormData>| {
         e.prevent_default();
         pending_comment.set(e.value());
-    };
+    }; 
 
     rsx! {
         match &*component_state.read() {
@@ -123,7 +126,8 @@ pub fn pending_changes(
         div { class: "grid grid-cols-1 gap-2",
             div { class: "grid grid-cols-12 w-full max-w-full gap-1",
                 button { onclick: onclick_refresh, class: "btn col-span-2", "Refresh" },
-                button { onclick: onclick_commit, class: "btn  btn-primary col-span-2", "Commit" },
+                button { onclick: onclick_commit, class: "btn btn-primary col-span-2", "Commit" },
+                button { onclick: move |e| onclick_create_branch.call(e), class: "btn col-span-2 col-start-6", "Create Branch" },
                 button { onclick: onclick_undo, class: "btn btn-error col-span-2 col-start-11", "Undo" },
             },
             textarea { oninput: oninput_pending_comment, class: "textarea textarea-info w-full border-primary border-2 rounded-lg", placeholder: "Comment" },

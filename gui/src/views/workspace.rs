@@ -145,6 +145,11 @@ pub fn workspace(
         component_state.set(ComponentState::CreatingBranch);
     };
 
+    let onclick_create_branch = use_callback(move|e: MouseEvent| {
+        e.prevent_default();
+        component_state.set(ComponentState::CreatingBranch);
+    });
+
     rsx! {
         SuspenseBoundary {  
             fallback: |_| rsx! {
@@ -169,6 +174,7 @@ pub fn workspace(
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         undo_in_progress,
+                        onclick_create_branch,
                     },                   
                 },
 
