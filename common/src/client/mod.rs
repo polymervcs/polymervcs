@@ -12,8 +12,6 @@ pub mod signout;
 
 use std::collections::HashMap;
 
-use chrono::Date;
-
 use crate::db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime};
 
 #[derive(Debug, Clone, PartialEq)]
