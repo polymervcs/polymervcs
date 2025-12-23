@@ -30,13 +30,13 @@ pub fn branches(
     rsx! {
         div { class: "overflow-x-hidden",
             div { class: "overflow-x-auto",
-                table { class: "table table-auto table-pin-rows" },
+                table { class: "table table-auto table-pin-rows",
                     thead {
-                        tr { class: "bg-base-200", 
-                        td { class: "min-w-36 text-left p-1", "Branch" },
-                        td { class: "min-w-36 text-left p-1", "User" },
-                        td { class: "min-w-48 text-left p-1", "Creation Date" },
-                        th { class: "min-w-12 text-left p-1", "ID" },
+                        tr { class: "bg-base-200 text-sm", 
+                            td { class: "min-w-36 text-left p-1", "Branch" },
+                            td { class: "min-w-36 text-left p-1", "User" },
+                            td { class: "min-w-48 text-left p-1", "Creation Date" },
+                            th { class: "min-w-12 text-left p-1", "ID" },
                         }
                     }
                     tbody {
@@ -57,6 +57,7 @@ pub fn branches(
                             }
                         }
                     }
+                }
             }
         }
     }
