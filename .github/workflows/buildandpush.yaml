@@ -7,6 +7,9 @@ on:
 
 env:
   IMAGE_NAME: 'polymervcs-server'
+  PROJECT_ID: 'serious-water-432101-v1'
+  AR_REPO_LOCATION: 'us-central1'
+  AR_URL: 'us-central1-docker.pkg.dev/serious-water-432101-v1/polymervcs-service'
 
 jobs:
   push_to_ar:
@@ -35,7 +38,5 @@ jobs:
 
       - name: Build and Push Container
         run: |-
-          docker build -t "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" --build-context root=./ ./docker/server/
-          docker tag "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:latest"
-          docker push "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
-          docker push "${{ secrets.REPOSITORY }}/${{ secrets.PROJECT_ID }}/${{ env.IMAGE_NAME }}/${{ env.IMAGE_NAME }}:latest"
+          docker build -t "${{ env.AR_URL }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" ./ --build-context root=./ ./docker/server/
+          docker push "${{ env.AR_URL }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
