@@ -27,6 +27,10 @@ pub enum PVCSError {
     MergeError(String),
     #[error("Merge Resolve Error")]
     MergeResolveError(String),
+    #[error("ObjectStore Error")]
+    ObjectStoreError(#[from] object_store::Error),
+    #[error("ObjectStore Path Error")]
+    ObjectStorePathError(#[from]  object_store::path::Error),
     #[error("Session Error")]
     SessionError,
     #[error("Switch Error")]

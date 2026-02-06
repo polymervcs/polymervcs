@@ -1,5 +1,7 @@
 use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
-use common::{blobs_dir, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
+use object_store::{ObjectStoreExt, aws::AmazonS3};
+use tokio::{sync::{mpsc, oneshot}, task::JoinSet};
 
 use crate::AppState;
 
@@ -17,8 +19,8 @@ async fn post_commit(
     
     println!("Receiving Commmit");
     let db = &state.db;
-    let r = db.r_transaction()?;
     let rw = db.rw_transaction()?;
+    let r = db.r_transaction()?;
 
     let commit_args = CommitArgs::from_multipart(&mut multipart).await?;
     let creation_time = commit_args.creation_time.clone();
@@ -45,10 +47,27 @@ async fn post_commit(
     let repo = r.get().primary::<Repository>(RepositoryId::default())?.expect("Could not find repository");
     let commit_id = CommitId::new(repo.commit_count);    
     
-    // TODO: Parallelize
-    let blobs_dir = blobs_dir(&state.current_dir);
-    for new_blob in commit_args.new_blobs {
-        new_blob.write(&blobs_dir)?;
+    match state.blob_storage {
+        crate::BlobStorage::Local => {
+            // TODO: Parallelize
+            let blobs_dir = blobs_dir(&state.current_dir);
+            for new_blob in commit_args.new_blobs {
+                new_blob.write(&blobs_dir)?;
+            }
+        },
+        crate::BlobStorage::S3 { client, prefix } => {
+            let mut set: JoinSet<Result<(), PVCSError>> = JoinSet::new();            
+
+            for new_blob in commit_args.new_blobs {
+                let client = client.clone();
+                let prefix = prefix.clone();
+                
+                set.spawn(s3_put(client, prefix, new_blob));
+            }
+            
+            println!("Join All len(): {}", set.len());
+            set.join_all().await.into_iter().collect::<Result<Vec<_>, _>>()?;
+        },
     }
 
     rw.insert(Commit {
@@ -79,4 +98,11 @@ async fn post_commit(
     rw.commit()?;
 
     Ok(Json(commit_id).into_response())
+}
+
+async fn s3_put(client: AmazonS3, prefix: Option<String>, new_blob: common::db::blob::Blob) -> Result<(), PVCSError> {
+    let s3 = new_blob.blob_id.s3_path(&prefix);
+    let path = object_store::path::Path::parse(s3)?;
+    client.put(&path.clone(), new_blob.bytes.into()).await?;
+    Ok(())
 }

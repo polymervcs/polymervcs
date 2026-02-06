@@ -93,7 +93,7 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspa
 }
 
 async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), PVCSError> {
-    let blob_url = extend_repo_url(&server_url, blob_id.url());
+    let blob_url = extend_repo_url(&server_url, blob_id.url_segments());
     let response = match reqwest::Client::new()
         .get(blob_url)
         .bearer_auth(bearer_token)

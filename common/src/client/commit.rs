@@ -130,6 +130,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         };
 
     // Clean up workspace
+    tracing::debug!("cleaning up workspace");
     let workspace_rw = workspace_db.rw_transaction()?;
     for pending_file in PendingFile::get_all_r(&workspace_r)? {
         workspace_rw.remove(pending_file)?;
