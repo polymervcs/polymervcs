@@ -1,4 +1,4 @@
-use axum::{debug_handler, extract::{Multipart, State}, response::IntoResponse, routing::post, Json, Router};
+use axum::{Json, Router, debug_handler, extract::{DefaultBodyLimit, Multipart, State}, response::IntoResponse, routing::post};
 use common::{blobs_dir, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
 use object_store::{ObjectStoreExt, aws::AmazonS3};
 use tokio::{sync::{mpsc, oneshot}, task::JoinSet};
@@ -6,7 +6,10 @@ use tokio::{sync::{mpsc, oneshot}, task::JoinSet};
 use crate::AppState;
 
 pub fn commit_router(state: AppState) -> Router<> {
-    Router::new().route("/commit", post(post_commit)).with_state(state)
+    Router::new().route("/commit", post(post_commit))
+        .layer(DefaultBodyLimit::disable())
+        .with_state(state)
+        
 }
 
 #[debug_handler]
