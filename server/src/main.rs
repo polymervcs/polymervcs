@@ -68,7 +68,7 @@ async fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
         repository_id: RepositoryId::default(),
         name: "Repository".to_owned(),
         commit_count: 0,
-        blob_size: BlobSize { min: 128, average: 512, max: 2048 },
+        blob_size: BlobSize { min: 1024, average: 512 * 1024, max: 10 * 1024 * 1024 },
         last_updated_time: now.clone(),
     })?;
     rw.insert(Branch {

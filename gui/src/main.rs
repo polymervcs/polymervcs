@@ -1,14 +1,10 @@
 #![windows_subsystem = "windows"] //https://github.com/DioxusLabs/dioxus/issues/4878#issuecomment-3476417954
 use common::localconfig::localconfig::{LocalConfig, SignInState};
 use common::pvcserror::PVCSError;
-use dioxus::desktop::muda::MenuItem;
-use dioxus::desktop::tao::platform::windows::WindowBuilderExtWindows;
-use dioxus::desktop::trayicon::{default_tray_icon, init_tray_icon, DioxusTrayMenu};
-use dioxus::desktop::{use_tray_menu_event_handler, Config, WindowBuilder};
+use dioxus::desktop::{Config, WindowBuilder};
 use dioxus::{logger::tracing, prelude::*};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
-use url::Url;
 
 use crate::tray::init_tray;
 
@@ -44,41 +40,39 @@ fn app() -> Element {
     let local_config = local_config_resource.suspend()?.cloned();    
 
     rsx! {
-        document::Stylesheet {
-            href: TAILWIND_CSS
-        }
+        document::Stylesheet { href: TAILWIND_CSS }
 
-        SuspenseBoundary {  
+        SuspenseBoundary {
             fallback: |_| rsx! {
                 div { class: "flex h-screen w-screen",
                     div { class: "flex flex-row f-full m-auto gap-2",
-                        "Loading...",
-                        span { class: "loading loading-xs loading-spinner text-primary" },
-                    },
-                },
+                        "Loading..."
+                        span { class: "loading loading-xs loading-spinner text-primary" }
+                    }
+                }
             },
             match &local_config.sign_in_state {
-                Some(sign_in_state) => match sign_in_state {
-                    SignInState::SignedIn(user_id, selected) => rsx! {
-                        views::home::home { 
-                            local_config: local_config.clone(),
-                            user_id: user_id.clone(),
-                            selected: selected.clone(),
-                        }
-                    },
-                    SignInState::ActiveWorkspace(user_id, url, dir) => rsx! { 
-                        views::workspace::workspace {
-                            local_config: local_config.clone(),
-                            user_id: user_id.clone(),
-                            url: url.clone(),
-                            dir: dir.clone(),
-                        }
-                    },
-                },
-                None => rsx! {
-                    views::signin::signin {
-                        local_config_resource
+                Some(sign_in_state) => {
+                    match sign_in_state {
+                        SignInState::SignedIn(user_id, selected) => rsx! {
+                            views::home::home {
+                                local_config: local_config.clone(),
+                                user_id: user_id.clone(),
+                                selected: selected.clone(),
+                            }
+                        },
+                        SignInState::ActiveWorkspace(user_id, url, dir) => rsx! {
+                            views::workspace::workspace {
+                                local_config: local_config.clone(),
+                                user_id: user_id.clone(),
+                                url: url.clone(),
+                                dir: dir.clone(),
+                            }
+                        },
                     }
+                }
+                None => rsx! {
+                    views::signin::signin { local_config_resource }
                 },
             }
         }

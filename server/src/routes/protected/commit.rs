@@ -1,5 +1,7 @@
+use std::collections::HashSet;
+
 use axum::{Json, Router, debug_handler, extract::{DefaultBodyLimit, Multipart, State}, response::IntoResponse, routing::post};
-use common::{blobs_dir, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::CommitArgs, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::{CommitArgs, CommitArgsBuilder}, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
 use object_store::{ObjectStoreExt, aws::AmazonS3};
 use tokio::{sync::{mpsc, oneshot}, task::JoinSet};
 
@@ -25,7 +27,7 @@ async fn post_commit(
     let rw = db.rw_transaction()?;
     let r = db.r_transaction()?;
 
-    let commit_args = CommitArgs::from_multipart(&mut multipart).await?;
+    let commit_args = from_multipart(&mut multipart).await?;
     let creation_time = commit_args.creation_time.clone();
 
     // Check if there's a later commit
@@ -108,4 +110,64 @@ async fn s3_put(client: AmazonS3, prefix: Option<String>, new_blob: common::db::
     let path = object_store::path::Path::parse(s3)?;
     client.put(&path.clone(), new_blob.bytes.into()).await?;
     Ok(())
+}
+
+async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSError> {
+    
+    let mut builder = CommitArgsBuilder::default();
+    let mut new_blobs = HashSet::new();
+    let mut new_ancestries = vec![];
+    let mut new_files = vec![];
+    
+    while let Some(field) = multipart.next_field().await? {
+        let name = field.name().unwrap();
+        tracing::trace!("CommitArgs::from_multipart(): Received multipart field \"{name}\"");
+        match name {
+            "message" => {
+                let message = field.text().await?;
+                builder = builder.message(message);
+            },
+            "user_id" => {
+                let user_id = serde_json::from_str(&field.text().await?)?;
+                builder = builder.user_id(user_id);
+            },
+            "creation_time" => {
+                let creation_time = serde_json::from_str(&field.text().await?)?;
+                builder = builder.creation_time(creation_time);
+            },
+            "parent" => {
+                let parent = serde_json::from_str(&field.text().await?)?;
+                builder = builder.parent(parent);
+            },
+            "merge" => {
+                let merge = serde_json::from_str(&field.text().await?)?;
+                builder = builder.merge(merge);
+            },
+            "root_file_id" => {
+                let root_file_id = serde_json::from_str(&field.text().await?)?;
+                builder = builder.root_file_id(root_file_id);
+            }
+            "new_blobs" => {
+                let new_blob = serde_json::from_str(&field.text().await?)?;
+                new_blobs.insert(new_blob);
+            }
+            "new_ancestries" => {
+                let new_ancestry = serde_json::from_str(&field.text().await?)?;
+                new_ancestries.push(new_ancestry);
+            },
+            "new_files" => {
+                let new_file = serde_json::from_str(&field.text().await?)?;
+                new_files.push(new_file);
+            },
+            _ => {}
+        };
+    };
+    
+    tracing::trace!("CommitArgs::from_multipart(): Received all fields");
+
+    builder = builder.new_ancestries(new_ancestries);
+    builder = builder.new_blobs(new_blobs);
+    builder = builder.new_files(new_files);
+
+    Ok(builder.build()?)
 }
