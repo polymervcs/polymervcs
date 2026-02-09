@@ -159,7 +159,9 @@ async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSErr
             COMMIT_ARGS_NEW_FILES => {
                 commit_args.new_files.push(serde_json::from_str(&field.text().await?)?);
             },
-            _ => {}
+            _ => {
+                tracing::error!("CommitArgs::from_multipart(): Received unknown part \"{name}\"");
+            }
         };
     };
     
