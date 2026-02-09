@@ -2,7 +2,7 @@ use chrono::{NaiveTime, Utc};
 use native_db::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, Hash, PartialOrd, Ord)]
+#[derive(Serialize, Default, Deserialize, Eq, PartialEq, Debug, Clone, Hash, PartialOrd, Ord)]
 pub struct DateTime(pub chrono::DateTime<chrono::Utc>);
 
 impl ToKey for DateTime {

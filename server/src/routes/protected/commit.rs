@@ -1,9 +1,9 @@
 use std::collections::HashSet;
 
 use axum::{Json, Router, debug_handler, extract::{DefaultBodyLimit, Multipart, State}, response::IntoResponse, routing::post};
-use common::{blobs_dir, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::{CommitArgs, CommitArgsBuilder}, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestry::Ancestry, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::*, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
 use object_store::{ObjectStoreExt, aws::AmazonS3};
-use tokio::{sync::{mpsc, oneshot}, task::JoinSet};
+use tokio::task::JoinSet;
 
 use crate::AppState;
 
@@ -112,62 +112,58 @@ async fn s3_put(client: AmazonS3, prefix: Option<String>, new_blob: common::db::
     Ok(())
 }
 
+#[derive(Debug, Default)]
+pub struct CommitArgs {
+    pub message: String,
+    pub user_id: UserId,
+    pub creation_time: DateTime,
+    pub parent: Parent,
+    pub merge: Option<CommitId>,
+    pub root_file_id: FileId,
+    pub new_blobs: HashSet<Blob>,
+    pub new_ancestries: Vec<Ancestry>,
+    pub new_files: Vec<CommittedFile>,
+}
+
 async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSError> {
-    
-    let mut builder = CommitArgsBuilder::default();
-    let mut new_blobs = HashSet::new();
-    let mut new_ancestries = vec![];
-    let mut new_files = vec![];
-    
+    let mut commit_args = CommitArgs::default();
+
     while let Some(field) = multipart.next_field().await? {
         let name = field.name().unwrap();
         tracing::trace!("CommitArgs::from_multipart(): Received multipart field \"{name}\"");
         match name {
-            "message" => {
-                let message = field.text().await?;
-                builder = builder.message(message);
+            COMMIT_ARGS_MESSAGE => {
+                commit_args.message = field.text().await?;
             },
-            "user_id" => {
-                let user_id = serde_json::from_str(&field.text().await?)?;
-                builder = builder.user_id(user_id);
+            COMMIT_ARGS_USER_ID => {
+                commit_args.user_id = serde_json::from_str(&field.text().await?)?;
             },
-            "creation_time" => {
-                let creation_time = serde_json::from_str(&field.text().await?)?;
-                builder = builder.creation_time(creation_time);
+            COMMIT_ARGS_CREATION_TIME => {
+                commit_args.creation_time = serde_json::from_str(&field.text().await?)?;
             },
-            "parent" => {
-                let parent = serde_json::from_str(&field.text().await?)?;
-                builder = builder.parent(parent);
+            COMMIT_ARGS_PARENT => {
+                commit_args.parent = serde_json::from_str(&field.text().await?)?;
             },
-            "merge" => {
-                let merge = serde_json::from_str(&field.text().await?)?;
-                builder = builder.merge(merge);
+            COMMIT_ARGS_MERGE => {
+                commit_args.merge = serde_json::from_str(&field.text().await?)?;
             },
-            "root_file_id" => {
-                let root_file_id = serde_json::from_str(&field.text().await?)?;
-                builder = builder.root_file_id(root_file_id);
+            COMMIT_ARGS_ROOT_FILE_ID => {
+                commit_args.root_file_id = serde_json::from_str(&field.text().await?)?;
             }
-            "new_blobs" => {
-                let new_blob = serde_json::from_str(&field.text().await?)?;
-                new_blobs.insert(new_blob);
+            COMMIT_ARGS_NEW_BLOBS => {
+                commit_args.new_blobs.insert(serde_json::from_str(&field.text().await?)?);
             }
-            "new_ancestries" => {
-                let new_ancestry = serde_json::from_str(&field.text().await?)?;
-                new_ancestries.push(new_ancestry);
+            COMMIT_ARGS_NEW_ANCESTRIES => {
+                commit_args.new_ancestries.push(serde_json::from_str(&field.text().await?)?);
             },
-            "new_files" => {
-                let new_file = serde_json::from_str(&field.text().await?)?;
-                new_files.push(new_file);
+            COMMIT_ARGS_NEW_FILES => {
+                commit_args.new_files.push(serde_json::from_str(&field.text().await?)?);
             },
             _ => {}
         };
     };
     
     tracing::trace!("CommitArgs::from_multipart(): Received all fields");
-
-    builder = builder.new_ancestries(new_ancestries);
-    builder = builder.new_blobs(new_blobs);
-    builder = builder.new_files(new_files);
-
-    Ok(builder.build()?)
+   
+    Ok(commit_args)
 }

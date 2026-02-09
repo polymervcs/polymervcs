@@ -5,10 +5,16 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::{db::{branch::BranchId, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Parent {
     Branch(BranchId),
     Commit(CommitId),
+}
+
+impl Default for Parent {
+    fn default() -> Self {
+        Parent::Branch(BranchId::default())
+    }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]

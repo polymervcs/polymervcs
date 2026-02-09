@@ -3,8 +3,6 @@ use reqwest::StatusCode;
 use serde::Serialize;
 use thiserror::Error;
 
-use crate::db::op::commit::CommitArgsBuilderError;
-
 #[derive(Debug, Error)]
 pub enum PVCSError {
     #[error("Blob Error")]
@@ -51,8 +49,6 @@ pub enum PVCSError {
 
     #[error(transparent)]
     DBError(#[from] native_db::db_type::Error),
-    #[error(transparent)]
-    CommitArgsBuilderError(#[from] CommitArgsBuilderError),
     #[error(transparent)]
     NotifyError(#[from] notify::Error),
     #[error(transparent)]

@@ -18,7 +18,6 @@ bytes = {version = "1.11.1", features = ["serde"] }
 chrono = { version = "0.4.43", features = ["serde", "rkyv-validation", "rkyv-32"]}
 dirs = "6.0.0"
 debug_stub_derive = "0.3.0"
-derive_builder = "0.20.2"
 duct = "1.1.1"
 fake = { version = "4.4.0", features = ["derive", "uuid"] }
 fastcdc = "3.2.1"

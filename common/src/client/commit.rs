@@ -1,10 +1,10 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
-use bytes::Bytes;
 use fastcdc::v2020::StreamCDC;
 use native_db::transaction::RTransaction;
+use reqwest::multipart::{Form, Part};
 
-use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::CommitArgsBuilder, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
+use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
 
 pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {    
     let config = LocalConfig::read(&LocalConfig::path())?;
@@ -60,7 +60,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
             let commit = Commit::get(&db_r, commit_id)?.expect("Could not find commit");
             create_new_ancestries(&db_r, &pending_files, &commit.root_file_id, &creation_time, &mut new_ancestries)?;
         },
-    } 
+    }
 
     // Create new committed files and remove deleted ancestries
     for pending_file in &pending_files {
@@ -97,19 +97,29 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         } 
     }   
 
-    let commit_args = CommitArgsBuilder::default()
-        .message(message)
-        .user_id(user_id)
-        .creation_time(creation_time.clone())
-        .parent(workspace.working_parent.clone())
-        .root_file_id(new_root.file_id.clone())
-        .merge(workspace.active_merge.as_ref().map(|active_merge| active_merge.commit_id.clone()))
-        .new_ancestries(new_ancestries.values().cloned().collect::<Vec<_>>())
-        .new_blobs(new_blobs)
-        .new_files(new_committed_files)
-        .build()?;
-
     let url = workspace.repository_url.clone();
+
+    let mut form = Form::new();
+    form = form.part(COMMIT_ARGS_MESSAGE, Part::text(message));
+    form = form.part(COMMIT_ARGS_USER_ID, Part::text(user_id.to_string()));
+    form = form.part(COMMIT_ARGS_CREATION_TIME, Part::text(creation_time.0.to_string()));
+    form = form.part(COMMIT_ARGS_PARENT, Part::text(serde_json::to_string(&workspace.working_parent).unwrap()));
+    form = form.part(COMMIT_ARGS_MERGE, Part::text(serde_json::to_string(&workspace.active_merge.as_ref().map(|active_merge| active_merge.commit_id.clone())).unwrap()));
+    form = form.part(COMMIT_ARGS_ROOT_FILE_ID, Part::text(new_root.file_id.0.to_string()));
+
+    for new_blob in &new_blobs {
+        form = form.part(COMMIT_ARGS_NEW_BLOBS, Part::text(serde_json::to_string(&new_blob).unwrap()));
+    };
+
+    for new_ancestry in &new_ancestries {
+        form = form.part(COMMIT_ARGS_NEW_ANCESTRIES, Part::text(serde_json::to_string(&new_ancestry).unwrap()));
+    };
+
+    for new_committed_file in &new_committed_files {
+        form = form.part(COMMIT_ARGS_NEW_FILES, Part::text(serde_json::to_string(new_committed_file).unwrap()));
+    };
+    let form = form;
+    
 
     let commit_url = extend_repo_url(&url, &["commit"]);
     tracing::debug!("commit(): commit_url: {commit_url}");
@@ -118,7 +128,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     let commit_id = match reqwest::Client::new()
         .post(commit_url)
         .bearer_auth(&token)
-        .multipart(commit_args.to_form())
+        .multipart(form)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
         .json::<CommitId>().await {

@@ -13,7 +13,7 @@ use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
 use super::{blob::BlobId, committedfile::CommittedFile, manytomany::ancestry::{Ancestry, AncestryKey}};
 
-#[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
+#[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Default, Clone, Copy)]
 pub struct FileId(pub Uuid);
 
 impl FileId {

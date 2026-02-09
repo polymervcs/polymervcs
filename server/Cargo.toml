@@ -15,6 +15,7 @@ axum_typed_multipart = "0.16.5"
 bytes = "1.11.1"
 chrono = { version = "0.4.43", features = ["serde", "rkyv-validation", "rkyv-32"]}
 clap = { version = "4.5.57", features = ["derive"] }
+derive_builder = "0.20.2"
 headers = "0.4.1"
 native_db = { version = "0.8.2" }
 native_model = "0.6.2"

@@ -10,6 +10,7 @@ use common::{PVCS_ROOT_DIR, blobs_dir, current_dir, db::{blobsize::BlobSize, bra
 use native_db::Database;
 use object_store::{ObjectStoreExt, aws::{AmazonS3, AmazonS3Builder}, signer::Signer};
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
+use tokio::signal;
 
 #[derive(Clone)]
 pub enum BlobStorage {
@@ -50,7 +51,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url = format!("0.0.0.0:{}", cli.port.to_string());
     println!("Running Polymer VCS Server ({})", &url.to_string());    
     let listener = tokio::net::TcpListener::bind(url).await.unwrap();
-    axum::serve(listener, app.into_make_service()).await?;
+
+    axum::serve(listener, app.into_make_service())
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
 
     Ok(())
 }
@@ -111,4 +115,28 @@ async fn build_blob_storage(cli: &Cli) -> Result<BlobStorage, PVCSError> {
     }
 
     Ok(BlobStorage::S3 { client, prefix: cli.s3_prefix.clone()})
+}
+
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        signal::unix::signal(signal::unix::SignalKind::terminate())
+            .expect("failed to install signal handler")
+            .recv()
+            .await;
+    };
+
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {},
+        _ = terminate => {},
+    }
 }
