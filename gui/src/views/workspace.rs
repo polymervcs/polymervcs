@@ -42,7 +42,7 @@ pub fn workspace(
     });
 
     let mut workspace_local_config = local_config.clone();  
-    let workspace = match workspace_resource.suspend()?.read().as_ref() {
+    let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
         Err(err) => {
             tracing::debug!("Error opening workspace: {:?}", err);
@@ -58,7 +58,7 @@ pub fn workspace(
 
             workspace_local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected));
             let _ = workspace_local_config.write(&LocalConfig::path());
-            return rsx! { };
+            return rsx! {};
         },
     };
 
@@ -70,7 +70,7 @@ pub fn workspace(
 
     let on_create_branch_dir = dir.clone();
     let on_create_branch_local_config = local_config.clone();
-    let on_create_branch = move |e: (Url, String, (Branch, String), Option<Commit>)| {
+    let on_create_branch = move |e: (Url, String, Branch, Option<Commit>)| {
         tracing::debug!("Creating New Branch");
         let local_config = on_create_branch_local_config.clone();
         let dir = on_create_branch_dir.clone();
@@ -152,23 +152,35 @@ pub fn workspace(
     });
 
     rsx! {
-        SuspenseBoundary {  
+        SuspenseBoundary {
             fallback: |_| rsx! {
                 div { class: "flex h-screen w-screen",
                     div { class: "flex flex-row m-auto gap-2",
-                        "Loading Workspace",
-                        span { class: "loading loading-xs loading-spinner text-primary" },
-                    },
-                },
+                        "Loading Workspace"
+                        span { class: "loading loading-xs loading-spinner text-primary" }
+                    }
+                }
             },
             div {
                 class: "tabs tabs-border h-screen focus:outline-none",
                 tabindex: "-1",
                 onkeydown: onkeydown_create_branch,
-                input { r#type: "radio", onclick: onclick_home, name: "workspace", class: "tab", aria_label: "Home" },
-                div { class: "tab-content", },
+                input {
+                    r#type: "radio",
+                    onclick: onclick_home,
+                    name: "workspace",
+                    class: "tab",
+                    aria_label: "Home",
+                }
+                div { class: "tab-content" }
 
-                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Pending Changes", checked: true },
+                input {
+                    r#type: "radio",
+                    name: "workspace",
+                    class: "tab",
+                    aria_label: "Pending Changes",
+                    checked: true,
+                }
                 div { class: "tab-content p-2",
                     pendingchanges::pending_changes {
                         local_config: local_config.clone(),
@@ -176,53 +188,71 @@ pub fn workspace(
                         workspace_dir: workspace_dir.clone(),
                         undo_in_progress,
                         onclick_create_branch,
-                    },                   
-                },
+                    }
+                }
 
-                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branch Explorer" },
-                div { class: "tab-content pt-2", 
-                    branchexplorer::branch_explorer {  
+                input {
+                    r#type: "radio",
+                    name: "workspace",
+                    class: "tab",
+                    aria_label: "Branch Explorer",
+                }
+                div { class: "tab-content pt-2",
+                    branchexplorer::branch_explorer {
                         local_config: local_config.clone(),
                         workspace_resource,
-                        workspace: workspace.0.clone(),
+                        workspace: workspace.clone(),
                         workspace_dir: workspace_dir.clone(),
                     }
-                },
+                }
 
-                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Branches" },
-                div { class: "tab-content", 
-                    branches::branches { 
+                input {
+                    r#type: "radio",
+                    name: "workspace",
+                    class: "tab",
+                    aria_label: "Branches",
+                }
+                div { class: "tab-content",
+                    branches::branches {
                         local_config: local_config.clone(),
-                        _workspace: workspace.0.clone(),
+                        _workspace: workspace.clone(),
+                        workspace_dir: workspace_dir.clone(),
+                        parent_branch: parent_branch.clone(),
+                    }
+                }
+
+                input {
+                    r#type: "radio",
+                    name: "workspace",
+                    class: "tab",
+                    aria_label: "Commits",
+                }
+                div { class: "tab-content",
+                    commits::commits {
+                        local_config: local_config.clone(),
+                        workspace: workspace.clone(),
                         workspace_dir: workspace_dir.clone(),
                     }
-                },
-
-                input { r#type: "radio", name: "workspace", class: "tab", aria_label: "Commits" },
-                div { class: "tab-content", 
-                    commits::commits { 
-                        local_config: local_config.clone(),
-                        workspace: workspace.0.clone(),
-                        workspace_dir: workspace_dir.clone(),
-                     }
-                },
-            },
+                }
+            }
             if let ComponentState::CreatingBranch = &*component_state.read() {
                 modal::modal {
-                    onclose: move || { component_state.set(ComponentState::None); },
-                    header: rsx ! { "Create Branch" },
+                    onclose: move || {
+                        component_state.set(ComponentState::None);
+                    },
+                    header: rsx! { "Create Branch" },
                     body: rsx! {
                         createbranch::create_branch {
                             workspace_state: component_state,
                             url,
                             user_id,
-                            parent_branch: workspace.1.clone(),
-                            parent_commit: workspace.2.clone(),
+                            parent_branch: parent_branch.clone(),
+                            parent_commit: parent_commit.clone(),
                             on_create_branch,
-                        },
-                    }
+                        }
+                    },
                 }
-            },
+            }
         }
     } 
 }

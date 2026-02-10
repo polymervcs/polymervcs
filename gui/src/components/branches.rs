@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{client::findbranches::find_branches_and_display_data, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
+use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data}, db::{branch::Branch, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 
 #[component]
@@ -8,20 +8,19 @@ pub fn branches(
     local_config: LocalConfig,
     _workspace: Workspace,
     workspace_dir: PathBuf,
+    parent_branch: Branch,
 ) -> Element {   
     let branches_resource_workspace_dir = workspace_dir.clone();
     let branches_display_data_resource = use_resource(move || {
         let workspace_dir = branches_resource_workspace_dir.clone();
         async move {
-            let branches_display_data = match find_branches_and_display_data(&workspace_dir).await {
-                Ok(b) => b,
+            match find_branches_and_display_data(&workspace_dir).await {
+                Ok(branches_display_data) => branches_display_data,
                 Err(err) => {
                     tracing::debug!("Error getting branches display data: {:?}", err);
                     vec![]
                 }
-            };
-
-            branches_display_data
+            }
         }
     });
 
@@ -40,9 +39,11 @@ pub fn branches(
                         }
                     }
                     tbody {
-                        for branch_display_data in branches_display_data {
-                            tr {
-                                td { class: "min-w-36 p-1", {branch_display_data.branch.name} }
+                        for branch_display_data in &branches_display_data {
+                            tr { class: get_text_class(&parent_branch, branch_display_data),
+                                td { class: "min-w-36 p-1",
+                                    {branch_display_data.branch.name.clone()}
+                                }
                                 td { class: "min-w-36 p-1", "" }
                                 td { class: "min-w-48 p-1",
                                     {branch_display_data.branch.creation_time.0.to_string()}
@@ -57,4 +58,12 @@ pub fn branches(
             }
         }
     }
+}
+
+fn get_text_class(parent_branch: &Branch, branch_display_data: &BranchDisplayData) -> String {
+    if parent_branch.branch_id == branch_display_data.branch.branch_id {
+        "font-bold".to_string()
+    } else {
+        String::new()
+    }    
 }
