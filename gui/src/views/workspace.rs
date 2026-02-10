@@ -250,19 +250,33 @@ async fn handle_file(
                 ModifyKind::Name(rename_mode) => {
                     match rename_mode {
                         RenameMode::From => {
-                            assert!(!in_progress_rename.cloned().is_some());
-                            #[allow(unused_assignments)]
+                            #[cfg(unix)]
                             {
-                                tracing::debug!("RenameMode::From: {:?}", relative_path);                             
-                                in_progress_rename.set(Some(relative_path));
+                                let _ = delete_file(&workspace_dir, &file_path).await;
+                            }
+                            #[cfg(not(unix))]
+                            {
+                                assert!(!in_progress_rename.cloned().is_some());
+                                #[allow(unused_assignments)]
+                                {
+                                    tracing::debug!("RenameMode::From: {:?}", relative_path);                             
+                                    in_progress_rename.set(Some(relative_path));
+                                }
                             }
                         },
                         RenameMode::To => {
-                            let from_path = in_progress_rename.peek().clone().expect("in_progress_rename has no value!");
-                            let _ = rename_file(&workspace_dir, &from_path, relative_path).await;
-                            #[allow(unused_assignments)]
+                            #[cfg(unix)]
                             {
-                                in_progress_rename.set(None);
+                                let _ = add_file(&workspace_dir, &file_path, relative_path).await;
+                            }
+                            #[cfg(not(unix))]
+                            {
+                                let from_path = in_progress_rename.peek().clone().expect("in_progress_rename has no value!");
+                                let _ = rename_file(&workspace_dir, &from_path, relative_path).await;
+                                #[allow(unused_assignments)]
+                                {
+                                    in_progress_rename.set(None);
+                                }
                             }
                         },
                         _ => (),
