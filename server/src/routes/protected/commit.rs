@@ -22,12 +22,13 @@ async fn post_commit(
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;
     
-    println!("Receiving Commmit");
+    tracing::info!("Receiving Commmit");
     let db = &state.db;
     let rw = db.rw_transaction()?;
     let r = db.r_transaction()?;
 
     let commit_args = from_multipart(&mut multipart).await?;
+    
     let creation_time = commit_args.creation_time.clone();
 
     // Check if there's a later commit
@@ -47,8 +48,8 @@ async fn post_commit(
                 }
             }
         }
-    }    
-
+    }
+    
     let repo = r.get().primary::<Repository>(RepositoryId::default())?.expect("Could not find repository");
     let commit_id = CommitId::new(repo.commit_count);    
     
@@ -129,9 +130,10 @@ async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSErr
     let mut commit_args = CommitArgs::default();
 
     while let Some(field) = multipart.next_field().await? {
-        let name = field.name().unwrap();
-        tracing::trace!("CommitArgs::from_multipart(): Received multipart field \"{name}\"");
-        match name {
+        let name_str = field.name().unwrap();
+        let name = String::from(name_str);
+        tracing::trace!("CommitArgs::from_multipart(): Received multipart field \"{}\"", name);
+        match name_str {
             COMMIT_ARGS_MESSAGE => {
                 commit_args.message = field.text().await?;
             },
@@ -160,9 +162,10 @@ async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSErr
                 commit_args.new_files.push(serde_json::from_str(&field.text().await?)?);
             },
             _ => {
-                tracing::error!("CommitArgs::from_multipart(): Received unknown part \"{name}\"");
+                tracing::error!("CommitArgs::from_multipart(): Received unknown part \"{}\"", name);
             }
         };
+        tracing::trace!("CommitArgs::from_multipart(): Processed multipart field \"{}\"", name);
     };
     
     tracing::trace!("CommitArgs::from_multipart(): Received all fields");

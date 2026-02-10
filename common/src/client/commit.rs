@@ -101,18 +101,18 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
     let mut form = Form::new();
     form = form.part(COMMIT_ARGS_MESSAGE, Part::text(message));
-    form = form.part(COMMIT_ARGS_USER_ID, Part::text(user_id.to_string()));
-    form = form.part(COMMIT_ARGS_CREATION_TIME, Part::text(creation_time.0.to_string()));
+    form = form.part(COMMIT_ARGS_USER_ID, Part::text(serde_json::to_string(&user_id).unwrap()));
+    form = form.part(COMMIT_ARGS_CREATION_TIME, Part::text(serde_json::to_string(&creation_time).unwrap()));
     form = form.part(COMMIT_ARGS_PARENT, Part::text(serde_json::to_string(&workspace.working_parent).unwrap()));
     form = form.part(COMMIT_ARGS_MERGE, Part::text(serde_json::to_string(&workspace.active_merge.as_ref().map(|active_merge| active_merge.commit_id.clone())).unwrap()));
-    form = form.part(COMMIT_ARGS_ROOT_FILE_ID, Part::text(new_root.file_id.0.to_string()));
+    form = form.part(COMMIT_ARGS_ROOT_FILE_ID, Part::text(serde_json::to_string(&new_root.file_id).unwrap()));
 
     for new_blob in &new_blobs {
         form = form.part(COMMIT_ARGS_NEW_BLOBS, Part::text(serde_json::to_string(&new_blob).unwrap()));
     };
 
     for new_ancestry in &new_ancestries {
-        form = form.part(COMMIT_ARGS_NEW_ANCESTRIES, Part::text(serde_json::to_string(&new_ancestry).unwrap()));
+        form = form.part(COMMIT_ARGS_NEW_ANCESTRIES, Part::text(serde_json::to_string(&new_ancestry.1).unwrap()));
     };
 
     for new_committed_file in &new_committed_files {

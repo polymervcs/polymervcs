@@ -31,6 +31,7 @@ pub struct AppState {
 #[tokio::main()]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Starting Polymer VCS Server");    
+    tracing_subscriber::fmt::init();
     
     let cli = Cli::parse();
     let current_dir = current_dir().unwrap();
@@ -88,7 +89,7 @@ async fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
 
 async fn build_blob_storage(cli: &Cli) -> Result<BlobStorage, PVCSError> {    
     let (Some(endpoint), Some(bucket_name), Some(access_key_id), Some(secret_access_key)) = (&cli.s3_endpoint, &cli.s3_bucket_name, &cli.s3_access_key_id, &cli.s3_secret_access_key) else {
-        println!("Blob Storage: Local: {:?}", blobs_dir(&std::env::current_dir()?));
+        println!("Blob Storage: Disk");
         println!("  Dir: {:?}", blobs_dir(&std::env::current_dir()?));
         return Ok(BlobStorage::Local);
     };

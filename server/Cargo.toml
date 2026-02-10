@@ -36,4 +36,5 @@ tower-http = { version = "0.6.8", features = ["fs", "trace"] }
 tokio-util = "0.7.18"
 tower-sessions = { version = "0.15.0", default-features = false, features = ["signed"] }
 tracing = "0.1.44"
+tracing-subscriber = "0.3.22"
 url = { version = "2.5.8", features = ["serde"]}
