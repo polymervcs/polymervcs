@@ -32,28 +32,24 @@ pub fn branches(
             div { class: "overflow-x-auto",
                 table { class: "table table-auto table-pin-rows",
                     thead {
-                        tr { class: "bg-base-200 text-sm", 
-                            td { class: "min-w-36 text-left p-1", "Branch" },
-                            td { class: "min-w-36 text-left p-1", "User" },
-                            td { class: "min-w-48 text-left p-1", "Creation Date" },
-                            th { class: "min-w-12 text-left p-1", "ID" },
+                        tr { class: "bg-base-200 text-sm",
+                            td { class: "min-w-36 text-left p-1", "Branch" }
+                            td { class: "min-w-36 text-left p-1", "User" }
+                            td { class: "min-w-48 text-left p-1", "Creation Date" }
+                            th { class: "min-w-12 text-left p-1", "ID" }
                         }
                     }
                     tbody {
                         for branch_display_data in branches_display_data {
                             tr {
-                                td { class: "min-w-36 p-1", 
-                                    { branch_display_data.branch.name } 
+                                td { class: "min-w-36 p-1", {branch_display_data.branch.name} }
+                                td { class: "min-w-36 p-1", "" }
+                                td { class: "min-w-48 p-1",
+                                    {branch_display_data.branch.creation_time.0.to_string()}
                                 }
-                                // td { class: "min-w-36 p-1", 
-                                //     { branch_display_data.user_email } 
-                                // }
-                                td { class: "min-w-48 p-1", 
-                                    { branch_display_data.branch.creation_time.0.to_string() } 
+                                td { class: "min-w-12 p-1",
+                                    {branch_display_data.branch.branch_id.0.to_string()}
                                 }
-                                td { class: "min-w-12 p-1", 
-                                    { branch_display_data.branch.branch_id.0.to_string() } 
-                                },
                             }
                         }
                     }
