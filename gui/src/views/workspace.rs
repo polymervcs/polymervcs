@@ -139,9 +139,10 @@ pub fn workspace(
     };
 
     let onkeydown_create_branch = move|e: Event<KeyboardData>| {
-        e.prevent_default();
         if !e.modifiers().ctrl() { return; };
         if e.code() != Code::KeyN { return; };
+        
+        e.prevent_default();
         component_state.set(ComponentState::CreatingBranch);
     };
 
