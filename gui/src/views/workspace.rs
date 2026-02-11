@@ -161,8 +161,13 @@ pub fn workspace(
                     }
                 }
             },
+            div { class: "flex bg-base-300 text-sm",
+                div { class: "m-2",
+                    {format!("{} @ {}", &parent_branch.name, &workspace.repository_url)}
+                }
+            }
             div {
-                class: "tabs tabs-border h-screen focus:outline-none",
+                class: "tabs tabs-border h-full focus:outline-none",
                 tabindex: "-1",
                 onkeydown: onkeydown_create_branch,
                 input {
