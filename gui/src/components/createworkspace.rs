@@ -1,5 +1,5 @@
 use common::db::user::UserId;
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::prelude::*;
 use url::Url;
 
 #[component]
@@ -37,24 +37,49 @@ pub fn create_workspace(
     };
     
     rsx! {
-        form { onsubmit: onsubmit, 
+        form { onsubmit,
             div { class: "grid grid-cols-12 w-full max-w-full gap-6",
-                label { class: "label col-span-3", b { "Repository:" } },
-                label { class: "label col-span-9", { selected.to_string() } },
-                
-                label { class: "label col-span-3", b { "Workspace Name" } },
-                input { r#type: "text", onchange: onchange_workspace_name, class: "label col-span-9", placeholder: "Workspace Name"},    
-                
-                label { class: "label col-span-3", b { "Parent Directory:" } }
-                input { class: "label col-span-8", readonly: true, placeholder: "Choose Parent Directory", value: create_workspace_dir.read().as_deref().unwrap_or(&"") }
+                label { class: "label col-span-3",
+                    b { "Repository:" }
+                }
+                label { class: "label col-span-9", {selected.to_string()} }
+
+                label { class: "label col-span-3",
+                    b { "Workspace Name" }
+                }
+                input {
+                    r#type: "text",
+                    onchange: onchange_workspace_name,
+                    class: "label col-span-9",
+                    placeholder: "Workspace Name",
+                }
+
+                label { class: "label col-span-3",
+                    b { "Parent Directory:" }
+                }
+                input {
+                    class: "label col-span-8",
+                    readonly: true,
+                    placeholder: "Choose Parent Directory",
+                    value: create_workspace_dir.read().as_deref().unwrap_or(&""),
+                }
                 div { class: "col-span-1",
-                    label { r#for: "create-workspace-dir", class: "btn btn-neutral", "...",
-                        input { r#type: "file", onchange: onchange_select_dir, directory: true, id: "create-workspace-dir", hidden: true }
+                    label {
+                        r#for: "create-workspace-dir",
+                        class: "btn btn-neutral",
+                        "..."
+                        input {
+                            r#type: "file",
+                            onchange: onchange_select_dir,
+                            directory: true,
+                            id: "create-workspace-dir",
+                            hidden: true,
+                        }
                     }
                 }
- 
-                button { r#type: "submit", class: "btn btn-primary col-span-full", "Create Workspace", }
-            }            
+
+                button { r#type: "submit", class: "btn btn-primary col-span-full", "Create Workspace" }
+            }
         }
     }
 }

@@ -4,7 +4,7 @@ use fastcdc::v2020::StreamCDC;
 use native_db::transaction::RTransaction;
 use reqwest::multipart::{Form, Part};
 
-use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
+use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, repository::{Repository, RepositoryId}}, full_path, get_workspace_from_rw, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
 
 pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {    
     let config = LocalConfig::read(&LocalConfig::path())?;
@@ -13,7 +13,8 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     };
 
     let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace = get_workspace(&workspace_db)?;
+    let workspace_db_rw = workspace_db.rw_transaction()?;
+    let workspace = get_workspace_from_rw(&workspace_db_rw)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
     let db_r = db.r_transaction()?;
@@ -141,15 +142,14 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
     // Clean up workspace
     tracing::debug!("cleaning up workspace");
-    let workspace_rw = workspace_db.rw_transaction()?;
     for pending_file in PendingFile::get_all_r(&workspace_r)? {
-        workspace_rw.remove(pending_file)?;
+        workspace_db_rw.remove(pending_file)?;
     }    
     let mut new_workspace = workspace.clone();
     new_workspace.active_merge = None;
     new_workspace.working_parent = Parent::Commit(commit_id);
-    workspace_rw.update(workspace, new_workspace)?;
-    workspace_rw.commit()?;
+    workspace_db_rw.update(workspace, new_workspace)?;
+    workspace_db_rw.commit()?;
 
     download_db(&url, &token, workspace_dir).await?;
 

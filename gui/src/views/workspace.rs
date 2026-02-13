@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
-use common::{db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path, PVCS_ROOT_DIR};
+use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace_from_rw, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
 use dioxus::{logger::tracing, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -21,7 +21,7 @@ pub(crate) enum ComponentState {
 
 #[component]
 pub fn workspace(
-    local_config: LocalConfig,
+    local_config: Rc<LocalConfig>,
     user_id: UserId,
     url: Url,
     dir: PathBuf
@@ -34,19 +34,20 @@ pub fn workspace(
             let db_r = db.r_transaction()?;
 
             let workspace_db = open_workspace_db(&workspace_dir)?;
-            let workspace = get_workspace(&workspace_db)?;
+            let workspace = get_workspace_from_rw(&workspace_db.rw_transaction()?)?;
 
             let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&db_r, &workspace.working_parent)?; 
             Ok((workspace, (parent_branch, parent_branch_full_name), parent_commit))
         }
     });
 
-    let mut workspace_local_config = local_config.clone();  
+    let local_config_workspace = local_config.clone();  
     let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
         Err(err) => {
             tracing::debug!("Error opening workspace: {:?}", err);
 
+            let mut local_config = (*local_config_workspace).clone();
             let servers = local_config.get_servers(&user_id);
             let selected = if servers.len() == 1 {
                 let server = servers.get(0).unwrap();
@@ -56,11 +57,12 @@ pub fn workspace(
                 None
             };
 
-            workspace_local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected));
-            let _ = workspace_local_config.write(&LocalConfig::path());
+            local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected));
+            let _ = local_config.write(&LocalConfig::path());
             return rsx! {};
         },
     };
+    let workspace = Rc::new(workspace);
 
     let mut component_state = use_signal(|| ComponentState::None);
 
@@ -133,7 +135,7 @@ pub fn workspace(
     let onclick_local_config = local_config.clone();
     let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
-        let mut local_config = onclick_local_config.clone();
+        let mut local_config = (*onclick_local_config).clone();
         local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(onclick_home_url.clone())));
         let _ = local_config.write(&LocalConfig::path());
     };
@@ -162,7 +164,7 @@ pub fn workspace(
                 }
             },
             div { class: "flex bg-base-300 text-sm",
-                div { class: "m-2",
+                div { class: "m-1",
                     {format!("{} @ {}", &parent_branch.name, &workspace.repository_url)}
                 }
             }
@@ -206,7 +208,6 @@ pub fn workspace(
                     branchexplorer::branch_explorer {
                         local_config: local_config.clone(),
                         workspace_resource,
-                        workspace: workspace.clone(),
                         workspace_dir: workspace_dir.clone(),
                     }
                 }
@@ -220,7 +221,7 @@ pub fn workspace(
                 div { class: "tab-content",
                     branches::branches {
                         local_config: local_config.clone(),
-                        _workspace: workspace.clone(),
+                        workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         parent_branch: parent_branch.clone(),
                     }
@@ -235,8 +236,9 @@ pub fn workspace(
                 div { class: "tab-content",
                     commits::commits {
                         local_config: local_config.clone(),
-                        workspace: workspace.clone(),
+                        workspace_resource,
                         workspace_dir: workspace_dir.clone(),
+                        workspace: workspace.clone(),
                     }
                 }
             }

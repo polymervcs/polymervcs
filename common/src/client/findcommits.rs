@@ -3,11 +3,12 @@ use std::{collections::HashMap, path::PathBuf};
 
 use itertools::Itertools;
 
-use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime, file::FileId, onetomany::branchparents::BranchParents, user::{User, UserId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime, file::FileId, onetomany::branchparents::BranchParents, user::{User, UserId}}, get_workspace_from_rw, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 pub async fn find_commits<'a>(local_config: &LocalConfig, workspace_dir: &PathBuf) -> Result<Vec<Commit>, PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace = get_workspace(&workspace_db)?;
+    let workspace_db_rw = workspace_db.rw_transaction()?;
+    let workspace = get_workspace_from_rw(&workspace_db_rw)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
  

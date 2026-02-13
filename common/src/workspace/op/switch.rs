@@ -1,12 +1,13 @@
 use std::path::PathBuf;
 
-use crate::{db::{branch::Branch, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError};
+use crate::{db::{branch::Branch, onetomany::branchparents::Parent}, get_workspace_from_rw, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError};
 
 use super::shouldupdatedb::open_and_update_db;
 
 pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError>{
     let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace = get_workspace(&workspace_db)?;
+    let workspace_db_rw = workspace_db.rw_transaction()?;
+    let workspace = get_workspace_from_rw(&workspace_db_rw)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
 
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
@@ -24,10 +25,9 @@ pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, worksp
     let mut new_workspace = workspace.clone();
     new_workspace.working_parent = parent;
 
-    let rw = workspace_db.rw_transaction()?;
-    rw.update(workspace, new_workspace)?;
+    workspace_db_rw.update(workspace, new_workspace)?;
     //reset_working_ancestries(&rw, &DateTime(chrono::Utc::now()))?;
-    rw.commit()?;
+    workspace_db_rw.commit()?;
 
     Ok(())
 }

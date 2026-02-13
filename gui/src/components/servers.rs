@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use common::{client::heartbeat::heartbeat, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
 use dioxus::prelude::*;
 use url::Url;
@@ -14,7 +16,7 @@ enum ComponentState {
 
 #[component]
 pub fn servers(
-    local_config: LocalConfig,
+    local_config: Rc<LocalConfig>,
     user_id: UserId,
     selected: Option<Url>,
 ) -> Element {    
@@ -25,7 +27,7 @@ pub fn servers(
     let local_config_onchange_server = local_config.clone();
     let onchange_server = move |e: Event<FormData>| {
         e.prevent_default();
-        let mut local_config  = local_config_onchange_server.clone();
+        let mut local_config  = (*local_config_onchange_server).clone();
         let value = e.data.value();        
         let Ok(url) = Url::parse(&value) else { return; };
         
@@ -44,7 +46,7 @@ pub fn servers(
     let onclick_add = move |e: Event<MouseData>| {
         e.prevent_default();
         component_state.set(ComponentState::AddingServer);
-        let mut local_config = local_config_onclick_add.clone();
+        let mut local_config = (*local_config_onclick_add).clone();
         async move {
             let server_url = match Url::parse(&*added_server_url.read()) {
                 Ok(server_url) => server_url,
@@ -72,7 +74,7 @@ pub fn servers(
     let local_config_onclick_remove = local_config.clone();
     let onclick_remove = move |e: Event<MouseData>| {
         e.prevent_default();
-        let mut local_config = local_config_onclick_remove.clone();
+        let mut local_config = (*local_config_onclick_remove).clone();
         let Some(SignInState::SignedIn(_, Some(selected_server))) = local_config.sign_in_state else { return; };
         
         let Some(servers) = local_config.servers.get_mut(&user_id) else { return; };

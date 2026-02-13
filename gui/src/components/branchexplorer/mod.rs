@@ -37,9 +37,8 @@ enum Display {
 
 #[component]
 pub fn branch_explorer(
-    local_config: LocalConfig,
+    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
-    workspace: Workspace,
     workspace_dir: PathBuf,
 ) -> Element {
     let commits_resource_workspace_dir = workspace_dir.clone();
@@ -88,7 +87,6 @@ pub fn branch_explorer(
         e.prevent_default();
         workspace_resource.restart();
     };
-
     
     let branchid_to_commits_lookup = get_branch_id_to_date_sorted_commits(&display_data.commits);
     let date_widths = get_date_widths(&display_data.commits, &display_data.branches);
@@ -150,11 +148,6 @@ pub fn branch_explorer(
             },
         }
     }
-}
-
-fn is_working_parent(workspace: &Workspace, commit_id: &CommitId) -> bool {
-    let Parent::Commit(parent_commit_id) = workspace.working_parent else { return false };
-    parent_commit_id == *commit_id
 }
 
 fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &HashMap<BranchId, Branch>) -> Vec<chrono::DateTime<Utc>> {

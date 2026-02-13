@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selections, workspace::Workspace}};
+use common::workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selections};
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 

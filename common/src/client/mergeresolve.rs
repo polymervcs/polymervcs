@@ -2,11 +2,12 @@ use std::{io::BufRead, path::PathBuf};
 
 use native_db::Database;
 
-use crate::{get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
+use crate::{get_workspace_from_rw, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 
 pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace = get_workspace(&workspace_db)?;
+    let workspace_db_rw = workspace_db.rw_transaction()?;
+    let workspace = get_workspace_from_rw(&workspace_db_rw)?;
     let Some(active_merge) = &workspace.active_merge else {
         return Err(PVCSError::MergeResolveError("No active merge".to_owned()));
     };

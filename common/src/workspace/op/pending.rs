@@ -3,7 +3,7 @@ use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
 use filetime::FileTime;
 use native_db::transaction::RwTransaction;
 
-use crate::{db::datetime::DateTime, get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use crate::{db::datetime::DateTime, get_workspace_from_rw, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir)?;

@@ -2,6 +2,7 @@ use axum::body::Bytes;
 use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
 use bytes::Buf;
 use futures_util::stream::Stream;
+use itertools::Itertools;
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
@@ -161,5 +162,27 @@ impl Branch {
             .filter_map(|bb| r.get().primary::<Branch>(bb.unwrap().branch_id).unwrap())
             .find(|child_branch| child_branch.name == child_branch_name)
         )
+    }
+
+    pub fn get_latest_working_parent(r: &RTransaction, branch_id: &BranchId) -> Result<Parent, PVCSError> {
+        let branch_commits: Vec<BranchCommits> = r.scan().secondary::<BranchCommits>(BranchCommitsKey::branch_id)?
+            .start_with(branch_id)?
+            .try_collect()?;
+
+        let mut commits: Vec<Commit> = branch_commits.into_iter()
+            .filter_map(|bc| r.get().primary::<Commit>(bc.commit_id).ok())
+            .filter_map(|o| o)
+            .collect();
+
+        // Get latest commit on branch
+        commits.sort_by(|a,b| a.creation_time.0.cmp(&b.creation_time.0));
+
+        let parent = if let Some(commit) = commits.get(0) {
+            Parent::Commit(commit.commit_id)
+        } else {
+            Parent::Branch(branch_id.clone())
+        };
+
+        Ok(parent)
     }
 }

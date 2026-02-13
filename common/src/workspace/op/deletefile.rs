@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, committedfile::CommittedFile, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_relative_path};
+use crate::{db::{commit::Commit, committedfile::CommittedFile, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace_from_rw, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_relative_path};
 
 pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir)?;
-    let working_parent = get_workspace(&workspace_db)?.working_parent;
-    let workspace_rw = workspace_db.rw_transaction()?;
+    let workspace_db_rw = workspace_db.rw_transaction()?;
+    let working_parent = get_workspace_from_rw(&workspace_db_rw)?.working_parent;
     let db = open_db(&workspace_dir)?;
     let db_r = db.r_transaction()?;
     
@@ -21,7 +21,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
                 let committed_file = CommittedFile::get(&db_r, &ancestry.file_id)?.unwrap();
                 
                 tracing::debug!("delete_file() PendingFile delete");
-                workspace_rw.insert(PendingFile {
+                workspace_db_rw.insert(PendingFile {
                     path: path.clone(),
                     pending_file_type: PendindFileType::Delete(ancestry.file_id),
                     is_dir: committed_file.entry.is_dir(),
@@ -37,6 +37,6 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
     // };
     
     // Path should have already been deleted on disk
-    workspace_rw.commit()?;    
+    workspace_db_rw.commit()?;    
     Ok(())
 }

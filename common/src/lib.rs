@@ -6,10 +6,10 @@ pub mod db;
 pub mod localconfig;
 pub mod workspace;
 
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
-use native_db::{transaction::RTransaction, Builder, Database};
+use native_db::{Builder, Database, transaction::{RTransaction, RwTransaction}};
 use path_slash::PathBufExt;
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 use url::Url;
@@ -83,8 +83,8 @@ pub fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PV
     Ok(Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))?)
 }
 
-pub fn get_workspace<'a>(workspace_db: &Database<'a>) -> Result<Workspace, PVCSError> {
-    Ok(workspace_db.r_transaction()?.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
+pub fn get_workspace_from_rw(workspace_db_rw: &RwTransaction) -> Result<Workspace, PVCSError> {
+    Ok(workspace_db_rw.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
 }
 
 pub fn get_working_parent_branch_and_commit(db_r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {   

@@ -5,6 +5,7 @@ pub mod createworkspace;
 pub mod createbranch;
 pub mod icons;
 pub mod modal;
+pub mod operationmodal;
 pub mod pendingchanges;
 pub mod pendingitem;
 pub mod pendingitemgroup;

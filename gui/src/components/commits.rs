@@ -1,13 +1,16 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{path::PathBuf, rc::Rc};
 
 use common::{client::{findcommits::find_commits_and_display_data, FindCommitsAndDisplayData}, db::{commit::CommitId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 
+use crate::views::workspace::WorkspaceResource;
+
 #[component]
 pub fn commits(
-    local_config: LocalConfig,
-    workspace: Workspace,
+    local_config: Rc<LocalConfig>,
+    workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
+    workspace: Rc<Workspace>,
 ) -> Element {
     let commits_resource_workspace_dir = workspace_dir.clone();
     let commits_display_data_resource = use_resource(move || {
@@ -32,33 +35,25 @@ pub fn commits(
             div { class: "overflow-x-auto",
                 table { class: "table table-auto table-pin-rows",
                     thead {
-                        tr { class: "bg-base-200 text-sm", 
-                            th { class: "min-w-12 text-left p-1", "ID" },
-                            td { class: "min-w-36 text-left p-1", "User" },
-                            th { class: "min-w-84 text-left p-1", "Message" },
-                            td { class: "min-w-36 text-left p-1", "Branch" },
-                            td { class: "min-w-48 text-left p-1", "Creation Date" },
+                        tr { class: "bg-base-200 text-sm",
+                            th { class: "min-w-12 text-left p-1", "ID" }
+                            td { class: "min-w-36 text-left p-1", "User" }
+                            th { class: "min-w-84 text-left p-1", "Message" }
+                            td { class: "min-w-36 text-left p-1", "Branch" }
+                            td { class: "min-w-48 text-left p-1", "Creation Date" }
                         }
-                    },
-                    tbody {
-                        class: "text-xs",
+                    }
+                    tbody { class: "text-xs",
                         for commit_display_data in find_commits_and_display_data.commits {
-                            tr {
-                                class: get_text_class(&workspace.working_parent, &commit_display_data.commit_id),
-                                td { class: "min-w-12 p-1", 
-                                    { commit_display_data.commit_id.0.to_string() } 
-                                },
-                                td { class: "min-w-36 p-1", 
-                                    { commit_display_data.user_email } 
+                            tr { class: get_text_class(&workspace.working_parent, &commit_display_data.commit_id),
+                                td { class: "min-w-12 p-1",
+                                    {commit_display_data.commit_id.0.to_string()}
                                 }
-                                td { class: "min-w-84 p-1", 
-                                    { commit_display_data.message } 
-                                }
-                                td { class: "min-w-36 p-1", 
-                                    { commit_display_data.branch_name } 
-                                }
-                                td { class: "min-w-48 p-1", 
-                                    { commit_display_data.creation_time.0.to_string() } 
+                                td { class: "min-w-36 p-1", {commit_display_data.user_email} }
+                                td { class: "min-w-84 p-1", {commit_display_data.message} }
+                                td { class: "min-w-36 p-1", {commit_display_data.branch_name} }
+                                td { class: "min-w-48 p-1",
+                                    {commit_display_data.creation_time.0.to_string()}
                                 }
                             }
                         }

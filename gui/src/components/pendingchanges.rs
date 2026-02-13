@@ -1,10 +1,10 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 
 use common::{client::commit::commit, db::commit::{Commit, CommitId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}, workspace::Workspace}};
 use dioxus::{logger::tracing, prelude::*};
 use rand::{distr::Alphanumeric, Rng};
 
-use crate::{components::{modal, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
+use crate::{components::{modal, operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -25,7 +25,7 @@ struct PendingFilesResult {
 
 #[component]
 pub fn pending_changes(
-    local_config: LocalConfig,
+    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     mut undo_in_progress: Signal<bool>,
@@ -39,7 +39,7 @@ pub fn pending_changes(
     let pending_changes = use_resource(move || {
         let _ = workspace_resource.read();
         let workspace_dir = pending_changes_resource_workspace_dir.clone();
-        async move { 
+        async move {
             let pending_files = match get_pending_files(&workspace_dir).await {
                 Ok(pending) => pending,
                 Err(err) => {
@@ -47,7 +47,7 @@ pub fn pending_changes(
                     vec![]
                 }
             };
-            
+
             let mut result = PendingFilesResult::default();
             for pending_file in pending_files {
                 match pending_file.pending_file_type {
@@ -59,7 +59,7 @@ pub fn pending_changes(
                 }
                 result.all_files.push(pending_file);
             }
-            
+
             result
         }
     }).suspend()?.cloned();
@@ -91,7 +91,7 @@ pub fn pending_changes(
             }
         }
     };
-    
+
     let onclick_undo_workspace = workspace_dir.clone();
     let onclick_undo = move |e: Event<MouseData>| {
         e.prevent_default();
@@ -109,18 +109,27 @@ pub fn pending_changes(
     let oninput_pending_comment = move |e: Event<FormData>| {
         e.prevent_default();
         pending_comment.set(e.value());
-    }; 
+    };
 
     rsx! {
         match &*component_state.read() {
-            ComponentState::Committing => rsx! { committing_modal { } },
-            ComponentState::Committed(Err(err)) => rsx! { 
-                commit_error_modal {
-                    err_str: format!("{:?}", err),
-                    onclose: move || { component_state.set(ComponentState::None); }
-                } 
+            ComponentState::Committing => rsx! {
+                operation_modal {
+                    operation: "Committing",
+                }
             },
-            ComponentState::Undoing => rsx! { undoing_modal { } },
+            ComponentState::Committed(Err(err)) => rsx! {
+                operation_modal_error {
+                    operation: "Committing",
+                    error: format!("{:?}", err),
+                    onclose: move || { component_state.set(ComponentState::None); },
+                }
+            },
+            ComponentState::Undoing => rsx! {
+                operation_modal {
+                    operation: "Undoing Pending Changes",
+                }
+            },
             _ => rsx! { }
         }
         div { class: "grid grid-cols-1 gap-2",
@@ -162,73 +171,6 @@ pub fn pending_changes(
                 badge_class: "badge-secondary".to_string(),
                 badge_letter: "R".to_string(),
                 pending_files: pending_changes.renamed_files,
-            }
-        }
-    }
-}
-
-
-#[component]
-fn committing_modal() -> Element {
-    let id: String = rand::rng().sample_iter(Alphanumeric)
-        .take(7)
-        .map(char::from)
-        .collect();
-    
-    rsx! {
-        input { class: "modal-toggle", id: id.clone(), r#type: "checkbox", checked: true }
-        div { class: "modal", role: "dialog",
-            div { class: "modal-box w-11/12 max-w-full overflow-visible",
-                div { class: "flex flex-row f-full m-auto gap-2",
-                    "Committing",
-                    span { class: "loading loading-xs loading-spinner text-primary" },
-                },
-            }
-        }
-    }
-}
-
-#[component]
-fn commit_error_modal(err_str: String, onclose: Callback) -> Element {
-    let id: String = rand::rng().sample_iter(Alphanumeric)
-        .take(7)
-        .map(char::from)
-        .collect();
-    
-    rsx! {
-        input { oninput: move |_| { onclose(()) }, class: "modal-toggle", id: id.clone(), r#type: "checkbox", checked: true }
-        div { class: "modal", role: "dialog",
-            div { class: "modal-box w-11/12 max-w-full overflow-visible",
-                div { class: "flex flex-row w-full",
-                    div { class: "grow text-2xl", 
-                        "Commit Error"
-                    },
-                    label { class: "btn btn-sm btn-circle btn-neutral", r#for: id.clone(), "x" }
-                }          
-                hr { class: "h-px my-6 border-0 bg-error" }      
-                div { class: "text-sm",
-                    { err_str }
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn undoing_modal() -> Element {
-    let id: String = rand::rng().sample_iter(Alphanumeric)
-        .take(7)
-        .map(char::from)
-        .collect();
-    
-    rsx! {
-        input { class: "modal-toggle", id: id.clone(), r#type: "checkbox", checked: true }
-        div { class: "modal", role: "dialog",
-            div { class: "modal-box w-11/12 max-w-full overflow-visible",
-                div { class: "flex flex-row f-full m-auto gap-2",
-                    "Undoing pending changes",
-                    span { class: "loading loading-xs loading-spinner text-primary" },
-                },
             }
         }
     }

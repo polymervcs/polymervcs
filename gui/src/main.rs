@@ -1,4 +1,7 @@
 #![windows_subsystem = "windows"] //https://github.com/DioxusLabs/dioxus/issues/4878#issuecomment-3476417954
+
+use std::rc::Rc;
+
 use common::localconfig::localconfig::{LocalConfig, SignInState};
 use common::pvcserror::PVCSError;
 use dioxus::desktop::{Config, WindowBuilder};
@@ -37,7 +40,7 @@ fn app() -> Element {
         let _ = watch_local_config(local_config_resource).await;
     });
     
-    let local_config = local_config_resource.suspend()?.cloned();    
+    let local_config = Rc::new(local_config_resource.suspend()?.cloned());    
 
     rsx! {
         document::Stylesheet { href: TAILWIND_CSS }

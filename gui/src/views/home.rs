@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, rc::Rc};
 use url::Url;
 
 use common::{client::signout::signout, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, open_workspace_db, pvcserror::PVCSError};
@@ -17,7 +17,7 @@ enum ComponentState {
 
 #[component]
 pub fn home(
-    local_config: LocalConfig,
+    local_config: Rc<LocalConfig>,
     user_id: UserId,
     selected: Option<Url>
 ) -> Element {
@@ -28,7 +28,7 @@ pub fn home(
     let open_workspace = move |e: Event<FormData>| {
         e.stop_propagation();
         component_state.set(ComponentState::Opening);
-        let mut local_config = open_workspace_local_config.clone();
+        let mut local_config = (*open_workspace_local_config).clone();
         let Some(selected) = open_workspace_selected.clone() else { return; };
 
         let files = e.data.files();
@@ -61,7 +61,7 @@ pub fn home(
     let onclick_sign_out_local_config = local_config.clone();
     let onclick_sign_out = move |e: Event<MouseData>| {
         e.stop_propagation();
-        let mut local_config = onclick_sign_out_local_config.clone();
+        let mut local_config = (*onclick_sign_out_local_config).clone();
         async move { 
             let _ = signout(&mut local_config).await;
         }
@@ -69,7 +69,7 @@ pub fn home(
 
     let on_create_workspace_local_config = local_config.clone();
     let on_create_workspace = move |(selected, dir, name)| {
-        let mut local_config = on_create_workspace_local_config.clone();
+        let mut local_config = (*on_create_workspace_local_config).clone();
         
         async move {
             use common::client::createworkspace::create_workspace;
