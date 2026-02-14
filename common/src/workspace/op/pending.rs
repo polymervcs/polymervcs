@@ -40,13 +40,13 @@ pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: b
 
 pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspace_db_path: &PathBuf, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
     // let (workspace_db, workspace) = open_workspace(workspace_db_path)?;
-    
+
     // let db = if should_update_db(&workspace.repository_url, &session_token, &workspace_db, &db_path).await? {
     //     download_db(&workspace.repository_url, &session_token, &db_path, &blobs_dir).await?
     // } else {
     //     Builder::new().open(&MODELS, db_path)?
     // };
-    
+
     // // TODO: cleanup nesting
     // let working_commit_time = match workspace.working_parent {
     //     None => None,
@@ -90,7 +90,7 @@ pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspac
     // pending_children.sort_unstable();
 
     // let rw = workspace_db.rw_transaction()?;
-    // update_ancestries(&rw, &pending_children, DateTime(chrono::Utc::now()))?;           
+    // update_ancestries(&rw, &pending_children, DateTime(chrono::Utc::now()))?;
     // rw.commit()?;
 
     Ok(())
@@ -114,7 +114,7 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
             let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
             set.insert(relative_path.to_path_buf());
 
-            collect_pending_parents(set, root_path, &path);       
+            collect_pending_parents(set, root_path, &path);
         }
     }
 
@@ -123,7 +123,7 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
 
 fn collect_all_children(set: &mut HashSet::<PathBuf>, full_path: &PathBuf) -> Result<(), PVCSError> {
     for child_full_path in fs::read_dir(&full_path)? {
-        
+
         let child_full_path = child_full_path?.path();
         if child_full_path.is_dir() {
             if child_full_path.file_name().unwrap() == OsStr::new(".pvcs") {
@@ -144,11 +144,11 @@ fn collect_pending_parents(set: &mut HashSet::<PathBuf>, root_path: &PathBuf, fu
     let Some(parent_full_path) = full_path.parent() else {
         return;
     };
-    
+
     let parent_full_path = parent_full_path.to_path_buf();
     if &parent_full_path != root_path {
         return collect_pending_parents(set, &root_path, &parent_full_path);
-    }    
+    }
 
     let relative_path = parent_full_path.strip_prefix(root_path).unwrap().to_path_buf();
     set.insert(relative_path);
@@ -184,4 +184,3 @@ pub fn update_ancestries(rw: &RwTransaction, sorted_paths: &Vec::<PathBuf>, now:
 
     Ok(())
 }
-

@@ -94,4 +94,8 @@ impl PendingFile {
             .filter_map(|x| x.ok())
             .collect::<Vec<_>>())
     }
+
+    pub fn has_any_rw(rw: &RwTransaction) -> Result<bool, PVCSError> {
+        Ok(rw.len().primary::<PendingFile>()? > 0)
+    }
 }

@@ -46,11 +46,18 @@ pub fn branches(
                     operation: "Switching Branch".to_string()
                 }
             },
-            ComponentState::SwitchedBranch(Err(err)) => rsx! {
-                operation_modal_error {
-                    operation: "Switching Branch".to_string(),
-                    error: format!("{:?}", err),
-                    onclose: move || { component_state.set(ComponentState::None); },
+            ComponentState::SwitchedBranch(Err(err)) => {
+                let error = if let PVCSError::SwitchBranchHasPendingChangesError = err {
+                    "Cannot switch to branch while workspace has pending changes.".to_string()
+                } else {
+                    format!("{:?}", err)
+                };
+                rsx! {
+                    operation_modal_error {
+                        operation: "Switching Branch".to_string(),
+                        error,
+                        onclose: move || { component_state.set(ComponentState::None); },
+                    }
                 }
             },
             _ => rsx! { }
@@ -81,13 +88,6 @@ pub fn branches(
                 }
             }
         }
-    }
-}
-
-#[component]
-fn switching_branch_modal() -> Element {
-    rsx! {
-
     }
 }
 

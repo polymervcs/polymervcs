@@ -1,8 +1,7 @@
 use std::{path::PathBuf, rc::Rc};
 
-use common::{client::commit::commit, db::commit::{Commit, CommitId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}, workspace::Workspace}};
+use common::{client::commit::commit, db::commit::CommitId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
 use dioxus::{logger::tracing, prelude::*};
-use rand::{distr::Alphanumeric, Rng};
 
 use crate::{components::{modal, operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
 

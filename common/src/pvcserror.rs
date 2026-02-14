@@ -31,19 +31,21 @@ pub enum PVCSError {
     ObjectStorePathError(#[from]  object_store::path::Error),
     #[error("Session Error")]
     SessionError,
-    #[error("Switch Error")]
-    SwitchError(String),
+    #[error("Switch Branch Error")]
+    SwitchBranchError(String),
+    #[error("Switch Branch Has Pending Changes Error")]
+    SwitchBranchHasPendingChangesError,
     #[error("User Already Exists Error")]
     UserAlreadyExistsError,
     #[error("User Credentials Error")]
     UserCredentialsError,
     #[error("User Password Error")]
-    UserPasswordError,   
+    UserPasswordError,
     #[error("Workspace Watcher Error")]
     WorkspaceWatcherError(String),
     #[error("Polymer VCS URL Error: {0}")]
     PolymerVCSUrlError(String),
-    
+
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
 
@@ -74,7 +76,7 @@ impl IntoResponse for PVCSError {
             PVCSError::UserAlreadyExistsError => (StatusCode::CONFLICT, "user aleady exists".to_owned()),
             PVCSError::UserCredentialsError => (StatusCode::FORBIDDEN, "incorrect credentials".to_owned()),
             PVCSError::UserPasswordError => (StatusCode::INTERNAL_SERVER_ERROR, "password could not be processed".to_owned()),
-            _ => (StatusCode::INTERNAL_SERVER_ERROR, "interal server error".to_owned()),            
+            _ => (StatusCode::INTERNAL_SERVER_ERROR, "interal server error".to_owned()),
         };
 
         (status, Json(ErrorResponse{ message })).into_response()
