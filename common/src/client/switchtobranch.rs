@@ -13,7 +13,7 @@ pub async fn switch_to_branch(local_config: &mut LocalConfig, workspace_dir: &Pa
     let workspace = get_workspace_from_rw(&workspace_db_rw)?;
 
     if PendingFile::has_any_rw(&workspace_db_rw)? {
-        return Err(PVCSError::SwitchBranchHasPendingChangesError);
+        return Err(PVCSError::SwitchHasPendingChangesError);
     };
 
     let bearer_token = local_config.get_session_access_token(&user_id)?;

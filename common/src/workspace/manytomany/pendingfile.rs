@@ -3,7 +3,7 @@ use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{datetime::DateTime, file::FileId}, pvcserror::PVCSError};
+use crate::{db::{datetime::DateTime, diff::DiffType, file::FileId}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 pub struct PendingFileId(pub Uuid);
@@ -32,28 +32,9 @@ pub struct PendingFile {
     #[primary_key]
     pub path: String,
     #[secondary_key]
-    pub pending_file_type: PendindFileType,
+    pub diff_type: DiffType,
     pub is_dir: bool,
     pub selected: bool,
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-pub enum PendindFileType {
-    Add,
-    Changed(FileId),
-    Renamed(FileId),
-    RenamedAndChanged(FileId),
-    Delete(FileId),
-}
-
-impl ToKey for PendindFileType {
-    fn to_key(&self) -> native_db::Key {
-        Key::new(postcard::to_stdvec(self).unwrap())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["PendindFileType".to_string()]
-    }
 }
 
 impl PendingFile {

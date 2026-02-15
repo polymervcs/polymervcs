@@ -10,6 +10,7 @@ pub mod mergeresolve;
 pub mod signin;
 pub mod signout;
 pub mod switchtobranch;
+pub mod switchtocommit;
 
 use std::collections::HashMap;
 
@@ -18,7 +19,7 @@ use crate::db::{branch::{Branch, BranchId}, commit::CommitId, datetime::DateTime
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommitDisplayData {
     pub commit_id: CommitId,
-    pub message: String, 
+    pub message: String,
     pub creation_time: DateTime,
     pub branch_name: String,
     pub branch_id: BranchId,

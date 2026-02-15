@@ -4,6 +4,7 @@ pub mod branch;
 pub mod commit;
 pub mod committedfile;
 pub mod datetime;
+pub mod diff;
 pub mod file;
 pub mod lock;
 pub mod repository;
@@ -34,7 +35,7 @@ pub(crate) static MODELS: Lazy<Models> = Lazy::new(|| {
     //One to Many
     models.define::<BranchParents>().unwrap();
     models.define::<BranchCommits>().unwrap();
-    
+
     //Basic
     models.define::<Branch>().unwrap();
     models.define::<Commit>().unwrap();

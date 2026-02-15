@@ -47,7 +47,7 @@ pub fn branches(
                 }
             },
             ComponentState::SwitchedBranch(Err(err)) => {
-                let error = if let PVCSError::SwitchBranchHasPendingChangesError = err {
+                let error = if let PVCSError::SwitchHasPendingChangesError = err {
                     "Cannot switch to branch while workspace has pending changes.".to_string()
                 } else {
                     format!("{:?}", err)

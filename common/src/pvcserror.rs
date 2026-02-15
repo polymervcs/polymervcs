@@ -33,8 +33,10 @@ pub enum PVCSError {
     SessionError,
     #[error("Switch Branch Error")]
     SwitchBranchError(String),
-    #[error("Switch Branch Has Pending Changes Error")]
-    SwitchBranchHasPendingChangesError,
+    #[error("Switch Commit Error")]
+    SwitchCommitError(String),
+    #[error("Switch Has Pending Changes Error")]
+    SwitchHasPendingChangesError,
     #[error("User Already Exists Error")]
     UserAlreadyExistsError,
     #[error("User Credentials Error")]
