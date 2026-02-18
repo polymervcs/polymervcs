@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
 use native_db::{Builder, Database, transaction::{RTransaction, RwTransaction}};
 use path_slash::PathBufExt;
-use tokio::{fs::create_dir_all, io::AsyncWriteExt};
+use tokio::{fs::{self, create_dir_all, remove_dir_all, remove_file}, io::AsyncWriteExt};
 use url::Url;
 use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
 
@@ -27,7 +27,7 @@ pub(crate) const BLOBS_DIR: &str = "blobs";
 pub(crate) const DB_DIR: &str = "db";
 
 pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
-    let db = open_db(workspace_dir)?;    
+    let db = open_db(workspace_dir)?;
     let workspace_db = match create_workspace_db(workspace_dir) {
         Ok(workspace_db) => workspace_db,
         Err(err) => return Err(err),
@@ -40,7 +40,7 @@ pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, reposi
         .get_latest_commit(&db_r)?
         .and_then(|c| Some(Parent::Commit(c.commit_id)))
         .unwrap_or(Parent::Branch(main_branch.branch_id));
-    
+
     let rw = workspace_db.rw_transaction()?;
     rw.insert(Workspace {
         workspace_id: WorkspaceId::default(),
@@ -87,7 +87,7 @@ pub fn get_workspace_from_rw(workspace_db_rw: &RwTransaction) -> Result<Workspac
     Ok(workspace_db_rw.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
 }
 
-pub fn get_working_parent_branch_and_commit(db_r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {   
+pub fn get_working_parent_branch_and_commit(db_r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {
     match working_parent {
         Parent::Branch(branch_id) => {
             let branch = db_r.get().primary::<Branch>(branch_id)?.expect(&format!("Branch {:?} not found", branch_id));
@@ -131,15 +131,15 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> 
     file_path.as_path().strip_prefix(&workspace_dir).unwrap().to_path_buf()
 }
 
-pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
-    Ok(match committed_file.entry {
+pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), PVCSError> {
+    Ok(match file_entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
         FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?
     })
 }
 
 pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), PVCSError> {
-    // This all could probably be optimized    
+    // This all could probably be optimized
     tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
     let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
     for blob_id in blob_ids {
@@ -148,4 +148,12 @@ pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_
     }
     new_file.flush().await?;
     Ok(())
+}
+
+pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<(), PVCSError> {
+    Ok(if absolute_workspace_file_path.is_dir() {
+        tokio::fs::remove_dir_all(absolute_workspace_file_path).await?
+    } else {
+        tokio::fs::remove_file(absolute_workspace_file_path).await?
+    })
 }

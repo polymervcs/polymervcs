@@ -14,7 +14,7 @@ pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, worksp
     let db_r = db.r_transaction()?;
 
     let Some(switch_branch) = Branch::get_from_full_branch_name(&db_r, &branch_name)? else {
-        return Err(PVCSError::SwitchBranchError(format!("Branch {} not found", &branch_name)));
+        return Err(PVCSError::SwitchCommitError(format!("Branch {} not found", &branch_name)));
     };
 
     let parent = match &switch_branch.branch_id.get_latest_commit(&db_r)? {

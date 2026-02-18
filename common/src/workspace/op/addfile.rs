@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use native_db::transaction::RwTransaction;
 
-use crate::{db::diff::DiffType, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile, workspace_relative_path};
+use crate::{open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_relative_path};
 
 pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), PVCSError> {
     let workspace_db = open_workspace_db(workspace_dir)?;
@@ -19,7 +19,7 @@ fn add_file_inner<'a>(workspace_rw: &RwTransaction<'a>, workspace_dir: &PathBuf,
     }
     workspace_rw.insert(PendingFile {
         path: relative_path.clone(),
-        diff_type: DiffType::Add,
+        pending_file_type: PendindFileType::Add,
         is_dir: file_path.is_dir(),
         selected: true,
     })?;
@@ -31,6 +31,6 @@ fn add_file_inner<'a>(workspace_rw: &RwTransaction<'a>, workspace_dir: &PathBuf,
             add_file_inner(workspace_rw, workspace_dir, &entry.path(), &relative_path)?
         }
     }
-
+    
     Ok(())
 }

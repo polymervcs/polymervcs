@@ -67,6 +67,7 @@ pub fn workspace(
     let mut component_state = use_signal(|| ComponentState::None);
 
     let undo_in_progress = use_signal(|| false);
+    let switch_in_progress = use_signal(|| false);
 
     let workspace_dir = dir.clone();
 
@@ -121,6 +122,7 @@ pub fn workspace(
         let in_progress_rename = use_signal(|| None);
         while let Some(ev) = rx.recv().await {
             if *undo_in_progress.peek() { continue; };
+            if *switch_in_progress.peek() { continue; };
 
             for file_path in &ev.paths {
                 handle_file(&dir, file_path, &ev.kind, in_progress_rename).await;
@@ -128,7 +130,7 @@ pub fn workspace(
             if ev.paths.len() > 0 {
                 workspace_resource.restart();
             }
-        }        
+        } 
     });
 
     let onclick_home_url = url.clone();
@@ -239,6 +241,7 @@ pub fn workspace(
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         workspace: workspace.clone(),
+                        switch_in_progress,
                     }
                 }
             }

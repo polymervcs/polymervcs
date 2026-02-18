@@ -98,7 +98,7 @@ async fn watch_local_config(mut local_config_resource: Resource<LocalConfig>) ->
     watcher.watch(&LocalConfig::path(), RecursiveMode::NonRecursive)?;
 
     while rx.recv().await.is_some() {
-        tracing::debug!("Local Config Modified, re-reading");
+        //tracing::debug!("Local Config Modified, re-reading");
         local_config_resource.restart();
     } 
 

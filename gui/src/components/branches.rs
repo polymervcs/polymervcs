@@ -1,6 +1,6 @@
 use std::{path::PathBuf, rc::Rc};
 
-use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data, switchtobranch::switch_to_branch}, db::branch::{Branch, BranchId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data, switchtocommit::switch_to_commit}, db::branch::{Branch, BranchId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 use uuid::Uuid;
@@ -22,7 +22,6 @@ pub fn branches(
     parent_branch: Branch,
 ) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
-
     let branches_resource_workspace_dir = workspace_dir.clone();
     let branches_display_data_resource = use_resource(move || {
         let workspace_dir = branches_resource_workspace_dir.clone();
@@ -179,21 +178,21 @@ fn branch_context_menu(
                     index: 0usize,
                     value: branch_id.0.to_string(),
                     on_select: move |branch_id_str: String| {
-                        component_state.set(ComponentState::SwitchingBranch);
+                        // component_state.set(ComponentState::SwitchingBranch);
 
-                        let branch_id = BranchId(Uuid::parse_str(&branch_id_str).expect("Could not parse BranchId"));
-                        let workspace_dir = on_select_workspace_dir.clone();
-                        let mut local_config = (*local_config).clone();
-                        async move {
-                            if let Err(err) = switch_to_branch(&mut local_config, &workspace_dir, &branch_id).await {
-                                tracing::error!("Could not switch to branch: {:?}", err);
-                                component_state.set(ComponentState::SwitchedBranch(Err(err)));
-                                return;
-                            };
+                        // let branch_id = BranchId(Uuid::parse_str(&branch_id_str).expect("Could not parse BranchId"));
+                        // let workspace_dir = on_select_workspace_dir.clone();
+                        // let mut local_config = (*local_config).clone();
+                        // async move {
+                        //     if let Err(err) = switch_to_commit(&mut local_config, &workspace_dir, &branch_id).await {
+                        //         tracing::error!("Could not switch to branch: {:?}", err);
+                        //         component_state.set(ComponentState::SwitchedBranch(Err(err)));
+                        //         return;
+                        //     };
 
-                            component_state.set(ComponentState::SwitchedBranch(Ok(())));
-                            workspace_resource.restart();
-                        }
+                        //     component_state.set(ComponentState::SwitchedBranch(Ok(())));
+                        //     workspace_resource.restart();
+                        // }
                     },
                     "Switch to branch"
                 }

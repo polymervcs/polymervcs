@@ -5,7 +5,7 @@ use native_db::transaction::RTransaction;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace_from_rw, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
+use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace_from_rw, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
 
 pub fn extend_repo_url<I>(repo_url: &Url, segments: I) -> Url where I: IntoIterator, I::Item: AsRef<str>, {
     let mut extended_url  = repo_url.clone();
@@ -40,19 +40,19 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
         .bytes_stream();
-        
+
     while let Some(chunk_result) = db_stream.next().await {
         let chunk = chunk_result?;
         db_file.write_all(&chunk).await?;
     }
     db_file.flush().await?;
-    tracing::debug!("Download Db Complete");    
+    tracing::debug!("Download Db Complete");
 
     tracing::debug!("Downloading Blobs");
     tokio::fs::create_dir_all(&blobs_dir(&workspace_dir)).await?;
     download_blobs(repo_url, session_token, &workspace_dir).await?;
     tracing::debug!("Download Blobs Complete");
-    
+
     tracing::debug!("Creating Workspace");
     new_workspace(&workspace_dir, user_id, repo_url).await?;
     tracing::debug!("Creating Workspace Complete");
@@ -78,10 +78,10 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspa
         let FileEntry::File(file_blob_ids) = committed_file.entry else {
             continue;
         };
-        
+
         for blob_id in file_blob_ids {
             blob_ids.insert(blob_id);
-        }        
+        }
     }
 
     for blob_id in blob_ids {
@@ -90,7 +90,7 @@ pub async fn download_blobs<'a>(server_url: &Url, bearer_token: &String, workspa
 
     while let Some(_) = join_set.join_next().await { }
 
-    Ok(())  
+    Ok(())
 }
 
 async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), PVCSError> {
@@ -106,7 +106,7 @@ async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, b
             return Err(PVCSError::ReqwestError(err));
         }
     };
-        
+
     let bytes = match response.bytes().await {
         Ok(bytes) => bytes,
         Err(err) => {
@@ -118,13 +118,13 @@ async fn donwload_blob(server_url: Url, bearer_token: String, blob_id: BlobId, b
     let full_path = blobs_dir.join(blob_id.path());
     tracing::debug!("Creating {:?} | Size: {}", &full_path, &bytes.len());
     tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
-    tokio::fs::write(full_path, &bytes).await?;  
-        
+    tokio::fs::write(full_path, &bytes).await?;
+
     Ok(())
 }
 
 pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) -> Result<(), PVCSError> {
-    let db = open_db(&workspace_dir)?;   
+    let db = open_db(&workspace_dir)?;
     let db_r = db.r_transaction()?;
 
     match working_parent {
@@ -143,16 +143,27 @@ pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) ->
 }
 
 async fn build_workspace_files<'a>(workspace_dir: &PathBuf, commit: &Commit, db_r: &RTransaction<'a>) -> Result<(), PVCSError> {
-    let mut file_entries = HashMap::new();
-    let _ = &commit.root_file_id.get_all_file_entries(&db_r, &mut file_entries, true)?;
+    let mut ancestries = vec![];
+    let Some(root_ancestry) = Ancestry::get(&db_r, &commit.root_file_id)? else {
+        return Err(PVCSError::CreateWorkspace(format!("Ancestry with file id {:?} not found", &commit.root_file_id)));
+    };
+    Ancestry::get_decendents(&db_r, &root_ancestry, &mut ancestries, true)?;
+    
     
     let mut join_set = JoinSet::new();
-
-    for (relative_file_path, committed_file) in file_entries {
-        join_set.spawn(write_file_entry(workspace_absolute_path(&workspace_dir.clone(), &relative_file_path), blobs_dir(&workspace_dir), committed_file));
+    for ancestry in ancestries {
+        let Some(committed_file) = CommittedFile::get(&db_r, &ancestry.file_id)? else {
+            return Err(PVCSError::CreateWorkspace(format!("CommittedFile with id {:?} not found", &ancestry.file_id)));
+        };
+        join_set.spawn(
+            write_file_entry(
+                workspace_absolute_path(&workspace_dir.clone(), &ancestry.path),
+                blobs_dir(&workspace_dir),
+                committed_file.entry
+            )
+        );
     }
-    
-    while let Some(_) = join_set.join_next().await { }
+    join_set.join_all().await;
 
     Ok(())
 }

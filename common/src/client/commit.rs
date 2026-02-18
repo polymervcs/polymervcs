@@ -4,12 +4,12 @@ use fastcdc::v2020::StreamCDC;
 use native_db::transaction::RTransaction;
 use reqwest::multipart::{Form, Part};
 
-use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, diff::DiffType, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, repository::{Repository, RepositoryId}}, full_path, get_workspace_from_rw, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
+use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::{Ancestry, AncestryId}, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, repository::{Repository, RepositoryId}}, full_path, get_workspace_from_rw, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
 
-pub async fn commit(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {
+pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {    
     let config = LocalConfig::read(&LocalConfig::path())?;
     let Some(user_id) = config.get_active_user_id() else {
-        return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned()));
+        return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
     };
 
     let workspace_db = open_workspace_db(workspace_dir)?;
@@ -28,9 +28,9 @@ pub async fn commit(local_config: &LocalConfig, message: String, workspace_dir: 
     let mut new_blobs = HashSet::new();
 
     let creation_time = DateTime(chrono::Utc::now());
-
+    
     let new_root = create_new_root(&creation_time, &mut new_ancestries, &mut new_committed_files);
-
+    
     let workspace_r = workspace_db.r_transaction()?;
 
     let pending_files = PendingFile::get_all_r(&workspace_r)?;
@@ -40,63 +40,60 @@ pub async fn commit(local_config: &LocalConfig, message: String, workspace_dir: 
         // Assume we're adding new ancestries by path in alphabetical order
         let parent_path = String::from(PathBuf::from(&pending_file.path).parent().unwrap().to_string_lossy());
         let parent_ancestry = new_ancestries.get(&parent_path).expect("Parent Ancestry does not exist yet");
-
         new_ancestries.insert(pending_file.path.clone(), Ancestry {
-            ancestry_id: AncestryId::new(&creation_time),
-            parent_file_id: Some(parent_ancestry.file_id),
             file_id: FileId::new(&creation_time),
+            parent_file_id: Some(parent_ancestry.file_id),
             path: pending_file.path.clone(),
-        });
+        });      
     }
 
     // Add previous children to all new directories
     match &workspace.working_parent {
         Parent::Branch(branch_id) => {
-            if let Some(parent_commit) = branch_id.get_parent_commit(&db_r)?
-            {
-                create_new_ancestries(&db_r, &pending_files, &parent_commit.root_file_id, &creation_time, &mut new_ancestries)?;
+            if let Some(parent_commit) = branch_id.get_parent_commit(&db_r)? {
+                new_ancestries.extend(add_prev_children_to_new_directories(&db_r, &pending_files, &parent_commit.root_file_id, &new_ancestries)?);
             }
         },
         Parent::Commit(commit_id) => {
             let commit = Commit::get(&db_r, commit_id)?.expect("Could not find commit");
-            create_new_ancestries(&db_r, &pending_files, &commit.root_file_id, &creation_time, &mut new_ancestries)?;
+            new_ancestries.extend(add_prev_children_to_new_directories(&db_r, &pending_files, &commit.root_file_id, &new_ancestries)?);
         },
     }
 
     // Create new committed files and remove deleted ancestries
     for pending_file in &pending_files {
         let file_id = new_ancestries.get(&pending_file.path).unwrap().file_id;
-
-        match pending_file.diff_type {
-            DiffType::Add => {
-                new_committed_files.push(CommittedFile {
+        
+        match pending_file.pending_file_type {
+            PendindFileType::Add => {
+                new_committed_files.push(CommittedFile { 
                     file_id,
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
                 });
             },
-            DiffType::Changed(_) => {
-                new_committed_files.push(CommittedFile {
-                    file_id,
+            PendindFileType::Changed(_) => {
+                new_committed_files.push(CommittedFile { 
+                    file_id, 
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
                 });
             },
-            DiffType::Delete(_) => {
+            PendindFileType::Delete(_) => {
                 new_ancestries.remove(&pending_file.path);
             }
-            DiffType::Renamed(_) => {
-                new_committed_files.push(CommittedFile {
-                    file_id,
+            PendindFileType::Renamed(_) => {
+                new_committed_files.push(CommittedFile { 
+                    file_id, 
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
                 });
             },
-            DiffType::RenamedAndChanged(_) => {
-                new_committed_files.push(CommittedFile {
-                    file_id,
+            PendindFileType::RenamedAndChanged(_) => {
+                new_committed_files.push(CommittedFile { 
+                    file_id, 
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
                 });
             },
-        }
-    }
+        } 
+    }   
 
     let url = workspace.repository_url.clone();
 
@@ -120,7 +117,7 @@ pub async fn commit(local_config: &LocalConfig, message: String, workspace_dir: 
         form = form.part(COMMIT_ARGS_NEW_FILES, Part::text(serde_json::to_string(new_committed_file).unwrap()));
     };
     let form = form;
-
+    
 
     let commit_url = extend_repo_url(&url, &["commit"]);
     tracing::debug!("commit(): commit_url: {commit_url}");
@@ -144,7 +141,7 @@ pub async fn commit(local_config: &LocalConfig, message: String, workspace_dir: 
     tracing::debug!("cleaning up workspace");
     for pending_file in PendingFile::get_all_r(&workspace_r)? {
         workspace_db_rw.remove(pending_file)?;
-    }
+    }    
     let mut new_workspace = workspace.clone();
     new_workspace.active_merge = None;
     new_workspace.working_parent = Parent::Commit(commit_id);
@@ -156,27 +153,23 @@ pub async fn commit(local_config: &LocalConfig, message: String, workspace_dir: 
     Ok(commit_id)
 }
 
-fn create_new_ancestries(db_r: &RTransaction, pending_files: &Vec<PendingFile>, root_file_id: &FileId, creation_time: &DateTime, new_ancestries: &mut HashMap<String, Ancestry>) -> Result<(), PVCSError> {
+fn add_prev_children_to_new_directories(db_r: &RTransaction, pending_files: &Vec<PendingFile>, root_file_id: &FileId, new_ancestries: &HashMap<String, Ancestry>) -> Result<HashMap<String, Ancestry>, PVCSError> {
+    let mut additional_ancestries = HashMap::new();
+    
     for pending_file in pending_files {
         if !pending_file.is_dir { continue; }
-
-        let old_ancestry = Ancestry::get_at_path(&db_r, root_file_id, &pending_file.path)?.expect("Could not find ancestry");
-        let new_ancestry_file_id = new_ancestries.get(&pending_file.path).unwrap().file_id.clone();
-
-        let mut file_entries = HashMap::new();
-        old_ancestry.file_id.get_all_file_entries(&db_r, &mut file_entries, false)?;
-
-        for (path, committed_file) in file_entries {
-            new_ancestries.insert(path.clone(), Ancestry {
-                ancestry_id: AncestryId::new(&creation_time),
-                parent_file_id: Some(new_ancestry_file_id),
-                file_id: committed_file.file_id,
-                path,
+        let Some(new_ancestry) = new_ancestries.get(&pending_file.path) else { continue; };
+        let Some(old_ancestry) = Ancestry::get_at_path(&db_r, root_file_id, &pending_file.path)? else { continue; };
+        for old_child_ancestry in Ancestry::get_children(&db_r, &old_ancestry.file_id)? {
+            additional_ancestries.insert(old_child_ancestry.path.clone(), Ancestry {
+                file_id: old_child_ancestry.file_id,
+                parent_file_id: Some((&new_ancestry.file_id).clone()),
+                path: old_child_ancestry.path,
             });
-        }
+        }        
     }
 
-    Ok(())
+    Ok(additional_ancestries)
 }
 
 fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, new_blobs: &mut HashSet<Blob>) -> FileEntry {
@@ -193,7 +186,7 @@ fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, new_blobs: &mut 
 }
 
 fn to_blobs(path: &PathBuf, blob_size: &BlobSize) -> Vec<Blob> {
-    let source = std::fs::File::open(path).unwrap();
+    let source = std::fs::File::open(path).unwrap();    
     let mut blobs = vec![];
     for result in StreamCDC::new(source, blob_size.min, blob_size.average, blob_size.max) {
         let chunk = &result.unwrap().data[..];
@@ -208,12 +201,11 @@ fn to_blobs(path: &PathBuf, blob_size: &BlobSize) -> Vec<Blob> {
 
 fn create_new_root(creation_time: &DateTime, new_ancestries: &mut HashMap<String, Ancestry>, new_committed_files: &mut Vec<CommittedFile>) -> Ancestry{
     let file_id = FileId::new(creation_time);
-
+    
     let new_root = Ancestry {
-        ancestry_id: AncestryId::new(&creation_time),
+        file_id,
         parent_file_id: None,
         path: String::new(),
-        file_id,
     };
 
     new_ancestries.insert(String::new(), new_root.clone());
