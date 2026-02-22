@@ -95,6 +95,9 @@ async fn post_commit(
         // TODO: validate file is within repository's blob size
         rw.insert(file)?;
     }
+    for path in commit_args.new_paths {
+        rw.insert(path)?;
+    }
 
     // Bump commit count
     let mut updated_repo = repo.clone();
