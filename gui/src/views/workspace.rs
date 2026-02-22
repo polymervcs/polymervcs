@@ -274,7 +274,7 @@ async fn handle_file(
     kind: &EventKind,
     mut in_progress_rename: Signal<Option<String>>,
 ) {
-    tracing::debug!("path: {:?} | kind: {:?}", file_path, kind);
+    //tracing::debug!("path: {:?} | kind: {:?}", file_path, kind);
     let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
     match kind {
         EventKind::Any => { },
@@ -283,7 +283,7 @@ async fn handle_file(
             let _ = add_file(workspace_dir, &file_path, relative_path).await;
         },
         EventKind::Modify(modify_kind) => {
-            tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
+            //tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
             match modify_kind {
                 ModifyKind::Any => {
                     let _ = change_file(&workspace_dir, &file_path).await;

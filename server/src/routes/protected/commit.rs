@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use axum::{Json, Router, debug_handler, extract::{DefaultBodyLimit, Multipart, State}, response::IntoResponse, routing::post};
-use common::{blobs_dir, db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestry::Ancestry, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::*, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestry::Ancestry, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::*, path::Path, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
 use object_store::{ObjectStoreExt, aws::AmazonS3};
 use tokio::task::JoinSet;
 
@@ -124,6 +124,7 @@ pub struct CommitArgs {
     pub new_blobs: HashSet<Blob>,
     pub new_ancestries: Vec<Ancestry>,
     pub new_files: Vec<CommittedFile>,
+    pub new_paths: Vec<Path>,
 }
 
 async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSError> {
@@ -161,6 +162,9 @@ async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSErr
             COMMIT_ARGS_NEW_FILES => {
                 commit_args.new_files.push(serde_json::from_str(&field.text().await?)?);
             },
+            COMMIT_ARGS_NEW_PATHS => {
+                commit_args.new_paths.push(serde_json::from_str(&field.text().await?)?);
+            }
             _ => {
                 tracing::error!("CommitArgs::from_multipart(): Received unknown part \"{}\"", name);
             }

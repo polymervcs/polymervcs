@@ -1,6 +1,6 @@
 use std::{path::PathBuf, rc::Rc, str::FromStr};
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, open_db, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -44,13 +44,12 @@ pub fn commits(
     rsx! {
         match &*component_state.read() {
             ComponentState::SwitchingCommit => rsx! {
-                operation_modal {
-                    operation: "Switching Commit".to_string()
-                }
+                operation_modal { operation: "Switching Commit".to_string() }
             },
             ComponentState::SwitchedCommit(Err(err)) => {
                 let error = if let PVCSError::SwitchHasPendingChangesError = err {
-                    "Cannot switch to a commit while workspace has pending changes.".to_string()
+                    "Cannot switch to a commit while workspace has pending changes."
+                        .to_string()
                 } else {
                     format!("{:?}", err)
                 };
@@ -58,12 +57,14 @@ pub fn commits(
                     operation_modal_error {
                         operation: "Switching Commit".to_string(),
                         error,
-                        onclose: move || { component_state.set(ComponentState::None); },
+                        onclose: move || {
+                            component_state.set(ComponentState::None);
+                        },
                     }
                 }
-            },
-            _ => rsx! { }
-        },
+            }
+            _ => rsx! {},
+        }
         div { class: "overflow-x-hidden",
             div { class: "overflow-x-auto",
                 table { class: "table table-auto table-pin-rows",
@@ -135,7 +136,7 @@ fn commit_row(
                     commit_id,
                     cell_value: "[PLACEHOLDER]",
                 }
-            },
+            }
             td { class: "min-w-84 p-1",
                 commit_context_menu {
                     local_config: local_config.clone(),
@@ -146,7 +147,7 @@ fn commit_row(
                     commit_id,
                     cell_value: commit_display_data.message,
                 }
-            },
+            }
             td { class: "min-w-36 p-1",
                 commit_context_menu {
                     local_config: local_config.clone(),
@@ -184,16 +185,14 @@ fn commit_context_menu(
     cell_value: String
 ) -> Element {
     let on_select_workspace_dir = workspace_dir.clone();
+    let print_ancestries_workspace_dir = workspace_dir.clone();
 
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
-                div { class: "p-0.5",
-                    { cell_value }
-                }
+                div { class: "p-0.5", {cell_value} }
             }
-            ContextMenuContent {
-                class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
+            ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
                 ContextMenuItem {
                     class: "px-4 py-1 hover:bg-primary",
                     index: 0usize,
@@ -202,16 +201,23 @@ fn commit_context_menu(
                         switch_in_progress.set(true);
                         component_state.set(ComponentState::SwitchingCommit);
 
-                        let commit_id = CommitId(u64::from_str(&commit_id_str).expect("Could not parse CommitId"));
+                        let commit_id = CommitId(
+                            u64::from_str(&commit_id_str).expect("Could not parse CommitId"),
+                        );
                         let workspace_dir = on_select_workspace_dir.clone();
                         let mut local_config = (*local_config).clone();
                         async move {
-                            if let Err(err) = switch_to_commit(&mut local_config, &workspace_dir, &commit_id).await {
+                            if let Err(err) = switch_to_commit(
+                                    &mut local_config,
+                                    &workspace_dir,
+                                    &commit_id,
+                                )
+                                .await
+                            {
                                 tracing::error!("Could not switch to branch: {:?}", err);
                                 component_state.set(ComponentState::SwitchedCommit(Err(err)));
                                 return;
-                            };
-
+                            }
                             component_state.set(ComponentState::SwitchedCommit(Ok(())));
                             switch_in_progress.set(false);
                             workspace_resource.restart();
@@ -223,8 +229,33 @@ fn commit_context_menu(
                     class: "px-4 py-1 hover:bg-primary",
                     index: 1usize,
                     value: "".to_string(),
-                    on_select: |_: String| { },
+                    on_select: |_: String| {},
                     "Change Message"
+                }
+                ContextMenuItem {
+                    class: "px-4 py-1 hover:bg-primary",
+                    index: 1usize,
+                    value: commit_id.0.to_string(),
+                    on_select: move |commit_id_str: String| {
+                        let commit_id = CommitId(
+                            u64::from_str(&commit_id_str).expect("Could not parse CommitId"),
+                        );
+                        let workspace_dir = print_ancestries_workspace_dir.clone();
+                        let db = open_db(&workspace_dir).unwrap();
+                        let db_r = db.r_transaction().unwrap();
+                        let commit = Commit::get(&db_r, &commit_id).unwrap().unwrap();
+                        let root = Ancestry::get_child(&db_r, &commit.root_file_id)
+                            .unwrap()
+                            .unwrap();
+                        let mut decendents = vec![];
+                        let _ = Ancestry::get_decendents(&db_r, &root, &mut decendents, true);
+                        println!(" ");
+                        println!(" ");
+                        for ancestry in decendents {
+                            println!("{:?}", ancestry)
+                        }
+                    },
+                    "Print Ancestries"
                 }
             }
         }

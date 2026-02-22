@@ -5,5 +5,6 @@ pub const COMMIT_ARGS_PARENT: &str = "parent";
 pub const COMMIT_ARGS_MERGE: &str = "merge";
 pub const COMMIT_ARGS_ROOT_FILE_ID: &str = "root_file_id";
 pub const COMMIT_ARGS_NEW_BLOBS: &str = "new_blobs";
+pub const COMMIT_ARGS_NEW_PATHS: &str = "new_paths";
 pub const COMMIT_ARGS_NEW_ANCESTRIES: &str = "new_ancestries";
 pub const COMMIT_ARGS_NEW_FILES: &str = "new_files";

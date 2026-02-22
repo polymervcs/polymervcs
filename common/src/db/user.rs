@@ -62,7 +62,7 @@ impl ToKey for &UserId {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Hash)]
-#[native_model(id = 1005, version = 1)]
+#[native_model(id = 1006, version = 1)]
 #[native_db]
 pub struct User {
     #[primary_key]

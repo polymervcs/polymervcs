@@ -36,7 +36,7 @@ fn create_pending_file(db_r: &RTransaction, workspace_rw: &RwTransaction, file_p
         if PendingFile::get_rw(&workspace_rw, path.clone())?.is_none() {
             workspace_rw.insert(PendingFile {
                 path,
-                pending_file_type: PendindFileType::Changed(ancestry.file_id),
+                pending_file_type: PendindFileType::Changed(ancestry.child_file_id),
                 is_dir: file_path.is_dir(),
                 selected: true,
             })?; 

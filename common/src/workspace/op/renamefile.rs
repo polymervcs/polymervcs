@@ -44,7 +44,7 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
                     if PendingFile::get_rw(&workspace_db_rw, from_path.clone())?.is_none() {
                         workspace_db_rw.insert(PendingFile {
                             path: to_path.clone(),
-                            pending_file_type: PendindFileType::Renamed(ancestry.file_id),
+                            pending_file_type: PendindFileType::Renamed(ancestry.child_file_id),
                             is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
                             selected: true,
                         })?; 

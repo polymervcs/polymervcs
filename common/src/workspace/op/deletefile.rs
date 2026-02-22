@@ -18,12 +18,12 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
             if let Some(commit) = Commit::get(&db_r, &commit_id)? {
                 
                 let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &path)?.unwrap();
-                let committed_file = CommittedFile::get(&db_r, &ancestry.file_id)?.unwrap();
+                let committed_file = CommittedFile::get(&db_r, &ancestry.child_file_id)?.unwrap();
                 
                 tracing::debug!("delete_file() PendingFile delete");
                 workspace_db_rw.insert(PendingFile {
                     path: path.clone(),
-                    pending_file_type: PendindFileType::Delete(ancestry.file_id),
+                    pending_file_type: PendindFileType::Delete(ancestry.child_file_id),
                     is_dir: committed_file.entry.is_dir(),
                     selected: true,
                 })?; 

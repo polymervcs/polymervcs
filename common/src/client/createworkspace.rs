@@ -1,11 +1,11 @@
-use std::{collections::{HashMap, HashSet}, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf};
 
 use futures_util::StreamExt;
 use native_db::transaction::RTransaction;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace_from_rw, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
+use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, path::Path, user::UserId}, db_path, get_workspace_from_rw, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
 
 pub fn extend_repo_url<I>(repo_url: &Url, segments: I) -> Url where I: IntoIterator, I::Item: AsRef<str>, {
     let mut extended_url  = repo_url.clone();
@@ -144,7 +144,7 @@ pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) ->
 
 async fn build_workspace_files<'a>(workspace_dir: &PathBuf, commit: &Commit, db_r: &RTransaction<'a>) -> Result<(), PVCSError> {
     let mut ancestries = vec![];
-    let Some(root_ancestry) = Ancestry::get(&db_r, &commit.root_file_id)? else {
+    let Some(root_ancestry) = Ancestry::get_child(&db_r, &commit.root_file_id)? else {
         return Err(PVCSError::CreateWorkspace(format!("Ancestry with file id {:?} not found", &commit.root_file_id)));
     };
     Ancestry::get_decendents(&db_r, &root_ancestry, &mut ancestries, true)?;
@@ -152,12 +152,15 @@ async fn build_workspace_files<'a>(workspace_dir: &PathBuf, commit: &Commit, db_
     
     let mut join_set = JoinSet::new();
     for ancestry in ancestries {
-        let Some(committed_file) = CommittedFile::get(&db_r, &ancestry.file_id)? else {
-            return Err(PVCSError::CreateWorkspace(format!("CommittedFile with id {:?} not found", &ancestry.file_id)));
+        let Some(committed_file) = CommittedFile::get(&db_r, &ancestry.child_file_id)? else {
+            return Err(PVCSError::CreateWorkspace(format!("CommittedFile with id {:?} not found", &ancestry.child_file_id)));
+        };
+        let Some(path) = Path::get(db_r, &committed_file.file_id)? else {
+            return Err(PVCSError::CreateWorkspace(format!("Path with {:?} not found", &committed_file.file_id)));
         };
         join_set.spawn(
             write_file_entry(
-                workspace_absolute_path(&workspace_dir.clone(), &ancestry.path),
+                workspace_absolute_path(&workspace_dir.clone(), &path.path),
                 blobs_dir(&workspace_dir),
                 committed_file.entry
             )

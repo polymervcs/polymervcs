@@ -7,6 +7,7 @@ pub mod datetime;
 pub mod diff;
 pub mod file;
 pub mod lock;
+pub mod path;
 pub mod repository;
 pub mod user;
 pub mod watchers;
@@ -23,6 +24,8 @@ use native_db::Models;
 use onetomany::{branchparents::BranchParents, branchcommits::BranchCommits};
 use repository::Repository;
 use user::User;
+
+use crate::db::path::Path;
 
 use self::{commit::Commit, manytomany::ancestry::Ancestry};
 
@@ -41,6 +44,7 @@ pub(crate) static MODELS: Lazy<Models> = Lazy::new(|| {
     models.define::<Commit>().unwrap();
     models.define::<CommittedFile>().unwrap();
     models.define::<Lock>().unwrap();
+    models.define::<Path>().unwrap();
     models.define::<Repository>().unwrap();
     models.define::<User>().unwrap();
 
