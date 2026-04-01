@@ -36,13 +36,12 @@ pub fn pending_item_group(
         Collapsible {
             CollapsibleTrigger {
                 div { class: "flex flex-row px-1 gap-2 justify-center items-center",
-                icons::arrowsupdown::arrows_up_down { },
-                input { r#type: "checkbox", oninput: on_select_all, onclick: move |e| { e.stop_propagation(); }, class: "checkbox checkbox-xs", checked: all_selected },
-                div { class: format!("badge badge-xs font-medium {badge_class}"), { badge_letter } },                  
-                { group_name },
-            }
-        },
-        
+                    icons::arrowsupdown::arrows_up_down { },
+                    input { r#type: "checkbox", oninput: on_select_all, onclick: move |e| { e.stop_propagation(); }, class: "checkbox checkbox-xs", checked: all_selected },
+                    div { class: format!("badge badge-xs font-medium {badge_class}"), { badge_letter } },                  
+                    { group_name },
+                }
+            },
             CollapsibleContent {
                 if pending_files.len() > 0usize {
                     ul { class: "list",

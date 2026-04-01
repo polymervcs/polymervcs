@@ -1,4 +1,3 @@
-use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
 use bytes::{Buf, Bytes};
 use futures_util::Stream;
 use native_db::*;
@@ -35,17 +34,6 @@ impl ToKey for &RepositoryId {
 
     fn key_names() -> Vec<String> {
         vec!["RepositoryId".to_string()]
-    }
-}
-
-#[async_trait]
-impl TryFromChunks for RepositoryId {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        let num = Bytes::try_from_chunks(chunks, metadata).await?.get_u128();
-        Ok(RepositoryId(Uuid::from_u128(num)))
     }
 }
 

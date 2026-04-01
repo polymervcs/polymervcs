@@ -16,8 +16,11 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
         Parent::Branch(branch_id) => todo!(),
         Parent::Commit(commit_id) => {
             if let Some(commit) = Commit::get(&db_r, &commit_id)? {
-                
-                let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &path)?.unwrap();
+                let Some(prev_root_from_commit) = Ancestry::get(&db_r, &None, &commit.root_file_id)? else {
+                    return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
+                }; 
+
+                let ancestry = Ancestry::get_at_path(&db_r, &prev_root_from_commit, &path)?.unwrap();
                 let committed_file = CommittedFile::get(&db_r, &ancestry.child_file_id)?.unwrap();
                 
                 tracing::debug!("delete_file() PendingFile delete");

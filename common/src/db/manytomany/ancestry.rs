@@ -1,91 +1,99 @@
-use std::path::PathBuf;
+use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
-use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TryFromMultipart, TypedMultipartError};
-use bytes::{Buf, Bytes};
-use futures_util::Stream;
+use itertools::Itertools;
 use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{datetime::DateTime, file::FileId, path::Path}, pvcserror::PVCSError};
+use crate::{db::{file::FileId, path::Path}, pvcserror::PVCSError};
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, Copy)]
-pub struct AncestryId(pub Uuid);
-
-impl AncestryId {
-    pub fn new(time: &DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
-        AncestryId(Uuid::new_v7(timestamp))
-    }
-}
-
-impl ToKey for AncestryId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["AncestryId".to_string()]
-    }
-}
-
-#[async_trait]
-impl TryFromChunks for AncestryId {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        let num = Bytes::try_from_chunks(chunks, metadata).await?.get_u128();
-        Ok(AncestryId(Uuid::from_u128(num)))
-    }
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, TryFromMultipart)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone)]
 #[native_model(id = 10, version = 1)]
-#[native_db]
+#[native_db(primary_key(primary -> AncestryPair))]
 pub struct Ancestry {
-    #[primary_key]
-    pub ancrestry_id: AncestryId,
     #[secondary_key]
     pub parent_file_id: Option<FileId>,
-    #[secondary_key(unique)]
+    #[secondary_key]
     pub child_file_id: FileId,
 }
 
-#[async_trait]
-impl TryFromChunks for Ancestry {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        let json = String::try_from_chunks(chunks, metadata).await?;
-        let ancestry = serde_json::from_str(&json).unwrap();
-        Ok(ancestry)
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone)]
+#[native_model(id = 11, version = 1)]
+struct AncestryPair {
+    pub parent_file_id: Option<FileId>,
+    pub child_file_id: FileId,
+}
+
+impl ToKey for AncestryPair {
+    fn to_key(&self) -> Key {
+        Key::new(native_model::encode(self).unwrap())
+    }
+
+    fn key_names() -> Vec<String> {
+        vec!["AncestryPair".to_string()]
     }
 }
 
 impl Ancestry {
-    pub fn get_child<'a>(r: &RTransaction<'a>, child_file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
-        Ok(r.get().secondary::<Ancestry>(AncestryKey::child_file_id, child_file_id)?)
+    fn primary(&self) -> AncestryPair {
+        AncestryPair {
+            parent_file_id: self.parent_file_id,
+            child_file_id: self.child_file_id,
+        }
+    }
+
+    pub fn get<'a>(r: &RTransaction<'a>, parent_file_id: &Option<FileId>, child_file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
+        Ok(r.get().primary(AncestryPair{ parent_file_id: *parent_file_id, child_file_id: *child_file_id })?)
     }
 
     pub fn get_children<'a>(r: &RTransaction<'a>, parent_file_id: &FileId) -> Result<Vec<Ancestry>, PVCSError> {
         Ok(r.scan().secondary::<Ancestry>(AncestryKey::parent_file_id)?
             .start_with(Some(parent_file_id))?
-            .filter_map(|x| x.ok())
-            .collect())
+            .try_collect()?
+        )
     }
 
-    pub fn get_decendents<'a>(db_r: &RTransaction<'a>, ancestry: &Ancestry, decendents: &mut Vec<Ancestry>, recurse: bool) -> Result<(), PVCSError> {
-        for child_ancestry in Ancestry::get_children(&db_r, &ancestry.child_file_id)? {
-            Ancestry::get_decendents(&db_r, &child_ancestry, decendents, recurse)?;
+    pub fn get_child_at_path<'a>(r: &RTransaction<'a>, parent_file_id: &FileId, full_path: &String) -> Result<Option<Ancestry>, PVCSError> {
+        let children: Vec<Ancestry> = r.scan().secondary::<Ancestry>(AncestryKey::parent_file_id)?
+            .start_with(Some(parent_file_id))?
+            .try_collect()?;
+
+        for child in children {
+            let Some(path) = Path::get(&r, &child.child_file_id)? else {
+                return Err(PVCSError::PathError(format!("Path with {:?} not found", &child.child_file_id)));
+            };
+        }
+
+        Ok(None)
+    }
+
+    pub fn get_decendents<'a>(db_r: &RTransaction<'a>, parent_file_id: &FileId, decendents: &mut Vec<Ancestry>, recurse: bool) -> Result<(), PVCSError> {
+        for child_ancestry in Ancestry::get_children(&db_r, &parent_file_id)? {
+            Ancestry::get_decendents(&db_r, &child_ancestry.child_file_id, decendents, recurse)?;
             decendents.push(child_ancestry);
         }
         Ok(())
     }
 
-    pub fn get_at_path<'a>(r: &RTransaction<'a>, root_file_id: &FileId, path: &String) -> Result<Option<Ancestry>, PVCSError> {
+    // Ancestry.child_file_id is the file_id at the given path
+    // Ancestry.parent_file_id is the parent file_id, and one dir up from the given path
+    pub fn get_at_path<'a>(r: &RTransaction<'a>, root: &Ancestry, path: &String) -> Result<Option<Ancestry>, PVCSError> {
+        fn get_at_path_inner<'a>(db_r: &RTransaction<'a>, hierarchy: &mut Vec<PathBuf>, ancestry: &Ancestry) -> Result<Option<Ancestry>, PVCSError> {
+            let ancestry = if let Some(last) = hierarchy.pop() {
+                for child in Ancestry::get_children(db_r, &ancestry.child_file_id)? {
+                    let Some(path) = Path::get(&db_r, &child.child_file_id)? else {
+                        return Err(PVCSError::PathError(format!("Path with {:?} not found", &child.child_file_id)));
+                    };
+                    if path.path != last.to_str().unwrap() { continue; }
+                    return get_at_path_inner(db_r, hierarchy, &child)
+                }
+                None
+            } else {
+                Some(ancestry)
+            };
+            Ok(ancestry.cloned())
+        }
+        
         let mut hierarchy = vec![];
         {
             println!("full path: {:?}", path);
@@ -97,22 +105,41 @@ impl Ancestry {
             hierarchy.pop(); // don't include the empty root
         }
         println!("hierarcy: {:?}", &hierarchy);
-        get_at_path_inner(r, &mut hierarchy, root_file_id)
-    }   
+        get_at_path_inner(r, &mut hierarchy, root)
+    }
+
+    // given a list of paths, populate the hierarchy up to the give root file_id
+    pub fn get_hierarcy<'a>(db_r: &RTransaction<'a>, root: &Ancestry, paths: &HashSet<String>) -> Result<HashMap<String, Ancestry>, PVCSError> {
+        
+        let mut hierarchy = HashMap::new();
+        fn get_hierarcy_inner<'a>(db_r: &RTransaction<'a>, hierarchy: &mut HashMap<String, Ancestry>, root: &Ancestry, paths: &HashSet<String>) -> Result<(), PVCSError>{
+
+            Ok(())
+        }
+
+        for path in paths {
+            let mut path_hierarchy = vec![];
+            let mut path_buf = PathBuf::from(path);
+            path_hierarchy.push(path_buf.clone());
+            while path_buf.pop() {
+                path_hierarchy.push(path_buf.clone());
+            }
+            path_hierarchy.reverse();
+
+
+        }
+
+
+        // get relevant child
+
+        // walk back down hierarchy
+
+        // get relevant child, etc.,
+        
+        
+
+        Ok(hierarchy)
+    }
 }
 
- fn get_at_path_inner<'a>(db_r: &RTransaction<'a>, hierarchy: &mut Vec<PathBuf>, parent_file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
-    let ancestry = if let Some(last) = hierarchy.pop() {
-        for ancestry in Ancestry::get_children(db_r, parent_file_id)? {
-            let Some(path) = Path::get(&db_r, &ancestry.child_file_id)? else {
-                return Err(PVCSError::PathError(format!("Path with {:?} not found", &ancestry.child_file_id)));
-            };
-            if path.path != last.to_str().unwrap() { continue; }
-            return get_at_path_inner(db_r, hierarchy, &ancestry.child_file_id)
-        }
-        None
-    } else {
-        Ancestry::get_child(db_r, parent_file_id)?
-    };
-    Ok(ancestry)
-}
+

@@ -18,6 +18,18 @@ pub fn commit_router(state: AppState) -> Router<> {
 async fn post_commit(
     //TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
     State(state): State<AppState>,
+    multipart: Multipart
+) -> Result<impl IntoResponse, PVCSError> {
+    let res = post_commit_impl(state, multipart).await;
+    if let Err(err) = &res {
+        tracing::error!("{:?}", err);
+    }
+    res
+}
+
+async fn post_commit_impl(
+    //TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
+    state: AppState,
     mut multipart: Multipart
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;
@@ -76,6 +88,7 @@ async fn post_commit(
         },
     }
 
+    tracing::info!("Inserting new Commmit");
     rw.insert(Commit {
         commit_id,
         creation_time: commit_args.creation_time,
@@ -83,27 +96,33 @@ async fn post_commit(
         root_file_id: commit_args.root_file_id,
         user_id: commit_args.user_id,
     })?;
+    tracing::info!("Inserting new BranchCommit");
     rw.insert(BranchCommits {
         branch_commits_id: BranchCommitsId::new(&creation_time),
         branch_id: parent_branch.branch_id,
         commit_id,
     })?;
+    tracing::info!("Inserting new Ancestries");
     for ancestry in commit_args.new_ancestries {
+        tracing::info!("Inserting {:?}", &ancestry);
         rw.insert(ancestry)?;
     }
+    tracing::info!("Inserting new CommittedFiles");
     for file in commit_args.new_files {
         // TODO: validate file is within repository's blob size
         rw.insert(file)?;
     }
+    tracing::info!("Inserting new Paths");
     for path in commit_args.new_paths {
         rw.insert(path)?;
     }
 
-    // Bump commit count
+    tracing::info!("Bumping commit count");
     let mut updated_repo = repo.clone();
     updated_repo.commit_count += 1;
     rw.update(repo, updated_repo)?;
 
+    tracing::info!("Committing to database");
     rw.commit()?;
 
     Ok(Json(commit_id).into_response())

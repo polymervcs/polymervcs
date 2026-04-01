@@ -1,4 +1,4 @@
-use axum::{extract::multipart::MultipartError, response::{IntoResponse, Response}, Json};
+use axum::{response::{IntoResponse, Response}, Json};
 use reqwest::StatusCode;
 use serde::Serialize;
 use thiserror::Error;
@@ -61,8 +61,6 @@ pub enum PVCSError {
     ReqwestError(#[from] reqwest::Error),
     #[error(transparent)]
     SerdeJsonError(#[from] serde_json::Error),
-    #[error(transparent)]
-    MultipartError(#[from] MultipartError),
     #[error(transparent)]
     URLParseError(#[from] url::ParseError),
 }

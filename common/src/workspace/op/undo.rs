@@ -51,7 +51,6 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
                 write_file_entry(workspace_absolute_path(&workspace_dir, &pending_file_path), blobs_dir.clone(), committed_file.entry).await?;
             },
             (PendindFileType::Renamed(prev_file_id), true) => {
-                let ancestry = Ancestry::get_child(&db_r, prev_file_id)?.expect(&format!("Could not find Ancestry with {:?}", prev_file_id));
                 let path = Path::get(&db_r, prev_file_id)?.expect(&format!("Could not find Path with {:?}", prev_file_id));
                 let prev_path = workspace_absolute_path(&workspace_dir, &path.path);
                 tokio::fs::create_dir_all(prev_path.parent().unwrap()).await?;
@@ -59,7 +58,6 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
                 tokio::fs::rename(current_path, prev_path).await?;
             },
             (PendindFileType::Renamed(prev_file_id), false) => {
-                let ancestry = Ancestry::get_child(&db_r, prev_file_id)?.expect(&format!("Could not find Ancestry with {:?}", prev_file_id));
                 let path = Path::get(&db_r, prev_file_id)?.expect(&format!("Could not find Path with {:?}", prev_file_id));
                 let prev_path = workspace_absolute_path(&workspace_dir, &path.path);
                 tokio::fs::create_dir_all(prev_path.parent().unwrap()).await?;
@@ -67,7 +65,6 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
                 tokio::fs::rename(current_path, prev_path).await?;
             },
             (PendindFileType::RenamedAndChanged(prev_file_id), true) => {
-                let ancestry = Ancestry::get_child(&db_r, prev_file_id)?.expect(&format!("Could not find Ancestry with FileId {:?}", prev_file_id));
                 let path = Path::get(&db_r, prev_file_id)?.expect(&format!("Could not find Path with {:?}", prev_file_id));
                 {
                     let prev_path = workspace_absolute_path(&workspace_dir, &path.path);
@@ -87,7 +84,6 @@ pub async fn undo<'a>(workspace_dir: PathBuf) -> Result<(), PVCSError>{
                 }
             },
             (PendindFileType::RenamedAndChanged(prev_file_id), false) => {
-                let ancestry = Ancestry::get_child(&db_r, prev_file_id)?.expect(&format!("Could not find Ancestry with FileId {:?}", prev_file_id));
                 let path = Path::get(&db_r, prev_file_id)?.expect(&format!("Could not find Path with {:?}", prev_file_id));
                 {
                     let prev_path = workspace_absolute_path(&workspace_dir, &path.path);

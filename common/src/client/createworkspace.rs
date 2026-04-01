@@ -144,11 +144,7 @@ pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) ->
 
 async fn build_workspace_files<'a>(workspace_dir: &PathBuf, commit: &Commit, db_r: &RTransaction<'a>) -> Result<(), PVCSError> {
     let mut ancestries = vec![];
-    let Some(root_ancestry) = Ancestry::get_child(&db_r, &commit.root_file_id)? else {
-        return Err(PVCSError::CreateWorkspace(format!("Ancestry with file id {:?} not found", &commit.root_file_id)));
-    };
-    Ancestry::get_decendents(&db_r, &root_ancestry, &mut ancestries, true)?;
-    
+    Ancestry::get_decendents(&db_r, &commit.root_file_id, &mut ancestries, true)?;
     
     let mut join_set = JoinSet::new();
     for ancestry in ancestries {

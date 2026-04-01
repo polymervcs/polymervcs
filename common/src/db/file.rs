@@ -1,17 +1,11 @@
 
-use std::collections::HashMap;
-
-use axum::body::Bytes;
-use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
-use bytes::Buf;
-use native_db::{transaction::RTransaction, *};
+use native_db::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
-use futures_util::stream::Stream;
 
-use crate::{db::datetime::DateTime, pvcserror::PVCSError};
+use crate::db::datetime::DateTime;
 
-use super::{blob::BlobId, committedfile::CommittedFile, manytomany::ancestry::{Ancestry, AncestryKey}};
+use super::blob::BlobId;
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Default, Clone, Copy)]
 pub struct FileId(pub Uuid);
@@ -40,17 +34,6 @@ impl ToKey for &FileId {
 
     fn key_names() -> Vec<String> {
         vec!["FileId".to_string()]
-    }
-}
-
-#[async_trait]
-impl TryFromChunks for FileId {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        let num = Bytes::try_from_chunks(chunks, metadata).await?.get_u128();
-        Ok(FileId(Uuid::from_u128(num)))
     }
 }
 

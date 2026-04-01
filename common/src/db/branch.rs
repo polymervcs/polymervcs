@@ -1,5 +1,4 @@
 use axum::body::Bytes;
-use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
 use bytes::Buf;
 use futures_util::stream::Stream;
 use itertools::Itertools;
@@ -89,17 +88,6 @@ impl ToKey for &BranchId {
 
     fn key_names() -> Vec<String> {
         vec!["BranchId".to_string()]
-    }
-}
-
-#[async_trait]
-impl TryFromChunks for BranchId {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        let num = Bytes::try_from_chunks(chunks, metadata).await?.get_u128();
-        Ok(BranchId(Uuid::from_u128(num)))
     }
 }
 

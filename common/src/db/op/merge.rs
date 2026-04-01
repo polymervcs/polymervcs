@@ -42,24 +42,15 @@ pub fn merge(r: &RTransaction, to_commit_id: &CommitId, from_branch_name: &Strin
     // Find conflicting files
     // Start at the roots of the from, to, and common-ancestor commits and recursively work down
 
-    let Some(from) = Ancestry::get_child(&r, &to_commit.root_file_id)? else {
-        return Err(PVCSError::MergeError(format!("Ancestry with {:?} not found", &to_commit.root_file_id)));
-    };
-
-    let Some(ancestor) = Ancestry::get_child(&r, &to_branch_parent_commit.root_file_id)? else {
-        return Err(PVCSError::MergeError(format!("Ancestry with {:?} not found", &to_branch_parent_commit.root_file_id)));
-    };
-
-    let Some(to) = Ancestry::get_child(&r, &from_branch_latest_commit.root_file_id)?else {
-        return Err(PVCSError::MergeError(format!("Ancestry with {:?} not found", &from_branch_latest_commit.root_file_id)));
-    };
+    let from = to_commit.root_file_id;
+    let ancestor = to_branch_parent_commit.root_file_id;
+    let to = from_branch_latest_commit.root_file_id;
 
     let conflicts = find_conflics(&r, &from, &ancestor, &to)?;      
     Ok(conflicts)
 }
 
-fn find_conflics(db_r: &RTransaction, from: &Ancestry, ancestor: &Ancestry, to: &Ancestry)
--> Result<Vec<MergeConflict>, PVCSError> {
+fn find_conflics(db_r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId) -> Result<Vec<MergeConflict>, PVCSError> {
     let mut conflicts  = vec![];
     
     let from_ancestries = populate_ancestries(&db_r, &from)?;   
@@ -99,10 +90,10 @@ fn find_conflics(db_r: &RTransaction, from: &Ancestry, ancestor: &Ancestry, to: 
     Ok(conflicts)
 }
 
-fn populate_ancestries<'a>(db_r: &RTransaction<'a>, ancestor: &Ancestry) -> Result<HashMap<String, Ancestry>, PVCSError> {
+fn populate_ancestries<'a>(db_r: &RTransaction<'a>, file_id: &FileId) -> Result<HashMap<String, Ancestry>, PVCSError> {
     let mut lookup = HashMap::new();
     let mut ancestries = vec![];
-    Ancestry::get_decendents(db_r, &ancestor, &mut ancestries, true)?;
+    Ancestry::get_decendents(db_r, &file_id, &mut ancestries, true)?;
     for ancestry in ancestries {
         let Some(path) = Path::get(db_r, &ancestry.child_file_id)? else {
             return Err(PVCSError::MergeError(format!("Ancestry with {:?} not found", &ancestry.child_file_id)));

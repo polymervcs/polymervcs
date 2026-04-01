@@ -3,6 +3,7 @@ pub mod branchexplorer;
 pub mod commits;
 pub mod createworkspace;
 pub mod createbranch;
+pub mod debug;
 pub mod icons;
 pub mod modal;
 pub mod operationmodal;

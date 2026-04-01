@@ -3,7 +3,7 @@ use std::{path::PathBuf, rc::Rc};
 use common::{client::commit::commit, db::commit::CommitId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
 use dioxus::{logger::tracing, prelude::*};
 
-use crate::{components::{modal, operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
+use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {

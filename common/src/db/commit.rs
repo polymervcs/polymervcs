@@ -1,4 +1,3 @@
-use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
 use bytes::{Buf, Bytes};
 use native_db::{transaction::RTransaction, *};
 use native_model::{native_model, Model};
@@ -42,16 +41,6 @@ impl ToKey for &CommitId {
 
     fn key_names() -> Vec<String> {
         vec!["CommitId".to_string()]
-    }
-}
-
-#[async_trait]
-impl TryFromChunks for CommitId {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        Ok(CommitId(Bytes::try_from_chunks(chunks, metadata).await?.get_u64()))
     }
 }
 

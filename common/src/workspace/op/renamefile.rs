@@ -39,8 +39,11 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
         match working_parent {
             Parent::Branch(branch_id) => todo!(),
             Parent::Commit(commit_id) => {
-                if let Some(commit) = Commit::get(&db_r, &commit_id)? {               
-                    let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &from_path)?.unwrap();
+                if let Some(commit) = Commit::get(&db_r, &commit_id)? {
+                    let Some(prev_root_from_commit) = Ancestry::get(&db_r, &None, &commit.root_file_id)? else {
+                        return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
+                    }; 
+                    let ancestry = Ancestry::get_at_path(&db_r, &prev_root_from_commit, &from_path)?.unwrap();
                     if PendingFile::get_rw(&workspace_db_rw, from_path.clone())?.is_none() {
                         workspace_db_rw.insert(PendingFile {
                             path: to_path.clone(),

@@ -8,7 +8,7 @@ use path_slash::PathBufExt;
 use tokio::sync::mpsc::channel;
 use url::Url;
 
-use crate::components::{branches, branchexplorer, commits, createbranch, modal, pendingchanges};
+use crate::components::{branches, branchexplorer, commits, createbranch, debug, modal, pendingchanges};
 
 pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), PVCSError>>;
 
@@ -242,6 +242,19 @@ pub fn workspace(
                         workspace_dir: workspace_dir.clone(),
                         workspace: workspace.clone(),
                         switch_in_progress,
+                    }
+                }
+
+                input {
+                    r#type: "radio",
+                    name: "workspace",
+                    class: "tab",
+                    aria_label: "Debug",
+                }
+                div { class: "tab-content",
+                    debug::debug {  
+                        local_config: local_config.clone(),
+                        workspace_dir: workspace_dir.clone(),
                     }
                 }
             }
