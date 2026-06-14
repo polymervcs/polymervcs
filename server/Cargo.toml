@@ -9,32 +9,32 @@ edition = "2021"
 common = { path = "../common/" }
 
 argon2 = {version = "0.5.3" }
-axum = { version = "0.8.8", features = ["macros"]}
-axum-extra = { version = "0.12.5", features = ["file-stream", "typed-header"] }
-axum_typed_multipart = "0.16.5"
+axum = { version = "0.8.9", features = ["macros"]}
+axum-extra = { version = "0.12.6", features = ["file-stream", "typed-header"] }
+axum_typed_multipart = "0.16.6"
 bytes = "1.11.1"
-chrono = { version = "0.4.43", features = ["serde", "rkyv-validation", "rkyv-32"]}
-clap = { version = "4.5.57", features = ["derive"] }
+chrono = { version = "0.4.45", features = ["serde", "rkyv-validation", "rkyv-32"]}
+clap = { version = "4.6.1", features = ["derive"] }
 derive_builder = "0.20.2"
 headers = "0.4.1"
 native_db = { version = "0.8.2" }
 native_model = "0.6.2"
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue"] }
-object_store = { version = "0.13.1", features = ["aws"] }
-once_cell = "1.21.3"
+object_store = { version = "0.13.2", features = ["aws"] }
+once_cell = "1.21.4"
 path-slash = "0.2.1"
-rand = "0.9.2"
-reqwest = { version = "0.13.2", default-features = false, features = ["json", "multipart"] }
+rand = "0.9.4"
+reqwest = { version = "0.13.4", default-features = false, features = ["json", "multipart"] }
 serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.149"
-tempfile = "3.24.0"
+serde_json = "1.0.150"
+tempfile = "3.27.0"
 thiserror = "2.0.18"
-time = "0.3.47"
-tokio = { version = "1.49.0", features = ["full"] }
+time = "0.3.49"
+tokio = { version = "1.52.3", features = ["full"] }
 tower = { version = "0.5.3", features = ["util"] }
-tower-http = { version = "0.6.8", features = ["fs", "trace"] }
+tower-http = { version = "0.6.11", features = ["fs", "trace"] }
 tokio-util = "0.7.18"
 tower-sessions = { version = "0.15.0", default-features = false, features = ["signed"] }
 tracing = "0.1.44"
-tracing-subscriber = "0.3.22"
+tracing-subscriber = "0.3.23"
 url = { version = "2.5.8", features = ["serde"]}
