@@ -14,7 +14,7 @@ base64 = "0.22.1"
 bitflags = "2.10.0"
 blake3 = {version = "1.8.3", features = ["serde"] }
 bytes = {version = "1.11.1", features = ["serde"] }
-chrono = { version = "0.4.43", features = ["serde", "rkyv-validation", "rkyv-32"]}
+chrono = { version = "0.4.43", features = ["serde"]}
 dirs = "6.0.0"
 debug_stub_derive = "0.3.0"
 duct = "1.1.1"
@@ -47,3 +47,4 @@ uuid = { version = "1.20.0", features = ["v7", "fast-rng", "serde"] }
 winapi = { version = "0.3", features = ["winuser"] }
 tempfile = "3.24.0"
 tokio-retry = "0.3.0"
+turso = "0.6.1"

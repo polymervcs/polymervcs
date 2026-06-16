@@ -13,7 +13,7 @@ axum = { version = "0.8.8", features = ["macros"]}
 axum-extra = { version = "0.12.5", features = ["file-stream", "typed-header"] }
 axum_typed_multipart = "0.16.5"
 bytes = "1.11.1"
-chrono = { version = "0.4.43", features = ["serde", "rkyv-validation", "rkyv-32"]}
+chrono = { version = "0.4.43", features = ["serde"]}
 clap = { version = "4.5.57", features = ["derive"] }
 derive_builder = "0.20.2"
 headers = "0.4.1"

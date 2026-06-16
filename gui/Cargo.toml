@@ -9,7 +9,7 @@ edition = "2024"
 [dependencies]
 common = { path = "../common/" }
 
-chrono = { version = "0.4.43", features = ["serde", "rkyv-validation", "rkyv-32"]}
+chrono = { version = "0.4.43", features = ["serde"]}
 dioxus = { version = "0.7.3", features = ["desktop", "router"] }
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components", version = "0.0.1", default-features = false }
 futures = "0.3.31"
