@@ -244,11 +244,8 @@ fn commit_context_menu(
                         let db = open_db(&workspace_dir).unwrap();
                         let db_r = db.r_transaction().unwrap();
                         let commit = Commit::get(&db_r, &commit_id).unwrap().unwrap();
-                        let root = Ancestry::get_child(&db_r, &commit.root_file_id)
-                            .unwrap()
-                            .unwrap();
                         let mut decendents = vec![];
-                        let _ = Ancestry::get_decendents(&db_r, &root, &mut decendents, true);
+                        let _ = Ancestry::get_decendents(&db_r, &commit.root_file_id, &mut decendents, true);
                         println!(" ");
                         println!(" ");
                         for ancestry in decendents {

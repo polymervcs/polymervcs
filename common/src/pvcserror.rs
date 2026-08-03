@@ -63,6 +63,8 @@ pub enum PVCSError {
     SerdeJsonError(#[from] serde_json::Error),
     #[error(transparent)]
     URLParseError(#[from] url::ParseError),
+    #[error(transparent)]
+    MultipartError(#[from] axum::extract::multipart::MultipartError),
 }
 
 impl IntoResponse for PVCSError {
