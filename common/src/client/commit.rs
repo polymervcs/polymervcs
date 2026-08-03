@@ -17,6 +17,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     let workspace_db_rw = workspace_db.rw_transaction()?;
     let workspace_r = workspace_db.r_transaction()?;
     let workspace = get_workspace_from_rw(&workspace_db_rw)?;
+    let workspace_url = workspace.repository_url.clone();
     let pending_files = PendingFile::get_all_r(&workspace_r)?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     tracing::info!("opening db");
@@ -54,7 +55,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
     if let Some(prev_root) = prev_root {
         // re-add all previous children
-        let paths = new_ancestries.keys().map(|a| a.clone()).collect::<HashSet<_>>();
+        let paths = (&new_ancestries).keys().map(|a| a.clone()).collect::<HashSet<_>>();
         let hierarchy = Ancestry::get_hierarcy(&db_r, &prev_root, &paths)?;
     }
 
@@ -73,12 +74,12 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         match pending_file.pending_file_type {
             PendindFileType::Add => {
                 let parent_path = String::from(PathBuf::from(&pending_file.path).parent().unwrap().to_string_lossy());
-                let parent_ancestry =  new_ancestries.get_mut(&parent_path).expect("Parent Ancestry does not exist yet");
+                let parent_file_id = new_ancestries.get(&parent_path).expect("Parent Ancestry does not exist yet").child_file_id.clone();
 
                 let file_id = FileId::new(&creation_time);
 
                 new_ancestries.insert(pending_file.path.clone(), Ancestry {
-                    parent_file_id: Some(parent_ancestry.child_file_id.clone()),
+                    parent_file_id: Some(parent_file_id),
                     child_file_id: file_id,
                 });
                 new_paths.insert(pending_file.path.clone(), Path {
@@ -92,12 +93,12 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
             },
             PendindFileType::Changed(file_id) => {
                 let parent_path = String::from(PathBuf::from(&pending_file.path).parent().unwrap().to_string_lossy());
-                let parent_ancestry =  new_ancestries.get_mut(&parent_path).expect("Parent Ancestry does not exist yet");
+                let parent_file_id = new_ancestries.get(&parent_path).expect("Parent Ancestry does not exist yet").child_file_id.clone();
 
                 let file_id = FileId::new(&creation_time);
 
                 new_ancestries.insert(pending_file.path.clone(), Ancestry {
-                    parent_file_id: Some(parent_ancestry.child_file_id.clone()),
+                    parent_file_id: Some(parent_file_id),
                     child_file_id: file_id,
                 });
                 new_paths.insert(pending_file.path.clone(), Path {
@@ -233,7 +234,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         workspace_db_rw.update(workspace, new_workspace)?;
         workspace_db_rw.commit()?;
 
-        download_db(&workspace.repository_url, &token, workspace_dir).await?;
+        download_db(&workspace_url, &token, workspace_dir).await?;
 
         commit_id
     };
