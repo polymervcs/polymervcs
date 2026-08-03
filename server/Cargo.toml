@@ -13,10 +13,10 @@ axum = { version = "0.8.8", features = ["macros"]}
 axum-extra = { version = "0.12.5", features = ["file-stream", "typed-header"] }
 axum_typed_multipart = "0.16.5"
 bytes = "1.11.1"
-chrono = { version = "0.4.43", features = ["serde"]}
 clap = { version = "4.5.57", features = ["derive"] }
 derive_builder = "0.20.2"
 headers = "0.4.1"
+jiff = { version = "0.2.35", features = ["serde"] }
 native_db = { version = "0.8.2" }
 native_model = "0.6.2"
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue"] }

@@ -14,7 +14,7 @@ pub fn lock(db: &Database, file_path: &String) -> Result<(), PVCSError> {
         return Err(PVCSError::LockError(format!("Lock already exists for file {}", &file_path)));
     }
 
-    let now = DateTime(chrono::Utc::now());
+    let now = DateTime(jiff::Timestamp::now());
     let lock_id = LockId::new(&now);
 
     let rw = db.rw_transaction()?;

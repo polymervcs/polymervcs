@@ -26,7 +26,7 @@ pub async fn switch<'a>(local_config: &LocalConfig, branch_name: &String, worksp
     new_workspace.working_parent = parent;
 
     workspace_db_rw.update(workspace, new_workspace)?;
-    //reset_working_ancestries(&rw, &DateTime(chrono::Utc::now()))?;
+    //reset_working_ancestries(&rw, &DateTime(jiff::Timestamp::now()))?;
     workspace_db_rw.commit()?;
 
     Ok(())

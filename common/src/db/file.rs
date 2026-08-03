@@ -12,7 +12,7 @@ pub struct FileId(pub Uuid);
 
 impl FileId {
     pub fn new(time: &DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
+        let timestamp = Timestamp::from_unix(NoContext, time.0.as_second() as u64, time.0.subsec_nanosecond() as u32);
         FileId(Uuid::new_v7(timestamp))
     }
 }

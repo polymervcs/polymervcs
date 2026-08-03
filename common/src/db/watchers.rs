@@ -47,7 +47,7 @@ fn init_database_watcher<'a, T>(db: Arc<Database<'a>>, tx: Sender<DateTime>) -> 
     let (rx, _) = db.watch().scan().primary().all::<T>()?;
     spawn_blocking(move || {
         while let Some(_res) = rx.recv().ok() {
-            tx.try_send(DateTime(chrono::Utc::now())).unwrap();
+            tx.try_send(DateTime(jiff::Timestamp::now())).unwrap();
         }
     });
 

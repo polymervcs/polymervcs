@@ -28,7 +28,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         return Err(PVCSError::CommitError("repository does not exist".to_owned()));
     };
     
-    let creation_time = DateTime(chrono::Utc::now());
+    let creation_time = DateTime(jiff::Timestamp::now());
     
 
     let new_root_file_id = FileId::new(&creation_time); //create_new_root(&creation_time, &mut new_ancestries, &mut new_committed_files, &mut new_paths);

@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use native_db::*;
 use native_model::{native_model, Model};
 use serde::{Serialize, Deserialize};
@@ -17,8 +16,8 @@ impl WorkspaceId {
         WorkspaceId(Uuid::from_u128(0u128))
     }
 
-    pub fn new(time: DateTime<Utc>) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.timestamp() as u64, time.timestamp_subsec_nanos());
+    pub fn new(time: jiff::Timestamp) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
         WorkspaceId(Uuid::new_v7(timestamp))
     }
 }

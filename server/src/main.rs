@@ -67,7 +67,7 @@ async fn open_db<'a>(current_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
 
     println!("Initializing database");
     let db = common::create_db(current_dir)?;
-    let now = DateTime(chrono::Utc::now());
+    let now = DateTime(jiff::Timestamp::now());
     let rw = db.rw_transaction()?;
     rw.insert(Repository {
         repository_id: RepositoryId::default(),

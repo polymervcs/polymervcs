@@ -90,7 +90,7 @@ pub async fn refresh_pending(session_token: &String, db_path: &PathBuf, workspac
     // pending_children.sort_unstable();
 
     // let rw = workspace_db.rw_transaction()?;
-    // update_ancestries(&rw, &pending_children, DateTime(chrono::Utc::now()))?;
+    // update_ancestries(&rw, &pending_children, DateTime(jiff::Timestamp::now()))?;
     // rw.commit()?;
 
     Ok(())
@@ -109,7 +109,7 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
         }
 
         let last_write_time = FileTime::from_last_modification_time(&meta);
-        let last_write_time = chrono::DateTime::from_timestamp(last_write_time.seconds(), last_write_time.nanoseconds()).unwrap();
+        let last_write_time = jiff::Timestamp::new(last_write_time.seconds(), last_write_time.nanoseconds() as i32).unwrap();
         if last_write_time > working_commit_time.0 {
             let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
             set.insert(relative_path.to_path_buf());

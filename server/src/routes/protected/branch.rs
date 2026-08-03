@@ -22,7 +22,7 @@ async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
         return Err(PVCSError::BranchError(format!("A branch named {} is already a child branch of {}", &args.name, &parent_branch.name)));
     };
     
-    let now = DateTime(chrono::Utc::now());
+    let now = DateTime(jiff::Timestamp::now());
     let branch_id = BranchId::new(&now);
 
     let rw = db.rw_transaction()?;

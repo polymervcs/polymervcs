@@ -14,7 +14,6 @@ base64 = "0.22.1"
 bitflags = "2.10.0"
 blake3 = {version = "1.8.3", features = ["serde"] }
 bytes = {version = "1.11.1", features = ["serde"] }
-chrono = { version = "0.4.43", features = ["serde"]}
 dirs = "6.0.0"
 debug_stub_derive = "0.3.0"
 duct = "1.1.1"
@@ -25,6 +24,7 @@ fs2 = "0.4.3"
 futures-util = "0.3.31"
 hf = { version = "0.6.0", default-features = false }
 itertools = "0.14.0"
+jiff = { version = "0.2.35", features = ["serde"] }
 jsonwebtoken = { version = "10.3.0", features = ["rust_crypto"] }
 native_db = { version = "0.8.2" }
 native_model = "0.4.20"
