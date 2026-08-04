@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{client::BranchDisplayData, db::{branch::Branch, repository::RepositoryId, user::User}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{client::BranchDisplayData, db::{branch::Branch, repository::RepositoryId}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindBranchesArgs {
@@ -26,7 +26,7 @@ pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<V
     let mut user_lookup  = HashMap::new();
 
     for branch in &branches {
-        let Some(user) = User::filter_by_user_id(branch.user_id).first().exec(&mut db).await? else { continue; };
+        let Some(user) = branch.user().exec(&mut db).await? else { continue; };
         branch_user_lookup.insert(&branch.user_id.0, user.user_id.0);
         if user_lookup.contains_key(&user.user_id.0) { continue; };
         user_lookup.insert(user.user_id.0, user);

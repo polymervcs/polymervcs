@@ -77,6 +77,8 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                 new_ancestries.insert(pending_file.file_path.clone(), Ancestry {
                     parent_file_id,
                     child_file_id: file_id,
+                    committed_file: Default::default(),
+                    file_path: Default::default(),
                 });
                 new_paths.insert(pending_file.file_path.clone(), FilePath {
                     file_id,
@@ -96,6 +98,8 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                 new_ancestries.insert(pending_file.file_path.clone(), Ancestry {
                     parent_file_id,
                     child_file_id: file_id,
+                    committed_file: Default::default(),
+                    file_path: Default::default(),
                 });
                 new_paths.insert(pending_file.file_path.clone(), FilePath {
                     file_id,
@@ -252,6 +256,8 @@ fn create_new_root(
     new_ancestries.insert(path.clone(), Ancestry {
         parent_file_id: FileId::default(),
         child_file_id: file_id,
+        committed_file: Default::default(),
+        file_path: Default::default(),
     });
     new_committed_files.push(CommittedFile { file_id, entry: toasty::Json(FileEntry::Directory), });
     new_paths.insert(path.clone(), FilePath { file_id, file_path: path, });
@@ -316,6 +322,8 @@ fn add_new_ancestries(
     new_ancestries.insert(parent_path.clone(), Ancestry {
         parent_file_id,
         child_file_id: file_id.clone(),
+        committed_file: Default::default(),
+        file_path: Default::default(),
     });
     new_paths.insert(parent_path, FilePath {
         file_id: file_id.clone(),
@@ -332,10 +340,13 @@ async fn add_old_children(
 ) -> Result<(), PVCSError>{
     let children = Ancestry::get_children(db, prev_file_id).await?;
     for ancestry in children {
-        let Some(path) = FilePath::get(db, &ancestry.child_file_id).await? else {
-            return Err(PVCSError::CommitError(format!("Path {:?} does not exist", &ancestry.child_file_id)));
-        };
-        new_ancestries.insert(path.file_path, Ancestry { parent_file_id: new_file_id.clone(), child_file_id: ancestry.child_file_id });
+        let path = ancestry.file_path().exec(db).await?;
+        new_ancestries.insert(path.file_path, Ancestry {
+            parent_file_id: new_file_id.clone(),
+            child_file_id: ancestry.child_file_id,
+            committed_file: Default::default(),
+            file_path: Default::default(),
+        });
     }
     Ok(())
 }

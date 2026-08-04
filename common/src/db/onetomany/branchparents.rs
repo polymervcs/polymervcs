@@ -1,7 +1,8 @@
+use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{branch::BranchId, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
+use crate::{db::{branch::{Branch, BranchId}, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Parent {
@@ -33,6 +34,10 @@ pub struct BranchParents {
     pub branch_id: BranchId,
     #[column(type = text)]
     pub parent: toasty::Json<Parent>,
+    #[belongs_to(references = branch_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub branch: toasty::Deferred<Branch>,
 }
 
 impl BranchParents {

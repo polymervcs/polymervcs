@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, committedfile::CommittedFile, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
 pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -19,7 +19,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
                 };
 
                 let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &path).await?.unwrap();
-                let committed_file = CommittedFile::get(&mut db, &ancestry.child_file_id).await?.unwrap();
+                let committed_file = ancestry.committed_file().exec(&mut db).await?;
 
                 tracing::debug!("delete_file() PendingFile delete");
                 toasty::create!(PendingFile {

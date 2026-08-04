@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::FilePath}, pvcserror::PVCSError};
+use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry}, pvcserror::PVCSError};
 
 pub async fn find_diffs(
     db: &mut dyn toasty::Executor,
@@ -12,8 +12,8 @@ pub async fn find_diffs(
 ) -> Result<(), PVCSError> {
     if from_file_ancestry.child_file_id == to_file_ancestry.child_file_id { return Ok(()) };
 
-    let from_commited_file = CommittedFile::get(db, &from_file_ancestry.child_file_id).await?.unwrap();
-    let to_committed_file  = CommittedFile::get(db, &to_file_ancestry.child_file_id).await?.unwrap();
+    let from_commited_file = from_file_ancestry.committed_file().exec(db).await?;
+    let to_committed_file  = to_file_ancestry.committed_file().exec(db).await?;
 
     match (&from_commited_file.entry.0, &to_committed_file.entry.0)  {
         (FileEntry::Directory, FileEntry::Directory) => {
@@ -50,7 +50,7 @@ pub async fn find_diffs(
             }
         },
         _ => {
-            let from_file_ancestry_path = FilePath::get(db, &from_file_ancestry.child_file_id).await?.unwrap();
+            let from_file_ancestry_path = from_file_ancestry.file_path().exec(db).await?;
             change.push((from_commited_file, from_file_ancestry_path.file_path));
         }
     }
@@ -61,9 +61,7 @@ pub async fn find_diffs(
 async fn get_path_lookup<'a>(db: &mut dyn toasty::Executor, ancestries: &'a Vec<Ancestry>) -> Result<HashMap<String, &'a Ancestry>, PVCSError> {
     let mut lookup = HashMap::new();
     for ancestry in ancestries {
-        let Some(path) = FilePath::get(db, &ancestry.child_file_id).await? else {
-            return Err(PVCSError::DiffError(format!("Path {:?} not found", &ancestry.child_file_id)));
-        };
+        let path = ancestry.file_path().exec(db).await?;
         lookup.insert(path.file_path, ancestry);
     }
     Ok(lookup)

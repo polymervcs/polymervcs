@@ -1,10 +1,11 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::user::UserId, pvcserror::PVCSError};
+use crate::{db::user::{User, UserId}, pvcserror::PVCSError};
 use crate::db::datetime::DateTime;
 
 use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
@@ -39,7 +40,7 @@ impl BranchId {
                 return Err(PVCSError::FindError("Branch doesn't exist".to_owned()));
             };
 
-            let Some(branch_parent) = BranchParents::get(db, self).await? else {
+            let Some(branch_parent) = branch.branch_parent().exec(db).await? else {
                 return Ok(branch.name.to_owned())
             };
 
@@ -62,7 +63,7 @@ impl BranchId {
 
         let mut commits = vec![];
         for branch_commit in branch_commits {
-            if let Some(commit) = Commit::get(db, &branch_commit.commit_id).await? {
+            if let Ok(commit) = branch_commit.commit().exec(db).await {
                 commits.push(commit);
             }
         }
@@ -81,6 +82,18 @@ pub struct Branch {
     pub creation_time: DateTime,
     #[index]
     pub user_id: UserId,
+    #[has_many]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub branch_commits: toasty::Deferred<Vec<BranchCommits>>,
+    #[has_one]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub branch_parent: toasty::Deferred<Option<BranchParents>>,
+    #[belongs_to(references = user_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub user: toasty::Deferred<Option<User>>,
 }
 
 impl Branch {
@@ -110,11 +123,11 @@ impl Branch {
             return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
         };
 
-        Branch::get(db, &branch_commit.branch_id).await
+        Ok(Some(branch_commit.branch().exec(db).await?))
     }
 
     pub async fn get_parent(db: &mut dyn toasty::Executor, branch: &Branch) -> Result<Option<Branch>, PVCSError> {
-        let Some(branch_parent) = BranchParents::get(db, &branch.branch_id).await? else {
+        let Some(branch_parent) = branch.branch_parent().exec(db).await? else {
             return Ok(None);
         };
 
@@ -128,7 +141,7 @@ impl Branch {
         for branch_parent in BranchParents::all().exec(db).await? {
             if branch_parent.parent.0 != Parent::Branch(parent_branch.branch_id) { continue; }
 
-            let Some(child_branch) = Branch::get(db, &branch_parent.branch_id).await? else { continue; };
+            let Ok(child_branch) = branch_parent.branch().exec(db).await else { continue; };
             if child_branch.name == child_branch_name {
                 return Ok(Some(child_branch));
             }
@@ -142,7 +155,7 @@ impl Branch {
 
         let mut commits: Vec<Commit> = vec![];
         for branch_commit in branch_commits {
-            if let Some(commit) = Commit::get(db, &branch_commit.commit_id).await? {
+            if let Ok(commit) = branch_commit.commit().exec(db).await {
                 commits.push(commit);
             }
         }

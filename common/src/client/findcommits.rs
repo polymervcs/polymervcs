@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::Branch, commit::{Commit, CommitId}, user::User}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::Branch, commit::{Commit, CommitId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, pvcserror::PVCSError, workspace::op::shouldupdatedb::open_and_update_db};
 
 pub async fn find_commits<'a>(local_config: &LocalConfig, workspace_dir: &PathBuf) -> Result<Vec<Commit>, PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -40,7 +40,7 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
     }
 
     for commit in &commits {
-        let Some(user) = User::filter_by_user_id(commit.user_id).first().exec(&mut db).await? else { continue; };
+        let Some(user) = commit.user().exec(&mut db).await? else { continue; };
         commit_user_lookup.insert(&commit.commit_id.0, user.user_id.0);
         if user_lookup.contains_key(&user.user_id.0) { continue; };
         user_lookup.insert(user.user_id.0, user);

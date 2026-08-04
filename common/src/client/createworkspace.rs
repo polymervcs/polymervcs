@@ -4,7 +4,7 @@ use futures_util::StreamExt;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, path::FilePath, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
+use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
 
 pub fn extend_repo_url<I>(repo_url: &Url, segments: I) -> Url where I: IntoIterator, I::Item: AsRef<str>, {
     let mut extended_url  = repo_url.clone();
@@ -144,12 +144,8 @@ async fn build_workspace_files(workspace_dir: &PathBuf, commit: &Commit, db: &mu
 
     let mut join_set = JoinSet::new();
     for ancestry in ancestries {
-        let Some(committed_file) = CommittedFile::get(db, &ancestry.child_file_id).await? else {
-            return Err(PVCSError::CreateWorkspace(format!("CommittedFile with id {:?} not found", &ancestry.child_file_id)));
-        };
-        let Some(path) = FilePath::get(db, &committed_file.file_id).await? else {
-            return Err(PVCSError::CreateWorkspace(format!("Path with {:?} not found", &committed_file.file_id)));
-        };
+        let committed_file = ancestry.committed_file().exec(db).await?;
+        let path = ancestry.file_path().exec(db).await?;
         join_set.spawn(
             write_file_entry(
                 workspace_absolute_path(&workspace_dir.clone(), &path.file_path),

@@ -40,7 +40,7 @@ impl Display for UserId {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, toasty::Model)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, toasty::Model)]
 pub struct User {
     #[key]
     pub user_id: UserId,

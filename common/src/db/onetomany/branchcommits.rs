@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{branch::BranchId, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
+use ignorable::PartialEq;
+use crate::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
 pub struct BranchCommitsId(pub Uuid);
@@ -21,6 +22,14 @@ pub struct BranchCommits {
     pub branch_id: BranchId,
     #[unique]
     pub commit_id: CommitId,
+    #[belongs_to(references = branch_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub branch: toasty::Deferred<Branch>,
+    #[belongs_to(references = commit_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub commit: toasty::Deferred<Commit>,
 }
 
 impl BranchCommits {

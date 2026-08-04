@@ -1,14 +1,23 @@
 use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::Pin};
 
+use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{file::FileId, path::FilePath}, pvcserror::PVCSError};
+use crate::{db::{committedfile::CommittedFile, file::FileId, path::FilePath}, pvcserror::PVCSError};
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, toasty::Model)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 #[key(parent_file_id, child_file_id)]
 pub struct Ancestry {
     pub parent_file_id: FileId,
     pub child_file_id: FileId,
+    #[belongs_to(key = child_file_id, references = file_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub committed_file: toasty::Deferred<CommittedFile>,
+    #[belongs_to(key = child_file_id, references = file_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub file_path: toasty::Deferred<FilePath>,
 }
 
 impl Ancestry {
@@ -56,9 +65,7 @@ fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Ve
         let ancestry = if let Some(last) = hierarchy.pop() {
             let mut found = None;
             for child in Ancestry::get_children(db, &ancestry.child_file_id).await? {
-                let Some(path) = FilePath::get(db, &child.child_file_id).await? else {
-                    return Err(PVCSError::PathError(format!("Path with {:?} not found", &child.child_file_id)));
-                };
+                let path = child.file_path().exec(db).await?;
                 if path.file_path != last.to_str().unwrap() { continue; }
                 found = get_at_path_inner(db, hierarchy, &child).await?;
                 break;

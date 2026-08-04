@@ -1,6 +1,7 @@
+use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
-use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::UserId};
+use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::{User, UserId}};
 use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash, toasty::Embed)]
@@ -16,7 +17,7 @@ impl CommitId {
             return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
         };
 
-        Branch::get(db, &branch_commit.branch_id).await
+        Ok(Some(branch_commit.branch().exec(db).await?))
     }
 }
 
@@ -31,6 +32,14 @@ pub struct Commit {
     pub creation_time: DateTime,
     #[index]
     pub user_id: UserId,
+    #[has_one]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
+    #[belongs_to(references = user_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub user: toasty::Deferred<Option<User>>,
 }
 
 impl Commit {

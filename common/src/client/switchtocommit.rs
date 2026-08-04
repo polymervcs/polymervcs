@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use tokio::task::JoinSet;
 
-use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, path::FilePath}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &PathBuf, to_commit_id: &CommitId) -> Result<(), PVCSError> {
     let config = LocalConfig::read(&LocalConfig::path())?;
@@ -26,9 +26,7 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
     let Some(to_ancestry) = Ancestry::get(&mut db, &FileId::default(), &to_commit.root_file_id).await? else {
         return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &to_commit.root_file_id)));
     };
-    let Some(to_path) = FilePath::get(&mut db, &to_commit.root_file_id).await? else {
-        return Err(PVCSError::SwitchCommitError(format!("Path with {:?} not found", &to_commit.root_file_id)));
-    };
+    let to_path = to_ancestry.file_path().exec(&mut db).await?;
 
     let (from_commit, from_ancestry, from_path) = match workspace.working_parent.0 {
         Parent::Branch(_branch_id) => todo!(),
@@ -39,9 +37,7 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
             let Some(from_ancestry) = Ancestry::get(&mut db, &FileId::default(), &from_commit.root_file_id).await? else {
                 return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &from_commit.root_file_id)));
             };
-            let Some(from_path) = FilePath::get(&mut db, &from_commit.root_file_id).await? else {
-                return Err(PVCSError::SwitchCommitError(format!("Path with {:?} not found", &from_commit.root_file_id)));
-            };
+            let from_path = from_ancestry.file_path().exec(&mut db).await?;
 
             (from_commit, from_ancestry, from_path)
         },
@@ -101,12 +97,8 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
             let mut ancestries = vec![];
             Ancestry::get_decendents(&mut db, &commited_file.file_id, &mut ancestries, true).await?;
             for ancestry in ancestries {
-                let Some(committed_file) = CommittedFile::get(&mut db, &ancestry.child_file_id).await? else {
-                    return Err(PVCSError::SwitchCommitError(format!("CommittedFile with {:?} not found", &ancestry.child_file_id)));
-                };
-                let Some(path) = FilePath::get(&mut db, &ancestry.child_file_id).await? else {
-                    return Err(PVCSError::SwitchCommitError(format!("Path with {:?} not found", &ancestry.child_file_id)));
-                };
+                let committed_file = ancestry.committed_file().exec(&mut db).await?;
+                let path = ancestry.file_path().exec(&mut db).await?;
                 file_entries.insert(path.file_path, committed_file);
             }
         }

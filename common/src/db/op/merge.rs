@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::Parent}, path::FilePath}, pvcserror::PVCSError};
+use crate::{db::{branch::Branch, commit::{Commit, CommitId}, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
@@ -22,7 +22,7 @@ pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_
         return Err(PVCSError::MergeError(format!("Commit {} not found", to_commit_id.0.to_string())));
     };
 
-    let Some(to_branch) = BranchCommits::get_from_commit_id(db, &to_commit_id).await? else {
+    let Some(to_branch) = to_commit.branch_commit().exec(db).await? else {
         return Err(PVCSError::MergeError(format!("Commit {} not found", to_commit_id.0.to_string())));
     };
 
@@ -57,15 +57,15 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from: &FileId, ancestor: &
     let to_ancestries = populate_ancestries(db, &to).await?;
 
     for (from_path, from_ancestry) in from_ancestries {
-        let Some(from_file) = CommittedFile::get(db, &from_ancestry.child_file_id).await? else { continue; };
+        let Ok(from_file) = from_ancestry.committed_file().exec(db).await else { continue; };
         let FileEntry::File(from_blobs) = &from_file.entry.0 else { continue; };
 
         let Some(to_ancestry) = to_ancestries.get(&from_path) else { continue; };
-        let Some(to_file) = CommittedFile::get(db, &to_ancestry.child_file_id).await? else { continue; };
+        let Ok(to_file) = to_ancestry.committed_file().exec(db).await else { continue; };
         let FileEntry::File(to_blobs) = &to_file.entry.0 else { continue; };
 
         if let Some(ancestor_ancestry) = ancestor_ancestries.get(&from_path) {
-            let Some(ancestor_file) = CommittedFile::get(db, &ancestor_ancestry.child_file_id).await? else { continue; };
+            let Ok(ancestor_file) = ancestor_ancestry.committed_file().exec(db).await else { continue; };
             let FileEntry::File(ancestor_blobs) = &ancestor_file.entry.0 else { continue; };
 
             // If all three are different, mark as conflict
@@ -94,9 +94,7 @@ async fn populate_ancestries(db: &mut dyn toasty::Executor, file_id: &FileId) ->
     let mut ancestries = vec![];
     Ancestry::get_decendents(db, &file_id, &mut ancestries, true).await?;
     for ancestry in ancestries {
-        let Some(path) = FilePath::get(db, &ancestry.child_file_id).await? else {
-            return Err(PVCSError::MergeError(format!("Ancestry with {:?} not found", &ancestry.child_file_id)));
-        };
+        let path = ancestry.file_path().exec(db).await?;
         lookup.insert(path.file_path, ancestry);
     }
     Ok(lookup)

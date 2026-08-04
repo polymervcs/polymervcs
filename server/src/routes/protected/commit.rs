@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use axum::{Json, Router, debug_handler, extract::{DefaultBodyLimit, Multipart, State}, response::IntoResponse, routing::post};
-use common::{blobs_dir, db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestry::Ancestry, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::{BranchParents, Parent}}, op::commit::*, path::FilePath, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestry::Ancestry, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::commit::*, path::FilePath, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
 use object_store::{ObjectStoreExt, aws::AmazonS3};
 use tokio::task::JoinSet;
 
@@ -46,11 +46,11 @@ async fn post_commit_impl(
         Parent::Branch(branch_id) => Branch::get(&mut db, branch_id).await?.unwrap(),
         Parent::Commit(commit_id) => {
             let branch_commit = BranchCommits::get_from_commit_id(&mut db, commit_id).await?.unwrap();
-            Branch::get(&mut db, &branch_commit.branch_id).await?.unwrap()
+            branch_commit.branch().exec(&mut db).await?
         },
     };
 
-    if let Some(branch_parent) =  BranchParents::get(&mut db, &parent_branch.branch_id).await? {
+    if let Some(branch_parent) = parent_branch.branch_parent().exec(&mut db).await? {
         if let Parent::Commit(parent_commit_id) = branch_parent.parent.0 {
             if let Some(latest_commit) = parent_branch.branch_id.get_latest_commit(&mut db).await? {
                 if latest_commit.commit_id != parent_commit_id {
