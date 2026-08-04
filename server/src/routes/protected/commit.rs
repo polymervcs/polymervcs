@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
 use axum::{Json, Router, debug_handler, extract::{DefaultBodyLimit, Multipart, State}, response::IntoResponse, routing::post};
-use common::{blobs_dir, db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::FileId, manytomany::ancestry::Ancestry, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::commit::*, path::FilePath, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
+use common::{blobs_dir, db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, file::FileId, manytomany::ancestry::Ancestry, onetomany::{branchcommits::{BranchCommits, BranchCommitsId}, branchparents::Parent}, op::commit::*, path::FilePath, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
 use object_store::{ObjectStoreExt, aws::AmazonS3};
 use tokio::task::JoinSet;
 
@@ -135,7 +135,7 @@ async fn post_commit_impl(
     tracing::info!("Bumping commit count");
     Repository::update_by_repository_id(RepositoryId::default())
         .commit_count(repo.commit_count + 1)
-        .last_updated_time(DateTime(jiff::Timestamp::now()))
+        .last_updated_time(jiff::Timestamp::now())
         .exec(&mut tx)
         .await?;
 
@@ -156,7 +156,7 @@ async fn s3_put(client: AmazonS3, prefix: Option<String>, new_blob: common::db::
 pub struct CommitArgs {
     pub message: String,
     pub user_id: UserId,
-    pub creation_time: DateTime,
+    pub creation_time: jiff::Timestamp,
     pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use command::Cli;
-use common::{PVCS_ROOT_DIR, blobs_dir, current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, datetime::DateTime, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
+use common::{PVCS_ROOT_DIR, blobs_dir, current_dir, db::{blobsize::BlobSize, branch::{Branch, BranchId}, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
 use object_store::{ObjectStoreExt, aws::{AmazonS3, AmazonS3Builder}, signer::Signer};
 use routes::{heartbeat::heartbeat_router, protected::protected_router, signin::signin_router};
 use tokio::signal;
@@ -65,14 +65,14 @@ async fn open_db(current_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
 
     println!("Initializing database");
     let mut db = common::create_db(current_dir).await?;
-    let now = DateTime(jiff::Timestamp::now());
+    let now = jiff::Timestamp::now();
 
     toasty::create!(Repository {
         repository_id: RepositoryId::default(),
         name: "Repository",
         commit_count: 0,
         blob_size: BlobSize { min: 1024, average: 512 * 1024, max: 10 * 1024 * 1024 },
-        last_updated_time: now.clone(),
+        last_updated_time: now,
     }).exec(&mut db).await?;
 
     toasty::create!(Branch {

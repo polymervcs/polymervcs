@@ -1,6 +1,6 @@
 use axum::{debug_handler, extract::State, response::IntoResponse, routing::post, Json, Router};
 use axum_extra::TypedHeader;
-use common::{db::{branch::{Branch, BranchId}, datetime::DateTime, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{branch::BranchArgs, lastupdated::touch_last_updated}}, get_working_parent_branch_and_commit, pvcserror::PVCSError};
+use common::{db::{branch::{Branch, BranchId}, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{branch::BranchArgs, lastupdated::touch_last_updated}}, get_working_parent_branch_and_commit, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
 use crate::{routes::protected::user::user, AppState};
@@ -21,7 +21,7 @@ async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorizati
         return Err(PVCSError::BranchError(format!("A branch named {} is already a child branch of {}", &args.name, &parent_branch.name)));
     };
 
-    let now = DateTime(jiff::Timestamp::now());
+    let now = jiff::Timestamp::now();
     let branch_id = BranchId::new(&now);
 
     let mut tx = db.transaction().await?;
