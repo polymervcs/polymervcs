@@ -13,7 +13,7 @@ impl CommitId {
     }
 
     pub async fn get_branch(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> {
-        let Some(branch_commit) = BranchCommits::get_from_commit_id(db, commit_id).await? else {
+        let Some(branch_commit) = BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await? else {
             return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
         };
 
@@ -43,18 +43,14 @@ pub struct Commit {
 }
 
 impl Commit {
-    pub async fn get(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Commit>, PVCSError> {
-        Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?)
-    }
-
     pub async fn get_parent_from_branch_id(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {
-        let Some(parent) = BranchParents::get(db, branch_id).await? else {
+        let Some(parent) = BranchParents::filter_by_branch_id(branch_id).first().exec(db).await? else {
             return Ok(None);
         };
 
         Ok(match parent.parent.0 {
             Parent::Branch(_) => None,
-            Parent::Commit(commit_id) => Commit::get(db, &commit_id).await?
+            Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(db).await?
         })
     }
 }

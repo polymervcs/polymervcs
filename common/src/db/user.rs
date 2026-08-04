@@ -4,8 +4,6 @@ use std::str::FromStr;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::pvcserror::PVCSError;
-
 #[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash, Default, toasty::Embed)]
 pub struct UserId(pub Uuid);
 
@@ -46,10 +44,4 @@ pub struct User {
     #[unique]
     pub email: String,
     pub creation_time: jiff::Timestamp,
-}
-
-impl User {
-    pub async fn get(db: &mut dyn toasty::Executor, email: &str) -> Result<Option<User>, PVCSError> {
-        Ok(User::filter_by_email(email).first().exec(db).await?)
-    }
 }

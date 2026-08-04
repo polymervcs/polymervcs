@@ -43,9 +43,9 @@ async fn post_commit_impl(
 
     // Check if there's a later commit
     let parent_branch = match &commit_args.parent {
-        Parent::Branch(branch_id) => Branch::get(&mut db, branch_id).await?.unwrap(),
+        Parent::Branch(branch_id) => Branch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.unwrap(),
         Parent::Commit(commit_id) => {
-            let branch_commit = BranchCommits::get_from_commit_id(&mut db, commit_id).await?.unwrap();
+            let branch_commit = BranchCommits::filter_by_commit_id(commit_id).first().exec(&mut db).await?.unwrap();
             branch_commit.branch().exec(&mut db).await?
         },
     };

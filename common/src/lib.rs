@@ -123,12 +123,12 @@ pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Wo
 pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {
     match working_parent {
         Parent::Branch(branch_id) => {
-            let branch = Branch::get(db, branch_id).await?.expect(&format!("Branch {:?} not found", branch_id));
+            let branch = Branch::filter_by_branch_id(branch_id).first().exec(db).await?.expect(&format!("Branch {:?} not found", branch_id));
             let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), None))
         },
         Parent::Commit(commit_id) => {
-            let commit = Commit::get(db, commit_id).await?.expect("Commit not found");
+            let commit = Commit::filter_by_commit_id(commit_id).first().exec(db).await?.expect("Commit not found");
             let branch = CommitId::get_branch(db, commit_id).await?.expect("Branch not found");
             let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), Some(commit)))

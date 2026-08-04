@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
 use ignorable::PartialEq;
-use crate::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}}, pvcserror::PVCSError};
+use crate::db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
 pub struct BranchCommitsId(pub Uuid);
@@ -30,10 +30,4 @@ pub struct BranchCommits {
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub commit: toasty::Deferred<Commit>,
-}
-
-impl BranchCommits {
-    pub async fn get_from_commit_id(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<BranchCommits>, PVCSError> {
-        Ok(BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await?)
-    }
 }

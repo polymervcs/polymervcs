@@ -243,7 +243,7 @@ fn commit_context_menu(
                         let workspace_dir = print_ancestries_workspace_dir.clone();
                         async move {
                             let mut db = open_db(&workspace_dir).await.unwrap();
-                            let commit = Commit::get(&mut db, &commit_id).await.unwrap().unwrap();
+                            let commit = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().unwrap();
                             let mut decendents = vec![];
                             let _ = Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents, true).await;
                             println!(" ");

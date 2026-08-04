@@ -18,7 +18,7 @@ pub struct MergeConflict {
 }
 
 pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_branch_name: &String) -> Result<Vec<MergeConflict>, PVCSError> {
-    let Some(to_commit) = Commit::get(db, to_commit_id).await? else {
+    let Some(to_commit) = Commit::filter_by_commit_id(to_commit_id).first().exec(db).await? else {
         return Err(PVCSError::MergeError(format!("Commit {} not found", to_commit_id.0.to_string())));
     };
 

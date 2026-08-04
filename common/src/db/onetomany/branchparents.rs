@@ -2,7 +2,7 @@ use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{branch::{Branch, BranchId}, commit::CommitId}, pvcserror::PVCSError};
+use crate::db::{branch::{Branch, BranchId}, commit::CommitId};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Embed)]
 pub enum Parent {
@@ -40,10 +40,4 @@ pub struct BranchParents {
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub branch: toasty::Deferred<Branch>,
-}
-
-impl BranchParents {
-    pub async fn get(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<BranchParents>, PVCSError> {
-        Ok(BranchParents::filter_by_branch_id(branch_id).first().exec(db).await?)
-    }
 }

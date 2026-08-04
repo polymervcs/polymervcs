@@ -13,8 +13,8 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
     match working_parent {
         Parent::Branch(_branch_id) => todo!(),
         Parent::Commit(commit_id) => {
-            if let Some(commit) = Commit::get(&mut db, &commit_id).await? {
-                let Some(prev_root_from_commit) = Ancestry::get(&mut db, &FileId::default(), &commit.root_file_id).await? else {
+            if let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await? {
+                let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(&mut db).await? else {
                     return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
                 };
 

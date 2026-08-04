@@ -7,7 +7,7 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
     let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
     let mut db = open_db(&workspace_dir).await?;
 
-    if let Some(mut pending_file) = PendingFile::get(&mut workspace_db, from_path).await? {
+    if let Some(mut pending_file) = PendingFile::filter_by_file_path(from_path).first().exec(&mut workspace_db).await? {
         match pending_file.pending_file_type.clone() {
             PendingFileType::Add => {
                 pending_file.update().file_path(to_path).exec(&mut workspace_db).await?;
@@ -33,8 +33,8 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
         match working_parent {
             Parent::Branch(_branch_id) => todo!(),
             Parent::Commit(commit_id) => {
-                if let Some(commit) = Commit::get(&mut db, &commit_id).await? {
-                    let Some(prev_root_from_commit) = Ancestry::get(&mut db, &FileId::default(), &commit.root_file_id).await? else {
+                if let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await? {
+                    let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(&mut db).await? else {
                         return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
                     };
                     let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &from_path).await?.unwrap();

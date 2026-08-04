@@ -21,17 +21,9 @@ pub struct Ancestry {
 }
 
 impl Ancestry {
-    pub async fn get(db: &mut dyn toasty::Executor, parent_file_id: &FileId, child_file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
-        Ok(Ancestry::filter_by_parent_file_id_and_child_file_id(parent_file_id, child_file_id).first().exec(db).await?)
-    }
-
-    pub async fn get_children(db: &mut dyn toasty::Executor, parent_file_id: &FileId) -> Result<Vec<Ancestry>, PVCSError> {
-        Ok(Ancestry::filter_by_parent_file_id(parent_file_id).exec(db).await?)
-    }
-
     pub fn get_decendents<'a>(db: &'a mut dyn toasty::Executor, parent_file_id: &'a FileId, decendents: &'a mut Vec<Ancestry>, recurse: bool) -> Pin<Box<dyn Future<Output = Result<(), PVCSError>> + Send + 'a>> {
         Box::pin(async move {
-            for child_ancestry in Ancestry::get_children(db, parent_file_id).await? {
+            for child_ancestry in Ancestry::filter_by_parent_file_id(parent_file_id).exec(db).await? {
                 Ancestry::get_decendents(db, &child_ancestry.child_file_id, decendents, recurse).await?;
                 decendents.push(child_ancestry);
             }
@@ -70,7 +62,7 @@ fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Ve
     Box::pin(async move {
         let ancestry = if let Some(last) = hierarchy.pop() {
             let mut found = None;
-            for child in Ancestry::get_children(db, &ancestry.child_file_id).await? {
+            for child in Ancestry::filter_by_parent_file_id(&ancestry.child_file_id).exec(db).await? {
                 let path = child.file_path().exec(db).await?;
                 if path.file_path != last.to_str().unwrap() { continue; }
                 found = get_at_path_inner(db, hierarchy, &child).await?;

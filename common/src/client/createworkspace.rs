@@ -130,7 +130,7 @@ pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) ->
             }
         },
         Parent::Commit(commit_id) => {
-            let commit = Commit::get(&mut db, commit_id).await?.unwrap();
+            let commit = Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await?.unwrap();
             build_workspace_files(&workspace_dir, &commit, &mut db).await?;
         },
     };

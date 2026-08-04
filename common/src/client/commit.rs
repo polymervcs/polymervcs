@@ -16,7 +16,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
     let workspace = get_workspace(&mut workspace_db).await?;
     let workspace_url = workspace.repository_url.clone();
 
-    let pending_files = PendingFile::get_all(&mut workspace_db).await?;
+    let pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     tracing::info!("opening db");
     let mut db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
@@ -195,7 +195,7 @@ async fn init_prev_root(db: &mut dyn toasty::Executor, working_parent: &Parent) 
         Parent::Branch(branch_id) => {
             if let Some(parent_commit) = branch_id.get_parent_commit(db).await? {
                 //prev_parents.insert(String::new(), (parent_commit.root_file_id.clone(), new_root_file_id.clone()));
-                let Some(prev_root_from_branch) = Ancestry::get(db, &FileId::default(), &parent_commit.root_file_id).await? else {
+                let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &parent_commit.root_file_id).first().exec(db).await? else {
                     return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &parent_commit.root_file_id)));
                 };
                 Some(prev_root_from_branch)
@@ -205,11 +205,11 @@ async fn init_prev_root(db: &mut dyn toasty::Executor, working_parent: &Parent) 
         },
         Parent::Commit(commit_id) => {
             tracing::info!("adding previous children from last commit");
-            let Some(commit) = Commit::get(db, commit_id).await? else {
+            let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
                 return Err(PVCSError::CommitError(format!("Commit {:?} does not exist", &commit_id)));
             };
             //prev_parents.insert(String::new(), (commit.root_file_id.clone(), new_root_file_id.clone()));
-            let Some(prev_root_from_commit) = Ancestry::get(db, &FileId::default(), &commit.root_file_id).await? else {
+            let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(db).await? else {
                 return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
             };
             Some(prev_root_from_commit)
@@ -245,7 +245,7 @@ async fn add_old_children(
     new_file_id: &FileId,
     excluded_paths: &HashSet<String>,
 ) -> Result<(), PVCSError>{
-    let children = Ancestry::get_children(db, prev_file_id).await?;
+    let children = Ancestry::filter_by_parent_file_id(prev_file_id).exec(db).await?;
     for ancestry in children {
         let path = ancestry.file_path().exec(db).await?;
         if excluded_paths.contains(&path.file_path) { continue; }

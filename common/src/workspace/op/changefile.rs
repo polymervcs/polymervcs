@@ -12,15 +12,15 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
     match working_parent {
         Parent::Branch(branch_id) => {
             if let Some(parent_commit) = branch_id.get_parent_commit(&mut db).await? {
-                let Some(prev_root_from_branch) = Ancestry::get(&mut db, &FileId::default(), &parent_commit.root_file_id).await? else {
+                let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &parent_commit.root_file_id).first().exec(&mut db).await? else {
                     return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &parent_commit.root_file_id)));
                 };
                 create_pending_file(&mut db, &mut workspace_db, file_path, &prev_root_from_branch, path).await?;
             }
         },
         Parent::Commit(commit_id) => {
-            if let Some(commit) = Commit::get(&mut db, &commit_id).await? {
-                let Some(prev_root_from_commit) = Ancestry::get(&mut db, &FileId::default(), &commit.root_file_id).await? else {
+            if let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await? {
+                let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(&mut db).await? else {
                     return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
                 };
                 create_pending_file(&mut db, &mut workspace_db, file_path, &prev_root_from_commit, path).await?;
@@ -34,7 +34,7 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
 
 async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, file_path: &PathBuf, root: &Ancestry, path: String) -> Result<(), PVCSError> {
     if let Some(ancestry) = Ancestry::get_at_path(db, root, &path).await? {
-        if PendingFile::get(workspace_db, &path).await?.is_none() {
+        if PendingFile::filter_by_file_path(&path).first().exec(workspace_db).await?.is_none() {
             toasty::create!(PendingFile {
                 file_path: path,
                 pending_file_type: PendingFileType::Changed { changed_file_id: ancestry.child_file_id },

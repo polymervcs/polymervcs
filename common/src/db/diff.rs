@@ -17,10 +17,10 @@ pub async fn find_diffs(
 
     match (&from_commited_file.entry.0, &to_committed_file.entry.0)  {
         (FileEntry::Directory, FileEntry::Directory) => {
-            let from_ancestries = Ancestry::get_children(db, &from_file_ancestry.child_file_id).await?;
+            let from_ancestries = Ancestry::filter_by_parent_file_id(&from_file_ancestry.child_file_id).exec(db).await?;
             println!("from_ancestries: {:?}", from_ancestries);
 
-            let to_ancestries   = Ancestry::get_children(db, &to_file_ancestry.child_file_id).await?;
+            let to_ancestries   = Ancestry::filter_by_parent_file_id(&to_file_ancestry.child_file_id).exec(db).await?;
             println!("to_ancestries: {:?}", to_ancestries);
 
             let from_files_path_lookup = get_path_lookup(db, &from_ancestries).await?;

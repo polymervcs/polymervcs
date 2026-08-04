@@ -2,11 +2,11 @@ use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
 
 use filetime::FileTime;
 
-use crate::{open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use crate::{get_workspace, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    PendingFile::get_all(&mut workspace_db).await
+    Ok(get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?)
 }
 
 pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {

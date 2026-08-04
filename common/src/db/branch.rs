@@ -23,13 +23,13 @@ impl BranchId {
     }
 
     pub async fn get_parent_commit(&self, db: &mut dyn toasty::Executor) -> Result<Option<Commit>, PVCSError> {
-        let Some(branch_parent) = BranchParents::get(db, self).await? else {
+        let Some(branch_parent) = BranchParents::filter_by_branch_id(self).first().exec(db).await? else {
             return Ok(None);
         };
 
         Ok(match branch_parent.parent.0 {
             Parent::Branch(_) => None,
-            Parent::Commit(commit_id) => Commit::get(db, &commit_id).await?
+            Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(db).await?
         })
     }
 
@@ -96,14 +96,6 @@ pub struct Branch {
 }
 
 impl Branch {
-    pub async fn get(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<Branch>, PVCSError> {
-        Ok(Branch::filter_by_branch_id(branch_id).first().exec(db).await?)
-    }
-
-    pub async fn get_all(db: &mut dyn toasty::Executor) -> Result<Vec<Branch>, PVCSError> {
-        Ok(Branch::all().exec(db).await?)
-    }
-
     pub async fn get_from_full_branch_name(db: &mut dyn toasty::Executor, full_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
         let (_, branch_name) = full_branch_name.rsplit_once("/").unwrap_or(("", full_branch_name));
         let Some(branch) = Branch::filter_by_name(branch_name).first().exec(db).await? else {
@@ -118,7 +110,7 @@ impl Branch {
     }
 
     pub async fn get_from_commit_id(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> {
-        let Some(branch_commit) = BranchCommits::get_from_commit_id(db, commit_id).await? else {
+        let Some(branch_commit) = BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await? else {
             return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
         };
 
@@ -131,7 +123,7 @@ impl Branch {
         };
 
         Ok(match branch_parent.parent.0 {
-            Parent::Branch(branch_id) => Branch::get(db, &branch_id).await?,
+            Parent::Branch(branch_id) => Branch::filter_by_branch_id(&branch_id).first().exec(db).await?,
             Parent::Commit(commit_id) => Branch::get_from_commit_id(db, &commit_id).await?,
         })
     }

@@ -20,10 +20,10 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
     let bearer_token = local_config.get_session_access_token(&user_id)?;
     let mut db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
 
-    let Some(to_commit) = Commit::get(&mut db, &to_commit_id).await? else {
+    let Some(to_commit) = Commit::filter_by_commit_id(to_commit_id).first().exec(&mut db).await? else {
         return Err(PVCSError::SwitchCommitError(format!("Commit with {:?} not found", &to_commit_id)));
     };
-    let Some(to_ancestry) = Ancestry::get(&mut db, &FileId::default(), &to_commit.root_file_id).await? else {
+    let Some(to_ancestry) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &to_commit.root_file_id).first().exec(&mut db).await? else {
         return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &to_commit.root_file_id)));
     };
     let to_path = to_ancestry.file_path().exec(&mut db).await?;
@@ -31,10 +31,10 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
     let (from_commit, from_ancestry, from_path) = match workspace.working_parent.0 {
         Parent::Branch(_branch_id) => todo!(),
         Parent::Commit(from_commit_id) => {
-            let Some(from_commit) = Commit::get(&mut db, &from_commit_id).await? else {
+            let Some(from_commit) = Commit::filter_by_commit_id(&from_commit_id).first().exec(&mut db).await? else {
                 return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &to_commit.root_file_id)));
             };
-            let Some(from_ancestry) = Ancestry::get(&mut db, &FileId::default(), &from_commit.root_file_id).await? else {
+            let Some(from_ancestry) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &from_commit.root_file_id).first().exec(&mut db).await? else {
                 return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &from_commit.root_file_id)));
             };
             let from_path = from_ancestry.file_path().exec(&mut db).await?;
