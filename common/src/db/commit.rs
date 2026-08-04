@@ -2,7 +2,7 @@ use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::{User, UserId}};
-use crate::{db::datetime::DateTime, pvcserror::PVCSError};
+use crate::pvcserror::PVCSError;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash, toasty::Embed)]
 pub struct CommitId(pub u64);
@@ -29,7 +29,7 @@ pub struct Commit {
     pub root_file_id: FileId,
     pub message: String,
     #[index]
-    pub creation_time: DateTime,
+    pub creation_time: jiff::Timestamp,
     #[index]
     pub user_id: UserId,
     #[has_one]

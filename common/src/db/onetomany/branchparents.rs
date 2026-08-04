@@ -2,7 +2,7 @@ use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{branch::{Branch, BranchId}, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
+use crate::{db::{branch::{Branch, BranchId}, commit::CommitId}, pvcserror::PVCSError};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum Parent {
@@ -20,8 +20,8 @@ impl Default for Parent {
 pub struct BranchParentsId(pub Uuid);
 
 impl BranchParentsId {
-    pub fn new(time: &DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.as_second() as u64, time.0.subsec_nanosecond() as u32);
+    pub fn new(time: &jiff::Timestamp) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
         BranchParentsId(Uuid::new_v7(timestamp))
     }
 }

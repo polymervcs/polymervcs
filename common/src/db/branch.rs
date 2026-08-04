@@ -6,7 +6,6 @@ use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::{db::user::{User, UserId}, pvcserror::PVCSError};
-use crate::db::datetime::DateTime;
 
 use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
 
@@ -18,8 +17,8 @@ impl BranchId {
         BranchId(Uuid::from_u128(0))
     }
 
-    pub fn new(time: &DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.as_second() as u64, time.0.subsec_nanosecond() as u32);
+    pub fn new(time: &jiff::Timestamp) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
         BranchId(Uuid::new_v7(timestamp))
     }
 
@@ -79,7 +78,7 @@ pub struct Branch {
     #[unique]
     pub name: String,
     #[index]
-    pub creation_time: DateTime,
+    pub creation_time: jiff::Timestamp,
     #[index]
     pub user_id: UserId,
     #[has_many]
@@ -161,7 +160,7 @@ impl Branch {
         }
 
         // Get latest commit on branch
-        commits.sort_by(|a, b| a.creation_time.0.cmp(&b.creation_time.0));
+        commits.sort_by(|a, b| a.creation_time.cmp(&b.creation_time));
 
         let parent = if let Some(commit) = commits.get(0) {
             Parent::Commit(commit.commit_id)

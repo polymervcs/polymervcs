@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::pvcserror::PVCSError;
-use crate::db::datetime::DateTime;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash, Default, toasty::Embed)]
 pub struct UserId(pub Uuid);
@@ -16,8 +15,8 @@ impl UserId {
         UserId(Uuid::from_u128(0))
     }
 
-    pub fn new(time: DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.as_second() as u64, time.0.subsec_nanosecond() as u32);
+    pub fn new(time: jiff::Timestamp) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
         UserId(Uuid::new_v7(timestamp))
     }
 }
@@ -46,7 +45,7 @@ pub struct User {
     pub user_id: UserId,
     #[unique]
     pub email: String,
-    pub creation_time: DateTime,
+    pub creation_time: jiff::Timestamp,
 }
 
 impl User {

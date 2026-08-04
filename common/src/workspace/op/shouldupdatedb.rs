@@ -24,5 +24,5 @@ async fn should_update_db(server_url: &Url, bearer_token: &String, db: &mut dyn 
     let server_last_updated = lastupdated::last_updated(&server_url, &bearer_token).await?;
     let client_last_updated = op::lastupdated::last_updated(db).await?;
 
-    Ok(client_last_updated.0 < server_last_updated.0)
+    Ok(client_last_updated < server_last_updated)
 }

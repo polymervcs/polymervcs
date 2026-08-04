@@ -2,7 +2,7 @@ use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
 
 use filetime::FileTime;
 
-use crate::{db::datetime::DateTime, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use crate::{open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -27,7 +27,7 @@ pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: b
     Ok(())
 }
 
-fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: DateTime, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), PVCSError> {
+fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: jiff::Timestamp, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), PVCSError> {
     for path in fs::read_dir(current_path)? {
         let path = path?.path();
         let meta = fs::metadata(&path)?;
@@ -41,7 +41,7 @@ fn collect_newer_children(set: &mut HashSet::<PathBuf>, working_commit_time: Dat
 
         let last_write_time = FileTime::from_last_modification_time(&meta);
         let last_write_time = jiff::Timestamp::new(last_write_time.seconds(), last_write_time.nanoseconds() as i32).unwrap();
-        if last_write_time > working_commit_time.0 {
+        if last_write_time > working_commit_time {
             let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
             set.insert(relative_path.to_path_buf());
 

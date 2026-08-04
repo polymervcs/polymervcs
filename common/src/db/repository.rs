@@ -2,7 +2,6 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::blobsize::BlobSize;
-use crate::db::datetime::DateTime;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
 pub struct RepositoryId(pub Uuid);
@@ -20,5 +19,5 @@ pub struct Repository {
     pub name: String,
     pub commit_count: u64,
     pub blob_size: BlobSize,
-    pub last_updated_time: DateTime
+    pub last_updated_time: jiff::Timestamp
 }

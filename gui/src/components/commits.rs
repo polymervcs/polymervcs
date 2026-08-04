@@ -167,7 +167,7 @@ fn commit_row(
                     switch_in_progress,
                     component_state,
                     commit_id,
-                    cell_value: commit_display_data.creation_time.0.to_string(),
+                    cell_value: commit_display_data.creation_time.to_string(),
                 }
             }
         }

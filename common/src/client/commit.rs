@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 use fastcdc::v2020::StreamCDC;
 use reqwest::multipart::{Form, Part};
 
-use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, path::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, path::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {
     let config = LocalConfig::read(&LocalConfig::path())?;
@@ -24,8 +24,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         return Err(PVCSError::CommitError("repository does not exist".to_owned()));
     };
 
-    let creation_time = DateTime(jiff::Timestamp::now());
-
+    let creation_time = jiff::Timestamp::now();
 
     let new_root_file_id = FileId::new(&creation_time); //create_new_root(&creation_time, &mut new_ancestries, &mut new_committed_files, &mut new_paths);
     let prev_root = init_prev_root(&mut db, &workspace.working_parent).await?;
@@ -245,7 +244,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 }
 
 fn create_new_root(
-    creation_time: &DateTime,
+    creation_time: &jiff::Timestamp,
     new_ancestries: &mut HashMap<String, Ancestry>,
     new_committed_files: &mut Vec<CommittedFile>,
     new_paths: &mut HashMap<String, FilePath>,
@@ -300,7 +299,7 @@ fn get_parent_path(child_path: &String) -> Option<String>{
     Some(String::from(parent_path.to_string_lossy()))
 }
 
-fn add_parent_path_to_new_file_ids(creation_time: &DateTime, new_file_ids: &mut HashMap<String, FileId>, child_path: &String) -> Result<(), PVCSError> {
+fn add_parent_path_to_new_file_ids(creation_time: &jiff::Timestamp, new_file_ids: &mut HashMap<String, FileId>, child_path: &String) -> Result<(), PVCSError> {
     let Some(parent_path_str) = get_parent_path(child_path) else { return Ok(()); };
 
     if new_file_ids.contains_key(&parent_path_str) { return Ok(()); };

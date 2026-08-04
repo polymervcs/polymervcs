@@ -2,14 +2,14 @@ use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
 use ignorable::PartialEq;
-use crate::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime}, pvcserror::PVCSError};
+use crate::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
 pub struct BranchCommitsId(pub Uuid);
 
 impl BranchCommitsId {
-    pub fn new(time: &DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.as_second() as u64, time.0.subsec_nanosecond() as u32);
+    pub fn new(time: &jiff::Timestamp) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
         BranchCommitsId(Uuid::new_v7(timestamp))
     }
 }

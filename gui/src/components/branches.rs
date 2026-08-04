@@ -136,7 +136,7 @@ fn branch_row(
                     workspace_dir: workspace_dir.clone(),
                     component_state,
                     branch_id: branch_id.clone(),
-                    cell_value: branch_display_data.branch.creation_time.0.to_string(),
+                    cell_value: branch_display_data.branch.creation_time.to_string(),
                 }
             }
             td { class: "min-w-12 p-0",

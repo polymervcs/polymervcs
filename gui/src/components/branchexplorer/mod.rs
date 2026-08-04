@@ -6,7 +6,7 @@ pub mod datecolumntitle;
 
 use std::{collections::{HashMap, HashSet}, ops::Index, path::PathBuf, rc::Rc};
 
-use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
 
@@ -151,10 +151,10 @@ pub fn branch_explorer(
 
 fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &HashMap<BranchId, Branch>) -> Vec<jiff::Timestamp> {
     let commit_dates = commits.iter()
-        .map(|c| c.creation_time.get_date());
+        .map(|c| get_date(&c.creation_time));
 
     let branch_creation_dates = branches.iter()
-        .map(|(_, b)| b.creation_time.get_date());
+        .map(|(_, b)| get_date(&b.creation_time));
 
     commit_dates.merge(branch_creation_dates)
         .sorted()
@@ -177,10 +177,10 @@ fn get_date_widths(
     branches: &HashMap<BranchId, Branch>,
 ) -> HashMap<jiff::Timestamp, usize> {
     let mut counts = branches.iter()
-        .map(|(_, branch)| (branch.creation_time.get_date(), 1usize))
+        .map(|(_, branch)| (get_date(&branch.creation_time), 1usize))
         .collect::<HashMap<_, _>>();
     
-    let commit_counts = commits.iter().counts_by(|commit| commit.creation_time.get_date());
+    let commit_counts = commits.iter().counts_by(|commit| get_date(&commit.creation_time));
 
     for (date, count) in counts.iter_mut() {
         let Some(commit_count) = commit_counts.get(date) else { continue; };
@@ -197,7 +197,7 @@ fn get_branch_id_to_row_lookup(
     let mut displays = HashMap::new();
     for (branch_id, commits) in branchid_to_commits_lookup {
         let branch = branches.get(&branch_id).expect("branch not found");
-        let branch_creation_date = branch.creation_time.get_date();
+        let branch_creation_date = get_date(&branch.creation_time);
         
         if commits.is_empty() {
             displays.insert(
@@ -212,7 +212,7 @@ fn get_branch_id_to_row_lookup(
         let mut displays = vec![];
         if let Some(first_commit) = commits.get(0) {
             // Add spacers between branch creation date and first commit
-            let first_commit_creation_date = first_commit.creation_time.get_date();
+            let first_commit_creation_date = get_date(&first_commit.creation_time);
             let delta_days = (first_commit_creation_date - branch_creation_date).get_seconds() / 86400;
 
             if delta_days >= 1 {
@@ -240,7 +240,7 @@ fn get_branch_id_to_row_lookup(
         }
 
         for (a, b) in commits.iter().tuple_windows() {
-            let delta_days = (b.creation_time.get_date() - a.creation_time.get_date()).get_seconds() / 86400;
+            let delta_days = (get_date(&b.creation_time) - get_date(&a.creation_time)).get_seconds() / 86400;
 
             for _ in 1..delta_days {
                 displays.push(Display::BranchEmpty {
@@ -272,4 +272,8 @@ fn get_bg_class_lookup(all_unique_sorted_dates: &Vec<jiff::Timestamp>) -> HashMa
             (d.clone(), bg_class)
         })
         .collect::<HashMap<_, _>>()
+}
+
+fn get_date(ts: &jiff::Timestamp) -> jiff::Timestamp {
+    ts.to_zoned(jiff::tz::TimeZone::UTC).start_of_day().expect("Could not create date").timestamp()
 }

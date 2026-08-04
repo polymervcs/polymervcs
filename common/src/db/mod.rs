@@ -3,7 +3,6 @@ pub mod blobsize;
 pub mod branch;
 pub mod commit;
 pub mod committedfile;
-pub mod datetime;
 pub mod diff;
 pub mod file;
 pub mod lock;

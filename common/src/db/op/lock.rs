@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{datetime::DateTime, lock::{Lock, LockId, LockType}, op::lastupdated::touch_last_updated, repository::RepositoryId}, pvcserror::PVCSError};
+use crate::{db::{lock::{Lock, LockId, LockType}, op::lastupdated::touch_last_updated, repository::RepositoryId}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LockArgs {
@@ -13,7 +13,7 @@ pub async fn lock(db: &mut dyn toasty::Executor, file_path: &String) -> Result<(
         return Err(PVCSError::LockError(format!("Lock already exists for file {}", &file_path)));
     }
 
-    let now = DateTime(jiff::Timestamp::now());
+    let now = jiff::Timestamp::now();
     let lock_id = LockId::new(&now);
 
     toasty::create!(Lock {

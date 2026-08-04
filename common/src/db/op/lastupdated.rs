@@ -1,6 +1,6 @@
-use crate::{db::{datetime::DateTime, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
+use crate::{db::{repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
 
-pub async fn last_updated(db: &mut dyn toasty::Executor) -> Result<DateTime, PVCSError> {
+pub async fn last_updated(db: &mut dyn toasty::Executor) -> Result<jiff::Timestamp, PVCSError> {
     let Some(repository) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
         return Err(PVCSError::RepositoryError("Could not read Repository table".to_owned()));
     };
@@ -13,7 +13,7 @@ pub async fn last_updated(db: &mut dyn toasty::Executor) -> Result<DateTime, PVC
 // client sync checks (see workspace::op::shouldupdatedb).
 pub async fn touch_last_updated(db: &mut dyn toasty::Executor) -> Result<(), PVCSError> {
     Repository::update_by_repository_id(RepositoryId::default())
-        .last_updated_time(DateTime(jiff::Timestamp::now()))
+        .last_updated_time(jiff::Timestamp::now())
         .exec(db)
         .await?;
 
