@@ -8,15 +8,14 @@ pub mod workspace;
 
 use std::path::PathBuf;
 
-use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
-use native_db::{Builder, Database, transaction::RTransaction};
+use db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
 use path_slash::PathBufExt;
-use tokio::{fs::{self, create_dir_all, remove_dir_all, remove_file}, io::AsyncWriteExt};
+use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 use toasty_driver_turso::Turso;
 use url::Url;
 use workspace::workspace::{Workspace, WorkspaceId};
 
-use crate::{db::commit::{Commit, CommitId}, pvcserror::PVCSError};
+use crate::{db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, path::FilePath, repository::Repository, user::User}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
@@ -27,15 +26,35 @@ pub const AUTH_DB_PATH: &str = "auth.db";
 pub(crate) const BLOBS_DIR: &str = "blobs";
 pub(crate) const DB_DIR: &str = "db";
 
+fn db_models() -> toasty::ModelSet {
+    toasty::models!(
+        Branch,
+        Commit,
+        CommittedFile,
+        Lock,
+        Ancestry,
+        BranchCommits,
+        BranchParents,
+        FilePath,
+        Repository,
+        User,
+    )
+}
+
+fn workspace_models() -> toasty::ModelSet {
+    toasty::models!(
+        Workspace,
+        PendingFile,
+    )
+}
+
 pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<toasty::Db, PVCSError> {
-    let db = open_db(workspace_dir)?;
+    let mut db = open_db(workspace_dir).await?;
     let mut workspace_db = create_workspace_db(workspace_dir).await?;
 
-    let db_r = db.r_transaction()?;
-
-    let main_branch = Branch::get_from_full_branch_name(&db_r, "main")?.expect("Main Branch not found");
+    let main_branch = Branch::get_from_full_branch_name(&mut db, "main").await?.expect("Main Branch not found");
     let working_parent = main_branch.branch_id
-        .get_latest_commit(&db_r)?
+        .get_latest_commit(&mut db).await?
         .and_then(|c| Some(Parent::Commit(c.commit_id)))
         .unwrap_or(Parent::Branch(main_branch.branch_id));
 
@@ -54,34 +73,45 @@ pub fn current_dir() -> Result<PathBuf, PVCSError> {
     Ok(PathBuf::from(String::from(std::env::current_dir()?.to_slash_lossy())))
 }
 
-pub fn create_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub async fn create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let db_path = db_path(workspace_dir);
     std::fs::create_dir_all(&db_path.parent().unwrap())?;
-    Ok(Builder::new().create(&MODELS, db_path)?)
+    let db = toasty::Db::builder()
+        .models(db_models())
+        .build(Turso::file(&db_path))
+        .await?;
+    db.push_schema().await?;
+    Ok(db)
 }
 
 pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let workspace_db_path = workspace_db_path(workspace_dir);
     std::fs::create_dir_all(&workspace_db_path.parent().unwrap())?;
-    let mut workspace_db = toasty::Db::builder()
-        .models(toasty::models!(crate::*))
+    let workspace_db = toasty::Db::builder()
+        .models(workspace_models())
         .build(Turso::file(&workspace_db_path))
         .await?;
     workspace_db.push_schema().await?;
     Ok(workspace_db)
 }
 
-pub fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&MODELS, db_path(workspace_dir))?)
+pub async fn open_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+    Ok(toasty::Db::builder()
+        .models(db_models())
+        .build(Turso::file(&db_path(workspace_dir)))
+        .await?)
 }
 
-pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    Ok(db.snapshot(&MODELS, snapshot_path)?)
+// Toasty has no native "export a consistent snapshot" API for the turso/sqlite
+// backend, so this copies the underlying database file directly.
+pub async fn snapshot_db(workspace_dir: &PathBuf, snapshot_path: &PathBuf) -> Result<(), PVCSError> {
+    tokio::fs::copy(db_path(workspace_dir), snapshot_path).await?;
+    Ok(())
 }
 
 pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError>{
     Ok(toasty::Db::builder()
-        .models(toasty::models!(crate::*))
+        .models(workspace_models())
         .build(Turso::file(&workspace_db_path(workspace_dir)))
         .await?)
 }
@@ -90,17 +120,17 @@ pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Wo
     Ok(Workspace::get_by_workspace_id(workspace_db, &WorkspaceId::default()).await?)
 }
 
-pub fn get_working_parent_branch_and_commit(db_r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {
+pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {
     match working_parent {
         Parent::Branch(branch_id) => {
-            let branch = db_r.get().primary::<Branch>(branch_id)?.expect(&format!("Branch {:?} not found", branch_id));
-            let full_branch_name = branch.branch_id.get_full_branch_name(&db_r)?;
+            let branch = Branch::get(db, branch_id).await?.expect(&format!("Branch {:?} not found", branch_id));
+            let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), None))
         },
         Parent::Commit(commit_id) => {
-            let commit = Commit::get(&db_r, commit_id)?.expect("Commit not found");
-            let branch = CommitId::get_branch(&db_r, commit_id)?.expect("Branch not found");
-            let full_branch_name = branch.branch_id.get_full_branch_name(&db_r)?;
+            let commit = Commit::get(db, commit_id).await?.expect("Commit not found");
+            let branch = CommitId::get_branch(db, commit_id).await?.expect("Branch not found");
+            let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), Some(commit)))
         },
     }

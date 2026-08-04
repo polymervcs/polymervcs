@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 
-use native_db::transaction::RTransaction;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::Parent}, path::Path}, pvcserror::PVCSError};
+use crate::{db::{branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::Parent}, path::FilePath}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
@@ -18,24 +17,24 @@ pub struct MergeConflict {
     pub to: FileId,
 }
 
-pub fn merge(r: &RTransaction, to_commit_id: &CommitId, from_branch_name: &String) -> Result<Vec<MergeConflict>, PVCSError> {    
-    let Some(to_commit) = r.get().primary::<Commit>(to_commit_id)? else {
+pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_branch_name: &String) -> Result<Vec<MergeConflict>, PVCSError> {
+    let Some(to_commit) = Commit::get(db, to_commit_id).await? else {
         return Err(PVCSError::MergeError(format!("Commit {} not found", to_commit_id.0.to_string())));
     };
 
-    let Some(to_branch) = BranchCommits::get_from_commit_id(r, &to_commit_id)? else {
+    let Some(to_branch) = BranchCommits::get_from_commit_id(db, &to_commit_id).await? else {
         return Err(PVCSError::MergeError(format!("Commit {} not found", to_commit_id.0.to_string())));
     };
 
-    let Some(to_branch_parent_commit) = Commit::get_parent_from_branch_id(r, &to_branch.branch_id)? else {
+    let Some(to_branch_parent_commit) = Commit::get_parent_from_branch_id(db, &to_branch.branch_id).await? else {
         return Err(PVCSError::MergeError(format!("Commit {} not found", to_commit_id.0.to_string())));
     };
 
-    let Some(from_branch) = Branch::get_from_full_branch_name(r, &from_branch_name)? else {
+    let Some(from_branch) = Branch::get_from_full_branch_name(db, &from_branch_name).await? else {
         return Err(PVCSError::MergeError(format!("Branch named {} not found", from_branch_name)));
     };
 
-    let Some(from_branch_latest_commit) = &from_branch.branch_id.get_latest_commit(r)? else {
+    let Some(from_branch_latest_commit) = from_branch.branch_id.get_latest_commit(db).await? else {
         return Err(PVCSError::MergeError(format!("Branch named {} not found", from_branch_name)));
     };
 
@@ -46,29 +45,29 @@ pub fn merge(r: &RTransaction, to_commit_id: &CommitId, from_branch_name: &Strin
     let ancestor = to_branch_parent_commit.root_file_id;
     let to = from_branch_latest_commit.root_file_id;
 
-    let conflicts = find_conflics(&r, &from, &ancestor, &to)?;      
+    let conflicts = find_conflics(db, &from, &ancestor, &to).await?;
     Ok(conflicts)
 }
 
-fn find_conflics(db_r: &RTransaction, from: &FileId, ancestor: &FileId, to: &FileId) -> Result<Vec<MergeConflict>, PVCSError> {
+async fn find_conflics(db: &mut dyn toasty::Executor, from: &FileId, ancestor: &FileId, to: &FileId) -> Result<Vec<MergeConflict>, PVCSError> {
     let mut conflicts  = vec![];
-    
-    let from_ancestries = populate_ancestries(&db_r, &from)?;   
-    let ancestor_ancestries = populate_ancestries(&db_r, &ancestor)?;
-    let to_ancestries = populate_ancestries(&db_r, &to)?;
+
+    let from_ancestries = populate_ancestries(db, &from).await?;
+    let ancestor_ancestries = populate_ancestries(db, &ancestor).await?;
+    let to_ancestries = populate_ancestries(db, &to).await?;
 
     for (from_path, from_ancestry) in from_ancestries {
-        let Some(from_file) = CommittedFile::get(&db_r, &from_ancestry.child_file_id)? else { continue; };
-        let FileEntry::File(from_blobs) = &from_file.entry else { continue; };
+        let Some(from_file) = CommittedFile::get(db, &from_ancestry.child_file_id).await? else { continue; };
+        let FileEntry::File(from_blobs) = &from_file.entry.0 else { continue; };
 
         let Some(to_ancestry) = to_ancestries.get(&from_path) else { continue; };
-        let Some(to_file) = CommittedFile::get(&db_r, &to_ancestry.child_file_id)? else { continue; };
-        let FileEntry::File(to_blobs) = &to_file.entry else { continue; };
+        let Some(to_file) = CommittedFile::get(db, &to_ancestry.child_file_id).await? else { continue; };
+        let FileEntry::File(to_blobs) = &to_file.entry.0 else { continue; };
 
         if let Some(ancestor_ancestry) = ancestor_ancestries.get(&from_path) {
-            let Some(ancestor_file) = CommittedFile::get(&db_r, &ancestor_ancestry.child_file_id)? else { continue; };
-            let FileEntry::File(ancestor_blobs) = &ancestor_file.entry else { continue; };
-            
+            let Some(ancestor_file) = CommittedFile::get(db, &ancestor_ancestry.child_file_id).await? else { continue; };
+            let FileEntry::File(ancestor_blobs) = &ancestor_file.entry.0 else { continue; };
+
             // If all three are different, mark as conflict
             if from_blobs != ancestor_blobs && ancestor_blobs != to_blobs && to_blobs != from_blobs {
                 conflicts.push(MergeConflict {
@@ -90,15 +89,15 @@ fn find_conflics(db_r: &RTransaction, from: &FileId, ancestor: &FileId, to: &Fil
     Ok(conflicts)
 }
 
-fn populate_ancestries<'a>(db_r: &RTransaction<'a>, file_id: &FileId) -> Result<HashMap<String, Ancestry>, PVCSError> {
+async fn populate_ancestries(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<HashMap<String, Ancestry>, PVCSError> {
     let mut lookup = HashMap::new();
     let mut ancestries = vec![];
-    Ancestry::get_decendents(db_r, &file_id, &mut ancestries, true)?;
+    Ancestry::get_decendents(db, &file_id, &mut ancestries, true).await?;
     for ancestry in ancestries {
-        let Some(path) = Path::get(db_r, &ancestry.child_file_id)? else {
+        let Some(path) = FilePath::get(db, &ancestry.child_file_id).await? else {
             return Err(PVCSError::MergeError(format!("Ancestry with {:?} not found", &ancestry.child_file_id)));
         };
-        lookup.insert(path.path, ancestry);
+        lookup.insert(path.file_path, ancestry);
     }
     Ok(lookup)
-} 
+}

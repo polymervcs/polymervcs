@@ -1,12 +1,11 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_absolute_path};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_absolute_path};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), PVCSError> {
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
     let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
-    let db = open_db(&workspace_dir)?;
-    let db_r = db.r_transaction()?;
+    let mut db = open_db(&workspace_dir).await?;
 
     if let Some(mut pending_file) = PendingFile::get(&mut workspace_db, from_path).await? {
         match pending_file.pending_file_type.clone() {
@@ -32,13 +31,13 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
         }
     } else {
         match working_parent {
-            Parent::Branch(branch_id) => todo!(),
+            Parent::Branch(_branch_id) => todo!(),
             Parent::Commit(commit_id) => {
-                if let Some(commit) = Commit::get(&db_r, &commit_id)? {
-                    let Some(prev_root_from_commit) = Ancestry::get(&db_r, &None, &commit.root_file_id)? else {
+                if let Some(commit) = Commit::get(&mut db, &commit_id).await? {
+                    let Some(prev_root_from_commit) = Ancestry::get(&mut db, &FileId::default(), &commit.root_file_id).await? else {
                         return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
                     };
-                    let ancestry = Ancestry::get_at_path(&db_r, &prev_root_from_commit, &from_path)?.unwrap();
+                    let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &from_path).await?.unwrap();
                     toasty::create!(PendingFile {
                         file_path: to_path.clone(),
                         pending_file_type: PendingFileType::Renamed { renamed_file_id: ancestry.child_file_id },

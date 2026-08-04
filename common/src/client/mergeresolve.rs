@@ -1,6 +1,6 @@
 use std::{io::BufRead, path::PathBuf};
 
-use crate::{get_workspace, open_db, open_workspace_db, pvcserror::PVCSError};
+use crate::{get_workspace, open_workspace_db, pvcserror::PVCSError};
 
 pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -9,13 +9,10 @@ pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError>
         return Err(PVCSError::MergeResolveError("No active merge".to_owned()));
     };
 
-    let Some(conflict) = active_merge.conflicts.last() else {
+    let Some(_conflict) = active_merge.conflicts.last() else {
         println!("No conflicts in active merge");
         return Ok(());
     };
-
-    let db = open_db(workspace_dir)?;
-    let r = db.r_transaction()?;
 
     println!("Merge Resolution");
     println!("1) Keep current");

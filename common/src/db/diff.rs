@@ -1,11 +1,9 @@
 use std::collections::{HashMap, HashSet};
 
-use native_db::transaction::RTransaction;
+use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::FilePath}, pvcserror::PVCSError};
 
-use crate::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::Path}, pvcserror::PVCSError};
-
-pub fn find_diffs<'a>(
-    db_r: &RTransaction<'a>,
+pub async fn find_diffs(
+    db: &mut dyn toasty::Executor,
     create: &mut Vec<(CommittedFile, String)>,
     delete: &mut Vec<(CommittedFile, String)>,
     change: &mut Vec<(CommittedFile, String)>,
@@ -14,19 +12,19 @@ pub fn find_diffs<'a>(
 ) -> Result<(), PVCSError> {
     if from_file_ancestry.child_file_id == to_file_ancestry.child_file_id { return Ok(()) };
 
-    let from_commited_file = CommittedFile::get(db_r, &from_file_ancestry.child_file_id)?.unwrap();
-    let to_committed_file  = CommittedFile::get(db_r, &to_file_ancestry.child_file_id)?.unwrap();
+    let from_commited_file = CommittedFile::get(db, &from_file_ancestry.child_file_id).await?.unwrap();
+    let to_committed_file  = CommittedFile::get(db, &to_file_ancestry.child_file_id).await?.unwrap();
 
-    match (&from_commited_file.entry, &to_committed_file.entry)  {
+    match (&from_commited_file.entry.0, &to_committed_file.entry.0)  {
         (FileEntry::Directory, FileEntry::Directory) => {
-            let from_ancestries = Ancestry::get_children(db_r, &from_file_ancestry.child_file_id)?;
+            let from_ancestries = Ancestry::get_children(db, &from_file_ancestry.child_file_id).await?;
             println!("from_ancestries: {:?}", from_ancestries);
-            
-            let to_ancestries   = Ancestry::get_children(db_r, &to_file_ancestry.child_file_id)?;
+
+            let to_ancestries   = Ancestry::get_children(db, &to_file_ancestry.child_file_id).await?;
             println!("to_ancestries: {:?}", to_ancestries);
 
-            let from_files_path_lookup = get_path_lookup(&db_r, &from_ancestries)?;
-            let to_files_path_lookup   = get_path_lookup(&db_r, &to_ancestries)?;
+            let from_files_path_lookup = get_path_lookup(db, &from_ancestries).await?;
+            let to_files_path_lookup   = get_path_lookup(db, &to_ancestries).await?;
 
             let from_file_paths = from_files_path_lookup.iter().map(|(k, _)| k).collect::<HashSet<&String>>();
             let to_file_paths   = to_files_path_lookup.iter().map(|(k, _)| k).collect::<HashSet<&String>>();
@@ -36,7 +34,7 @@ pub fn find_diffs<'a>(
             for created_path in to_file_paths.difference(&from_file_paths) {
                 create.push((to_committed_file.clone(), (**created_path).clone()));
             }
-            
+
             // if in "from" but not in "to", file was deleted
             println!("from diff to: {:?}", from_file_paths.difference(&to_file_paths));
             for deleted_path in from_file_paths.difference(&to_file_paths) {
@@ -48,25 +46,25 @@ pub fn find_diffs<'a>(
             for intersect in from_file_paths.intersection(&to_file_paths) {
                 let from_ancestry = from_files_path_lookup.get(*intersect).unwrap();
                 let to_ancrestry  = to_files_path_lookup.get(*intersect).unwrap();
-                find_diffs(db_r, create, delete, change , &from_ancestry, &to_ancrestry)?;
+                Box::pin(find_diffs(db, create, delete, change, &from_ancestry, &to_ancrestry)).await?;
             }
         },
         _ => {
-            let from_file_ancestry_path = Path::get(&db_r, &from_file_ancestry.child_file_id)?.unwrap();
-            change.push((from_commited_file, from_file_ancestry_path.path));
+            let from_file_ancestry_path = FilePath::get(db, &from_file_ancestry.child_file_id).await?.unwrap();
+            change.push((from_commited_file, from_file_ancestry_path.file_path));
         }
     }
 
     Ok(())
 }
 
-fn get_path_lookup<'a>(db_r: &RTransaction<'a>, ancestries: &'a Vec<Ancestry>) -> Result<HashMap<String, &'a Ancestry>, PVCSError> {
+async fn get_path_lookup<'a>(db: &mut dyn toasty::Executor, ancestries: &'a Vec<Ancestry>) -> Result<HashMap<String, &'a Ancestry>, PVCSError> {
     let mut lookup = HashMap::new();
     for ancestry in ancestries {
-        let Some(path) = Path::get(&db_r, &ancestry.child_file_id)? else {
+        let Some(path) = FilePath::get(db, &ancestry.child_file_id).await? else {
             return Err(PVCSError::DiffError(format!("Path {:?} not found", &ancestry.child_file_id)));
         };
-        lookup.insert(path.path, ancestry);
+        lookup.insert(path.file_path, ancestry);
     }
     Ok(lookup)
 }

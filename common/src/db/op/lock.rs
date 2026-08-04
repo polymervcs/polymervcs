@@ -1,7 +1,6 @@
-use native_db::Database;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{datetime::DateTime, lock::{Lock, LockId, LockKey, LockType}, repository::RepositoryId}, pvcserror::PVCSError};
+use crate::{db::{datetime::DateTime, lock::{Lock, LockId, LockType}, op::lastupdated::touch_last_updated, repository::RepositoryId}, pvcserror::PVCSError};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LockArgs {
@@ -9,22 +8,22 @@ pub struct LockArgs {
     pub file_path: String,
 }
 
-pub fn lock(db: &Database, file_path: &String) -> Result<(), PVCSError> {
-    if let Some(_) = db.r_transaction()?.get().secondary::<Lock>(LockKey::file_path, file_path.clone())? {
+pub async fn lock(db: &mut dyn toasty::Executor, file_path: &String) -> Result<(), PVCSError> {
+    if Lock::filter_by_file_path(file_path).first().exec(db).await?.is_some() {
         return Err(PVCSError::LockError(format!("Lock already exists for file {}", &file_path)));
     }
 
     let now = DateTime(jiff::Timestamp::now());
     let lock_id = LockId::new(&now);
 
-    let rw = db.rw_transaction()?;
-    rw.insert(Lock {
+    toasty::create!(Lock {
         lock_id: lock_id.clone(),
         file_path: file_path.clone(),
         lock_type: LockType::Active,
         creation_time: now,
-    })?;
-    rw.commit()?;
+    }).exec(db).await?;
+
+    touch_last_updated(db).await?;
 
     Ok(())
 }

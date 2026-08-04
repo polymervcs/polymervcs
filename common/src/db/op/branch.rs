@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId};
+use crate::db::{onetomany::branchparents::Parent, user::UserId};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct BranchArgs {

@@ -13,33 +13,27 @@ pub async fn find_branches<'a>(local_config: &LocalConfig, workspace_dir: &PathB
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
-    let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
-    Ok(db.r_transaction()?.scan().primary::<Branch>()?.all()?
-        .filter_map(|b| b.ok())
-        .collect()
-    )
+    let mut db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
+    Ok(Branch::all().exec(&mut db).await?)
 }
 
 pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<Vec<BranchDisplayData>, PVCSError> {
-    let db = open_db(&workspace_dir)?;
-    let r = db.r_transaction()?;
+    let mut db = open_db(&workspace_dir).await?;
 
-    let branches: Vec<Branch> = r.scan().primary::<Branch>()?.all()?
-        .filter_map(|b| b.ok())
-        .collect();
+    let branches: Vec<Branch> = Branch::all().exec(&mut db).await?;
 
     let mut branch_user_lookup = HashMap::new();
     let mut user_lookup  = HashMap::new();
 
     for branch in &branches {
-        let Some(user) = r.get().primary::<User>(branch.user_id)? else { continue; };
+        let Some(user) = User::filter_by_user_id(branch.user_id).first().exec(&mut db).await? else { continue; };
         branch_user_lookup.insert(&branch.user_id.0, user.user_id.0);
         if user_lookup.contains_key(&user.user_id.0) { continue; };
         user_lookup.insert(user.user_id.0, user);
     }
 
     Ok(branches.iter().map(|b| {
-        let user_name = branch_user_lookup.get(&b.user_id.0)
+        let _user_name = branch_user_lookup.get(&b.user_id.0)
             .and_then(|u| user_lookup.get(u))
             .and_then(|u| Some(u.email.clone()))
             .unwrap_or_default();

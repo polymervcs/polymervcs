@@ -1,14 +1,10 @@
-use bytes::{Buf, Bytes};
-use futures_util::Stream;
-use native_db::*;
-use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::blobsize::BlobSize;
 use crate::db::datetime::DateTime;
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
 pub struct RepositoryId(pub Uuid);
 
 impl RepositoryId {
@@ -17,33 +13,10 @@ impl RepositoryId {
     }
 }
 
-impl ToKey for RepositoryId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["RepositoryId".to_string()]
-    }
-}
-
-impl ToKey for &RepositoryId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["RepositoryId".to_string()]
-    }
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 1005, version = 1)]
-#[native_db]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct Repository {
-    #[primary_key]
+    #[key]
     pub repository_id: RepositoryId,
-    #[secondary_key]
     pub name: String,
     pub commit_count: u64,
     pub blob_size: BlobSize,

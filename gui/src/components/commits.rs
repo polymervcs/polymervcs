@@ -241,15 +241,16 @@ fn commit_context_menu(
                             u64::from_str(&commit_id_str).expect("Could not parse CommitId"),
                         );
                         let workspace_dir = print_ancestries_workspace_dir.clone();
-                        let db = open_db(&workspace_dir).unwrap();
-                        let db_r = db.r_transaction().unwrap();
-                        let commit = Commit::get(&db_r, &commit_id).unwrap().unwrap();
-                        let mut decendents = vec![];
-                        let _ = Ancestry::get_decendents(&db_r, &commit.root_file_id, &mut decendents, true);
-                        println!(" ");
-                        println!(" ");
-                        for ancestry in decendents {
-                            println!("{:?}", ancestry)
+                        async move {
+                            let mut db = open_db(&workspace_dir).await.unwrap();
+                            let commit = Commit::get(&mut db, &commit_id).await.unwrap().unwrap();
+                            let mut decendents = vec![];
+                            let _ = Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents, true).await;
+                            println!(" ");
+                            println!(" ");
+                            for ancestry in decendents {
+                                println!("{:?}", ancestry)
+                            }
                         }
                     },
                     "Print Ancestries"

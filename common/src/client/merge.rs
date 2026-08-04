@@ -10,8 +10,7 @@ pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, wo
     };
 
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
-    let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
-    let r = db.r_transaction()?;
+    let mut db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
 
     let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent.0 else {
         return Err(PVCSError::MergeError("Branch does not exist".to_owned()));
@@ -19,7 +18,7 @@ pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, wo
     let latest_workspace_commit_id = *latest_workspace_commit_id;
 
     // TODO: support merging from arbitrary commits
-    let conflicts = db::op::merge::merge(&r, &latest_workspace_commit_id, &from_branch_name)?;
+    let conflicts = db::op::merge::merge(&mut db, &latest_workspace_commit_id, &from_branch_name).await?;
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(Some(toasty::Json(ActiveMerge {

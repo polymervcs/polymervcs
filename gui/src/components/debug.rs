@@ -1,20 +1,36 @@
 use std::{path::PathBuf, rc::Rc};
 
-use common::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::Path}, localconfig::localconfig::LocalConfig, open_db};
+use common::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::FilePath}, localconfig::localconfig::LocalConfig, open_db, pvcserror::PVCSError};
 use dioxus::{logger::tracing, prelude::*};
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 use itertools::Itertools;
+
+type DebugData = Result<(Vec<Ancestry>, Vec<FilePath>, Vec<CommittedFile>), PVCSError>;
 
 #[component]
 pub fn debug(
     local_config: Rc<LocalConfig>,
     workspace_dir: PathBuf,
 ) -> Element {
-    let db = open_db(&workspace_dir)?;
-    let db_r = db.r_transaction()?;
-    let ancestries: Vec<Ancestry> = db_r.scan().primary::<Ancestry>()?.all()?.try_collect()?;
-    let paths: Vec<Path> = db_r.scan().primary::<Path>()?.all()?.try_collect()?;
-    let committed_files: Vec<CommittedFile> = db_r.scan().primary::<CommittedFile>()?.all()?.try_collect()?;
+    let debug_resource_workspace_dir = workspace_dir.clone();
+    let debug_resource: Resource<DebugData> = use_resource(move || {
+        let workspace_dir = debug_resource_workspace_dir.clone();
+        async move {
+            let mut db = open_db(&workspace_dir).await?;
+            let ancestries: Vec<Ancestry> = Ancestry::all().exec(&mut db).await?;
+            let paths: Vec<FilePath> = FilePath::all().exec(&mut db).await?;
+            let committed_files: Vec<CommittedFile> = CommittedFile::all().exec(&mut db).await?;
+            Ok((ancestries, paths, committed_files))
+        }
+    });
+
+    let (ancestries, paths, committed_files) = match debug_resource.suspend()?.read().as_ref() {
+        Ok(data) => data.clone(),
+        Err(err) => {
+            tracing::debug!("Error loading debug data: {:?}", err);
+            return rsx! {};
+        },
+    };
 
     rsx! {
         div { class: "w-full font-black bg-base-300", "Ancestries" },
@@ -23,7 +39,7 @@ pub fn debug(
                 tr {
                     th { "Child FileId" },
                     th { "Parent FileId" },
-                }  
+                }
             }
             tbody {
                 for ancestry in ancestries {
@@ -32,7 +48,7 @@ pub fn debug(
                         td { { format!("{:?}", ancestry.parent_file_id)} }
                     }
                 }
-            }           
+            }
         },
 
         div { class: "w-full font-black bg-base-300", "Paths" },
@@ -41,16 +57,16 @@ pub fn debug(
                 tr {
                     th { "FileId" },
                     th { "Path" },
-                }  
+                }
             }
             tbody {
                 for path in paths {
                     tr {
                         td { { format!("{:?}", path.file_id)} }
-                        td { { format!("{:?}", path.path)} }
+                        td { { format!("{:?}", path.file_path)} }
                     }
                 }
-            }           
+            }
         }
 
         div { class: "w-full font-black bg-base-300", "Committed Files" },
@@ -59,19 +75,19 @@ pub fn debug(
                 tr {
                     th { "FileId" },
                     th { "File Entry Type" },
-                }  
+                }
             }
             tbody {
                 for committed_file in committed_files {
                     tr {
                         td { { format!("{:?}", committed_file.file_id)} }
-                        td { {  match committed_file.entry {
+                        td { {  match committed_file.entry.0 {
                             FileEntry::File(_) => "File",
                             FileEntry::Directory => "Directory",
                         }} }
                     }
                 }
-            }           
+            }
         }
     }
 }

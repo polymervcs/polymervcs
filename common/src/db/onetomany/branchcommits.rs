@@ -1,11 +1,9 @@
-use native_db::{transaction::RTransaction, *};
-use native_model::{native_model, Model};
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::{db::{branch::BranchId, commit::CommitId, datetime::DateTime}, pvcserror::PVCSError};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
 pub struct BranchCommitsId(pub Uuid);
 
 impl BranchCommitsId {
@@ -15,30 +13,18 @@ impl BranchCommitsId {
     }
 }
 
-impl ToKey for BranchCommitsId {
-    fn to_key(&self) -> native_db::Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["BranchCommitsId".to_string()]
-    }
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 101, version = 1)]
-#[native_db]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct BranchCommits {
-    #[primary_key]
+    #[key]
     pub branch_commits_id: BranchCommitsId,
-    #[secondary_key]
+    #[index]
     pub branch_id: BranchId,
-    #[secondary_key(unique)]
+    #[unique]
     pub commit_id: CommitId,
 }
 
 impl BranchCommits {
-    pub fn get_from_commit_id(r: &RTransaction, commit_id: &CommitId) -> Result<Option<BranchCommits>, PVCSError> {
-        Ok(r.get().secondary::<BranchCommits>(BranchCommitsKey::commit_id, commit_id)?)
+    pub async fn get_from_commit_id(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<BranchCommits>, PVCSError> {
+        Ok(BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await?)
     }
 }

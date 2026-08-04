@@ -1,4 +1,3 @@
-use native_db::Database;
 use serde::{Deserialize, Serialize};
 
 use crate::{db::{lock::Lock, repository::RepositoryId}, pvcserror::PVCSError};
@@ -8,10 +7,10 @@ pub struct FindLocksArgs {
     pub repository_id: RepositoryId,
 }
 
-pub fn find_locks(db: &Database) -> Result<Vec<String>, PVCSError> {    
-    Ok(db.r_transaction()?.scan().primary::<Lock>()?.all()?
-        .filter_map(|lock|lock.ok())
+pub async fn find_locks(db: &mut dyn toasty::Executor) -> Result<Vec<String>, PVCSError> {
+    Ok(Lock::all().exec(db).await?
+        .into_iter()
         .map(|l| l.file_path)
         .collect()
-    )   
+    )
 }

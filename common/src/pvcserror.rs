@@ -54,8 +54,6 @@ pub enum PVCSError {
     IOError(#[from] std::io::Error),
 
     #[error(transparent)]
-    DBError(#[from] native_db::db_type::Error),
-    #[error(transparent)]
     ToastyError(#[from] toasty::Error),
     #[error(transparent)]
     NotifyError(#[from] notify::Error),

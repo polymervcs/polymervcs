@@ -1,19 +1,15 @@
-use axum::body::Bytes;
-use bytes::Buf;
-use futures_util::stream::Stream;
-use itertools::Itertools;
-use native_db::*;
-use native_model::{native_model, Model};
+use std::future::Future;
+use std::pin::Pin;
+
 use serde::{Deserialize, Serialize};
-use transaction::RTransaction;
 use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::{db::user::UserId, pvcserror::PVCSError};
 use crate::db::datetime::DateTime;
 
-use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::{BranchCommits, BranchCommitsKey}, branchparents::{BranchParents, BranchParentsKey, Parent}}};
+use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
 pub struct BranchId(pub Uuid);
 
 impl BranchId {
@@ -26,144 +22,133 @@ impl BranchId {
         BranchId(Uuid::new_v7(timestamp))
     }
 
-    pub fn get_parent_commit(&self, r: &RTransaction) -> Result<Option<Commit>, PVCSError> {
-        let Some(parent) = BranchParents::get(r, self)? else {
+    pub async fn get_parent_commit(&self, db: &mut dyn toasty::Executor) -> Result<Option<Commit>, PVCSError> {
+        let Some(branch_parent) = BranchParents::get(db, self).await? else {
             return Ok(None);
         };
-    
-        Ok(match parent.parent {
+
+        Ok(match branch_parent.parent.0 {
             Parent::Branch(_) => None,
-            Parent::Commit(commit_id) => Commit::get(r, &commit_id)?
+            Parent::Commit(commit_id) => Commit::get(db, &commit_id).await?
         })
     }
 
-    pub fn get_full_branch_name<'a>(&self, r:  &RTransaction) -> Result<String, PVCSError> {
-        let Some(branch) = r.get().primary::<Branch>(self)? else {
-            return Err(PVCSError::FindError("Branch doesn't exist".to_owned()));
-        };
-    
-        let Some(branch_parent) =  BranchParents::get(r, &self)? else {
-            return Ok(branch.name.to_owned())
-        };
-        
-        let parent_name = match branch_parent.parent {
-            Parent::Branch(branch_id) => branch_id.get_full_branch_name(r)?,
-            Parent::Commit(commit_id) => {
-                let Some(branch) = Branch::get_from_commit_id(r, &commit_id)? else {
-                    return Err(PVCSError::FindError("Commit doesn't exist".to_owned()));
-                };
-                branch.branch_id.get_full_branch_name(r)?
-            },
-        };
-    
-        
-        Ok(format!("{}/{}", parent_name, branch.name))
+    pub fn get_full_branch_name<'a>(&'a self, db: &'a mut dyn toasty::Executor) -> Pin<Box<dyn Future<Output = Result<String, PVCSError>> + Send + 'a>> {
+        Box::pin(async move {
+            let Some(branch) = Branch::filter_by_branch_id(self).first().exec(db).await? else {
+                return Err(PVCSError::FindError("Branch doesn't exist".to_owned()));
+            };
+
+            let Some(branch_parent) = BranchParents::get(db, self).await? else {
+                return Ok(branch.name.to_owned())
+            };
+
+            let parent_name = match branch_parent.parent.0 {
+                Parent::Branch(branch_id) => branch_id.get_full_branch_name(db).await?,
+                Parent::Commit(commit_id) => {
+                    let Some(branch) = Branch::get_from_commit_id(db, &commit_id).await? else {
+                        return Err(PVCSError::FindError("Commit doesn't exist".to_owned()));
+                    };
+                    branch.branch_id.get_full_branch_name(db).await?
+                },
+            };
+
+            Ok(format!("{}/{}", parent_name, branch.name))
+        })
     }
 
-    pub fn get_latest_commit(&self, r: &RTransaction) -> Result<Option<Commit>, PVCSError> {
-        Ok(r.scan().secondary::<BranchCommits>(BranchCommitsKey::branch_id)?
-            .start_with(self)?
-            .filter_map(|bc| bc.ok())
-            .filter_map(|bc| r.get().primary::<Commit>(bc.commit_id).ok())
-            .filter_map(|c| c)
-            .max_by_key(|c| c.creation_time.clone())
-        )
-    }
-}
+    pub async fn get_latest_commit(&self, db: &mut dyn toasty::Executor) -> Result<Option<Commit>, PVCSError> {
+        let branch_commits = BranchCommits::filter_by_branch_id(self).exec(db).await?;
 
-impl ToKey for BranchId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
+        let mut commits = vec![];
+        for branch_commit in branch_commits {
+            if let Some(commit) = Commit::get(db, &branch_commit.commit_id).await? {
+                commits.push(commit);
+            }
+        }
 
-    fn key_names() -> Vec<String> {
-        vec!["BranchId".to_string()]
+        Ok(commits.into_iter().max_by_key(|c| c.creation_time.clone()))
     }
 }
 
-impl ToKey for &BranchId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["BranchId".to_string()]
-    }
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 1000, version = 1)]
-#[native_db]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct Branch {
-    #[primary_key]
+    #[key]
     pub branch_id: BranchId,
-    #[secondary_key(unique)]
+    #[unique]
     pub name: String,
-    #[secondary_key]
+    #[index]
     pub creation_time: DateTime,
-    #[secondary_key]
+    #[index]
     pub user_id: UserId,
 }
 
 impl Branch {
-    pub fn get(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Branch>, PVCSError> { 
-        Ok(r.get().primary::<Branch>(branch_id)?)
+    pub async fn get(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<Branch>, PVCSError> {
+        Ok(Branch::filter_by_branch_id(branch_id).first().exec(db).await?)
     }
 
-    pub fn get_all(r: &RTransaction) -> Result<Vec<Branch>, PVCSError> {
-        Ok(r.scan().primary::<Branch>()?.all()?.filter_map(|b| b.ok()).collect())
+    pub async fn get_all(db: &mut dyn toasty::Executor) -> Result<Vec<Branch>, PVCSError> {
+        Ok(Branch::all().exec(db).await?)
     }
 
-    pub fn get_from_full_branch_name(r: &RTransaction, full_branch_name: &str) -> Result<Option<Branch>, PVCSError> {    
+    pub async fn get_from_full_branch_name(db: &mut dyn toasty::Executor, full_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
         let (_, branch_name) = full_branch_name.rsplit_once("/").unwrap_or(("", full_branch_name));
-        for branch in r.scan().secondary::<Branch>(BranchKey::name)?.start_with(branch_name)?.filter_map(|b| b.ok()) {
-            if full_branch_name == branch.branch_id.get_full_branch_name(r)? {
-                return Ok(Some(branch));
-            }
-        }
-    
-        Ok(None)
-    }
-
-    pub fn get_from_commit_id(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> {   
-        let Some(branch_commit) = BranchCommits::get_from_commit_id(r, commit_id)? else {
-            return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
-        };
-    
-        Ok(r.get().primary::<Branch>(branch_commit.branch_id)?)
-    }
-
-    pub fn get_parent(r: &RTransaction, branch: &Branch) -> Result<Option<Branch>, PVCSError> {
-        let Some(branch_parent) = BranchParents::get(&r, &branch.branch_id)? else {
+        let Some(branch) = Branch::filter_by_name(branch_name).first().exec(db).await? else {
             return Ok(None);
         };
-        
-        Ok(match branch_parent.parent {
-            Parent::Branch(branch_id) => r.get().primary::<Branch>(&branch_id)?,
-            Parent::Commit(commit_id) => Branch::get_from_commit_id(r, &commit_id)?,
+
+        if full_branch_name == branch.branch_id.get_full_branch_name(db).await? {
+            Ok(Some(branch))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub async fn get_from_commit_id(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> {
+        let Some(branch_commit) = BranchCommits::get_from_commit_id(db, commit_id).await? else {
+            return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
+        };
+
+        Branch::get(db, &branch_commit.branch_id).await
+    }
+
+    pub async fn get_parent(db: &mut dyn toasty::Executor, branch: &Branch) -> Result<Option<Branch>, PVCSError> {
+        let Some(branch_parent) = BranchParents::get(db, &branch.branch_id).await? else {
+            return Ok(None);
+        };
+
+        Ok(match branch_parent.parent.0 {
+            Parent::Branch(branch_id) => Branch::get(db, &branch_id).await?,
+            Parent::Commit(commit_id) => Branch::get_from_commit_id(db, &commit_id).await?,
         })
     }
 
-    pub fn get_child(r: &RTransaction, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
-        Ok(r.scan().secondary::<BranchParents>(BranchParentsKey::branch_id)?
-            .start_with(&parent_branch.branch_id)?
-            .filter_map(|bb| r.get().primary::<Branch>(bb.unwrap().branch_id).unwrap())
-            .find(|child_branch| child_branch.name == child_branch_name)
-        )
+    pub async fn get_child(db: &mut dyn toasty::Executor, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, PVCSError> {
+        for branch_parent in BranchParents::all().exec(db).await? {
+            if branch_parent.parent.0 != Parent::Branch(parent_branch.branch_id) { continue; }
+
+            let Some(child_branch) = Branch::get(db, &branch_parent.branch_id).await? else { continue; };
+            if child_branch.name == child_branch_name {
+                return Ok(Some(child_branch));
+            }
+        }
+
+        Ok(None)
     }
 
-    pub fn get_latest_working_parent(r: &RTransaction, branch_id: &BranchId) -> Result<Parent, PVCSError> {
-        let branch_commits: Vec<BranchCommits> = r.scan().secondary::<BranchCommits>(BranchCommitsKey::branch_id)?
-            .start_with(branch_id)?
-            .try_collect()?;
+    pub async fn get_latest_working_parent(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Parent, PVCSError> {
+        let branch_commits = BranchCommits::filter_by_branch_id(branch_id).exec(db).await?;
 
-        let mut commits: Vec<Commit> = branch_commits.into_iter()
-            .filter_map(|bc| r.get().primary::<Commit>(bc.commit_id).ok())
-            .filter_map(|o| o)
-            .collect();
+        let mut commits: Vec<Commit> = vec![];
+        for branch_commit in branch_commits {
+            if let Some(commit) = Commit::get(db, &branch_commit.commit_id).await? {
+                commits.push(commit);
+            }
+        }
 
         // Get latest commit on branch
-        commits.sort_by(|a,b| a.creation_time.0.cmp(&b.creation_time.0));
+        commits.sort_by(|a, b| a.creation_time.0.cmp(&b.creation_time.0));
 
         let parent = if let Some(commit) = commits.get(0) {
             Parent::Commit(commit.commit_id)

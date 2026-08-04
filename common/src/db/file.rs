@@ -1,5 +1,3 @@
-
-use native_db::*;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -14,26 +12,6 @@ impl FileId {
     pub fn new(time: &DateTime) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.0.as_second() as u64, time.0.subsec_nanosecond() as u32);
         FileId(Uuid::new_v7(timestamp))
-    }
-}
-
-impl ToKey for FileId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["FileId".to_string()]
-    }
-}
-
-impl ToKey for &FileId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["FileId".to_string()]
     }
 }
 
