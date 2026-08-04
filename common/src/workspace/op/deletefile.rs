@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, committedfile::CommittedFile, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_relative_path};
+use crate::{db::{commit::Commit, committedfile::CommittedFile, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
 pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -27,6 +27,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
                     pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },
                     is_dir: committed_file.entry.0.is_dir(),
                     selected: true,
+                    workspace_id: WorkspaceId::default(),
                 }).exec(&mut workspace_db).await?;
             }
         },

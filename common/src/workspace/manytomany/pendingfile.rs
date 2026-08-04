@@ -1,4 +1,6 @@
-use crate::{db::file::FileId, pvcserror::PVCSError};
+use ignorable::PartialEq;
+
+use crate::{db::file::FileId, get_workspace, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
 
 #[derive(Debug, Clone, PartialEq, toasty::Model)]
 pub struct PendingFile {
@@ -7,6 +9,11 @@ pub struct PendingFile {
     pub pending_file_type: PendingFileType,
     pub is_dir: bool,
     pub selected: bool,
+    #[index]
+    pub workspace_id: WorkspaceId,
+    #[belongs_to(references = workspace_id)]
+    #[ignored(PartialEq)]
+    pub workspace: toasty::Deferred<Workspace>,
 }
 
 #[derive(Debug, Clone, PartialEq, toasty::Embed)]
@@ -24,7 +31,8 @@ impl PendingFile {
     }
 
     pub async fn get_descendants(db: &mut dyn toasty::Executor, file_path: &str) -> Result<Vec<PendingFile>, PVCSError> {
-        Ok(PendingFile::all()
+        Ok(get_workspace(db).await?
+            .pending_files()
             .exec(db).await?
             .into_iter()
             .filter(|pending_file| pending_file.file_path != file_path && pending_file.file_path.starts_with(file_path)) //Remove the path itself
@@ -32,10 +40,10 @@ impl PendingFile {
     }
 
     pub async fn get_all(db: &mut dyn toasty::Executor) -> Result<Vec<PendingFile>, PVCSError> {
-        Ok(PendingFile::all().exec(db).await?)
+        Ok(get_workspace(db).await?.pending_files().exec(db).await?)
     }
 
     pub async fn has_any(db: &mut dyn toasty::Executor) -> Result<bool, PVCSError> {
-        Ok(PendingFile::all().first().exec(db).await?.is_some())
+        Ok(get_workspace(db).await?.pending_files().first().exec(db).await?.is_some())
     }
 }

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_relative_path};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
 pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -40,6 +40,7 @@ async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut d
                 pending_file_type: PendingFileType::Changed { changed_file_id: ancestry.child_file_id },
                 is_dir: file_path.is_dir(),
                 selected: true,
+                workspace_id: WorkspaceId::default(),
             }).exec(workspace_db).await?;
         }
     }

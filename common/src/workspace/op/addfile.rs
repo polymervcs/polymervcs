@@ -1,6 +1,6 @@
 use std::{future::Future, path::PathBuf, pin::Pin};
 
-use crate::{open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_relative_path};
+use crate::{open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
 pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -22,6 +22,7 @@ fn add_file_inner<'a>(
             .pending_file_type(PendingFileType::Add)
             .is_dir(file_path.is_dir())
             .selected(true)
+            .workspace_id(WorkspaceId::default())
             .exec(workspace_db)
             .await?;
 

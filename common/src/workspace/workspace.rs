@@ -1,11 +1,12 @@
+use ignorable::PartialEq;
 use url::Url;
 use uuid::Uuid;
 
 use crate::db::{onetomany::branchparents::Parent, user::UserId};
 
-use super::activemerge::ActiveMerge;
+use super::{activemerge::ActiveMerge, manytomany::pendingfile::PendingFile};
 
-#[derive(Debug, Clone, PartialEq, toasty::Embed)]
+#[derive(Debug, PartialEq, Clone, toasty::Embed)]
 pub struct WorkspaceId(pub Uuid);
 
 impl WorkspaceId {
@@ -14,7 +15,7 @@ impl WorkspaceId {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, toasty::Model)]
+#[derive(Debug, PartialEq, Clone, toasty::Model)]
 pub struct Workspace {
     #[key]
     pub workspace_id: WorkspaceId,
@@ -26,4 +27,7 @@ pub struct Workspace {
     pub working_parent: toasty::Json<Parent>,
     #[column(type = text)]
     pub active_merge: Option<toasty::Json<ActiveMerge>>,
+    #[has_many]
+    #[ignored(PartialEq)]
+    pub pending_files: toasty::Deferred<Vec<PendingFile>>,
 }
