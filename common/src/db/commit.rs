@@ -1,14 +1,10 @@
-use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TypedMultipartError};
-use bytes::{Buf, Bytes};
-use native_db::{transaction::RTransaction, *};
-use native_model::{native_model, Model};
+use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
-use futures_util::stream::Stream;
 
-use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository, user::UserId};
+use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::{User, UserId}};
 use crate::{db::datetime::DateTime, pvcserror::PVCSError};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash, toasty::Embed)]
 pub struct CommitId(pub u64);
 
 impl CommitId {
@@ -16,73 +12,49 @@ impl CommitId {
         CommitId(repo_commit_count)
     }
 
-    pub fn get_branch(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> { 
-        let Some(branch_commit) = BranchCommits::get_from_commit_id(r, commit_id)? else {
+    pub async fn get_branch(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> {
+        let Some(branch_commit) = BranchCommits::get_from_commit_id(db, commit_id).await? else {
             return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
         };
-    
-        Ok(r.get().primary::<Branch>(branch_commit.branch_id)?)
+
+        Ok(Some(branch_commit.branch().exec(db).await?))
     }
 }
 
-impl ToKey for CommitId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.to_be_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["CommitId".to_string()]
-    }
-}
-
-impl ToKey for &CommitId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.to_be_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["CommitId".to_string()]
-    }
-}
-
-#[async_trait]
-impl TryFromChunks for CommitId {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        Ok(CommitId(Bytes::try_from_chunks(chunks, metadata).await?.get_u64()))
-    }
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
-#[native_model(id = 1001, version = 1)]
-#[native_db]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct Commit {
-    #[primary_key]
+    #[key]
     pub commit_id: CommitId,
-    #[secondary_key]
+    #[index]
     pub root_file_id: FileId,
     pub message: String,
-    #[secondary_key]
+    #[index]
     pub creation_time: DateTime,
-    #[secondary_key]
+    #[index]
     pub user_id: UserId,
+    #[has_one]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
+    #[belongs_to(references = user_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub user: toasty::Deferred<Option<User>>,
 }
 
 impl Commit {
-    pub fn get(r: &RTransaction, commit_id: &CommitId) -> Result<Option<Commit>, PVCSError> { 
-        Ok(r.get().primary::<Commit>(commit_id)?)
+    pub async fn get(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Commit>, PVCSError> {
+        Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?)
     }
 
-    pub fn get_parent_from_branch_id(r: &RTransaction, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {
-        let Some(parent) = BranchParents::get(r, &branch_id)? else {
+    pub async fn get_parent_from_branch_id(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {
+        let Some(parent) = BranchParents::get(db, branch_id).await? else {
             return Ok(None);
         };
-    
-        Ok(match parent.parent {
+
+        Ok(match parent.parent.0 {
             Parent::Branch(_) => None,
-            Parent::Commit(commit_id) => Commit::get(r, &commit_id)?
+            Parent::Commit(commit_id) => Commit::get(db, &commit_id).await?
         })
     }
 }

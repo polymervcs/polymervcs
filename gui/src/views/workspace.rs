@@ -1,6 +1,6 @@
 use std::{path::PathBuf, rc::Rc};
 
-use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace_from_rw, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
 use dioxus::{logger::tracing, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -8,7 +8,7 @@ use path_slash::PathBufExt;
 use tokio::sync::mpsc::channel;
 use url::Url;
 
-use crate::components::{branches, branchexplorer, commits, createbranch, modal, pendingchanges};
+use crate::components::{branches, branchexplorer, commits, createbranch, debug, modal, pendingchanges};
 
 pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), PVCSError>>;
 
@@ -29,14 +29,13 @@ pub fn workspace(
     let workspace_resource_dir = dir.clone();
     let mut workspace_resource: WorkspaceResource = use_resource(move || {
         let workspace_dir = workspace_resource_dir.clone();
-        async move {            
-            let db = open_db(&workspace_dir)?;
-            let db_r = db.r_transaction()?;
+        async move {
+            let mut db = open_db(&workspace_dir).await?;
 
-            let workspace_db = open_workspace_db(&workspace_dir)?;
-            let workspace = get_workspace_from_rw(&workspace_db.rw_transaction()?)?;
+            let mut workspace_db = open_workspace_db(&workspace_dir).await?;
+            let workspace = get_workspace(&mut workspace_db).await?;
 
-            let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&db_r, &workspace.working_parent)?; 
+            let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
             Ok((workspace, (parent_branch, parent_branch_full_name), parent_commit))
         }
     });
@@ -67,6 +66,7 @@ pub fn workspace(
     let mut component_state = use_signal(|| ComponentState::None);
 
     let undo_in_progress = use_signal(|| false);
+    let switch_in_progress = use_signal(|| false);
 
     let workspace_dir = dir.clone();
 
@@ -121,6 +121,7 @@ pub fn workspace(
         let in_progress_rename = use_signal(|| None);
         while let Some(ev) = rx.recv().await {
             if *undo_in_progress.peek() { continue; };
+            if *switch_in_progress.peek() { continue; };
 
             for file_path in &ev.paths {
                 handle_file(&dir, file_path, &ev.kind, in_progress_rename).await;
@@ -128,7 +129,7 @@ pub fn workspace(
             if ev.paths.len() > 0 {
                 workspace_resource.restart();
             }
-        }        
+        } 
     });
 
     let onclick_home_url = url.clone();
@@ -239,6 +240,20 @@ pub fn workspace(
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         workspace: workspace.clone(),
+                        switch_in_progress,
+                    }
+                }
+
+                input {
+                    r#type: "radio",
+                    name: "workspace",
+                    class: "tab",
+                    aria_label: "Debug",
+                }
+                div { class: "tab-content",
+                    debug::debug {  
+                        local_config: local_config.clone(),
+                        workspace_dir: workspace_dir.clone(),
                     }
                 }
             }
@@ -271,7 +286,7 @@ async fn handle_file(
     kind: &EventKind,
     mut in_progress_rename: Signal<Option<String>>,
 ) {
-    tracing::debug!("path: {:?} | kind: {:?}", file_path, kind);
+    //tracing::debug!("path: {:?} | kind: {:?}", file_path, kind);
     let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
     match kind {
         EventKind::Any => { },
@@ -280,7 +295,7 @@ async fn handle_file(
             let _ = add_file(workspace_dir, &file_path, relative_path).await;
         },
         EventKind::Modify(modify_kind) => {
-            tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
+            //tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
             match modify_kind {
                 ModifyKind::Any => {
                     let _ = change_file(&workspace_dir, &file_path).await;

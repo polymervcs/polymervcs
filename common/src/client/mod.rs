@@ -9,7 +9,6 @@ pub mod merge;
 pub mod mergeresolve;
 pub mod signin;
 pub mod signout;
-pub mod switchtobranch;
 pub mod switchtocommit;
 
 use std::collections::HashMap;

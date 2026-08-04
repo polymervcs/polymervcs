@@ -25,7 +25,7 @@ pub fn pending_item_group(
         e.prevent_default();
         let on_select_all_workspace_dir = on_select_all_workspace_dir.clone();
         let on_select_all_workspace_pending_files = on_select_all_workspace_pending_files.clone();
-        let pending_files = on_select_all_workspace_pending_files.iter().map(|p| p.path.clone()).collect();
+        let pending_files = on_select_all_workspace_pending_files.iter().map(|p| p.file_path.clone()).collect();
         spawn(async move {
             let _ = update_pending_file_selections(&on_select_all_workspace_dir, !all_selected, pending_files).await;
             workspace_resource.restart();
@@ -36,13 +36,12 @@ pub fn pending_item_group(
         Collapsible {
             CollapsibleTrigger {
                 div { class: "flex flex-row px-1 gap-2 justify-center items-center",
-                icons::arrowsupdown::arrows_up_down { },
-                input { r#type: "checkbox", oninput: on_select_all, onclick: move |e| { e.stop_propagation(); }, class: "checkbox checkbox-xs", checked: all_selected },
-                div { class: format!("badge badge-xs font-medium {badge_class}"), { badge_letter } },                  
-                { group_name },
-            }
-        },
-        
+                    icons::arrowsupdown::arrows_up_down { },
+                    input { r#type: "checkbox", oninput: on_select_all, onclick: move |e| { e.stop_propagation(); }, class: "checkbox checkbox-xs", checked: all_selected },
+                    div { class: format!("badge badge-xs font-medium {badge_class}"), { badge_letter } },                  
+                    { group_name },
+                }
+            },
             CollapsibleContent {
                 if pending_files.len() > 0usize {
                     ul { class: "list",

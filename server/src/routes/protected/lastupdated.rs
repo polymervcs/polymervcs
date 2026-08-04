@@ -15,7 +15,8 @@ async fn get_last_updated(
     State(state): State<AppState>
 ) -> Result<impl IntoResponse, PVCSError> {
     //let _ = user(bearer.token()).await?;
-    let last_updated = op::lastupdated::last_updated(&state.db).unwrap();
+    let mut db = state.db.clone();
+    let last_updated = op::lastupdated::last_updated(&mut db).await?;
 
     Ok(Json(last_updated))
 }

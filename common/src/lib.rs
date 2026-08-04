@@ -8,14 +8,14 @@ pub mod workspace;
 
 use std::path::PathBuf;
 
-use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
-use native_db::{Builder, Database, transaction::{RTransaction, RwTransaction}};
+use db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
 use path_slash::PathBufExt;
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
+use toasty_driver_turso::Turso;
 use url::Url;
-use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
+use workspace::workspace::{Workspace, WorkspaceId};
 
-use crate::{db::commit::{Commit, CommitId}, pvcserror::PVCSError};
+use crate::{db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, path::FilePath, repository::Repository, user::User}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
@@ -26,31 +26,45 @@ pub const AUTH_DB_PATH: &str = "auth.db";
 pub(crate) const BLOBS_DIR: &str = "blobs";
 pub(crate) const DB_DIR: &str = "db";
 
-pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
-    let db = open_db(workspace_dir)?;    
-    let workspace_db = match create_workspace_db(workspace_dir) {
-        Ok(workspace_db) => workspace_db,
-        Err(err) => return Err(err),
-    };
+fn db_models() -> toasty::ModelSet {
+    toasty::models!(
+        Branch,
+        Commit,
+        CommittedFile,
+        Lock,
+        Ancestry,
+        BranchCommits,
+        BranchParents,
+        FilePath,
+        Repository,
+        User,
+    )
+}
 
-    let db_r = db.r_transaction()?;
+fn workspace_models() -> toasty::ModelSet {
+    toasty::models!(
+        Workspace,
+        PendingFile,
+    )
+}
 
-    let main_branch = Branch::get_from_full_branch_name(&db_r, "main")?.expect("Main Branch not found");
+pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<toasty::Db, PVCSError> {
+    let mut db = open_db(workspace_dir).await?;
+    let mut workspace_db = create_workspace_db(workspace_dir).await?;
+
+    let main_branch = Branch::get_from_full_branch_name(&mut db, "main").await?.expect("Main Branch not found");
     let working_parent = main_branch.branch_id
-        .get_latest_commit(&db_r)?
+        .get_latest_commit(&mut db).await?
         .and_then(|c| Some(Parent::Commit(c.commit_id)))
         .unwrap_or(Parent::Branch(main_branch.branch_id));
-    
-    let rw = workspace_db.rw_transaction()?;
-    rw.insert(Workspace {
+
+    toasty::create!(Workspace {
         workspace_id: WorkspaceId::default(),
         user_id: user_id.clone(),
-        name: "Workspace".to_owned(),
+        name: "Workspace",
         repository_url: repository_url.clone(),
         working_parent,
-        active_merge: None,
-    })?;
-    rw.commit()?;
+    }).exec(&mut workspace_db).await?;
 
     Ok(workspace_db)
 }
@@ -59,45 +73,64 @@ pub fn current_dir() -> Result<PathBuf, PVCSError> {
     Ok(PathBuf::from(String::from(std::env::current_dir()?.to_slash_lossy())))
 }
 
-pub fn create_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub async fn create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let db_path = db_path(workspace_dir);
     std::fs::create_dir_all(&db_path.parent().unwrap())?;
-    Ok(Builder::new().create(&MODELS, db_path)?)
+    let db = toasty::Db::builder()
+        .models(db_models())
+        .build(Turso::file(&db_path))
+        .await?;
+    db.push_schema().await?;
+    Ok(db)
 }
 
-pub fn create_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let workspace_db_path = workspace_db_path(workspace_dir);
     std::fs::create_dir_all(&workspace_db_path.parent().unwrap())?;
-    Ok(Builder::new().create(&WORKSPACE_MODELS, workspace_db_path)?)
+    let workspace_db = toasty::Db::builder()
+        .models(workspace_models())
+        .build(Turso::file(&workspace_db_path))
+        .await?;
+    workspace_db.push_schema().await?;
+    Ok(workspace_db)
 }
 
-pub fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&MODELS, db_path(workspace_dir))?)
+pub async fn open_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+    Ok(toasty::Db::builder()
+        .models(db_models())
+        .build(Turso::file(&db_path(workspace_dir)))
+        .await?)
 }
 
-pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Database<'a>, PVCSError> {
-    Ok(db.snapshot(&MODELS, snapshot_path)?)
+// Toasty has no native "export a consistent snapshot" API for the turso/sqlite
+// backend, so this copies the underlying database file directly.
+pub async fn snapshot_db(workspace_dir: &PathBuf, snapshot_path: &PathBuf) -> Result<(), PVCSError> {
+    tokio::fs::copy(db_path(workspace_dir), snapshot_path).await?;
+    Ok(())
 }
 
-pub fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))?)
+pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError>{
+    Ok(toasty::Db::builder()
+        .models(workspace_models())
+        .build(Turso::file(&workspace_db_path(workspace_dir)))
+        .await?)
 }
 
-pub fn get_workspace_from_rw(workspace_db_rw: &RwTransaction) -> Result<Workspace, PVCSError> {
-    Ok(workspace_db_rw.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
+pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Workspace, PVCSError> {
+    Ok(Workspace::get_by_workspace_id(workspace_db, &WorkspaceId::default()).await?)
 }
 
-pub fn get_working_parent_branch_and_commit(db_r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {   
+pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {
     match working_parent {
         Parent::Branch(branch_id) => {
-            let branch = db_r.get().primary::<Branch>(branch_id)?.expect(&format!("Branch {:?} not found", branch_id));
-            let full_branch_name = branch.branch_id.get_full_branch_name(&db_r)?;
+            let branch = Branch::get(db, branch_id).await?.expect(&format!("Branch {:?} not found", branch_id));
+            let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), None))
         },
         Parent::Commit(commit_id) => {
-            let commit = Commit::get(&db_r, commit_id)?.expect("Commit not found");
-            let branch = CommitId::get_branch(&db_r, commit_id)?.expect("Branch not found");
-            let full_branch_name = branch.branch_id.get_full_branch_name(&db_r)?;
+            let commit = Commit::get(db, commit_id).await?.expect("Commit not found");
+            let branch = CommitId::get_branch(db, commit_id).await?.expect("Branch not found");
+            let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), Some(commit)))
         },
     }
@@ -131,15 +164,15 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> 
     file_path.as_path().strip_prefix(&workspace_dir).unwrap().to_path_buf()
 }
 
-pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, committed_file: CommittedFile) -> Result<(), PVCSError> {
-    Ok(match committed_file.entry {
+pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), PVCSError> {
+    Ok(match file_entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
         FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?
     })
 }
 
 pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), PVCSError> {
-    // This all could probably be optimized    
+    // This all could probably be optimized
     tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
     let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
     for blob_id in blob_ids {
@@ -148,4 +181,12 @@ pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_
     }
     new_file.flush().await?;
     Ok(())
+}
+
+pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<(), PVCSError> {
+    Ok(if absolute_workspace_file_path.is_dir() {
+        tokio::fs::remove_dir_all(absolute_workspace_file_path).await?
+    } else {
+        tokio::fs::remove_file(absolute_workspace_file_path).await?
+    })
 }

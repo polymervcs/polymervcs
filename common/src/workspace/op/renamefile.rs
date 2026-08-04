@@ -1,78 +1,54 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, diff::DiffType, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace_from_rw, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile, workspace_absolute_path};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_absolute_path};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(&workspace_dir)?;
-    let workspace_db_rw = workspace_db.rw_transaction()?;
-    let working_parent = get_workspace_from_rw(&workspace_db_rw)?.working_parent;
-    let db = open_db(&workspace_dir)?;
-    let db_r = db.r_transaction()?;
+    let mut workspace_db = open_workspace_db(&workspace_dir).await?;
+    let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
+    let mut db = open_db(&workspace_dir).await?;
 
-    if let Some(pending_file) = PendingFile::get_rw(&workspace_db_rw, from_path.clone())? {
-        match &pending_file.diff_type {
-            DiffType::Add => {
-                let mut new_pending_file = pending_file.clone();
-                new_pending_file.path = to_path;
-                workspace_db_rw.update(pending_file, new_pending_file)?;
+    if let Some(mut pending_file) = PendingFile::get(&mut workspace_db, from_path).await? {
+        match pending_file.pending_file_type.clone() {
+            PendingFileType::Add => {
+                pending_file.update().file_path(to_path).exec(&mut workspace_db).await?;
             },
-            DiffType::Changed(file_id) => {
-                let mut new_pending_file = pending_file.clone();
-                new_pending_file.path = to_path;
-                new_pending_file.diff_type = DiffType::RenamedAndChanged(*file_id);
-                workspace_db_rw.update(pending_file, new_pending_file)?;
+            PendingFileType::Changed { changed_file_id } => {
+                pending_file.update()
+                    .file_path(to_path)
+                    .pending_file_type(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: changed_file_id })
+                    .exec(&mut workspace_db).await?;
             },
-            DiffType::Renamed(file_id) => {
-                let mut new_pending_file = pending_file.clone();
-                new_pending_file.path = to_path;
-                new_pending_file.diff_type = DiffType::RenamedAndChanged(*file_id);
-                workspace_db_rw.update(pending_file, new_pending_file)?;
+            PendingFileType::Renamed { renamed_file_id } => {
+                pending_file.update()
+                    .file_path(to_path)
+                    .pending_file_type(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id })
+                    .exec(&mut workspace_db).await?;
             },
-            DiffType::RenamedAndChanged(file_id) => {
-                let mut new_pending_file = pending_file.clone();
-                new_pending_file.path = to_path;
-                workspace_db_rw.update(pending_file, new_pending_file)?;
+            PendingFileType::RenamedAndChanged { .. } => {
+                pending_file.update().file_path(to_path).exec(&mut workspace_db).await?;
             },
-            DiffType::Delete(_) => {},
+            PendingFileType::Delete { .. } => {},
         }
     } else {
         match working_parent {
-            Parent::Branch(branch_id) => todo!(),
+            Parent::Branch(_branch_id) => todo!(),
             Parent::Commit(commit_id) => {
-                if let Some(commit) = Commit::get(&db_r, &commit_id)? {
-                    let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &from_path)?.unwrap();
-                    if PendingFile::get_rw(&workspace_db_rw, from_path.clone())?.is_none() {
-                        workspace_db_rw.insert(PendingFile {
-                            path: to_path.clone(),
-                            diff_type: DiffType::Renamed(ancestry.file_id),
-                            is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
-                            selected: true,
-                        })?;
-                    }
+                if let Some(commit) = Commit::get(&mut db, &commit_id).await? {
+                    let Some(prev_root_from_commit) = Ancestry::get(&mut db, &FileId::default(), &commit.root_file_id).await? else {
+                        return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
+                    };
+                    let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &from_path).await?.unwrap();
+                    toasty::create!(PendingFile {
+                        file_path: to_path.clone(),
+                        pending_file_type: PendingFileType::Renamed { renamed_file_id: ancestry.child_file_id },
+                        is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
+                        selected: true,
+                        workspace_id: WorkspaceId::default(),
+                    }).exec(&mut workspace_db).await?;
                 }
             },
         }
     }
 
-    // if let Some(working_parent) = working_parent {
-    //     match working_parent {
-    //         Parent::Branch(branch_id) => todo!(),
-    //         Parent::Commit(commit_id) => {
-    //             if let Some(commit) = Commit::get(&db_r, &commit_id)? {
-    //                 let ancestry = Ancestry::get_at_path(&db_r, &commit.root_file_id, &path)?.unwrap();
-    //                 if PendingFile::get_rw(&workspace_rw, path.clone())?.is_none() {
-    //                     workspace_rw.insert(PendingFile {
-    //                         path,
-    //                         pending_file_type: PendindFileType::Changed(ancestry.file_id),
-    //                         is_dir: file_path.is_dir(),
-    //                         selected: true,
-    //                     })?;
-    //                 }
-    //             }
-    //         },
-    //     }
-    // }
-
-    workspace_db_rw.commit()?;
     Ok(())
 }

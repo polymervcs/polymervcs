@@ -6,7 +6,6 @@ pub mod datecolumntitle;
 
 use std::{collections::{HashMap, HashSet}, ops::Index, path::PathBuf, rc::Rc};
 
-use chrono::{FixedOffset, NaiveTime, TimeDelta, TimeZone, Utc};
 use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, datetime::DateTime, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
@@ -106,8 +105,8 @@ pub fn branch_explorer(
                 grid_template_columns: format!("repeat({width}, auto)"),
                 grid_template_rows: format!("auto repeat({height}, auto)"),               
                 for date in &all_unique_sorted_dates {
-                    datecolumntitle::datecolumntitle {  
-                        date: date.format("%Y-%m-%d"),
+                    datecolumntitle::datecolumntitle {
+                        date: date.to_zoned(jiff::tz::TimeZone::UTC).date().to_string(),
                         col_span: *date_widths.get(date).unwrap_or(&1usize),
                         bg_class: bg_class_lookup.get(date).unwrap(),
                     },
@@ -150,7 +149,7 @@ pub fn branch_explorer(
     }
 }
 
-fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &HashMap<BranchId, Branch>) -> Vec<chrono::DateTime<Utc>> {
+fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &HashMap<BranchId, Branch>) -> Vec<jiff::Timestamp> {
     let commit_dates = commits.iter()
         .map(|c| c.creation_time.get_date());
 
@@ -176,7 +175,7 @@ fn get_branch_id_to_date_sorted_commits(commits: &Vec<CommitDisplayData>) -> Has
 fn get_date_widths(
     commits: &Vec<CommitDisplayData>,
     branches: &HashMap<BranchId, Branch>,
-) -> HashMap<chrono::DateTime<Utc>, usize> {
+) -> HashMap<jiff::Timestamp, usize> {
     let mut counts = branches.iter()
         .map(|(_, branch)| (branch.creation_time.get_date(), 1usize))
         .collect::<HashMap<_, _>>();
@@ -214,15 +213,15 @@ fn get_branch_id_to_row_lookup(
         if let Some(first_commit) = commits.get(0) {
             // Add spacers between branch creation date and first commit
             let first_commit_creation_date = first_commit.creation_time.get_date();
-            let delta = first_commit_creation_date - branch_creation_date;
+            let delta_days = (first_commit_creation_date - branch_creation_date).get_seconds() / 86400;
 
-            if delta >= TimeDelta::days(1) {
+            if delta_days >= 1 {
                 displays.push(Display::BranchStart {
                     bdd: BranchDisplayData { branch: branch.clone() },
                 });
             }
 
-            for _ in 1..delta.num_days() {
+            for _ in 1..delta_days {
                 displays.push(Display::BranchEmpty {
                     bdd: BranchDisplayData { branch: branch.clone() },
                 });
@@ -241,9 +240,9 @@ fn get_branch_id_to_row_lookup(
         }
 
         for (a, b) in commits.iter().tuple_windows() {
-            let delta = b.creation_time.get_date() - a.creation_time.get_date();
+            let delta_days = (b.creation_time.get_date() - a.creation_time.get_date()).get_seconds() / 86400;
 
-            for _ in 1..delta.num_days() {
+            for _ in 1..delta_days {
                 displays.push(Display::BranchEmpty {
                     bdd: BranchDisplayData { branch: branch.clone() },
                 });
@@ -265,7 +264,7 @@ fn get_branch_id_to_row_lookup(
     displays
 }
 
-fn get_bg_class_lookup(all_unique_sorted_dates: &Vec<chrono::DateTime<Utc>>) -> HashMap<chrono::DateTime<Utc>, String>{
+fn get_bg_class_lookup(all_unique_sorted_dates: &Vec<jiff::Timestamp>) -> HashMap<jiff::Timestamp, String>{
     all_unique_sorted_dates.iter()
         .enumerate()
         .map(|(i, d)| {

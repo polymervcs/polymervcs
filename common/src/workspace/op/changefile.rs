@@ -1,45 +1,47 @@
 use std::path::PathBuf;
 
-use native_db::transaction::{RTransaction, RwTransaction};
-
-use crate::{db::{commit::Commit, diff::DiffType, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace_from_rw, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile, workspace_relative_path};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
 pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace_db_rw = workspace_db.rw_transaction()?;
-    let working_parent = get_workspace_from_rw(&workspace_db_rw)?.working_parent;
-    let db = open_db(workspace_dir)?;
-    let db_r = db.r_transaction()?;
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
+    let mut db = open_db(workspace_dir).await?;
 
     let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
 
     match working_parent {
         Parent::Branch(branch_id) => {
-            if let Some(parent_commit) = branch_id.get_parent_commit(&db_r)? {
-                create_pending_file(&db_r, &workspace_db_rw, file_path, &parent_commit.root_file_id, path)?;
+            if let Some(parent_commit) = branch_id.get_parent_commit(&mut db).await? {
+                let Some(prev_root_from_branch) = Ancestry::get(&mut db, &FileId::default(), &parent_commit.root_file_id).await? else {
+                    return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &parent_commit.root_file_id)));
+                };
+                create_pending_file(&mut db, &mut workspace_db, file_path, &prev_root_from_branch, path).await?;
             }
         },
         Parent::Commit(commit_id) => {
-            if let Some(commit) = Commit::get(&db_r, &commit_id)? {
-                create_pending_file(&db_r, &workspace_db_rw, file_path, &commit.root_file_id, path)?;
+            if let Some(commit) = Commit::get(&mut db, &commit_id).await? {
+                let Some(prev_root_from_commit) = Ancestry::get(&mut db, &FileId::default(), &commit.root_file_id).await? else {
+                    return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
+                };
+                create_pending_file(&mut db, &mut workspace_db, file_path, &prev_root_from_commit, path).await?;
             }
         },
     }
 
     // Path should have already been deleted on disk
-    workspace_db_rw.commit()?;
     Ok(())
 }
 
-fn create_pending_file(db_r: &RTransaction, workspace_rw: &RwTransaction, file_path: &PathBuf, root_file_id: &FileId, path: String) -> Result<(), PVCSError> {
-    if let Some(ancestry) = Ancestry::get_at_path(&db_r, root_file_id, &path)? {
-        if PendingFile::get_rw(&workspace_rw, path.clone())?.is_none() {
-            workspace_rw.insert(PendingFile {
-                path,
-                diff_type: DiffType::Changed(ancestry.file_id),
+async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, file_path: &PathBuf, root: &Ancestry, path: String) -> Result<(), PVCSError> {
+    if let Some(ancestry) = Ancestry::get_at_path(db, root, &path).await? {
+        if PendingFile::get(workspace_db, &path).await?.is_none() {
+            toasty::create!(PendingFile {
+                file_path: path,
+                pending_file_type: PendingFileType::Changed { changed_file_id: ancestry.child_file_id },
                 is_dir: file_path.is_dir(),
                 selected: true,
-            })?;
+                workspace_id: WorkspaceId::default(),
+            }).exec(workspace_db).await?;
         }
     }
 

@@ -1,4 +1,4 @@
-use axum::{extract::multipart::MultipartError, response::{IntoResponse, Response}, Json};
+use axum::{response::{IntoResponse, Response}, Json};
 use reqwest::StatusCode;
 use serde::Serialize;
 use thiserror::Error;
@@ -17,6 +17,8 @@ pub enum PVCSError {
     CommandError(String),
     #[error("Create Workspace Error")]
     CreateWorkspace(String),
+    #[error("Diff Error")]
+    DiffError(String),
     #[error("Find Error")]
     FindError(String),
     #[error("Lock Error")]
@@ -29,13 +31,13 @@ pub enum PVCSError {
     ObjectStoreError(#[from] object_store::Error),
     #[error("ObjectStore Path Error")]
     ObjectStorePathError(#[from]  object_store::path::Error),
+    #[error("Path Error")]
+    PathError(String),
     #[error("Session Error")]
     SessionError,
     #[error("Switch Branch Error")]
-    SwitchBranchError(String),
-    #[error("Switch Commit Error")]
     SwitchCommitError(String),
-    #[error("Switch Has Pending Changes Error")]
+    #[error("Switch Branch Has Pending Changes Error")]
     SwitchHasPendingChangesError,
     #[error("User Already Exists Error")]
     UserAlreadyExistsError,
@@ -52,7 +54,7 @@ pub enum PVCSError {
     IOError(#[from] std::io::Error),
 
     #[error(transparent)]
-    DBError(#[from] native_db::db_type::Error),
+    ToastyError(#[from] toasty::Error),
     #[error(transparent)]
     NotifyError(#[from] notify::Error),
     #[error(transparent)]
@@ -60,9 +62,9 @@ pub enum PVCSError {
     #[error(transparent)]
     SerdeJsonError(#[from] serde_json::Error),
     #[error(transparent)]
-    MultipartError(#[from] MultipartError),
-    #[error(transparent)]
     URLParseError(#[from] url::ParseError),
+    #[error(transparent)]
+    MultipartError(#[from] axum::extract::multipart::MultipartError),
 }
 
 impl IntoResponse for PVCSError {

@@ -1,4 +1,4 @@
-use chrono::{DateTime, TimeDelta, Utc};
+use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use super::user::User;
@@ -7,7 +7,7 @@ use super::user::User;
 pub struct Session {
     pub access_token: String,
     pub token_type: String,
-    pub expiration: DateTime<Utc>,
+    pub expiration: Timestamp,
     pub refresh_token: String,
     pub user: User,
 }
@@ -23,7 +23,7 @@ pub(crate) struct SupabaseSession {
 
 impl From<SupabaseSession> for Session {
     fn from(value: SupabaseSession) -> Self {
-        let expiration = Utc::now() + TimeDelta::seconds(value.expires_in.into());
+        let expiration = Timestamp::now() + value.expires_in.seconds();
         
         Self {
             access_token: value.access_token,

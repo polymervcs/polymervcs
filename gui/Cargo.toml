@@ -2,21 +2,21 @@
 name = "gui"
 version = "0.1.0"
 authors = ["Andrew Macdonald <andrew.dot.macdonald@gmail.com>"]
-edition = "2021"
+edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [dependencies]
 common = { path = "../common/" }
 
-chrono = { version = "0.4.45", features = ["serde", "rkyv-validation", "rkyv-32"]}
-dioxus = { version = "0.7.9", features = ["desktop", "router"] }
+dioxus = { version = "0.7.10", features = ["desktop", "router"] }
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components", version = "0.0.1", default-features = false }
-futures = "0.3.32"
+futures = "0.3.31"
 itertools = "0.14.0"
+jiff = { version = "0.2.35", features = ["serde"] }
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue", "serde"] }
 path-slash = { version = "0.2.1" }
-rand = { version = "0.10.1" }
+rand = { version = "0.9" }
 reqwest = { version = "0.13.4", features = ["json"] }
 tokio = { version = "1.52.3", features = ["full"] }
 url = { version = "2.5.8", features = ["serde"]}

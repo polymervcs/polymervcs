@@ -1,101 +1,47 @@
-use std::path::PathBuf;
+use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::Pin};
 
-use axum_typed_multipart::{async_trait, FieldMetadata, TryFromChunks, TryFromMultipart, TypedMultipartError};
-use bytes::{Buf, Bytes};
-use futures_util::Stream;
-use native_db::{transaction::RTransaction, *};
-use native_model::{native_model, Model};
+use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::{datetime::DateTime, file::FileId}, pvcserror::PVCSError};
+use crate::{db::{committedfile::CommittedFile, file::FileId, path::FilePath}, pvcserror::PVCSError};
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, Copy)]
-pub struct AncestryId(pub Uuid);
-
-impl AncestryId {
-    pub fn new(time: &DateTime) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.0.timestamp() as u64, time.0.timestamp_subsec_nanos());
-        AncestryId(Uuid::new_v7(timestamp))
-    }
-}
-
-impl ToKey for AncestryId {
-    fn to_key(&self) -> Key {
-        Key::new(self.0.as_bytes().to_vec())
-    }
-
-    fn key_names() -> Vec<String> {
-        vec!["AncestryId".to_string()]
-    }
-}
-
-#[async_trait]
-impl TryFromChunks for AncestryId {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        let num = Bytes::try_from_chunks(chunks, metadata).await?.get_u128();
-        Ok(AncestryId(Uuid::from_u128(num)))
-    }
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, TryFromMultipart)]
-#[native_model(id = 10, version = 1)]
-#[native_db]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
+#[key(parent_file_id, child_file_id)]
 pub struct Ancestry {
-    #[primary_key]
-    pub ancestry_id: AncestryId,
-    #[secondary_key]
-    pub parent_file_id: Option<FileId>,
-    #[secondary_key(unique)]
-    pub file_id: FileId,
-    #[secondary_key]
-    pub path: String,
-}
-
-#[async_trait]
-impl TryFromChunks for Ancestry {
-    async fn try_from_chunks(
-        chunks: impl Stream<Item = Result<Bytes, TypedMultipartError>> + Send + Sync + Unpin,
-        metadata: FieldMetadata,
-    ) -> Result<Self, TypedMultipartError> {
-        let json = String::try_from_chunks(chunks, metadata).await?;
-        let ancestry = serde_json::from_str(&json).unwrap();
-        Ok(ancestry)
-    }
+    pub parent_file_id: FileId,
+    pub child_file_id: FileId,
+    #[belongs_to(key = child_file_id, references = file_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub committed_file: toasty::Deferred<CommittedFile>,
+    #[belongs_to(key = child_file_id, references = file_id)]
+    #[ignored(PartialEq)]
+    #[serde(skip_serializing)]
+    pub file_path: toasty::Deferred<FilePath>,
 }
 
 impl Ancestry {
-    pub fn get_from_file_id<'a>(r: &RTransaction<'a>, file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
-        Ok(r.get().secondary::<Ancestry>(AncestryKey::file_id, file_id)?)
+    pub async fn get(db: &mut dyn toasty::Executor, parent_file_id: &FileId, child_file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
+        Ok(Ancestry::filter_by_parent_file_id_and_child_file_id(parent_file_id, child_file_id).first().exec(db).await?)
     }
 
-    pub fn get_children<'a>(r: &RTransaction<'a>, parent_file_id: &FileId) -> Result<Vec<Ancestry>, PVCSError> {
-        Ok(r.scan().secondary::<Ancestry>(AncestryKey::parent_file_id)?
-            .start_with(Some(parent_file_id))?
-            .filter_map(|x| x.ok())
-            .collect()
-        )
+    pub async fn get_children(db: &mut dyn toasty::Executor, parent_file_id: &FileId) -> Result<Vec<Ancestry>, PVCSError> {
+        Ok(Ancestry::filter_by_parent_file_id(parent_file_id).exec(db).await?)
     }
 
-    pub fn get_at_path<'a>(r: &RTransaction<'a>, root_file_id: &FileId, path: &String) -> Result<Option<Ancestry>, PVCSError> {
-        fn get_at_path_inner<'a>(r: &RTransaction<'a>, hierarchy: &mut Vec<PathBuf>, parent_file_id: &FileId) -> Result<Option<Ancestry>, PVCSError> {
-            Ok(if let Some(last) = hierarchy.pop() {
-                for child in Ancestry::get_children(r, parent_file_id)? {
-                    if child.path != last.to_str().unwrap() {
-                        continue;
-                    }
-    
-                    return get_at_path_inner(r, hierarchy, &child.file_id)
-                }
-                None
-            } else {
-                Ancestry::get_from_file_id(r, parent_file_id)?
-            })
-        }
+    pub fn get_decendents<'a>(db: &'a mut dyn toasty::Executor, parent_file_id: &'a FileId, decendents: &'a mut Vec<Ancestry>, recurse: bool) -> Pin<Box<dyn Future<Output = Result<(), PVCSError>> + Send + 'a>> {
+        Box::pin(async move {
+            for child_ancestry in Ancestry::get_children(db, parent_file_id).await? {
+                Ancestry::get_decendents(db, &child_ancestry.child_file_id, decendents, recurse).await?;
+                decendents.push(child_ancestry);
+            }
+            Ok(())
+        })
+    }
 
+    // Ancestry.child_file_id is the file_id at the given path
+    // Ancestry.parent_file_id is the parent file_id, and one dir up from the given path
+    pub async fn get_at_path(db: &mut dyn toasty::Executor, root: &Ancestry, path: &String) -> Result<Option<Ancestry>, PVCSError> {
         let mut hierarchy = vec![];
         {
             let mut path_buf = PathBuf::from(path);
@@ -105,6 +51,29 @@ impl Ancestry {
             }
             hierarchy.pop(); // don't include the empty root
         }
-        get_at_path_inner(r, &mut hierarchy, root_file_id)
+        get_at_path_inner(db, &mut hierarchy, root).await
     }
+
+    // given a list of paths, populate the hierarchy up to the give root file_id
+    pub async fn get_hierarcy(_db: &mut dyn toasty::Executor, _root: &Ancestry, _paths: &HashSet<String>) -> Result<HashMap<String, Ancestry>, PVCSError> {
+        Ok(HashMap::new())
+    }
+}
+
+fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Vec<PathBuf>, ancestry: &'a Ancestry) -> Pin<Box<dyn Future<Output = Result<Option<Ancestry>, PVCSError>> + Send + 'a>> {
+    Box::pin(async move {
+        let ancestry = if let Some(last) = hierarchy.pop() {
+            let mut found = None;
+            for child in Ancestry::get_children(db, &ancestry.child_file_id).await? {
+                let path = child.file_path().exec(db).await?;
+                if path.file_path != last.to_str().unwrap() { continue; }
+                found = get_at_path_inner(db, hierarchy, &child).await?;
+                break;
+            }
+            found
+        } else {
+            Some(ancestry.clone())
+        };
+        Ok(ancestry)
+    })
 }
