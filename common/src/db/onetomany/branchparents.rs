@@ -4,9 +4,11 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::{db::{branch::{Branch, BranchId}, commit::CommitId}, pvcserror::PVCSError};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Embed)]
 pub enum Parent {
+    #[column(variant = "branch")]
     Branch(BranchId),
+    #[column(variant = "commit")]
     Commit(CommitId),
 }
 

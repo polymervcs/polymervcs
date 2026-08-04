@@ -10,7 +10,7 @@ pub struct MergeArgs {
     pub working_parent: Option<Parent>,
 }
 
-#[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
 pub struct MergeConflict {
     pub from: FileId,
     pub ancestor: FileId,

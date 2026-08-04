@@ -21,9 +21,9 @@ pub async fn merge<'a>(local_config: &LocalConfig, from_branch_name: &String, wo
     let conflicts = db::op::merge::merge(&mut db, &latest_workspace_commit_id, &from_branch_name).await?;
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
-        .active_merge(Some(toasty::Json(ActiveMerge {
+        .active_merge(toasty::Json(Some(ActiveMerge {
             commit_id: latest_workspace_commit_id,
-            conflicts,
+            conflicts: toasty::Json(conflicts),
         })))
         .exec(&mut workspace_db)
         .await?;

@@ -21,12 +21,13 @@ pub struct Workspace {
     pub workspace_id: WorkspaceId,
     pub name: String,
     pub user_id: UserId,
+    
     #[column(type = text)]
     pub repository_url: toasty::Json<Url>,
     #[column(type = text)]
     pub working_parent: toasty::Json<Parent>,
     #[column(type = text)]
-    pub active_merge: Option<toasty::Json<ActiveMerge>>,
+    pub active_merge: toasty::Json<Option<ActiveMerge>>,
     #[has_many]
     #[ignored(PartialEq)]
     pub pending_files: toasty::Deferred<Vec<PendingFile>>,

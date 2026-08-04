@@ -55,8 +55,14 @@ impl Ancestry {
     }
 
     // given a list of paths, populate the hierarchy up to the give root file_id
-    pub async fn get_hierarcy(_db: &mut dyn toasty::Executor, _root: &Ancestry, _paths: &HashSet<String>) -> Result<HashMap<String, Ancestry>, PVCSError> {
-        Ok(HashMap::new())
+    pub async fn get_hierarcy(db: &mut dyn toasty::Executor, root: &Ancestry, paths: &HashSet<String>) -> Result<HashMap<String, Ancestry>, PVCSError> {
+        let mut hierarchy = HashMap::new();
+        for path in paths {
+            if let Some(ancestry) = Ancestry::get_at_path(db, root, path).await? {
+                hierarchy.insert(path.clone(), ancestry);
+            }
+        }
+        Ok(hierarchy)
     }
 }
 

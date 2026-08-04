@@ -5,7 +5,7 @@ use crate::{get_workspace, open_workspace_db, pvcserror::PVCSError};
 pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let Some(active_merge) = &workspace.active_merge else {
+    let Some(active_merge) = workspace.active_merge.as_ref() else {
         return Err(PVCSError::MergeResolveError("No active merge".to_owned()));
     };
 
