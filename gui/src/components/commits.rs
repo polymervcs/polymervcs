@@ -39,7 +39,7 @@ pub fn commits(
     });
 
     let find_commits_and_display_data = commits_display_data_resource.suspend()?.cloned();
-    let parent_commit_id = if let Parent::Commit(commit_id) = workspace.working_parent { Some(commit_id) } else { None };
+    let parent_commit_id = if let Parent::Commit(commit_id) = &workspace.working_parent.0 { Some(*commit_id) } else { None };
 
     rsx! {
         match &*component_state.read() {

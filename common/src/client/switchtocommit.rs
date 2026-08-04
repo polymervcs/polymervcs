@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use tokio::task::JoinSet;
 
-use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, path::Path}, delete_file_entry, get_workspace_from_rw, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, path::Path}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &PathBuf, to_commit_id: &CommitId) -> Result<(), PVCSError> {
     let config = LocalConfig::read(&LocalConfig::path())?;
@@ -10,11 +10,10 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
         return Err(PVCSError::SwitchCommitError("You do not appear to be logged in".to_owned()));
     };
 
-    let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace_db_rw = workspace_db.rw_transaction()?;
-    let workspace = get_workspace_from_rw(&workspace_db_rw)?;
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
 
-    if PendingFile::has_any_rw(&workspace_db_rw)? {
+    if PendingFile::has_any(&mut workspace_db).await? {
         return Err(PVCSError::SwitchHasPendingChangesError);
     };
 
@@ -32,7 +31,7 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
         return Err(PVCSError::SwitchCommitError(format!("Path with {:?} not found", &to_commit.root_file_id)));
     };
 
-    let (from_commit, from_ancestry, from_path) = match workspace.working_parent {
+    let (from_commit, from_ancestry, from_path) = match workspace.working_parent.0 {
         Parent::Branch(branch_id) => todo!(),
         Parent::Commit(from_commit_id) => {
             let Some(from_commit) = Commit::get(&db_r, &from_commit_id)? else {
@@ -128,11 +127,10 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
         join_set.join_all().await;
     }
 
-    let mut new_workspace = workspace.clone();
-    new_workspace.working_parent = Parent::Commit(to_commit_id.clone());
-
-    workspace_db_rw.update(workspace, new_workspace)?;
-    workspace_db_rw.commit()?;
+    Workspace::update_by_workspace_id(WorkspaceId::default())
+        .working_parent(Parent::Commit(to_commit_id.clone()))
+        .exec(&mut workspace_db)
+        .await?;
 
     Ok(())
 }

@@ -25,7 +25,7 @@ pub fn pending_item_group(
         e.prevent_default();
         let on_select_all_workspace_dir = on_select_all_workspace_dir.clone();
         let on_select_all_workspace_pending_files = on_select_all_workspace_pending_files.clone();
-        let pending_files = on_select_all_workspace_pending_files.iter().map(|p| p.path.clone()).collect();
+        let pending_files = on_select_all_workspace_pending_files.iter().map(|p| p.file_path.clone()).collect();
         spawn(async move {
             let _ = update_pending_file_selections(&on_select_all_workspace_dir, !all_selected, pending_files).await;
             workspace_resource.restart();

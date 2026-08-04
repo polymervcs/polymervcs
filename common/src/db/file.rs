@@ -7,7 +7,7 @@ use crate::db::datetime::DateTime;
 
 use super::blob::BlobId;
 
-#[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Default, Clone, Copy)]
+#[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
 pub struct FileId(pub Uuid);
 
 impl FileId {

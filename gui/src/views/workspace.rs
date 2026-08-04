@@ -1,6 +1,6 @@
 use std::{path::PathBuf, rc::Rc};
 
-use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace_from_rw, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
 use dioxus::{logger::tracing, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -33,8 +33,8 @@ pub fn workspace(
             let db = open_db(&workspace_dir)?;
             let db_r = db.r_transaction()?;
 
-            let workspace_db = open_workspace_db(&workspace_dir)?;
-            let workspace = get_workspace_from_rw(&workspace_db.rw_transaction()?)?;
+            let mut workspace_db = open_workspace_db(&workspace_dir).await?;
+            let workspace = get_workspace(&mut workspace_db).await?;
 
             let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&db_r, &workspace.working_parent)?; 
             Ok((workspace, (parent_branch, parent_branch_full_name), parent_commit))

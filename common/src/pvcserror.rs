@@ -56,6 +56,8 @@ pub enum PVCSError {
     #[error(transparent)]
     DBError(#[from] native_db::db_type::Error),
     #[error(transparent)]
+    ToastyError(#[from] toasty::Error),
+    #[error(transparent)]
     NotifyError(#[from] notify::Error),
     #[error(transparent)]
     ReqwestError(#[from] reqwest::Error),

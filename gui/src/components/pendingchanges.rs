@@ -1,6 +1,6 @@
 use std::{path::PathBuf, rc::Rc};
 
-use common::{client::commit::commit, db::commit::CommitId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
+use common::{client::commit::commit, db::commit::CommitId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
 use dioxus::{logger::tracing, prelude::*};
 
 use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
@@ -50,11 +50,11 @@ pub fn pending_changes(
             let mut result = PendingFilesResult::default();
             for pending_file in pending_files {
                 match pending_file.pending_file_type {
-                    PendindFileType::Add        => result.added_files.push(pending_file.clone()),
-                    PendindFileType::Delete(_)  => result.deleted_files.push(pending_file.clone()),
-                    PendindFileType::Changed(_) => result.changed_files.push(pending_file.clone()),
-                    PendindFileType::Renamed(_) => result.renamed_files.push(pending_file.clone()),
-                    PendindFileType::RenamedAndChanged(_) => {},
+                    PendingFileType::Add        => result.added_files.push(pending_file.clone()),
+                    PendingFileType::Delete { .. }  => result.deleted_files.push(pending_file.clone()),
+                    PendingFileType::Changed { .. } => result.changed_files.push(pending_file.clone()),
+                    PendingFileType::Renamed { .. } => result.renamed_files.push(pending_file.clone()),
+                    PendingFileType::RenamedAndChanged { .. } => {},
                 }
                 result.all_files.push(pending_file);
             }

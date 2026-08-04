@@ -1,36 +1,38 @@
-use std::path::PathBuf;
+use std::{future::Future, path::PathBuf, pin::Pin};
 
-use native_db::transaction::RwTransaction;
-
-use crate::{open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendindFileType, PendingFile}, workspace_relative_path};
+use crate::{open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_relative_path};
 
 pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), PVCSError> {
-    let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace_rw = workspace_db.rw_transaction()?;
-    add_file_inner(&workspace_rw, workspace_dir, file_path, &relative_path)?;
-    workspace_rw.commit()?;
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let mut tx = workspace_db.transaction().await?;
+    add_file_inner(&mut tx, workspace_dir, file_path.clone(), relative_path).await?;
+    tx.commit().await?;
 
     Ok(())
 }
 
-fn add_file_inner<'a>(workspace_rw: &RwTransaction<'a>, workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: &String) -> Result<(), PVCSError> {
-    if let Some(old) = PendingFile::get_rw(workspace_rw, relative_path.clone())? {
-        workspace_rw.remove(old)?;
-    }
-    workspace_rw.insert(PendingFile {
-        path: relative_path.clone(),
-        pending_file_type: PendindFileType::Add,
-        is_dir: file_path.is_dir(),
-        selected: true,
-    })?;
+fn add_file_inner<'a>(
+    workspace_db: &'a mut dyn toasty::Executor,
+    workspace_dir: &'a PathBuf,
+    file_path: PathBuf,
+    relative_path: String,
+) -> Pin<Box<dyn Future<Output = Result<(), PVCSError>> + Send + 'a>> {
+    Box::pin(async move {
+        PendingFile::upsert_by_file_path(relative_path.clone())
+            .pending_file_type(PendingFileType::Add)
+            .is_dir(file_path.is_dir())
+            .selected(true)
+            .exec(workspace_db)
+            .await?;
 
-    if file_path.is_dir() {
-        for entry in std::fs::read_dir(file_path)? {
-            let entry = entry?;
-            let relative_path = workspace_relative_path(&workspace_dir, &entry.path()).to_str().unwrap().to_string();
-            add_file_inner(workspace_rw, workspace_dir, &entry.path(), &relative_path)?
+        if file_path.is_dir() {
+            for entry in std::fs::read_dir(&file_path)? {
+                let entry = entry?;
+                let child_relative_path = workspace_relative_path(workspace_dir, &entry.path()).to_str().unwrap().to_string();
+                add_file_inner(workspace_db, workspace_dir, entry.path(), child_relative_path).await?;
+            }
         }
-    }
-    
-    Ok(())
+
+        Ok(())
+    })
 }

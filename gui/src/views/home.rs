@@ -36,7 +36,7 @@ pub fn home(
         let workspace_dir = workspace_dir.path();
 
         spawn(async move {
-            if let Err(err) = open_workspace_db(&workspace_dir) { 
+            if let Err(err) = open_workspace_db(&workspace_dir).await {
                 component_state.set(ComponentState::Result(Some(err)));
                 return;
             };

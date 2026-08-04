@@ -9,7 +9,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 use crate::pvcserror::PVCSError;
 use crate::db::datetime::DateTime;
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash, Default)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash, Default, toasty::Embed)]
 pub struct UserId(pub Uuid);
 
 impl UserId {

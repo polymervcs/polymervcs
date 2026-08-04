@@ -5,7 +5,7 @@ use native_db::transaction::RTransaction;
 use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
 use url::Url;
 
-use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, path::Path, user::UserId}, db_path, get_workspace_from_rw, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
+use crate::{blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, path::Path, user::UserId}, db_path, get_workspace, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, root_dir, workspace_absolute_path, workspace_db_path, write_file_entry};
 
 pub fn extend_repo_url<I>(repo_url: &Url, segments: I) -> Url where I: IntoIterator, I::Item: AsRef<str>, {
     let mut extended_url  = repo_url.clone();
@@ -58,9 +58,8 @@ pub async fn create_workspace(session_token: &String, repo_url: &Url, user_id: &
     tracing::debug!("Creating Workspace Complete");
 
     tracing::debug!("Building Workspace");
-    let workspace_db = open_workspace_db(&workspace_dir)?;
-    let workspace_db_rw = workspace_db.rw_transaction()?;
-    let working_parent = get_workspace_from_rw(&workspace_db_rw)?.working_parent;
+    let mut workspace_db = open_workspace_db(&workspace_dir).await?;
+    let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
     build_workspace(workspace_dir, &working_parent).await?;
     tracing::debug!("Building Workspace Complete");
 

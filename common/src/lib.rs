@@ -9,11 +9,12 @@ pub mod workspace;
 use std::path::PathBuf;
 
 use db::{blob::{Blob, BlobId}, branch::Branch, committedfile::CommittedFile, file::FileEntry, onetomany::branchparents::Parent, user::UserId, MODELS};
-use native_db::{Builder, Database, transaction::{RTransaction, RwTransaction}};
+use native_db::{Builder, Database, transaction::RTransaction};
 use path_slash::PathBufExt;
 use tokio::{fs::{self, create_dir_all, remove_dir_all, remove_file}, io::AsyncWriteExt};
+use toasty_driver_turso::Turso;
 use url::Url;
-use workspace::{workspace::{Workspace, WorkspaceId}, WORKSPACE_MODELS};
+use workspace::workspace::{Workspace, WorkspaceId};
 
 use crate::{db::commit::{Commit, CommitId}, pvcserror::PVCSError};
 
@@ -26,12 +27,9 @@ pub const AUTH_DB_PATH: &str = "auth.db";
 pub(crate) const BLOBS_DIR: &str = "blobs";
 pub(crate) const DB_DIR: &str = "db";
 
-pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<Database<'a>, PVCSError> {
+pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<toasty::Db, PVCSError> {
     let db = open_db(workspace_dir)?;
-    let workspace_db = match create_workspace_db(workspace_dir) {
-        Ok(workspace_db) => workspace_db,
-        Err(err) => return Err(err),
-    };
+    let mut workspace_db = create_workspace_db(workspace_dir).await?;
 
     let db_r = db.r_transaction()?;
 
@@ -41,16 +39,13 @@ pub async fn new_workspace<'a>(workspace_dir: &PathBuf, user_id: &UserId, reposi
         .and_then(|c| Some(Parent::Commit(c.commit_id)))
         .unwrap_or(Parent::Branch(main_branch.branch_id));
 
-    let rw = workspace_db.rw_transaction()?;
-    rw.insert(Workspace {
+    toasty::create!(Workspace {
         workspace_id: WorkspaceId::default(),
         user_id: user_id.clone(),
-        name: "Workspace".to_owned(),
+        name: "Workspace",
         repository_url: repository_url.clone(),
         working_parent,
-        active_merge: None,
-    })?;
-    rw.commit()?;
+    }).exec(&mut workspace_db).await?;
 
     Ok(workspace_db)
 }
@@ -65,10 +60,15 @@ pub fn create_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>
     Ok(Builder::new().create(&MODELS, db_path)?)
 }
 
-pub fn create_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError> {
+pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let workspace_db_path = workspace_db_path(workspace_dir);
     std::fs::create_dir_all(&workspace_db_path.parent().unwrap())?;
-    Ok(Builder::new().create(&WORKSPACE_MODELS, workspace_db_path)?)
+    let mut workspace_db = toasty::Db::builder()
+        .models(toasty::models!(crate::*))
+        .build(Turso::file(&workspace_db_path))
+        .await?;
+    workspace_db.push_schema().await?;
+    Ok(workspace_db)
 }
 
 pub fn open_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
@@ -79,12 +79,15 @@ pub fn snapshot_db<'a>(db: &Database<'a>, snapshot_path: &PathBuf) -> Result<Dat
     Ok(db.snapshot(&MODELS, snapshot_path)?)
 }
 
-pub fn open_workspace_db<'a>(workspace_dir: &PathBuf) -> Result<Database<'a>, PVCSError>{
-    Ok(Builder::new().open(&WORKSPACE_MODELS, workspace_db_path(workspace_dir))?)
+pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError>{
+    Ok(toasty::Db::builder()
+        .models(toasty::models!(crate::*))
+        .build(Turso::file(&workspace_db_path(workspace_dir)))
+        .await?)
 }
 
-pub fn get_workspace_from_rw(workspace_db_rw: &RwTransaction) -> Result<Workspace, PVCSError> {
-    Ok(workspace_db_rw.get().primary::<Workspace>(WorkspaceId::default())?.unwrap())
+pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Workspace, PVCSError> {
+    Ok(Workspace::get_by_workspace_id(workspace_db, &WorkspaceId::default()).await?)
 }
 
 pub fn get_working_parent_branch_and_commit(db_r: &RTransaction, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {

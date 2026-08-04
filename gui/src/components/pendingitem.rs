@@ -17,7 +17,7 @@ pub fn pending_item(
         let workspace_dir = workspace_dir.clone();
         let on_select_pending_item = on_select_pending_item.clone();
         spawn(async move {
-            let _ = update_pending_file_selection(&workspace_dir, !on_select_pending_item.selected, on_select_pending_item.path).await;
+            let _ = update_pending_file_selection(&workspace_dir, !on_select_pending_item.selected, on_select_pending_item.file_path).await;
             workspace_resource.restart();
         });
     };
@@ -31,7 +31,7 @@ pub fn pending_item(
                 class: "checkbox checkbox-sm",
                 checked: pending_item.selected,
             },
-            { pending_item.path }
+            { pending_item.file_path }
         }
     }
 }

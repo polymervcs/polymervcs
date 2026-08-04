@@ -4,21 +4,19 @@ use fastcdc::v2020::StreamCDC;
 use native_db::transaction::RTransaction;
 use reqwest::multipart::{Form, Part};
 
-use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, path::Path, repository::{Repository, RepositoryId}}, full_path, get_workspace_from_rw, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendindFileType, PendingFile}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}}};
+use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, datetime::DateTime, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, path::Path, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {    
+pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {
     let config = LocalConfig::read(&LocalConfig::path())?;
     let Some(user_id) = config.get_active_user_id() else {
-        return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned())); 
+        return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned()));
     };
 
     tracing::info!("opening workspace");
-    let workspace_db = open_workspace_db(workspace_dir)?;
-    let workspace_db_rw = workspace_db.rw_transaction()?;
-    let workspace_r = workspace_db.r_transaction()?;
-    let workspace = get_workspace_from_rw(&workspace_db_rw)?;
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
     let workspace_url = workspace.repository_url.clone();
-    let pending_files = PendingFile::get_all_r(&workspace_r)?;
+    let pending_files = PendingFile::get_all(&mut workspace_db).await?;
     let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
     tracing::info!("opening db");
     let db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
@@ -40,12 +38,12 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
     // Add all pending files to new_file_ids
     for pending_file in &pending_files {    
-        new_file_ids.insert(pending_file.path.clone(), FileId::new(&creation_time));
+        new_file_ids.insert(pending_file.file_path.clone(), FileId::new(&creation_time));
     }
 
     for pending_file in &pending_files {    
         // Recursively walk up hierarchy and create new file_ids for each pending file and path ancestor 
-        add_parent_path_to_new_file_ids(&db_r, &creation_time, &mut new_file_ids, &pending_file.path)?;
+        add_parent_path_to_new_file_ids(&db_r, &creation_time, &mut new_file_ids, &pending_file.file_path)?;
     }
 
     // Create new ancestries and paths for all new parents
@@ -67,70 +65,70 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
         // Assume we're adding new ancestries sorted by path in alphabetical order
         // Therefore new dirs will be added before any of their children
         
-        // let parent_path = String::from(PathBuf::from(&pending_file.path).parent().unwrap().to_string_lossy());
+        // let parent_path = String::from(PathBuf::from(&pending_file.file_path).parent().unwrap().to_string_lossy());
         // let parent_ancestry =  new_ancestries.get_mut(&parent_path).expect("Parent Ancestry does not exist yet");
         // let parent_file_id = parent_ancestry.child_file_id.clone();
         
         match pending_file.pending_file_type {
-            PendindFileType::Add => {
-                let parent_path = String::from(PathBuf::from(&pending_file.path).parent().unwrap().to_string_lossy());
+            PendingFileType::Add => {
+                let parent_path = String::from(PathBuf::from(&pending_file.file_path).parent().unwrap().to_string_lossy());
                 let parent_file_id = new_ancestries.get(&parent_path).expect("Parent Ancestry does not exist yet").child_file_id.clone();
 
                 let file_id = FileId::new(&creation_time);
 
-                new_ancestries.insert(pending_file.path.clone(), Ancestry {
+                new_ancestries.insert(pending_file.file_path.clone(), Ancestry {
                     parent_file_id: Some(parent_file_id),
                     child_file_id: file_id,
                 });
-                new_paths.insert(pending_file.path.clone(), Path {
+                new_paths.insert(pending_file.file_path.clone(), Path {
                     file_id,
-                    path: pending_file.path.clone(),
+                    path: pending_file.file_path.clone(),
                 });
-                new_committed_files.push(CommittedFile { 
+                new_committed_files.push(CommittedFile {
                     file_id,
-                    entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
+                    entry: create_file_entry(&full_path(workspace_dir, &pending_file.file_path), &repository.blob_size, &mut new_blobs),
                 });
             },
-            PendindFileType::Changed(file_id) => {
-                let parent_path = String::from(PathBuf::from(&pending_file.path).parent().unwrap().to_string_lossy());
+            PendingFileType::Changed { .. } => {
+                let parent_path = String::from(PathBuf::from(&pending_file.file_path).parent().unwrap().to_string_lossy());
                 let parent_file_id = new_ancestries.get(&parent_path).expect("Parent Ancestry does not exist yet").child_file_id.clone();
 
                 let file_id = FileId::new(&creation_time);
 
-                new_ancestries.insert(pending_file.path.clone(), Ancestry {
+                new_ancestries.insert(pending_file.file_path.clone(), Ancestry {
                     parent_file_id: Some(parent_file_id),
                     child_file_id: file_id,
                 });
-                new_paths.insert(pending_file.path.clone(), Path {
+                new_paths.insert(pending_file.file_path.clone(), Path {
                     file_id,
-                    path: pending_file.path.clone(),
+                    path: pending_file.file_path.clone(),
                 });
-                new_committed_files.push(CommittedFile { 
+                new_committed_files.push(CommittedFile {
                     file_id,
-                    entry: create_file_entry(&full_path(workspace_dir, &pending_file.path), &repository.blob_size, &mut new_blobs),
+                    entry: create_file_entry(&full_path(workspace_dir, &pending_file.file_path), &repository.blob_size, &mut new_blobs),
                 });
             },
-            PendindFileType::Renamed(file_id) => {
+            PendingFileType::Renamed { .. } => {
 
             },
-            PendindFileType::RenamedAndChanged(file_id) => {
-                
+            PendingFileType::RenamedAndChanged { .. } => {
+
             },
-            PendindFileType::Delete(file_id) => {
-                new_ancestries.remove(&pending_file.path);
-                new_paths.remove(&pending_file.path);
+            PendingFileType::Delete { .. } => {
+                new_ancestries.remove(&pending_file.file_path);
+                new_paths.remove(&pending_file.file_path);
             },
-        }        
-    }    
+        }
+    }
 
     // Create new committed files & paths, and remove deleted ancestries
     for pending_file in &pending_files {
-        let file_id = new_ancestries.get(&pending_file.path).unwrap().child_file_id;
-        let pending_file_path = pending_file.path.clone();
+        let file_id = new_ancestries.get(&pending_file.file_path).unwrap().child_file_id;
+        let pending_file_path = pending_file.file_path.clone();
 
         match pending_file.pending_file_type {
-            PendindFileType::Add => {
-                new_committed_files.push(CommittedFile { 
+            PendingFileType::Add => {
+                new_committed_files.push(CommittedFile {
                     file_id,
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file_path), &repository.blob_size, &mut new_blobs),
                 });
@@ -139,9 +137,9 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                     path: pending_file_path,
                 });
             },
-            PendindFileType::Changed(_) => {
-                new_committed_files.push(CommittedFile { 
-                    file_id, 
+            PendingFileType::Changed { .. } => {
+                new_committed_files.push(CommittedFile {
+                    file_id,
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file_path), &repository.blob_size, &mut new_blobs),
                 });
                 new_paths.insert(pending_file_path.clone(), Path {
@@ -149,13 +147,13 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                     path: pending_file_path,
                 });
             },
-            PendindFileType::Delete(_) => {
+            PendingFileType::Delete { .. } => {
                 new_ancestries.remove(&pending_file_path);
                 new_paths.remove(&pending_file_path);
             }
-            PendindFileType::Renamed(_) => {
-                new_committed_files.push(CommittedFile { 
-                    file_id, 
+            PendingFileType::Renamed { .. } => {
+                new_committed_files.push(CommittedFile {
+                    file_id,
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file_path), &repository.blob_size, &mut new_blobs),
                 });
                 new_paths.insert(pending_file_path.clone(), Path {
@@ -163,9 +161,9 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                     path: pending_file_path,
                 });
             },
-            PendindFileType::RenamedAndChanged(_) => {
-                new_committed_files.push(CommittedFile { 
-                    file_id, 
+            PendingFileType::RenamedAndChanged { .. } => {
+                new_committed_files.push(CommittedFile {
+                    file_id,
                     entry: create_file_entry(&full_path(workspace_dir, &pending_file_path), &repository.blob_size, &mut new_blobs),
                 });
                 new_paths.insert(pending_file_path.clone(), Path {
@@ -173,7 +171,7 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
                     path: pending_file_path,
                 });
             },
-        } 
+        }
     }
 
     // Create new commited files
@@ -225,14 +223,16 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
         // Clean up workspace
         tracing::debug!("cleaning up workspace");
-        for pending_file in PendingFile::get_all_r(&workspace_r)? {
-            workspace_db_rw.remove(pending_file)?;
-        }    
-        let mut new_workspace = workspace.clone();
-        new_workspace.active_merge = None;
-        new_workspace.working_parent = Parent::Commit(commit_id);
-        workspace_db_rw.update(workspace, new_workspace)?;
-        workspace_db_rw.commit()?;
+        let mut tx = workspace_db.transaction().await?;
+        for pending_file in pending_files {
+            pending_file.delete().exec(&mut tx).await?;
+        }
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(Option::<toasty::Json<ActiveMerge>>::None)
+            .working_parent(Parent::Commit(commit_id))
+            .exec(&mut tx)
+            .await?;
+        tx.commit().await?;
 
         download_db(&workspace_url, &token, workspace_dir).await?;
 
