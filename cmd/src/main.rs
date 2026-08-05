@@ -3,7 +3,7 @@ mod find;
 
 use clap::Parser;
 use command::Command;
-use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{status::status, switch::switch}};
+use common::{client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout}, current_dir, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
 use find::FindCommands;
 
 #[tokio::main]
@@ -27,27 +27,31 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
         },
         Command::Commit { message } => {
             commit(&local_config, message.clone(), &current_dir).await
-                .and_then(|_| Ok(()))
+                .map(|_| ())
         },
-        Command::CreateWorkspace { repository_url: repo_url, name, email, password } => {
-            let session = signin(email, password).await?;
-            
+        Command::CreateWorkspace { repository_url: repo_url, name } => {
+            let user_id = local_config.get_active_user_id()
+                .ok_or_else(|| PVCSError::CommandError("You do not appear to be logged in".to_owned()))?;
+            let bearer_token = local_config.get_active_session_access_token()?;
+
             create_workspace(
-                &session.access_token,
+                &bearer_token,
                 &repo_url,
-                &UserId::from(session.user.id),
+                &user_id,
                 &name,
                 &current_dir,
             ).await
         },
         Command::Find(find) => { match find.command {
-            FindCommands::Branches => { 
-                // for branch_name in find_branches_names(&local_config, &current_dir).await? {
-                //     println!("\t{}", branch_name);
-                // }
+            FindCommands::Branches => {
+                let branches = find_branches(&local_config, &current_dir).await?;
+                let mut db = common::open_db(&current_dir).await?;
+                for branch in branches {
+                    println!("\t{}", branch.branch_id.get_full_branch_name(&mut db).await?);
+                }
                 Ok(())
             },
-            FindCommands::Commits => { 
+            FindCommands::Commits => {
                 let commits = find_commits(&local_config, &current_dir).await?;
                 for commit in commits {
                     println!("\t{}/{}", commit.commit_id.0.to_string(), commit.message);
@@ -55,27 +59,29 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
                 Ok(())
             },
         }},
-        Command::Lock { file_name: _ } => { 
-            // let (db, _) = update_db(&db_path, &workspace_path, &blobs_dir).await?;
-            // lock(&db, &file_name)
-            Ok(())
+        Command::Lock { file_name: _ } => {
+            todo!()
         },
         Command::Signout => {
             let mut local_config = LocalConfig::read(&LocalConfig::path())?;
             signout(&mut local_config).await
         },
-        Command::Merge { branch_name } => { 
+        Command::Merge { branch_name } => {
             merge(&local_config, branch_name, &current_dir).await
         },
         Command::MergeResolve => {
             merge_resolve(&current_dir).await
         }
-        Command::RefreshPending => { 
-            //refresh_pending(&local_config.get_active_session_access_token()?, &current_dir).await
-            Ok(())
+        Command::RefreshPending => {
+            refresh_pending(&current_dir).await
         },
         Command::Signin{ email, password } => {
-            let _ = signin(email, password).await?;
+            let session = signin(email, password).await?;
+
+            let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+            local_config.sign_in_state = Some(SignInState::SignedIn(UserId::from(&session.user.id), None));
+            local_config.write(&LocalConfig::path())?;
+
             Ok(())
         },
         Command::Status => { 

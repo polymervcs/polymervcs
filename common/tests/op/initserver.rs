@@ -41,13 +41,8 @@ pub fn init_server_and_workspace<F>(func: F) -> Result<(), Box<dyn std::error::E
    
     sleep(Duration::from_secs(1));
    
-    println!("Registering");    
-    cmd!("cmd", "register", &url, email, password)
-        .dir(&workspace_dir.path())
-        .run()?;
-
-    println!("Signing In");    
-    cmd!("cmd", "signin", &url, email, password)
+    println!("Signing In");
+    cmd!("cmd", "signin", email, password)
         .dir(&workspace_dir.path())
         .run()?;
 

@@ -1,4 +1,4 @@
-use clap::{command, Args, Subcommand};
+use clap::{Args, Subcommand};
 
 #[derive(Debug, Args)]
 #[command(args_conflicts_with_subcommands = true)]
