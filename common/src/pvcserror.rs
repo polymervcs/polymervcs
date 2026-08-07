@@ -1,4 +1,4 @@
-use axum::{response::{IntoResponse, Response}, Json};
+use axum::{extract::multipart::MultipartError, response::{IntoResponse, Response}, Json};
 use reqwest::StatusCode;
 use serde::Serialize;
 use thiserror::Error;
@@ -27,10 +27,12 @@ pub enum PVCSError {
     MergeError(String),
     #[error("Merge Resolve Error")]
     MergeResolveError(String),
+    #[cfg(feature = "server")]
     #[error("ObjectStore Error")]
     ObjectStoreError(#[from] object_store::Error),
+    #[cfg(feature = "server")]
     #[error("ObjectStore Path Error")]
-    ObjectStorePathError(#[from]  object_store::path::Error),
+    ObjectStorePathError(#[from] object_store::path::Error),
     #[error("Path Error")]
     PathError(String),
     #[error("Session Error")]
@@ -53,8 +55,10 @@ pub enum PVCSError {
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
 
+    #[cfg(feature = "non-wasm")]
     #[error(transparent)]
     ToastyError(#[from] toasty::Error),
+    #[cfg(feature = "non-wasm")]
     #[error(transparent)]
     NotifyError(#[from] notify::Error),
     #[error(transparent)]
@@ -63,10 +67,12 @@ pub enum PVCSError {
     SerdeJsonError(#[from] serde_json::Error),
     #[error(transparent)]
     URLParseError(#[from] url::ParseError),
+    #[cfg(feature = "non-wasm")]
     #[error(transparent)]
-    MultipartError(#[from] axum::extract::multipart::MultipartError),
+    MultipartError(#[from] MultipartError),
 }
 
+#[cfg(feature = "non-wasm")]
 impl IntoResponse for PVCSError {
     fn into_response(self) -> Response {
         #[derive(Serialize)]

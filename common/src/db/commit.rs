@@ -36,7 +36,7 @@ pub struct Commit {
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
-    #[belongs_to(references = user_id)]
+    #[belongs_to(references = id)]
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub user: toasty::Deferred<Option<User>>,

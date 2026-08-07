@@ -41,9 +41,9 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
 
     for commit in &commits {
         let Some(user) = commit.user().exec(&mut db).await? else { continue; };
-        commit_user_lookup.insert(&commit.commit_id.0, user.user_id.0);
-        if user_lookup.contains_key(&user.user_id.0) { continue; };
-        user_lookup.insert(user.user_id.0, user);
+        commit_user_lookup.insert(&commit.commit_id.0, user.id.0);
+        if user_lookup.contains_key(&user.id.0) { continue; };
+        user_lookup.insert(user.id.0, user);
     }
 
     let commit_display_data = commits.iter().map(|c| {

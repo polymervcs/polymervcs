@@ -27,9 +27,9 @@ pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<V
 
     for branch in &branches {
         let Some(user) = branch.user().exec(&mut db).await? else { continue; };
-        branch_user_lookup.insert(&branch.user_id.0, user.user_id.0);
-        if user_lookup.contains_key(&user.user_id.0) { continue; };
-        user_lookup.insert(user.user_id.0, user);
+        branch_user_lookup.insert(&branch.user_id.0, user.id.0);
+        if user_lookup.contains_key(&user.id.0) { continue; };
+        user_lookup.insert(user.id.0, user);
     }
 
     Ok(branches.iter().map(|b| {

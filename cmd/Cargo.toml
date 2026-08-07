@@ -13,4 +13,10 @@ filetime = "0.2"
 path-slash = "0.2.1"
 tokio = { version = "1.52.3", features = ["full"] }
 url = { version = "2.5.8", features = ["serde"]}
-uuid = { version = "1.23.3", features = ["v7", "fast-rng", "serde"] }
+uuid = { workspace = true }
+
+[features]
+default = ["non-wasm"]
+non-wasm = [
+    "common/non-wasm",
+]

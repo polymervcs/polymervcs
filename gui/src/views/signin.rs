@@ -1,11 +1,11 @@
-use common::{auth::session::Session, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
+use common::{auth::loginsession::LoginSession, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
 use dioxus::{logger::tracing, prelude::*};
 
 #[derive(Debug)]
 enum ComponentState {
     None,
     SigningIn,
-    Result(Result<Session, PVCSError>),
+    Result(Result<LoginSession, PVCSError>),
 }
 
 #[component]
@@ -36,8 +36,8 @@ pub fn signin(
             let session = session.clone();
 
             // TODO: Cleanup
-            let user_id = UserId::from(&session.user.id);
-            local_config.sessions.insert(user_id, session);
+            let user_id = session.user.id.clone();
+            local_config.sessions.insert(user_id.clone(), session);
 
             let selected = local_config.servers.get(&user_id)
                 .map(|s| s.iter().take(1).next() )

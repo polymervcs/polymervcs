@@ -79,7 +79,7 @@ async fn run_command(command: &Command) -> Result<(), PVCSError> {
             let session = signin(email, password).await?;
 
             let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-            local_config.sign_in_state = Some(SignInState::SignedIn(UserId::from(&session.user.id), None));
+            local_config.sign_in_state = Some(SignInState::SignedIn(session.user.id.clone(), None));
             local_config.write(&LocalConfig::path())?;
 
             Ok(())

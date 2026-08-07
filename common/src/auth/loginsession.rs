@@ -1,0 +1,13 @@
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::db::user::User;
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LoginSession {
+    pub access_token: String,
+    pub token_type: String,
+    pub expiration: Timestamp,
+    pub refresh_token: String,
+    pub user: User,
+}

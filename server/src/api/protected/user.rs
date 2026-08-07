@@ -1,9 +1,9 @@
 use axum::{debug_handler, routing::get, Json, Router};
 use axum_extra::TypedHeader;
-use common::{auth::user::User, pvcserror::PVCSError};
+use common::{auth::User, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
-use crate::routes::protected::map_credentials_error;
+use crate::api::protected::map_credentials_error;
 
 pub fn user_router() -> Router<> {
     Router::new().route("/user", get(get_user))

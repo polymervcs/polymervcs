@@ -82,7 +82,6 @@ fn app() -> Element {
     }
 }
 
-
 async fn watch_local_config(mut local_config_resource: Resource<LocalConfig>) -> Result<(), PVCSError> {
     let (tx, mut rx) = channel(1);
 

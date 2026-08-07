@@ -89,7 +89,7 @@ pub struct Branch {
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub branch_parent: toasty::Deferred<Option<BranchParents>>,
-    #[belongs_to(references = user_id)]
+    #[belongs_to(references = id)]
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub user: toasty::Deferred<Option<User>>,

@@ -4,6 +4,7 @@ resolver = "2"
 
 [workspace.dependencies]
 common = { path = "./common/" }
+uuid = { version = "1.23.3", features = ["fast-rng", "js", "serde", "v7"] }
 
 [profile]
 

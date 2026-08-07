@@ -37,10 +37,10 @@ impl Display for UserId {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, toasty::Model)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, toasty::Model)]
 pub struct User {
     #[key]
-    pub user_id: UserId,
+    pub id: UserId,
     #[unique]
     pub email: String,
     pub creation_time: jiff::Timestamp,

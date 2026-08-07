@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json_any_key::*;
 use url::Url;
 
-use crate::{auth::session::Session, db::user::UserId, localconfig::root_dir, pvcserror::PVCSError};
+use crate::{auth::loginsession::LoginSession, db::user::UserId, localconfig::root_dir, pvcserror::PVCSError};
 
 use super::mergetool::MergeTool;
 
@@ -19,7 +19,7 @@ pub struct LocalConfig {
    pub workspaces: HashSet<PathBuf>,
    
    #[serde(with = "any_key_map")]
-   pub sessions: HashMap<UserId, Session>,
+   pub sessions: HashMap<UserId, LoginSession>,
    pub servers: HashMap<UserId, HashSet<Url>>,
       
    pub sign_in_state: Option<SignInState>,

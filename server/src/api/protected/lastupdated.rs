@@ -3,7 +3,7 @@ use axum_extra::TypedHeader;
 use common::{db::op, pvcserror::PVCSError};
 use headers::{authorization::Bearer, Authorization};
 
-use crate::{routes::protected::user::user, AppState};
+use crate::{api::protected::user::user, AppState};
 
 pub fn last_updated_router(state: AppState) -> Router<> {
     Router::new().route("/last-updated", get(get_last_updated)).with_state(state)
