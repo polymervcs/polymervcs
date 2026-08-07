@@ -8,7 +8,7 @@ pub(crate) type ServerState = Arc::<ServerStateInner>;
 #[cfg(feature = "server")]
 pub struct ServerStateInner {
     pub current_dir: PathBuf,
-    //pub db: toasty::Db,
+    pub db: toasty::Db,
     pub blob_storage: BlobStorage,
     pub login: Login
 }

@@ -1,15 +1,22 @@
 use std::path::PathBuf;
 
-use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, repository::{Repository, RepositoryId}, user::UserId}, pvcserror::PVCSError};
+use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, repository::{Repository, RepositoryId}, user::UserId}, db_dir, db_models, db_path, open_db, pvcserror::PVCSError};
 use dioxus::{logger::tracing, prelude::*};
+use toasty_driver_turso::Turso;
 
-pub(crate) async fn open_db(current_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
-    if common::db_path(current_dir).try_exists()? {
-        return common::open_db(current_dir).await;
+pub(crate) async fn open_server_db(current_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+    let db_path = db_path(current_dir);
+    if db_path.try_exists()? {
+        return open_db(current_dir).await;
     }
 
     tracing::info!("Initializing new database");
-    let mut db = common::create_db(current_dir).await?;
+    tokio::fs::create_dir_all(db_dir(current_dir)).await?;
+    let mut db =  toasty::Db::builder()
+        .models(db_models())
+        .build(Turso::file(&db_path))
+        .await?;
+    db.push_schema().await?;
     let now = jiff::Timestamp::now();
 
     toasty::create!(Repository {

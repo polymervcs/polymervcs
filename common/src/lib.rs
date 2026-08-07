@@ -41,9 +41,10 @@ pub const AUTH_DB_PATH: &str = "auth.db";
 
 pub(crate) const BLOBS_DIR: &str = "blobs";
 pub(crate) const DB_DIR: &str = "db";
+pub(crate) const AUTH_DIR: &str = "auth";
 
 #[cfg(feature = "non-wasm")]
-fn db_models() -> toasty::ModelSet {
+pub fn db_models() -> toasty::ModelSet {
     toasty::models!(
         Ancestry,
         Branch,
@@ -94,17 +95,6 @@ pub fn current_dir() -> Result<PathBuf, PVCSError> {
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
-    let db_path = db_path(workspace_dir);
-    let db = toasty::Db::builder()
-        .models(db_models())
-        .build(Turso::file(&db_path))
-        .await?;
-    db.push_schema().await?;
-    Ok(db)
-}
-
-#[cfg(feature = "non-wasm")]
 pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let workspace_db_path = workspace_db_path(workspace_dir);
     std::fs::create_dir_all(&workspace_db_path.parent().unwrap())?;
@@ -112,15 +102,15 @@ pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, 
         .models(workspace_models())
         .build(Turso::file(&workspace_db_path))
         .await?;
-    workspace_db.push_schema().await?;
+    let _ = workspace_db.push_schema().await;
     Ok(workspace_db)
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn open_db(db_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+pub async fn open_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     Ok(toasty::Db::builder()
         .models(db_models())
-        .build(Turso::file(&db_path(db_dir)))
+        .build(Turso::file(&db_path(workspace_dir)))
         .await?)
 }
 
@@ -173,8 +163,13 @@ pub fn root_dir(workspace_dir: &PathBuf) -> PathBuf {
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn db_path(db_dir: &PathBuf) -> PathBuf {
-    PathBuf::from(String::from(db_dir.join(PVCS_ROOT_DIR).join(DB_DIR).join(DB_PATH).to_slash_lossy()))
+pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).join(DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn db_dir(workspace_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
