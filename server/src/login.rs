@@ -1,6 +1,6 @@
 use common::auth::auth_models;
 
-use crate::command::LoginType;
+use crate::serverconfig::logintype::LoginType;
 
 #[derive(Debug)]
 pub(crate) enum Login {
@@ -13,7 +13,7 @@ pub(crate) enum Login {
 }
 
 impl Login {
-    pub(crate) async fn new(login_type: LoginType) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(login_type: &LoginType) -> Result<Self, anyhow::Error> {
         Ok(match login_type {
             LoginType::SelfManaged => Login::SelfManaged { 
                 db: toasty::Db::builder()

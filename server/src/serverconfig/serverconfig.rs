@@ -1,0 +1,27 @@
+use figment::{Figment, providers::Env};
+
+use crate::serverconfig::{cli::Cli, logintype::LoginType, s3config::S3, stmpconfig::STMP};
+
+#[derive(Debug)]
+pub(crate) struct ServerConfig {
+    pub login_type: LoginType,
+    pub port: u16,
+    pub stmp: STMP,
+    pub s3: Option<S3>,
+}
+
+impl ServerConfig {
+    pub fn new() -> Result<Self, anyhow::Error> {
+        let cli: Cli = Figment::new()
+            .merge(Env::raw())
+            //.merge(Serialized::defaults(Cli::parse()))
+            .extract()?;
+
+        Ok(ServerConfig {
+            login_type: cli.login_type.unwrap_or_default(),
+            port: cli.port.unwrap_or(8080),
+            stmp: STMP::new(cli.stmp_server_url, cli.stmp_username, cli.stmp_password),
+            s3: S3::new(cli.s3_endpoint, cli.s3_bucket_name, cli.s3_access_key_id, cli.s3_secret_access_key, cli.s3_region, cli.s3_prefix),
+        })
+    }
+}

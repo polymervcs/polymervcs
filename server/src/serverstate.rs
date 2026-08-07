@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 #[cfg(feature = "server")]
-use crate::{login::Login, serve::BlobStorage};
+use crate::{blobstorage::BlobStorage, login::Login};
 
 pub(crate) type ServerState = Arc::<ServerStateInner>;
 

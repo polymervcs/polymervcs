@@ -1,30 +1,24 @@
-use std::fmt::{Display, Formatter};
+use clap::Parser;
+use serde::{Deserialize, Serialize};
+use url::Url;
 
-use clap::{Parser, ValueEnum};
+use crate::serverconfig::logintype::LoginType;
 
-#[derive(Debug, Clone, ValueEnum)]
-pub(crate) enum LoginType {
-    SelfManaged,
-    PolymerVCS,
-}
-
-impl Display for LoginType {
-    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
-        self.to_possible_value()
-            .expect("no values are skipped")
-            .get_name()
-            .fmt(f)
-    }
-}
-
-#[derive(Parser, Debug)]
+#[derive(Debug, Parser, Serialize, Deserialize)]
 #[command(version, about, long_about = None)]
 pub(crate) struct Cli {
-    #[arg(long, default_value_t = LoginType::SelfManaged)]
-    pub login_type: LoginType,
+    #[arg(long)]
+    pub login_type: Option<LoginType>,
     
-    #[arg(short, long, default_value_t = 3000)]
-    pub port: u16,
+    #[arg(long)]
+    pub port: Option<u16>,
+    
+    #[arg(long,                             requires="stmp_username", requires="stmp_password")]
+    pub stmp_server_url: Option<Url>,
+    #[arg(long, requires="stmp_server_url",                           requires="stmp_password")]
+    pub stmp_username: Option<String>,
+    #[arg(long, requires="stmp_server_url", requires="stmp_username",                         )]
+    pub stmp_password: Option<String>,
 
     #[arg(long,                         requires="s3_bucket_name", requires="s3_access_key_id", requires="s3_secret_access_key")]
     pub s3_endpoint: Option<String>,
