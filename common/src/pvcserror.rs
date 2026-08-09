@@ -1,5 +1,8 @@
+#[cfg(feature = "non-wasm")]
 use axum::{extract::multipart::MultipartError, response::{IntoResponse, Response}, Json};
+#[cfg(feature = "non-wasm")]
 use reqwest::StatusCode;
+#[cfg(feature = "non-wasm")]
 use serde::Serialize;
 use thiserror::Error;
 
@@ -61,6 +64,7 @@ pub enum PVCSError {
     #[cfg(feature = "non-wasm")]
     #[error(transparent)]
     NotifyError(#[from] notify::Error),
+    #[cfg(feature = "non-wasm")]
     #[error(transparent)]
     ReqwestError(#[from] reqwest::Error),
     #[error(transparent)]

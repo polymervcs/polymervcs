@@ -1,7 +1,7 @@
 use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
-use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::{User, UserId}};
+use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::UserId};
 use crate::pvcserror::PVCSError;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash, toasty::Embed)]
@@ -36,10 +36,6 @@ pub struct Commit {
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
-    #[belongs_to(references = id)]
-    #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
-    pub user: toasty::Deferred<Option<User>>,
 }
 
 impl Commit {

@@ -20,24 +20,9 @@ pub async fn find_branches<'a>(local_config: &LocalConfig, workspace_dir: &PathB
 pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<Vec<BranchDisplayData>, PVCSError> {
     let mut db = open_db(&workspace_dir).await?;
 
-    let branches: Vec<Branch> = Branch::all().exec(&mut db).await?;
-
-    let mut branch_user_lookup = HashMap::new();
-    let mut user_lookup  = HashMap::new();
-
-    for branch in &branches {
-        let Some(user) = branch.user().exec(&mut db).await? else { continue; };
-        branch_user_lookup.insert(&branch.user_id.0, user.id.0);
-        if user_lookup.contains_key(&user.id.0) { continue; };
-        user_lookup.insert(user.id.0, user);
-    }
+    let branches = Branch::all().exec(&mut db).await?;
 
     Ok(branches.iter().map(|b| {
-        let _user_name = branch_user_lookup.get(&b.user_id.0)
-            .and_then(|u| user_lookup.get(u))
-            .and_then(|u| Some(u.email.clone()))
-            .unwrap_or_default();
-
         BranchDisplayData { branch: b.clone() }
     }).collect())
 }

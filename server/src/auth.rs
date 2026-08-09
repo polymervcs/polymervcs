@@ -1,0 +1,160 @@
+use std::{path::PathBuf, sync::LazyLock};
+
+use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, Session, Signin, loginsession::LoginSession, refreshtoken::RefreshToken, user::User}, random_alphanumeric};
+use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
+use jiff::Timestamp;
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header};
+use path_slash::PathBufExt;
+use toasty::Db;
+use toasty_driver_turso::Turso;
+use uuid::Uuid;
+
+use crate::serverconfig::logintype::LoginType;
+
+pub fn auth_models() -> toasty::ModelSet {
+    toasty::models!(
+        User,
+        Session,
+    )
+}
+
+const AUTH_DIR: &str = "auth";
+const AUTH_SECRET_PATH: &str = "auth.secret";
+const AUTH_DB_PATH: &str = "auth.db";
+
+#[derive(Debug)]
+pub(crate) enum Auth {
+    SelfManaged {
+        dec: DecodingKey,
+        enc: EncodingKey, 
+        dummy_hash: String,
+        auth_db : toasty::Db,
+    },
+    PolymerVCS { 
+        client: reqwest::Client,
+    }
+}
+
+impl Auth {
+    pub(crate) async fn new(current_dir: &PathBuf, login_type: &LoginType) -> Result<Self, anyhow::Error> {
+        Ok(match login_type {
+            LoginType::SelfManaged => {
+                let mut auth_db = open_auth_db(current_dir).await?;
+                let auth_secret = Self::open_auth_secret(&auth_secret_path(current_dir), &mut auth_db).await?;
+                let dummy_hash = bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?;
+                Auth::SelfManaged {
+                    dec: DecodingKey::from_secret(auth_secret.as_bytes()),
+                    enc: EncodingKey::from_secret(auth_secret.as_bytes()),
+                    auth_db,
+                    dummy_hash,
+                }
+            },
+            LoginType::PolymerVCS => Auth::PolymerVCS {
+                client: reqwest::Client::new()
+            },
+        })
+    }
+
+    async fn open_auth_secret(auth_secret_path: &PathBuf, auth_db: &mut Db) -> Result<String, anyhow::Error>{
+        if !tokio::fs::try_exists(auth_secret_path).await? {
+            Session::all().delete().exec(auth_db).await?;
+            RefreshToken::all().delete().exec(auth_db).await?;
+            Self::generate_auth_secret(auth_secret_path).await?;
+        };
+        
+        Ok(tokio::fs::read_to_string(auth_secret_path).await?)
+    }
+
+    async fn generate_auth_secret(auth_secret_path: &PathBuf) -> Result<(), anyhow::Error>{
+        let secret = random_alphanumeric(128);
+        Ok(tokio::fs::write(auth_secret_path, secret.as_bytes()).await?)
+    }
+
+    pub(crate) async fn signin(&self, signin: Signin) -> Result<LoginSession, anyhow::Error> {
+        Ok(match &self {
+            Auth::SelfManaged { enc, dec: _, auth_db, dummy_hash } => {
+                use common::auth::{AUTH_TOKEN_TTL, requiredclaims::RequiredClaims};
+
+                let mut auth_db = auth_db.clone();
+
+                let Ok(user) = User::get_by_email(&mut auth_db, &signin.email).await else {
+                    // Deliberately not `?` — a failure here must not turn an unknown
+                    // email into a different status code than a bad password.
+                    let _ = bcrypt::verify(&signin.password, &dummy_hash);
+                    return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
+                };
+
+                if !bcrypt::verify(&signin.password, &user.encrypted_password)? {
+                    return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
+                }
+
+                // Checked only after the password is proven, so the distinct message
+                // is never an enumeration signal.
+                user.email_confirmed_at.as_ref().or_unauthorized("User must confirm email.")?;
+
+                let now = Timestamp::now();
+                let expiration = now + REFRESH_TOKEN_TTL;
+                let refresh_token = toasty::create!(RefreshToken {
+                    token: random_alphanumeric(32),
+                    user_id: user.id.clone(),
+                    created_at: now,
+                    expires_at: expiration.clone(),
+                }).exec(&mut auth_db).await?;
+
+                let access_token = jsonwebtoken::encode(
+                    &Header::new(Algorithm::HS256), 
+                    &RequiredClaims {
+                        iss: "PolymerVCS Server".to_string(),
+                        aud: "authenticated".to_string(),
+                        exp: (now + AUTH_TOKEN_TTL).as_second(),
+                        iat: now.as_second(),
+                        sub: user.id.clone(),
+                        role: "authenticated".to_string(),
+                        aal: "aal1".to_string(),
+                        session_id: Uuid::now_v7(),
+                        email: user.email.clone(),
+                        phone: "".to_string(),
+                        is_anonymous: false,
+                    },
+                    enc,
+                )?;
+
+                LoginSession {
+                    access_token,
+                    token_type: "Bearer".to_string(),
+                    expiration,
+                    refresh_token: refresh_token.token,
+                    user,
+                }
+            },
+            Auth::PolymerVCS { client } => {
+                client.post("https://polymervcs.com/api/v1/signin")
+                    .json(&signin)
+                    .send().await?
+                    .json::<LoginSession>().await?
+            },
+        })
+    }
+}
+
+async fn open_auth_db(current_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {    
+    tokio::fs::create_dir_all(auth_db_dir(current_dir)).await?;
+    let auth_db= toasty::Db::builder()
+        .models(auth_models())
+        .build(Turso::file(auth_db_path(current_dir)).concurrent_writes())
+        .await?;
+    let _ = auth_db.push_schema().await;
+    Ok(auth_db)
+}
+
+fn auth_db_dir(current_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(current_dir.join(PVCS_ROOT_DIR).join(AUTH_DIR).to_slash_lossy()))
+}
+
+fn auth_db_path(current_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(current_dir.join(PVCS_ROOT_DIR).join(AUTH_DIR).join(AUTH_DB_PATH).to_slash_lossy()))
+}
+
+fn auth_secret_path(current_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(current_dir.join(PVCS_ROOT_DIR).join(AUTH_DIR).join(AUTH_SECRET_PATH).to_slash_lossy()))
+}

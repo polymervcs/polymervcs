@@ -1,11 +1,8 @@
-#[cfg(feature = "non-wasm")]
 pub mod pvcserror;
 
-#[cfg(feature = "non-wasm")]
 pub mod auth;
 #[cfg(feature = "non-wasm")]
 pub mod client;
-#[cfg(feature = "non-wasm")]
 pub mod db;
 #[cfg(feature = "non-wasm")]
 pub mod localconfig;
@@ -31,17 +28,15 @@ use url::Url;
 use workspace::workspace::{Workspace, WorkspaceId};
 
 #[cfg(feature = "non-wasm")]
-use crate::{db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, path::FilePath, repository::Repository, user::User}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use crate::{db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, path::FilePath, repository::Repository}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
-pub const AUTH_DB_PATH: &str = "auth.db";
 
 pub(crate) const BLOBS_DIR: &str = "blobs";
 pub(crate) const DB_DIR: &str = "db";
-pub(crate) const AUTH_DIR: &str = "auth";
 
 #[cfg(feature = "non-wasm")]
 pub fn db_models() -> toasty::ModelSet {
@@ -55,7 +50,6 @@ pub fn db_models() -> toasty::ModelSet {
         BranchParents,
         FilePath,
         Repository,
-        User,
     )
 }
 

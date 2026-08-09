@@ -5,11 +5,12 @@ use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{db::user::{User, UserId}, pvcserror::PVCSError};
+use crate::{db::user::UserId, pvcserror::PVCSError};
 
 use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy)]
+#[cfg_attr(feature = "server", derive(toasty::Embed))]
 pub struct BranchId(pub Uuid);
 
 impl BranchId {
@@ -89,10 +90,6 @@ pub struct Branch {
     #[ignored(PartialEq)]
     #[serde(skip_serializing)]
     pub branch_parent: toasty::Deferred<Option<BranchParents>>,
-    #[belongs_to(references = id)]
-    #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
-    pub user: toasty::Deferred<Option<User>>,
 }
 
 impl Branch {

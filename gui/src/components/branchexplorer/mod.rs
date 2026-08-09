@@ -234,7 +234,7 @@ fn get_branch_id_to_row_lookup(
                     creation_time: first_commit.creation_time.clone(),
                     branch_name: branch.name.clone(),
                     branch_id: branch_id.clone(),
-                    user_email: first_commit.user_email.clone(),
+                    user_id: first_commit.user_id.clone(),
                 }
             });
         }
@@ -255,7 +255,7 @@ fn get_branch_id_to_row_lookup(
                     creation_time: b.creation_time.clone(),
                     branch_name: branch.name.clone(),
                     branch_id: branch_id.clone(),
-                    user_email: b.user_email.clone(),
+                    user_id: b.user_id.clone(),
                 }
             });
         }

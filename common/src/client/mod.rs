@@ -13,7 +13,7 @@ pub mod switchtocommit;
 
 use std::collections::HashMap;
 
-use crate::db::{branch::{Branch, BranchId}, commit::CommitId};
+use crate::db::{branch::{Branch, BranchId}, commit::CommitId, user::UserId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommitDisplayData {
@@ -22,7 +22,7 @@ pub struct CommitDisplayData {
     pub creation_time: jiff::Timestamp,
     pub branch_name: String,
     pub branch_id: BranchId,
-    pub user_email: String,
+    pub user_id: UserId,
 }
 
 #[derive(Debug, Clone, PartialEq)]

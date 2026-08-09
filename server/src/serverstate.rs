@@ -1,7 +1,7 @@
 use std::{path::PathBuf, sync::Arc};
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, login::Login};
+use crate::{blobstorage::BlobStorage, auth::Auth};
 
 pub(crate) type ServerState = Arc::<ServerStateInner>;
 
@@ -10,7 +10,7 @@ pub struct ServerStateInner {
     pub current_dir: PathBuf,
     pub db: toasty::Db,
     pub blob_storage: BlobStorage,
-    pub login: Login
+    pub login: Auth
 }
 
 #[cfg(not(feature = "server"))]

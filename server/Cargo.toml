@@ -21,10 +21,11 @@ getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 jiff = { version = "0.2.35", features = ["js", "serde"] }
-#jsonwebtoken = { version = "11.0.0", features = ["rust_crypto"], optional = true }
+jsonwebtoken = { version = "11.0.0", features = ["rust_crypto"], optional = true }
 lettre = { version = "0.11.23", features = ["builder", "smtp-transport", "tokio1", "tokio1-native-tls", "web"], optional = true }
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue"], optional = true }
 object_store = { version = "0.13.1", features = ["aws"], optional = true }
+path-slash = { version = "0.2.1", optional = true }
 reqwest = { version = "0.13.2", default-features = false, features = ["json", "multipart"], optional = true }
 serde = { version = "1.0.228", features = ["derive"], optional = true }
 toasty = { version = "0.9.0", features = ["turso", "serde", "jiff"], optional = true }
@@ -47,9 +48,11 @@ server = [
     "dep:dotenv",
     "dep:dioxus-cli-config",
     "dep:figment",
+    "dep:jsonwebtoken",
     "dep:lettre",
     "dep:notify",
     "dep:object_store",
+    "dep:path-slash",
     "dep:reqwest",
     "dep:serde",
     "dep:toasty",

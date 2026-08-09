@@ -29,21 +29,12 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
 
     let mut commit_branch_lookup = HashMap::new();
     let mut branch_lookup = HashMap::new();
-    let mut commit_user_lookup = HashMap::new();
-    let mut user_lookup  = HashMap::new();
 
     for commit in &commits {
         let Some(branch) = CommitId::get_branch(&mut db, &commit.commit_id).await? else { continue; };
         commit_branch_lookup.insert(commit.commit_id.0, branch.branch_id.0);
         if branch_lookup.contains_key(&branch.branch_id.0) { continue; };
         branch_lookup.insert(branch.branch_id.0, branch);
-    }
-
-    for commit in &commits {
-        let Some(user) = commit.user().exec(&mut db).await? else { continue; };
-        commit_user_lookup.insert(&commit.commit_id.0, user.id.0);
-        if user_lookup.contains_key(&user.id.0) { continue; };
-        user_lookup.insert(user.id.0, user);
     }
 
     let commit_display_data = commits.iter().map(|c| {
@@ -57,18 +48,13 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
             .and_then(|b| Some(b.branch_id.clone()))
             .unwrap_or_default();
 
-        let user_name = commit_user_lookup.get(&c.commit_id.0)
-            .and_then(|u| user_lookup.get(u))
-            .and_then(|u| Some(u.email.clone()))
-            .unwrap_or_default();
-
         CommitDisplayData {
             branch_name,
             branch_id,
-            user_email: user_name,
             commit_id: c.commit_id.clone(),
             message: c.message.clone(),
             creation_time: c.creation_time.clone(),
+            user_id: c.user_id.clone(),
         }
     }).collect();
 

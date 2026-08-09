@@ -8,7 +8,7 @@ mod blobstorage;
 #[cfg(feature = "server")]
 mod db;
 #[cfg(feature = "server")]
-mod login;
+mod auth;
 mod serverstate;
 #[cfg(feature = "server")]
 mod serve;
