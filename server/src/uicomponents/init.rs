@@ -77,10 +77,11 @@ pub fn Init() -> Element {
 
     rsx! {
         div {
-            class: "bg-base-100 w-screen h-screen",
+            class: "bg-base-100 min-w-screen min-h-screen",
             div {
                 class: "prose flex flex-col align-center mx-auto",
                 div {
+                    br { },
                     h1 { 
                         class: "text-center font-title font-bold",
                         "Welcome to PolymerVCS"

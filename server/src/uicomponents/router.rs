@@ -21,13 +21,12 @@ fn RequireInit() -> Element {
     let navigator = use_navigator();
 
     use_effect(move || {
-        if let Some(Ok(true)) = &*needs_init.read() {
-            navigator.replace(Router::Init {});
-        }
+        let Some(Ok(true)) = &*needs_init.read() else { return; };
+        navigator.replace(Router::Init {});
     });
 
     if let Some(Ok(true)) = &*needs_init.read() {
-        return rsx! {};
+        return rsx! { };
     }
 
     rsx! {
