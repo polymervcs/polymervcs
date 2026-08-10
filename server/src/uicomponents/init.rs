@@ -1,9 +1,9 @@
-use std::{ops::DerefMut, rc::Rc};
+use std::rc::Rc;
 
 use common::auth::signin::{Score, Signin, get_password_strength};
-use dioxus::{prelude::*, web::WebEventExt};
+use dioxus::prelude::*;
 use validator::{Validate, ValidationErrors};
-use web_sys::{HtmlInputElement, wasm_bindgen::JsCast};
+use web_sys::HtmlInputElement;
 
 use crate::{api::init::post_init, uicomponents::{icons::{key::Key, mail::Mail}, router::Router}};
 
@@ -205,7 +205,16 @@ fn set_invalidity(
     };   
 }
 
+#[cfg(feature = "web")]
 fn get_input(mounted_data: Rc<MountedData>) -> Option<HtmlInputElement> {
+    use dioxus::web::WebEventExt;
+    use web_sys::wasm_bindgen::JsCast;
+
     let element = mounted_data.as_web_event();
-    element.dyn_into::<HtmlInputElement>().ok()   
+    element.dyn_into::<HtmlInputElement>().ok()
+}
+
+#[cfg(not(feature = "web"))]
+fn get_input(_: Rc<MountedData>) -> Option<HtmlInputElement> {
+    None
 }

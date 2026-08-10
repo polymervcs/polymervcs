@@ -9,7 +9,6 @@ use crate::auth::Auth;
 pub(crate) async fn get_needs_init() -> Result<bool, anyhow::Error> {
     use common::auth::user::User;
 
-    // Users of a PolymerVCS-managed server live elsewhere, so there is nothing to initialize.
     let Auth::SelfManaged { dec: _, enc: _, auth_db, dummy_hash: _ } = &server_state.login else {
         return Ok(false);
     };

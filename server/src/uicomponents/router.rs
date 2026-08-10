@@ -15,9 +15,6 @@ pub enum Router {
     Home {},
 }
 
-/// Sends the user to [`Router::Init`] until the server has at least one user.
-/// Wraps every route except [`Router::Init`] itself, which would otherwise
-/// redirect to itself forever.
 #[component]
 fn RequireInit() -> Element {
     let needs_init = use_server_future(get_needs_init)?;
@@ -29,8 +26,6 @@ fn RequireInit() -> Element {
         }
     });
 
-    // The redirect only lands once the effect runs, so hold back the route's
-    // own content rather than flashing it behind the setup page.
     if let Some(Ok(true)) = &*needs_init.read() {
         return rsx! {};
     }
