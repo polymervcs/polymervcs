@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::user::UserId;
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "non-wasm", derive(toasty::Model), table = "selfmanagedusers")]
+#[cfg_attr(feature = "non-wasm", derive(toasty::Model))]
 pub struct User {
     #[cfg_attr(feature = "non-wasm", key)]
     pub id: UserId,

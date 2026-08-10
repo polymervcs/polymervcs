@@ -2,7 +2,7 @@ use std::str::FromStr;
 
 use uuid::Uuid;
 
-use crate::{auth::{Signin, loginsession::LoginSession}, db::user::UserId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
+use crate::{auth::{signin::Signin, loginsession::LoginSession}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
 
 pub async fn signin(email: &String, password: &String) -> Result<LoginSession, PVCSError> {
     let session = reqwest::Client::new()

@@ -47,7 +47,9 @@ tokio-retry = { version = "0.3.0", optional = true}
 tracing = { version = "0.1.44", optional = true}
 url = { version = "2.5.8", features = ["serde"]}
 uuid = { workspace = true }
+validator = { version = "0.21.0", features = ["derive"]}
 winapi = { version = "0.3", features = ["winuser"], optional = true }
+zxcvbn = "3.1.1"
 
 [features]
 desktop = [

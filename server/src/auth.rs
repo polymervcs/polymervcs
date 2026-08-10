@@ -1,6 +1,6 @@
-use std::{path::PathBuf, sync::LazyLock};
+use std::path::PathBuf;
 
-use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, Session, Signin, loginsession::LoginSession, refreshtoken::RefreshToken, user::User}, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, session::Session, signin::Signin, loginsession::LoginSession, refreshtoken::RefreshToken, user::User}, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header};
@@ -13,8 +13,9 @@ use crate::serverconfig::logintype::LoginType;
 
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
-        User,
+        RefreshToken,
         Session,
+        User,
     )
 }
 
@@ -39,26 +40,35 @@ impl Auth {
     pub(crate) async fn new(current_dir: &PathBuf, login_type: &LoginType) -> Result<Self, anyhow::Error> {
         Ok(match login_type {
             LoginType::SelfManaged => {
+                info!("SelfManaged Auth initializing");
                 let mut auth_db = open_auth_db(current_dir).await?;
                 let auth_secret = Self::open_auth_secret(&auth_secret_path(current_dir), &mut auth_db).await?;
                 let dummy_hash = bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?;
+                let dec = DecodingKey::from_secret(auth_secret.as_bytes());
+                let enc = EncodingKey::from_secret(auth_secret.as_bytes());
+                info!("SelfManaged Auth initialized");
                 Auth::SelfManaged {
-                    dec: DecodingKey::from_secret(auth_secret.as_bytes()),
-                    enc: EncodingKey::from_secret(auth_secret.as_bytes()),
+                    dec,
+                    enc,
                     auth_db,
                     dummy_hash,
                 }
             },
-            LoginType::PolymerVCS => Auth::PolymerVCS {
-                client: reqwest::Client::new()
+            LoginType::PolymerVCS => {
+                info!("PolymerVCS Auth initialized");  
+                Auth::PolymerVCS {   
+                    client: reqwest::Client::new()
+                } 
             },
         })
     }
 
     async fn open_auth_secret(auth_secret_path: &PathBuf, auth_db: &mut Db) -> Result<String, anyhow::Error>{
         if !tokio::fs::try_exists(auth_secret_path).await? {
+            info!("Auth Secret does not exist (anymore?). Purging all current Sessions and RefreshTokens.");
             Session::all().delete().exec(auth_db).await?;
             RefreshToken::all().delete().exec(auth_db).await?;
+            info!("All Sessions and RefreshTokens purged.");
             Self::generate_auth_secret(auth_secret_path).await?;
         };
         
@@ -138,6 +148,7 @@ impl Auth {
 }
 
 async fn open_auth_db(current_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {    
+    info!("Opening auth db");
     tokio::fs::create_dir_all(auth_db_dir(current_dir)).await?;
     let auth_db= toasty::Db::builder()
         .models(auth_models())

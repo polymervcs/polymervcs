@@ -16,7 +16,10 @@ mod serve;
 fn main() {
     #[cfg(feature = "server")]
     {
-        dioxus::logger::tracing::info!("Starting Polymer VCS Server");
+        use dioxus::logger::{tracing::{Level, info}, init};
+
+        init(Level::INFO).expect("logger failed to init");
+        info!("Starting Polymer VCS Server");
         dotenv::dotenv().unwrap();
         dioxus::serve(crate::serve::serve);
     }
