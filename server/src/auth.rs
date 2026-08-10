@@ -20,6 +20,8 @@ pub fn auth_models() -> toasty::ModelSet {
 }
 
 const AUTH_DIR: &str = "auth";
+const AAL1: &str = "aal1";
+const AAL2: &str = "aal2";
 const AUTH_SECRET_PATH: &str = "auth.secret";
 const AUTH_DB_PATH: &str = "auth.db";
 
@@ -88,8 +90,7 @@ impl Auth {
                 let mut auth_db = auth_db.clone();
 
                 let Ok(user) = User::get_by_email(&mut auth_db, &signin.email).await else {
-                    // Deliberately not `?` — a failure here must not turn an unknown
-                    // email into a different status code than a bad password.
+                    // Check against a dummy hash to prevent timing / enumeration attacks
                     let _ = bcrypt::verify(&signin.password, &dummy_hash);
                     return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
                 };
@@ -104,12 +105,22 @@ impl Auth {
 
                 let now = Timestamp::now();
                 let expiration = now + REFRESH_TOKEN_TTL;
+
+                let mut tx = auth_db.transaction().await?;
+                let session = toasty::create!(Session {
+                    user_id: user.id.clone(),
+                    created_at: now,
+                    updated_at: now,
+                    aal: AAL1,
+                }).exec(&mut tx).await?;
                 let refresh_token = toasty::create!(RefreshToken {
                     token: random_alphanumeric(32),
                     user_id: user.id.clone(),
+                    session_id: session.id,
                     created_at: now,
                     expires_at: expiration.clone(),
-                }).exec(&mut auth_db).await?;
+                }).exec(&mut tx).await?;
+                tx.commit().await?;
 
                 let access_token = jsonwebtoken::encode(
                     &Header::new(Algorithm::HS256), 
@@ -120,8 +131,8 @@ impl Auth {
                         iat: now.as_second(),
                         sub: user.id.clone(),
                         role: "authenticated".to_string(),
-                        aal: "aal1".to_string(),
-                        session_id: Uuid::now_v7(),
+                        aal: AAL1.to_string(),
+                        session_id: session.id,
                         email: user.email.clone(),
                         phone: "".to_string(),
                         is_anonymous: false,

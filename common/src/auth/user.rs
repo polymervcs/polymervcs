@@ -6,7 +6,7 @@ use crate::db::user::UserId;
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "non-wasm", derive(toasty::Model))]
 pub struct User {
-    #[cfg_attr(feature = "non-wasm", key)]
+    #[cfg_attr(feature = "non-wasm", key, auto)]
     pub id: UserId,
     pub aud: String,
     pub role: String,
