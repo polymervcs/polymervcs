@@ -1,6 +1,9 @@
 pub mod loginsession;
+pub mod permission;
 pub mod refreshtoken;
 pub mod requiredclaims;
+pub mod role;
+pub mod rolepermission;
 pub mod session;
 pub mod signin;
 pub mod user;

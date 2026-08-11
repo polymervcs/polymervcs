@@ -12,8 +12,6 @@ pub struct User {
     pub role: String,
     #[cfg_attr(feature = "non-wasm", index)]
     pub email: String,
-    // Never leaves the server: absent from the wasm build entirely, and skipped by
-    // serde so it cannot ride along in the `LoginSession` sent to the browser.
     #[cfg(feature = "non-wasm")]
     #[serde(skip)]
     pub encrypted_password: String,

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, session::Session, signin::{Signin, validate_password}, user::User}, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::Role, rolepermission::RolePermission, session::Session, signin::{Signin, validate_password}, user::User}, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header};
@@ -12,7 +12,10 @@ use crate::{mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType,
 
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
+        Permission,
         RefreshToken,
+        Role,
+        RolePermission,
         Session,
         User,
     )
@@ -47,6 +50,7 @@ impl Auth {
                     return Err(anyhow::anyhow!("SMTP Server config must be defined as environment variables or CLI arguments for SelfManaged servers"));
                 };
                 let mut auth_db = open_auth_db(current_dir).await?;
+                init_default_roles_and_permissions(&mut auth_db).await?;
                 let auth_secret = Self::open_auth_secret(&auth_secret_path(current_dir), &mut auth_db).await?;
                 let dummy_hash = bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?;
                 let dec = DecodingKey::from_secret(auth_secret.as_bytes());
@@ -214,6 +218,35 @@ async fn open_auth_db(current_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error
         .await?;
     let _ = auth_db.push_schema().await;
     Ok(auth_db)
+}
+
+async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyhow::Error> {
+    let mut tx = auth_db.transaction().await?;
+    {
+        let role_admins = toasty::create!(Role {
+        name: "admins"
+        }).exec(&mut tx).await?;
+        let _role_developers = toasty::create!(Role {
+            name: "developers"
+        }).exec(&mut tx).await?;
+
+        let permission_user_create = toasty::create!(Permission {
+            permission_type: PermissionType::UserCreate
+        }).exec(&mut tx).await?;
+        let permission_user_delete = toasty::create!(Permission {
+            permission_type: PermissionType::UserDelete
+        }).exec(&mut tx).await?;
+
+        let _admins_user_create = toasty::create!(RolePermission {
+            role_id: role_admins.id.clone(),
+            permission_id: permission_user_create.id.clone(),
+        }).exec(&mut tx).await?;
+        let _admins_user_delete = toasty::create!(RolePermission {
+            role_id: role_admins.id.clone(),
+            permission_id: permission_user_delete.id.clone(),
+        }).exec(&mut tx).await?;
+    }
+    Ok(tx.commit().await?)
 }
 
 fn auth_db_dir(current_dir: &PathBuf) -> PathBuf {
