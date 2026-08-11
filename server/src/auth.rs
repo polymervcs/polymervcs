@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::Role, rolepermission::RolePermission, session::Session, signin::{Signin, validate_password}, user::User}, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role}, rolepermission::RolePermission, session::Session, signin::{Signin, validate_password}, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header};
@@ -18,6 +18,7 @@ pub fn auth_models() -> toasty::ModelSet {
         RolePermission,
         Session,
         User,
+        UserRole,
     )
 }
 
@@ -106,21 +107,34 @@ impl Auth {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
         }
 
+        let admin_role = Role::get_by_name(&mut auth_db, ROLE_ADMIN_NAME).await?;
+        
         let now = jiff::Timestamp::now();
-        toasty::create!(User {
-            aud: "authenticated",
-            role: "authenticated",
-            email: &signin.email,
-            encrypted_password: bcrypt::hash(&signin.password, bcrypt::DEFAULT_COST)?,
-            created_at: now,
-            updated_at: now,
-            confirmed_at: Some(now),
-        }).exec(&mut auth_db).await?;
+        let user_id = UserId::new(&now);
+        let mut tx = auth_db.transaction().await?;
+        {
 
-        // A failed welcome email must not fail init - the user account already exists.
-        if let Err(e) = mailer.send_init_welcome(&signin.email).await {
-            error!("Could not send welcome email to {}: {e:?}", signin.email);
+            toasty::create!(User {
+                id: user_id.clone(),
+                aud: "authenticated",
+                role: "authenticated",
+                email: &signin.email,
+                encrypted_password: bcrypt::hash(&signin.password, bcrypt::DEFAULT_COST)?,
+                created_at: now,
+                updated_at: now,
+                confirmed_at: Some(now),
+            }).exec(&mut tx).await?;
+            toasty::create!(UserRole {
+                user_id,
+                role_id: admin_role.id,
+            }).exec(&mut tx).await?;
         }
+        tx.commit().await?;
+
+        // // A failed welcome email must not fail init - the user account already exists.
+        // if let Err(e) = mailer.send_init_welcome(&signin.email).await {
+        //     error!("Could not send welcome email to {}: {e:?}", signin.email);
+        // }
 
         Ok(())
     }
@@ -223,11 +237,11 @@ async fn open_auth_db(current_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error
 async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyhow::Error> {
     let mut tx = auth_db.transaction().await?;
     {
-        let role_admins = toasty::create!(Role {
-        name: "admins"
+        let role_admin = toasty::create!(Role {
+            name: ROLE_ADMIN_NAME,
         }).exec(&mut tx).await?;
-        let _role_developers = toasty::create!(Role {
-            name: "developers"
+        let _role_developer = toasty::create!(Role {
+            name: ROLE_DEVELOPER_NAME,
         }).exec(&mut tx).await?;
 
         let permission_user_create = toasty::create!(Permission {
@@ -238,11 +252,11 @@ async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyh
         }).exec(&mut tx).await?;
 
         let _admins_user_create = toasty::create!(RolePermission {
-            role_id: role_admins.id.clone(),
+            role_id: role_admin.id.clone(),
             permission_id: permission_user_create.id.clone(),
         }).exec(&mut tx).await?;
         let _admins_user_delete = toasty::create!(RolePermission {
-            role_id: role_admins.id.clone(),
+            role_id: role_admin.id.clone(),
             permission_id: permission_user_delete.id.clone(),
         }).exec(&mut tx).await?;
     }

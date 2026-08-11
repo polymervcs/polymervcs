@@ -14,7 +14,7 @@ impl UserId {
         UserId(Uuid::from_u128(0))
     }
 
-    pub fn new(time: jiff::Timestamp) -> Self {
+    pub fn new(time: &jiff::Timestamp) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
         UserId(Uuid::new_v7(timestamp))
     }

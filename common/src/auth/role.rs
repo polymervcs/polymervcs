@@ -6,6 +6,9 @@ use uuid::Uuid;
 #[cfg(feature = "non-wasm")]
 use crate::auth::{permission::Permission, rolepermission::RolePermission};
 
+pub const ROLE_ADMIN_NAME: &str = "admin";
+pub const ROLE_DEVELOPER_NAME: &str = "developer";
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "non-wasm", derive(toasty::Embed))]
 pub struct RoleId(Uuid);
