@@ -14,7 +14,7 @@ pub enum Router {
     #[route("/signin")]
     Signin,
     #[layout(Navbar)]
-    #[route("/home")]
+    #[route("/")]
     Home,
 }
 
@@ -36,15 +36,15 @@ fn ForceRedirect() -> Element {
         };
 
         if needs_init && path != Router::Init {
-            redirect.set(Some(Some(Router::Init{})));
-            navigator.replace(Router::Init{});
+            redirect.set(Some(Some(Router::Init)));
+            navigator.replace(Router::Init);
             return;
         }
 
         let login_session = &*login_session.read();
         if let None = login_session {
-            redirect.set(Some(Some(Router::Signin{})));
-            navigator.replace(Router::Signin{});
+            redirect.set(Some(Some(Router::Signin)));
+            navigator.replace(Router::Signin);
             return;
         };
 

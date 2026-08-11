@@ -17,7 +17,6 @@ pub struct User {
     #[cfg(feature = "non-wasm")]
     #[serde(skip)]
     pub encrypted_password: String,
-    pub email_confirmed_at: Option<Timestamp>,
     pub confirmed_at: Option<Timestamp>,
     pub last_sign_in_at: Option<Timestamp>,
     pub created_at: Timestamp,

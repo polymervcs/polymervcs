@@ -1,13 +1,12 @@
 use std::path::PathBuf;
 
-use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, session::Session, signin::Signin, loginsession::LoginSession, refreshtoken::RefreshToken, user::User}, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, session::Session, signin::{Signin, validate_password}, user::User}, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header};
 use path_slash::PathBufExt;
 use toasty::Db;
 use toasty_driver_turso::Turso;
-use uuid::Uuid;
 
 use crate::serverconfig::logintype::LoginType;
 
@@ -82,6 +81,47 @@ impl Auth {
         Ok(tokio::fs::write(auth_secret_path, secret.as_bytes()).await?)
     }
 
+    pub(crate) async fn init(&self, signin: Signin) -> Result<(), anyhow::Error> {
+        let Auth::SelfManaged { dec: _, enc: _, auth_db, dummy_hash: _ } = &self else {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
+        };
+
+        let mut auth_db = auth_db.clone();
+
+        if User::all().first().exec(&mut auth_db).await?.is_some() {
+            return Err(HttpError::new(StatusCode::CONFLICT, "Server already has at least one user").into());
+        }
+
+        if let Err(_) = validate_password(&signin.password) {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
+        }
+
+        let now = jiff::Timestamp::now();
+        toasty::create!(User {
+            aud: "authenticated",
+            role: "authenticated",
+            email: &signin.email,
+            encrypted_password: bcrypt::hash(&signin.password, bcrypt::DEFAULT_COST)?,
+            created_at: now,
+            updated_at: now,
+            confirmed_at: Some(now),
+        }).exec(&mut auth_db).await?;
+
+        // info!("Created first user {}", signin.email);
+
+        Ok(())
+    }
+
+    pub(crate) async fn needs_init(&self) -> Result<bool, anyhow::Error> {
+        let Auth::SelfManaged { dec: _, enc: _, auth_db, dummy_hash: _ } = &self else {
+            return Ok(false);
+        };
+
+        let mut auth_db = auth_db.clone();
+
+        Ok(User::all().first().exec(&mut auth_db).await?.is_none())
+    }
+
     pub(crate) async fn signin(&self, signin: Signin) -> Result<LoginSession, anyhow::Error> {
         Ok(match &self {
             Auth::SelfManaged { enc, dec: _, auth_db, dummy_hash } => {
@@ -99,9 +139,7 @@ impl Auth {
                     return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
                 }
 
-                // Checked only after the password is proven, so the distinct message
-                // is never an enumeration signal.
-                user.email_confirmed_at.as_ref().or_unauthorized("User must confirm email.")?;
+                user.confirmed_at.or_unauthorized("User must confirm email.")?;
 
                 let now = Timestamp::now();
                 let expiration = now + REFRESH_TOKEN_TTL;
