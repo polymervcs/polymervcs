@@ -8,7 +8,7 @@ use path_slash::PathBufExt;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::serverconfig::logintype::LoginType;
+use crate::{mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
@@ -31,6 +31,7 @@ pub(crate) enum Auth {
         enc: EncodingKey, 
         dummy_hash: String,
         auth_db : toasty::Db,
+        mailer: Mailer,
     },
     PolymerVCS { 
         client: reqwest::Client,
@@ -38,21 +39,26 @@ pub(crate) enum Auth {
 }
 
 impl Auth {
-    pub(crate) async fn new(current_dir: &PathBuf, login_type: &LoginType) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(current_dir: &PathBuf, login_type: &LoginType, smtp: &Option<SMTP>) -> Result<Self, anyhow::Error> {
         Ok(match login_type {
             LoginType::SelfManaged => {
                 info!("SelfManaged Auth initializing");
+                let Some(smtp) = smtp else {
+                    return Err(anyhow::anyhow!("SMTP Server config must be defined as environment variables or CLI arguments for SelfManaged servers"));
+                };
                 let mut auth_db = open_auth_db(current_dir).await?;
                 let auth_secret = Self::open_auth_secret(&auth_secret_path(current_dir), &mut auth_db).await?;
                 let dummy_hash = bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?;
                 let dec = DecodingKey::from_secret(auth_secret.as_bytes());
                 let enc = EncodingKey::from_secret(auth_secret.as_bytes());
+                let mailer = build_mailer(smtp)?;
                 info!("SelfManaged Auth initialized");
                 Auth::SelfManaged {
                     dec,
                     enc,
                     auth_db,
                     dummy_hash,
+                    mailer,
                 }
             },
             LoginType::PolymerVCS => {
@@ -82,7 +88,7 @@ impl Auth {
     }
 
     pub(crate) async fn init(&self, signin: Signin) -> Result<(), anyhow::Error> {
-        let Auth::SelfManaged { dec: _, enc: _, auth_db, dummy_hash: _ } = &self else {
+        let Auth::SelfManaged { dec: _, enc: _, auth_db, dummy_hash: _, mailer } = &self else {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
         };
 
@@ -107,13 +113,16 @@ impl Auth {
             confirmed_at: Some(now),
         }).exec(&mut auth_db).await?;
 
-        // info!("Created first user {}", signin.email);
+        // A failed welcome email must not fail init - the user account already exists.
+        if let Err(e) = mailer.send_init_welcome(&signin.email).await {
+            error!("Could not send welcome email to {}: {e:?}", signin.email);
+        }
 
         Ok(())
     }
 
     pub(crate) async fn needs_init(&self) -> Result<bool, anyhow::Error> {
-        let Auth::SelfManaged { dec: _, enc: _, auth_db, dummy_hash: _ } = &self else {
+        let Auth::SelfManaged { dec: _, enc: _, auth_db, dummy_hash: _, mailer: _ } = &self else {
             return Ok(false);
         };
 
@@ -124,7 +133,7 @@ impl Auth {
 
     pub(crate) async fn signin(&self, signin: Signin) -> Result<LoginSession, anyhow::Error> {
         Ok(match &self {
-            Auth::SelfManaged { enc, dec: _, auth_db, dummy_hash } => {
+            Auth::SelfManaged { enc, dec: _, auth_db, dummy_hash, mailer: _ } => {
                 use common::auth::{AUTH_TOKEN_TTL, requiredclaims::RequiredClaims};
 
                 let mut auth_db = auth_db.clone();

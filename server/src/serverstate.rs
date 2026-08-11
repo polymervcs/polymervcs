@@ -10,7 +10,7 @@ pub struct ServerStateInner {
     pub current_dir: PathBuf,
     pub db: toasty::Db,
     pub blob_storage: BlobStorage,
-    pub login: Auth
+    pub login: Auth,
 }
 
 #[cfg(not(feature = "server"))]

@@ -2,4 +2,4 @@ pub(crate) mod cli;
 pub(crate) mod logintype;
 pub(crate) mod s3config;
 pub(crate) mod serverconfig;
-pub(crate) mod stmpconfig;
+pub(crate) mod smtpconfig;

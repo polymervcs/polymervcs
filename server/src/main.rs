@@ -8,6 +8,8 @@ mod blobstorage;
 #[cfg(feature = "server")]
 mod db;
 #[cfg(feature = "server")]
+mod mailer;
+#[cfg(feature = "server")]
 mod auth;
 mod serverstate;
 #[cfg(feature = "server")]

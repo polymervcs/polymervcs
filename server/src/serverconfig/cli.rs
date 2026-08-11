@@ -13,23 +13,23 @@ pub(crate) struct Cli {
     #[arg(long)]
     pub port: Option<u16>,
     
-    #[arg(long,                             requires="stmp_username", requires="stmp_password")]
-    pub stmp_server_url: Option<Url>,
-    #[arg(long, requires="stmp_server_url",                           requires="stmp_password")]
-    pub stmp_username: Option<String>,
-    #[arg(long, requires="stmp_server_url", requires="stmp_username",                         )]
-    pub stmp_password: Option<String>,
+    #[arg(long)]
+    pub smtp_server_url: Option<Url>,
+    #[arg(long)]
+    pub smtp_username: Option<String>,
+    #[arg(long)]
+    pub smtp_password: Option<String>,
 
-    #[arg(long,                         requires="s3_bucket_name", requires="s3_access_key_id", requires="s3_secret_access_key")]
+    #[arg(long)]
     pub s3_endpoint: Option<String>,
-    #[arg(long, requires="s3_endpoint",                            requires="s3_access_key_id", requires="s3_secret_access_key")]
+    #[arg(long)]
     pub s3_bucket_name: Option<String>,    
-    #[arg(long, requires="s3_endpoint", requires="s3_bucket_name",                              requires="s3_secret_access_key")]
+    #[arg(long)]
     pub s3_access_key_id: Option<String>,
-    #[arg(long, requires="s3_endpoint", requires="s3_bucket_name", requires="s3_access_key_id",                                )]
+    #[arg(long)]
     pub s3_secret_access_key: Option<String>,
-    #[arg(long, requires="s3_endpoint", requires="s3_bucket_name", requires="s3_access_key_id", requires="s3_secret_access_key")]
+    #[arg(long)]
     pub s3_region: Option<String>,
-    #[arg(long, requires="s3_endpoint", requires="s3_bucket_name", requires="s3_access_key_id", requires="s3_secret_access_key")]
+    #[arg(long)]
     pub s3_prefix: Option<String>,
 }

@@ -9,8 +9,8 @@ pub(crate) async fn serve() -> Result<Router, anyhow::Error> {
     let current_dir = current_dir()?;
     let server_config = ServerConfig::new()?;
 
-    let login = Auth::new(&current_dir, &server_config.login_type).await?;
-    
+    let login = Auth::new(&current_dir, &server_config.login_type, &server_config.smtp).await?;
+
     let server_state = Arc::new(ServerStateInner {
         login,
         db: open_server_db(&current_dir).await?,
