@@ -1,11 +1,12 @@
 use std::rc::Rc;
 
-use common::auth::signin::{Score, Signin, get_password_strength};
+use common::auth::loginsession::LoginSession;
 use dioxus::prelude::*;
+use dioxus_sdk::storage::use_singleton_persistent;
 use validator::{Validate, ValidationErrors};
 use web_sys::HtmlInputElement;
 
-use crate::{api::init::post_init, uicomponents::{icons::{key::Key, mail::Mail}, router::Router}};
+use crate::{api::{init::post_init, signin::post_signin}, uicomponents::{icons::{key::Key, mail::Mail}, router::Router}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -15,9 +16,11 @@ enum ComponentState {
 }
 
 #[component]
-pub fn Init() -> Element {
+pub fn Signin() -> Element {
+    use common::auth::signin::Signin;
     let navigator = use_navigator();
-    
+    let mut local_storage = use_singleton_persistent(|| Option::None::<LoginSession>);
+
     let mut component_state = use_signal(|| ComponentState::None);
     let mut signin = use_signal(|| Signin { email: String::new(), password: String::new()});
     
@@ -28,32 +31,10 @@ pub fn Init() -> Element {
         (&*signin.read()).validate() 
     });
     use_effect(move || {
-        set_invalidity(&*email_input.read(), &*validation.read(), "email", "Please enter a valid email");
+        set_invalidity(&*email_input.read(), &*validation.read(), "email", "Please enter your email");
     });
     use_effect(move || { 
-        set_invalidity(&*password_input.read(), &*validation.read(), "password", "Please enter a strong password");
-    });
-
-    let password_strength = use_memo(move || get_password_strength(&(&*signin.read()).password));
-    let password_strength_class = use_memo(move || {
-        match &*password_strength.read() {
-            Score::Zero => "progress-error",
-            Score::One => "progress-error",
-            Score::Two => "progress-warning",
-            Score::Three => "progress-success",
-            Score::Four => "progress-success",
-            _ => "progress-neutral",
-        }
-    });
-    let password_strength_score = use_memo(move || {
-        match &*password_strength.read() {
-            Score::Zero => 1,
-            Score::One => 2,
-            Score::Two => 3,
-            Score::Three => 4,
-            Score::Four => 5,
-            _ => 0,
-        }
+        set_invalidity(&*password_input.read(), &*validation.read(), "password", "Please enter your password");
     });
 
     let onsubmit = move |e: Event<FormData>| async move {
@@ -67,11 +48,15 @@ pub fn Init() -> Element {
         
         component_state.set(ComponentState::Creating);
         
-        match post_init(signin.cloned()).await {
-            Ok(()) => { navigator.replace(Router::Home {}); },
+        match post_signin(signin.cloned()).await {
+            Ok(login_session) => {
+                local_storage.set(Some(login_session));
+                navigator.replace(Router::Home {}); 
+            },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }
     };
+        
 
     let component_state = &*component_state.read();
 
@@ -84,11 +69,7 @@ pub fn Init() -> Element {
                     br { },
                     h1 { 
                         class: "text-center font-title font-bold",
-                        "Welcome to PolymerVCS"
-                    },
-                    p {
-                        class: "text-center",
-                        "Create the Owner account to get started." 
+                        "PolymerVCS"
                     },
                 }
                 form { 
@@ -97,7 +78,7 @@ pub fn Init() -> Element {
                     fieldset {
                         class: "fieldset ",
                         label {
-                            class: "input validator w-full",
+                            class: "input w-full",
                             Mail {
                                 class: "h-[1em] opacity-50",                    
                             }
@@ -129,7 +110,7 @@ pub fn Init() -> Element {
                     fieldset {  
                         class: "fieldset ",
                         label {
-                            class: "input validator w-full",
+                            class: "input w-full",
                             Key {
                                 class: "h-[1em] opacity-50",                    
                             }
@@ -151,24 +132,13 @@ pub fn Init() -> Element {
                         }
                         div {
                             class: "validator-hint hidden",
-                            "Password is too weak",
+                            "Enter a valid password",
                         }
                     }                    
-                    label {
-                        span {
-                            class: "label w-full text-sm",
-                            "Password Strength",
-                            progress {  
-                                class: "progress {password_strength_class}",
-                                value: password_strength_score,
-                                max: 5,
-                            }
-                        }
-                    }
                     button {
                         class: "btn btn-submit",
                         r#type: "submit",
-                        "Create Owner" 
+                        "Sign in" 
                     }
                     if let ComponentState::Creating = component_state {
                         div {
