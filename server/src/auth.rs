@@ -8,7 +8,7 @@ use path_slash::PathBufExt;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::required::RequiredClaims, mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
+use crate::{mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
@@ -224,6 +224,8 @@ impl Auth {
     }
 
     pub(crate) async fn validate(&self, access_token: &str) -> Result<bool, anyhow::Error> {
+        use common::auth::requiredclaims::RequiredClaims;
+
         Ok(match &self {
             Auth::SelfManaged { dec, enc: _, auth_db, dummy_hash: _, mailer: _ } => {
                 let mut validation = Validation::new(Algorithm::HS256);
