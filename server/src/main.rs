@@ -9,7 +9,6 @@ mod auth;
 mod blobstorage;
 #[cfg(feature = "server")]
 mod db;
-mod localstorage;
 #[cfg(feature = "server")]
 mod mailer;
 mod serverstate;

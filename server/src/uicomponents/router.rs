@@ -1,9 +1,8 @@
-use common::auth::loginsession::LoginSession;
 use dioxus::prelude::*;
 
 use crate::api::init::get_needs_init;
 use crate::api::session::post_session;
-use crate::localstorage::use_local_storage;
+use crate::uicomponents::hooks::{uselocalstorageloginsession::use_local_storage_login_session, useloginsessionrefresher::use_login_session_refresher};
 use crate::uicomponents::{routes::{home::Home, init::Init, signin::Signin}, navbar::Navbar};
 
 #[derive(Debug, Clone, Routable, PartialEq, Eq)]
@@ -21,7 +20,8 @@ pub enum Router {
 
 #[component]
 fn ForceRedirect() -> Element {    
-    let mut local_storage_login_session = use_local_storage("login_session".to_string(), Option::None::<LoginSession>);
+    let mut local_storage_login_session = use_local_storage_login_session();
+    use_login_session_refresher(local_storage_login_session);
     let navigator = use_navigator();
     let needs_init = use_server_future(get_needs_init)?;
     let mut redirect = use_signal(|| Option::None::<Option<Router>>);

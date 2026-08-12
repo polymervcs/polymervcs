@@ -13,3 +13,5 @@ use std::time::Duration;
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
+
+pub const CLIENT_REFRESH_CHECK_INTERVAL: Duration = Duration::from_mins(5);

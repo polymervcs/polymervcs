@@ -41,14 +41,26 @@ impl<T> Clone for UseLocalStorage<T> {
 
 impl<T> Copy for UseLocalStorage<T> {}
 
-impl<T: Serialize + DeserializeOwned + Clone + 'static> UseLocalStorage<T> {
+impl<T: Serialize + DeserializeOwned + Clone + PartialEq + 'static> UseLocalStorage<T> {
     pub fn get(&self) -> Option<T> {
         self.inner.read().value.clone()
     }
 
     pub fn set(&mut self, value: Option<T>) {
         let mut inner = self.inner.write();
-        LocalStorage::set(inner.key.as_str(), &value);
+        LocalStorage::set(inner.key.as_str(), &value).unwrap();
         inner.value = value;
+    }
+
+    pub fn reload(&mut self) -> Option<T> {
+        let key = self.inner.read().key.clone();
+        let value: Option<T> = LocalStorage::get(&key).ok();
+        let changed = self.inner.read().value != value;
+
+        if changed {
+            self.inner.write().value = value.clone();
+        }
+
+        value
     }
 }

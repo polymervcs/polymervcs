@@ -7,7 +7,7 @@ use crate::auth::user::User;
 pub struct LoginSession {
     pub access_token: String,
     pub token_type: String,
-    pub expiration: Timestamp,
+    pub expires_at: Timestamp,
     pub refresh_token: String,
     pub user: User,
 }

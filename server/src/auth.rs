@@ -174,9 +174,10 @@ impl Auth {
                 user.confirmed_at.or_unauthorized("User must confirm email.")?;
 
                 let now = Timestamp::now();
-                let expiration = now + REFRESH_TOKEN_TTL;
+                let expires_at = now + AUTH_TOKEN_TTL;
+                let refresh_expires_at = now + REFRESH_TOKEN_TTL;
 
-                let mut tx = auth_db.transaction().await?; 
+                let mut tx = auth_db.transaction().await?;
                 let (session, refresh_token) = {
                     let session = toasty::create!(Session {
                         user_id: user.id.clone(),
@@ -189,9 +190,9 @@ impl Auth {
                         user_id: user.id.clone(),
                         session_id: session.id,
                         created_at: now,
-                        expires_at: expiration.clone(),
+                        expires_at: refresh_expires_at,
                     }).exec(&mut tx).await?;
-                    (session, refresh_token)                  
+                    (session, refresh_token)
                 };
                 tx.commit().await?;
 
@@ -200,7 +201,7 @@ impl Auth {
                     &RequiredClaims {
                         iss: TOKEN_ISSUER.to_string(),
                         aud: TOKEN_AUDIENCE.to_string(),
-                        exp: (now + AUTH_TOKEN_TTL).as_second(),
+                        exp: expires_at.as_second(),
                         iat: now.as_second(),
                         sub: user.id.clone(),
                         role: "authenticated".to_string(),
@@ -216,7 +217,7 @@ impl Auth {
                 LoginSession {
                     access_token,
                     token_type: "Bearer".to_string(),
-                    expiration,
+                    expires_at,
                     refresh_token: refresh_token.token,
                     user,
                 }
@@ -279,7 +280,8 @@ impl Auth {
 
                 user.confirmed_at.or_unauthorized("User must confirm email.")?;
 
-                let expiration = now + REFRESH_TOKEN_TTL;
+                let expires_at = now + AUTH_TOKEN_TTL;
+                let refresh_expires_at = now + REFRESH_TOKEN_TTL;
                 let aal = session.aal.clone().unwrap_or(AAL1.to_string());
 
                 let mut tx = auth_db.transaction().await?;
@@ -296,7 +298,7 @@ impl Auth {
                         user_id: user.id.clone(),
                         session_id: session.id,
                         created_at: now,
-                        expires_at: expiration.clone(),
+                        expires_at: refresh_expires_at,
                     }).exec(&mut tx).await?
                 };
                 tx.commit().await?;
@@ -307,7 +309,7 @@ impl Auth {
                     &RequiredClaims {
                         iss: TOKEN_ISSUER.to_string(),
                         aud: TOKEN_AUDIENCE.to_string(),
-                        exp: (now + AUTH_TOKEN_TTL).as_second(),
+                        exp: expires_at.as_second(),
                         iat: now.as_second(),
                         sub: user.id.clone(),
                         role: "authenticated".to_string(),
@@ -323,7 +325,7 @@ impl Auth {
                 LoginSession {
                     access_token,
                     token_type: "Bearer".to_string(),
-                    expiration,
+                    expires_at,
                     refresh_token: refresh_token.token,
                     user,
                 }

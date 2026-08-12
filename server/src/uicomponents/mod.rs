@@ -1,3 +1,4 @@
+pub(crate) mod hooks;
 pub(crate) mod icons;
 pub(crate) mod routes;
 

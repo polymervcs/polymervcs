@@ -1,11 +1,10 @@
 use std::rc::Rc;
 
-use common::auth::loginsession::LoginSession;
 use dioxus::prelude::*;
 use validator::{Validate, ValidationErrors};
 use web_sys::HtmlInputElement;
 
-use crate::{api::signin::post_signin, localstorage::use_local_storage, uicomponents::{icons::{key::Key, mail::Mail}, router::Router}};
+use crate::{api::signin::post_signin, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, icons::{key::Key, mail::Mail}, router::Router}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -19,8 +18,7 @@ pub fn Signin() -> Element {
     use common::auth::signin::Signin;
     
     let navigator = use_navigator();
-    let mut local_storage_login_session = use_local_storage("login_session".to_string(), Option::None::<LoginSession>);
-
+    let mut local_storage_login_session = use_local_storage_login_session();
 
     let mut component_state = use_signal(|| ComponentState::None);
     let mut signin = use_signal(|| Signin { email: String::new(), password: String::new()});
