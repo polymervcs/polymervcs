@@ -1,8 +1,9 @@
 use common::auth::loginsession::LoginSession;
 use dioxus::prelude::*;
-use dioxus_sdk::storage::use_singleton_persistent;
 
 use crate::api::init::get_needs_init;
+use crate::api::session::post_session;
+use crate::localstorage::use_local_storage;
 use crate::uicomponents::{routes::{home::Home, init::Init, signin::Signin}, navbar::Navbar};
 
 #[derive(Debug, Clone, Routable, PartialEq, Eq)]
@@ -19,36 +20,45 @@ pub enum Router {
 }
 
 #[component]
-fn ForceRedirect() -> Element {
-    let login_session = use_singleton_persistent(|| Option::None::<LoginSession>);
+fn ForceRedirect() -> Element {    
+    let mut local_storage_login_session = use_local_storage("login_session".to_string(), Option::None::<LoginSession>);
     let navigator = use_navigator();
-    let path: Router = use_route();
     let needs_init = use_server_future(get_needs_init)?;
     let mut redirect = use_signal(|| Option::None::<Option<Router>>);
 
-    use_effect(move || {
-        let needs_init = match &*needs_init.read() {
-            Some(Ok(needs_init)) => *needs_init,
-            _ => {
-                redirect.set(Some(None));
-                return;
-            },
-        };
+    let path: Router = use_route();
 
-        if needs_init && path != Router::Init {
-            redirect.set(Some(Some(Router::Init)));
-            navigator.replace(Router::Init);
-            return;
+    let session_valid = use_resource(move || async move {
+        let Some(login_session) = local_storage_login_session.get() else { return false; };
+
+        if post_session(login_session.access_token).await.unwrap_or(false) {
+            return true;
         }
 
-        let login_session = &*login_session.read();
-        if let None = login_session {
-            redirect.set(Some(Some(Router::Signin)));
-            navigator.replace(Router::Signin);
-            return;
-        };
+        local_storage_login_session.set(None);
+        false
+    });
 
-        redirect.set(Some(None));
+    use_effect(move || {
+        match (&*needs_init.read(), &*session_valid.read(), &path) {
+            (Some(Ok(true)), _, Router::Init) => { },
+            (Some(Ok(true)), _, _) => {
+                redirect.set(Some(Some(Router::Init)));
+                navigator.replace(Router::Init);
+            },
+            (Some(Ok(false)), Some(true), Router::Signin) => {
+                redirect.set(Some(Some(Router::Home)));
+                navigator.replace(Router::Home);
+            },
+            (Some(Ok(false)), Some(false), Router::Signin) => { 
+                redirect.set(Some(None));
+            },
+            (Some(Ok(false)), Some(false), _) => { 
+                redirect.set(Some(Some(Router::Signin)));
+                navigator.replace(Router::Signin);
+            },
+            (_, _, _) => { }, 
+        };
     });
 
     if let None = &*redirect.read() {

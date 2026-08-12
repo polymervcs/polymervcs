@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role}, rolepermission::RolePermission, session::Session, signin::{Signin, validate_password}, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
 use jiff::Timestamp;
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header};
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use path_slash::PathBufExt;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
+use crate::{auth::required::RequiredClaims, mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
@@ -25,6 +25,8 @@ pub fn auth_models() -> toasty::ModelSet {
 const AUTH_DIR: &str = "auth";
 const AAL1: &str = "aal1";
 const AAL2: &str = "aal2";
+const TOKEN_ISSUER: &str = "PolymerVCS Server";
+const TOKEN_AUDIENCE: &str = "authenticated";
 const AUTH_SECRET_PATH: &str = "auth.secret";
 const AUTH_DB_PATH: &str = "auth.db";
 
@@ -113,7 +115,6 @@ impl Auth {
         let user_id = UserId::new(&now);
         let mut tx = auth_db.transaction().await?;
         {
-
             toasty::create!(User {
                 id: user_id.clone(),
                 aud: "authenticated",
@@ -188,10 +189,10 @@ impl Auth {
                 tx.commit().await?;
 
                 let access_token = jsonwebtoken::encode(
-                    &Header::new(Algorithm::HS256), 
+                    &Header::new(Algorithm::HS256),
                     &RequiredClaims {
-                        iss: "PolymerVCS Server".to_string(),
-                        aud: "authenticated".to_string(),
+                        iss: TOKEN_ISSUER.to_string(),
+                        aud: TOKEN_AUDIENCE.to_string(),
                         exp: (now + AUTH_TOKEN_TTL).as_second(),
                         iat: now.as_second(),
                         sub: user.id.clone(),
@@ -218,6 +219,41 @@ impl Auth {
                     .json(&signin)
                     .send().await?
                     .json::<LoginSession>().await?
+            },
+        })
+    }
+
+    pub(crate) async fn validate(&self, access_token: &str) -> Result<bool, anyhow::Error> {
+        Ok(match &self {
+            Auth::SelfManaged { dec, enc: _, auth_db, dummy_hash: _, mailer: _ } => {
+                let mut validation = Validation::new(Algorithm::HS256);
+                validation.set_issuer(&[TOKEN_ISSUER]);
+                validation.set_audience(&[TOKEN_AUDIENCE]);
+                validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
+
+                let Ok(token) = jsonwebtoken::decode::<RequiredClaims>(access_token, dec, &validation) else {
+                    return Ok(false);
+                };
+
+                let mut auth_db = auth_db.clone();
+
+                let Some(session) = Session::filter_by_id(token.claims.session_id)
+                    .first()
+                    .exec(&mut auth_db).await? else {
+                    return Ok(false);
+                };
+
+                User::filter_by_id(session.user_id)
+                    .first()
+                    .exec(&mut auth_db).await?
+                    .is_some()
+            },
+            Auth::PolymerVCS { client } => {
+                client.get("https://polymervcs.com/api/v1/user")
+                    .bearer_auth(access_token)
+                    .send().await?
+                    .status()
+                    .is_success()
             },
         })
     }

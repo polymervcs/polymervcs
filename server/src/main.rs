@@ -4,13 +4,14 @@ mod serverconfig;
 mod uicomponents;
 
 #[cfg(feature = "server")]
+mod auth;
+#[cfg(feature = "server")]
 mod blobstorage;
 #[cfg(feature = "server")]
 mod db;
+mod localstorage;
 #[cfg(feature = "server")]
 mod mailer;
-#[cfg(feature = "server")]
-mod auth;
 mod serverstate;
 #[cfg(feature = "server")]
 mod serve;

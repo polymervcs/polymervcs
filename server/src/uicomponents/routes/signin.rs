@@ -2,11 +2,10 @@ use std::rc::Rc;
 
 use common::auth::loginsession::LoginSession;
 use dioxus::prelude::*;
-use dioxus_sdk::storage::use_singleton_persistent;
 use validator::{Validate, ValidationErrors};
 use web_sys::HtmlInputElement;
 
-use crate::{api::{init::post_init, signin::post_signin}, uicomponents::{icons::{key::Key, mail::Mail}, router::Router}};
+use crate::{api::signin::post_signin, localstorage::use_local_storage, uicomponents::{icons::{key::Key, mail::Mail}, router::Router}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -18,8 +17,10 @@ enum ComponentState {
 #[component]
 pub fn Signin() -> Element {
     use common::auth::signin::Signin;
+    
     let navigator = use_navigator();
-    let mut local_storage = use_singleton_persistent(|| Option::None::<LoginSession>);
+    let mut local_storage_login_session = use_local_storage("login_session".to_string(), Option::None::<LoginSession>);
+
 
     let mut component_state = use_signal(|| ComponentState::None);
     let mut signin = use_signal(|| Signin { email: String::new(), password: String::new()});
@@ -50,7 +51,8 @@ pub fn Signin() -> Element {
         
         match post_signin(signin.cloned()).await {
             Ok(login_session) => {
-                local_storage.set(Some(login_session));
+                info!("Updating local_storage_login_session");
+                local_storage_login_session.set(Some(login_session));
                 navigator.replace(Router::Home {}); 
             },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
