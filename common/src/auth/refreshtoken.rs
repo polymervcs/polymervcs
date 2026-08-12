@@ -14,4 +14,5 @@ pub struct RefreshToken {
     pub session_id: Uuid,
     pub created_at: Timestamp,
     pub expires_at: Timestamp,
+    pub revoked_at: Option<Timestamp>,
 }

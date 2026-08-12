@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use common::{PVCS_ROOT_DIR, auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role}, rolepermission::RolePermission, session::Session, signin::{Signin, validate_password}, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
@@ -7,6 +7,7 @@ use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use path_slash::PathBufExt;
 use toasty::Db;
 use toasty_driver_turso::Turso;
+use tokio::spawn;
 
 use crate::{mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
@@ -59,6 +60,9 @@ impl Auth {
                 let dec = DecodingKey::from_secret(auth_secret.as_bytes());
                 let enc = EncodingKey::from_secret(auth_secret.as_bytes());
                 let mailer = build_mailer(smtp)?;
+                
+                spawn_clear_expired(auth_db.clone());
+                
                 info!("SelfManaged Auth initialized");
                 Auth::SelfManaged {
                     dec,
@@ -172,20 +176,23 @@ impl Auth {
                 let now = Timestamp::now();
                 let expiration = now + REFRESH_TOKEN_TTL;
 
-                let mut tx = auth_db.transaction().await?;
-                let session = toasty::create!(Session {
-                    user_id: user.id.clone(),
-                    created_at: now,
-                    updated_at: now,
-                    aal: AAL1,
-                }).exec(&mut tx).await?;
-                let refresh_token = toasty::create!(RefreshToken {
-                    token: random_alphanumeric(32),
-                    user_id: user.id.clone(),
-                    session_id: session.id,
-                    created_at: now,
-                    expires_at: expiration.clone(),
-                }).exec(&mut tx).await?;
+                let mut tx = auth_db.transaction().await?; 
+                let (session, refresh_token) = {
+                    let session = toasty::create!(Session {
+                        user_id: user.id.clone(),
+                        created_at: now,
+                        updated_at: now,
+                        aal: AAL1,
+                    }).exec(&mut tx).await?;
+                    let refresh_token = toasty::create!(RefreshToken {
+                        token: random_alphanumeric(32),
+                        user_id: user.id.clone(),
+                        session_id: session.id,
+                        created_at: now,
+                        expires_at: expiration.clone(),
+                    }).exec(&mut tx).await?;
+                    (session, refresh_token)                  
+                };
                 tx.commit().await?;
 
                 let access_token = jsonwebtoken::encode(
@@ -217,6 +224,113 @@ impl Auth {
             Auth::PolymerVCS { client } => {
                 client.post("https://polymervcs.com/api/v1/signin")
                     .json(&signin)
+                    .send().await?
+                    .json::<LoginSession>().await?
+            },
+        })
+    }
+
+    pub(crate) async fn refresh(&self, refresh_token: &str) -> Result<LoginSession, anyhow::Error> {
+        Ok(match &self {
+            Auth::SelfManaged { enc, dec: _, auth_db, dummy_hash: _, mailer: _ } => {
+                use common::auth::{AUTH_TOKEN_TTL, requiredclaims::RequiredClaims};
+
+                let mut auth_db = auth_db.clone();
+
+                let Some(current_token) = RefreshToken::filter(RefreshToken::fields().token().eq(refresh_token))
+                    .first()
+                    .exec(&mut auth_db).await? else {
+                    return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Invalid Refresh Token".into())}.into());
+                };
+
+                let now = Timestamp::now();
+
+                if current_token.revoked_at.is_some() {
+                    warn!("Replayed RefreshToken presented for session {} - revoking the session", current_token.session_id);
+                    let mut tx = auth_db.transaction().await?; {
+                        RefreshToken::filter(RefreshToken::fields().session_id().eq(current_token.session_id))
+                            .delete()
+                            .exec(&mut tx).await?;
+                        Session::filter_by_id(current_token.session_id)
+                            .delete()
+                            .exec(&mut tx).await?;
+                    }
+                    tx.commit().await?;
+
+                    return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Invalid Refresh Token".into())}.into());
+                }
+
+                // spawn_clear_expired may not have run yet
+                if current_token.expires_at <= now {
+                    return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Expired Refresh Token".into())}.into());
+                }
+
+                let Some(session) = Session::filter_by_id(current_token.session_id)
+                    .first()
+                    .exec(&mut auth_db).await? else {
+                    return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Invalid Refresh Token".into())}.into());
+                };
+
+                let Some(user) = User::filter_by_id(session.user_id.clone())
+                    .first()
+                    .exec(&mut auth_db).await? else {
+                    return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Invalid Refresh Token".into())}.into());
+                };
+
+                user.confirmed_at.or_unauthorized("User must confirm email.")?;
+
+                let expiration = now + REFRESH_TOKEN_TTL;
+                let aal = session.aal.clone().unwrap_or(AAL1.to_string());
+
+                let mut tx = auth_db.transaction().await?;
+                let refresh_token = {
+                    toasty::update!(RefreshToken::filter_by_id(current_token.id) {
+                        revoked_at: now,
+                    }).exec(&mut tx).await?;
+                    toasty::update!(Session::filter_by_id(session.id) {
+                        updated_at: now,
+                        refreshed_at: now,
+                    }).exec(&mut tx).await?;
+                    toasty::create!(RefreshToken {
+                        token: random_alphanumeric(32),
+                        user_id: user.id.clone(),
+                        session_id: session.id,
+                        created_at: now,
+                        expires_at: expiration.clone(),
+                    }).exec(&mut tx).await?
+                };
+                tx.commit().await?;
+
+                
+                let access_token = jsonwebtoken::encode(
+                    &Header::new(Algorithm::HS256),
+                    &RequiredClaims {
+                        iss: TOKEN_ISSUER.to_string(),
+                        aud: TOKEN_AUDIENCE.to_string(),
+                        exp: (now + AUTH_TOKEN_TTL).as_second(),
+                        iat: now.as_second(),
+                        sub: user.id.clone(),
+                        role: "authenticated".to_string(),
+                        aal,
+                        session_id: session.id,
+                        email: user.email.clone(),
+                        phone: "".to_string(),
+                        is_anonymous: false,
+                    },
+                    enc,
+                )?;
+
+                LoginSession {
+                    access_token,
+                    token_type: "Bearer".to_string(),
+                    expiration,
+                    refresh_token: refresh_token.token,
+                    user,
+                }
+            },
+            Auth::PolymerVCS { client } => {
+                client.post("https://polymervcs.com/api/v1/refresh")
+                    .json(&refresh_token)
                     .send().await?
                     .json::<LoginSession>().await?
             },
@@ -273,8 +387,7 @@ async fn open_auth_db(current_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error
 }
 
 async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyhow::Error> {
-    let mut tx = auth_db.transaction().await?;
-    {
+    let mut tx = auth_db.transaction().await?; {
         let role_admin = toasty::create!(Role {
             name: ROLE_ADMIN_NAME,
         }).exec(&mut tx).await?;
@@ -299,6 +412,39 @@ async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyh
         }).exec(&mut tx).await?;
     }
     Ok(tx.commit().await?)
+}
+
+fn spawn_clear_expired(mut auth_db: Db) {
+    async fn inner(auth_db: &mut Db) -> Result<(), anyhow::Error> {
+        debug!("Clearning expired sessions and tokens");
+        let now = jiff::Timestamp::now();
+
+        let session_cutoff = now - REFRESH_TOKEN_TTL;
+
+        Session::filter(
+            Session::fields().refreshed_at().le(session_cutoff)
+            .or(
+                Session::fields().refreshed_at().is_none()
+                .and(Session::fields().created_at().le(session_cutoff))
+            ))
+            .delete()
+            .exec(auth_db).await?;
+
+        RefreshToken::filter(RefreshToken::fields().expires_at().le(now))
+            .delete()
+            .exec(auth_db).await?;
+
+        Ok(())
+    }
+
+    spawn(async move {
+        loop {
+            if let Err(err) = inner(&mut auth_db).await {
+                error!("{err}");
+            }
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
 }
 
 fn auth_db_dir(current_dir: &PathBuf) -> PathBuf {
