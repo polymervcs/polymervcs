@@ -32,12 +32,7 @@ pub fn Users() -> Element {
     let mut new_user = use_signal(new_developer);
     let mut pending_delete = use_signal(|| Option::<UserRow>::None);
 
-    // The access token rides along in the Authorization header, but these still
-    // wait for a session so they do not fire while signed out - and so they run
-    // again once one arrives.
     let mut users = use_resource(move || async move {
-        if login_session.get().is_none() { return Ok(Vec::new()); };
-
         get_users().await
     });
 

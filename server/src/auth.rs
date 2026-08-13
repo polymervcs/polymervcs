@@ -392,16 +392,18 @@ impl Auth {
         };
 
         let claims =  decode_claims(dec, bearer_token)?;
+        info!("decoded claims");
 
         let mut auth_db = auth_db.clone();
 
-        let (Some(session), Some(user)) = toasty::batch((
-            Session::filter_by_id(claims.session_id).first(),
-            User::filter_by_id(claims.user_id).first(),
-        )).exec(&mut auth_db).await? else {
+        let Some(session) = Session::filter_by_id(&claims.session_id).first().exec(&mut auth_db).await? else { 
             return Ok(None);
         };
-
+        
+        let Some(user) = User::filter_by_id(claims.user_id).first().exec(&mut auth_db).await? else {
+            return Ok(None);
+        };
+        
         Ok(Some((user, session)))
     }
 
@@ -713,6 +715,7 @@ async fn roles_of(auth_db: &mut Db, user_id: &UserId) -> Result<Vec<String>, any
 }
 
 async fn permissions_of(auth_db: &mut Db, user_id: &UserId) -> Result<Vec<PermissionType>, anyhow::Error> {
+    info!("permissions_of");
     let user_roles = UserRole::filter_by_user_id(*user_id).exec(&mut *auth_db).await?;
 
     let mut permission_types = Vec::new();
