@@ -4,14 +4,20 @@ use dioxus::prelude::*;
 
 use crate::uicomponents::hooks::uselocalstorage::{UseLocalStorage, use_local_storage};
 
-pub fn use_local_storage_login_session() -> UseLocalStorage<LoginSession> {
+pub fn use_login_session_context() -> UseLocalStorage<LoginSession> {
     let login_session: UseLocalStorage<LoginSession> = use_local_storage("login_session".to_string(), None);
+
+    use_context_provider(|| login_session);
 
     use_effect(move || {
         set_bearer_headers(login_session.get())
     });
 
     login_session
+}
+
+pub fn use_local_storage_login_session() -> UseLocalStorage<LoginSession> {
+    use_context()
 }
 
 pub fn set_bearer_headers(login_session: Option<LoginSession>) {

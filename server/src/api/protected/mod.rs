@@ -6,4 +6,5 @@
 // pub mod user;
 pub mod permissions;
 pub mod refresh;
+pub mod signout;
 pub mod users;
