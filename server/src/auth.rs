@@ -1,7 +1,8 @@
 use std::{path::PathBuf, time::Duration};
 
-use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, acceptinvite::AcceptInvite, invitetoken::InviteToken, loginsession::LoginSession, newuser::NewUser, permission::{Permission, PermissionId, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, signin::{Signin, validate_password}, user::User, userrole::UserRole, userwithroles::UserWithRoles}, db::user::UserId, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, acceptinvite::AcceptInvite, invitetoken::InviteToken, loginsession::LoginSession, newuser::NewUser, permission::{Permission, PermissionId, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, rolewithpermissions::RoleWithPermissions, session::Session, signin::{Signin, validate_password}, user::User, userrole::UserRole, userwithroles::UserWithRoles}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, OrHttpError}, prelude::*};
+use enum_iterator::all;
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use path_slash::PathBufExt;
@@ -427,7 +428,7 @@ impl Auth {
             .or_unauthorized("Not signed in")?;
 
         if !permissions_of(&mut self.auth_db()?, &user.id).await?.contains(&permission_type) {
-            return Err(HttpError::new(StatusCode::FORBIDDEN, "You do not have permission to manage users").into());
+            return Err(HttpError::new(StatusCode::FORBIDDEN, "You do not have permission to do that").into());
         }
 
         Ok(user)
@@ -457,6 +458,90 @@ impl Auth {
             .into_iter()
             .map(|role| role.name)
             .collect())
+    }
+
+    pub(crate) async fn list_role_permissions(&self, access_token: &str) -> Result<Vec<RoleWithPermissions>, anyhow::Error> {
+        self.require_permission(access_token, PermissionType::PermissionList).await?;
+
+        let mut auth_db = self.auth_db()?;
+
+        let mut roles = Role::all().exec(&mut auth_db).await?;
+        roles.sort_by(|a, b| a.name.cmp(&b.name));
+
+        let mut roles_with_permissions = Vec::with_capacity(roles.len());
+        for role in roles {
+            let granted = permissions_of_role(&mut auth_db, &role.id).await?;
+            roles_with_permissions.push(RoleWithPermissions {
+                name: role.name,
+                permissions: all::<PermissionType>()
+                    .filter(|permission_type| granted.contains(permission_type))
+                    .collect(),
+            });
+        }
+
+        Ok(roles_with_permissions)
+    }
+
+    pub(crate) async fn set_role_permissions(&self, access_token: &str, role_with_permissions: RoleWithPermissions) -> Result<(), anyhow::Error> {
+        let edited_by = self.require_permission(access_token, PermissionType::PermissionEdit).await?;
+
+        let mut auth_db = self.auth_db()?;
+
+        let Some(role) = Role::filter_by_name(&role_with_permissions.name).first().exec(&mut auth_db).await? else {
+            return Err(HttpError::new(StatusCode::NOT_FOUND, "That role no longer exists").into());
+        };
+
+        if role.name == ROLE_ADMIN_NAME {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "The admin role always has every permission").into());
+        }
+
+        // Editing away your own hold on this page would leave nobody able to
+        // undo it, so what the edit leaves you with has to still get you here.
+        let mut own_permissions = Vec::new();
+        for user_role in UserRole::filter_by_user_id(edited_by.id).exec(&mut auth_db).await? {
+            if user_role.role_id == role.id {
+                own_permissions.extend(role_with_permissions.permissions.iter().cloned());
+            } else {
+                own_permissions.extend(permissions_of_role(&mut auth_db, &user_role.role_id).await?);
+            }
+        }
+        for required in [PermissionType::PermissionList, PermissionType::PermissionEdit] {
+            if !own_permissions.contains(&required) {
+                return Err(HttpError::new(StatusCode::BAD_REQUEST, "You cannot take away your own permission to manage permissions").into());
+            }
+        }
+
+        let mut wanted = Vec::with_capacity(role_with_permissions.permissions.len());
+        for permission_type in role_with_permissions.permissions {
+            let Some(permission) = Permission::filter_by_permission_type(permission_type).first().exec(&mut auth_db).await? else {
+                return Err(HttpError::new(StatusCode::BAD_REQUEST, "Unknown permission").into());
+            };
+            if !wanted.contains(&permission.id) {
+                wanted.push(permission.id);
+            }
+        }
+
+        let granted = RolePermission::filter_by_role_id(role.id.clone()).exec(&mut auth_db).await?;
+
+        let mut tx = auth_db.transaction().await?;
+        {
+            for role_permission in granted {
+                if wanted.contains(&role_permission.permission_id) {
+                    continue;
+                }
+                RolePermission::filter_by_role_id_and_permission_id(role.id.clone(), role_permission.permission_id)
+                    .delete()
+                    .exec(&mut tx).await?;
+            }
+            for permission_id in &wanted {
+                grant_permission(&mut tx, &role.id, permission_id).await?;
+            }
+        }
+        tx.commit().await?;
+
+        info!("{} changed what the {} role can do", edited_by.email, role.name);
+
+        Ok(())
     }
 
     pub(crate) async fn create_user(&self, access_token: &str, new_user: NewUser) -> Result<UserWithRoles, anyhow::Error> {
@@ -720,15 +805,26 @@ async fn permissions_of(auth_db: &mut Db, user_id: &UserId) -> Result<Vec<Permis
 
     let mut permission_types = Vec::new();
     for user_role in user_roles {
-        let role_permissions = RolePermission::filter_by_role_id(user_role.role_id).exec(&mut *auth_db).await?;
-
-        for role_permission in role_permissions {
-            let Some(permission) = Permission::filter_by_id(role_permission.permission_id).first().exec(&mut *auth_db).await? else {
-                continue;
-            };
-            if !permission_types.contains(&permission.permission_type) {
-                permission_types.push(permission.permission_type);
+        for permission_type in permissions_of_role(&mut *auth_db, &user_role.role_id).await? {
+            if !permission_types.contains(&permission_type) {
+                permission_types.push(permission_type);
             }
+        }
+    }
+
+    Ok(permission_types)
+}
+
+async fn permissions_of_role(auth_db: &mut Db, role_id: &RoleId) -> Result<Vec<PermissionType>, anyhow::Error> {
+    let role_permissions = RolePermission::filter_by_role_id(role_id.clone()).exec(&mut *auth_db).await?;
+
+    let mut permission_types = Vec::with_capacity(role_permissions.len());
+    for role_permission in role_permissions {
+        let Some(permission) = Permission::filter_by_id(role_permission.permission_id).first().exec(&mut *auth_db).await? else {
+            continue;
+        };
+        if !permission_types.contains(&permission.permission_type) {
+            permission_types.push(permission.permission_type);
         }
     }
 
@@ -751,8 +847,15 @@ async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyh
         let role_admin = get_or_create_role(&mut tx, ROLE_ADMIN_NAME).await?;
         let _role_developer = get_or_create_role(&mut tx, ROLE_DEVELOPER_NAME).await?;
 
-        for permission_type in [PermissionType::UserCreate, PermissionType::UserDelete, PermissionType::UserList] {
-            let permission = get_or_create_permission(&mut tx, permission_type).await?;
+        for permission_type in all::<PermissionType>() {
+            let permission = match get_or_create_permission(&mut tx, permission_type.clone()).await {
+                Ok(permission) => permission,
+                Err(err) => {
+                    warn!("This auth db predates the {permission_type:?} permission, so no role can be granted it: {err}");
+                    continue;
+                },
+            };
+            // Admins always have all permissions and cannot be edited
             grant_permission(&mut tx, &role_admin.id, &permission.id).await?;
         }
     }

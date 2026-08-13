@@ -7,6 +7,7 @@ pub mod refreshtoken;
 pub mod requiredclaims;
 pub mod role;
 pub mod rolepermission;
+pub mod rolewithpermissions;
 pub mod session;
 pub mod signin;
 pub mod user;

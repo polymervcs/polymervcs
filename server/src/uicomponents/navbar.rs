@@ -2,7 +2,7 @@ use common::auth::permission::PermissionType;
 use dioxus::prelude::*;
 
 use crate::api::protected::signout::post_signout;
-use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session, usepermissions::use_permissions}, icons::{arrowrightonrectangle::ArrowRightOnRectangle, users::Users as UsersIcon}, router::Router};
+use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session, usepermissions::use_permissions}, icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, users::Users as UsersIcon}, router::Router};
 
 /// Shared navbar component.
 #[component]
@@ -13,6 +13,11 @@ pub fn Navbar() -> Element {
 
     let can_manage_users = use_memo(move || match &*permissions.read() {
         Some(permissions) => permissions.contains(&PermissionType::UserList),
+        None => false,
+    });
+
+    let can_manage_permissions = use_memo(move || match &*permissions.read() {
+        Some(permissions) => permissions.contains(&PermissionType::PermissionList),
         None => false,
     });
 
@@ -44,6 +49,16 @@ pub fn Navbar() -> Element {
                         class: "h-[1.25em]",
                     }
                     "Users"
+                }
+            }
+            if *can_manage_permissions.read() {
+                Link {
+                    class: "btn btn-ghost",
+                    to: Router::Permissions {},
+                    Key {
+                        class: "h-[1.25em]",
+                    }
+                    "Permissions"
                 }
             }
             if let Some(email) = &*signed_in_as.read() {
