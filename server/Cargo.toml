@@ -31,8 +31,8 @@ path-slash = { version = "0.2.1", optional = true }
 reqwest = { version = "0.13.2", default-features = false, features = ["json", "multipart"], optional = true }
 serde = { version = "1.0.228", features = ["derive"]}
 serde_json = { version = "1.0.149" }
-toasty = { version = "0.9.0", features = ["turso", "serde", "jiff"], optional = true }
-toasty-driver-turso = { version = "0.9.0", features = ["jiff"], optional = true }
+toasty = { version = "0.10.0", features = ["serde", "jiff"] }
+toasty-driver-turso = { version = "0.10.0", features = ["jiff"], optional = true }
 tokio = { version = "1.49.0", features = ["full"], optional = true }
 thiserror = { version = "2.0.18" }
 url = { version = "2.5.8", features = ["serde"], optional = true}
@@ -60,7 +60,7 @@ server = [
     "dep:object_store",
     "dep:path-slash",
     "dep:reqwest",
-    "dep:toasty",
+    "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",
     "dep:url",

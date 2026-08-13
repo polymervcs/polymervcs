@@ -4,12 +4,12 @@ use uuid::Uuid;
 
 use crate::{auth::session::SessionId, db::user::UserId};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "non-wasm", derive(toasty::Model))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct RefreshToken {
-    #[cfg_attr(feature = "non-wasm", key, auto)]
+    #[key]
+    #[auto]
     pub id: Uuid,
-    #[cfg_attr(feature = "non-wasm", unique)]
+    #[unique]
     pub token: String,
     pub user_id: UserId,
     pub session_id: SessionId,

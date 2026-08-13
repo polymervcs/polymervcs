@@ -3,16 +3,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::user::UserId;
 
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "non-wasm", derive(toasty::Model))]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct User {
-    #[cfg_attr(feature = "non-wasm", key, auto)]
+    #[key]
+    #[auto]
     pub id: UserId,
     pub aud: String,
     pub role: String,
-    #[cfg_attr(feature = "non-wasm", index)]
+    #[index]
     pub email: String,
-    #[cfg(feature = "non-wasm")]
     #[serde(skip)]
     pub encrypted_password: String,
     pub confirmed_at: Option<Timestamp>,

@@ -9,8 +9,7 @@ use crate::{db::user::UserId, pvcserror::PVCSError};
 
 use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy)]
-#[cfg_attr(feature = "server", derive(toasty::Embed))]
+#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
 pub struct BranchId(pub Uuid);
 
 impl BranchId {

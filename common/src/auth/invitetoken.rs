@@ -4,14 +4,15 @@ use uuid::Uuid;
 
 use crate::db::user::UserId;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "non-wasm", derive(toasty::Model))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct InviteToken {
-    #[cfg_attr(feature = "non-wasm", key, auto)]
+    #[key]
+    #[auto]
     pub id: Uuid,
-    #[cfg_attr(feature = "non-wasm", index, unique)]
+    #[index]
+    #[unique]
     pub encrypted_token: String,
-    #[cfg_attr(feature = "non-wasm", index)]
+    #[index]
     pub user_id: UserId,
     pub created_at: Timestamp,
     pub expires_at: Timestamp,

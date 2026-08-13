@@ -4,14 +4,13 @@ use uuid::Uuid;
 
 use crate::db::user::UserId;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "non-wasm", derive(toasty::Embed))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Embed)]
 pub struct SessionId(Uuid);
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "non-wasm", derive(toasty::Model))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct Session {
-    #[cfg_attr(feature = "non-wasm", key, auto)]
+    #[key]
+    #[auto]
     pub id: SessionId,
     pub user_id: UserId,
     pub created_at: Timestamp,
