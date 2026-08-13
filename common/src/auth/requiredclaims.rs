@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
-use crate::db::user::UserId;
+use crate::{auth::session::SessionId, db::user::UserId};
 
 // See https://supabase.com/docs/guides/auth/jwt-fields
 
@@ -14,7 +13,8 @@ pub struct RequiredClaims {
     pub sub: UserId,
     pub role: String,
     pub aal: String,
-    pub session_id: Uuid,
+    pub user_id: UserId,
+    pub session_id: SessionId,
     pub email: String,
     pub phone: String,
     pub is_anonymous: bool

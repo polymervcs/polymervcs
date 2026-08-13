@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use dioxus_sdk_time::use_timeout;
 use jiff::Timestamp;
 
-use crate::{api::refresh::post_refresh, uicomponents::hooks::uselocalstorage::UseLocalStorage};
+use crate::{api::protected::refresh::post_refresh, uicomponents::hooks::uselocalstorage::UseLocalStorage};
 
 pub fn use_login_session_refresher(mut login_session: UseLocalStorage<LoginSession>) {
     use_timeout(CLIENT_REFRESH_CHECK_INTERVAL, move |()| async move {

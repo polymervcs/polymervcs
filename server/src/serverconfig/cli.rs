@@ -12,9 +12,12 @@ pub(crate) struct Cli {
     
     #[arg(long)]
     pub port: Option<u16>,
-    
+
     #[arg(long)]
-    pub smtp_server_url: Option<Url>,
+    pub base_url: Option<Url>,
+
+    #[arg(long)]
+    pub smtp_server_url: Option<String>,
     #[arg(long)]
     pub smtp_username: Option<String>,
     #[arg(long)]

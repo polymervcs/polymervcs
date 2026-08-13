@@ -11,6 +11,7 @@ use crate::auth::{role::Role, rolepermission::RolePermission};
 pub enum PermissionType {
     UserCreate,
     UserDelete,
+    UserList,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

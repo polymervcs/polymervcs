@@ -12,12 +12,14 @@ pub fn use_local_storage<T: Serialize + DeserializeOwned + Default + 'static>(
         StorageEntry {
             key:default_key,
             value: init,
+            loaded: false,
         }
     });
-    use_effect(move || {        
+    use_effect(move || {
         state.set(StorageEntry {
             key: key.clone(),
             value: LocalStorage::get(&key).ok(),
+            loaded: true,
         });
     });
 
@@ -27,6 +29,7 @@ pub fn use_local_storage<T: Serialize + DeserializeOwned + Default + 'static>(
 struct StorageEntry<T> {
     key: String,
     value: Option<T>,
+    loaded: bool,
 }
 
 pub struct UseLocalStorage<T: 'static> {
@@ -42,23 +45,34 @@ impl<T> Clone for UseLocalStorage<T> {
 impl<T> Copy for UseLocalStorage<T> {}
 
 impl<T: Serialize + DeserializeOwned + Clone + PartialEq + 'static> UseLocalStorage<T> {
+    #[inline]
     pub fn get(&self) -> Option<T> {
         self.inner.read().value.clone()
     }
 
+    #[inline]
+    pub fn loaded(&self) -> bool {
+        self.inner.read().loaded
+    }
+
+    #[inline]
     pub fn set(&mut self, value: Option<T>) {
         let mut inner = self.inner.write();
         LocalStorage::set(inner.key.as_str(), &value).unwrap();
         inner.value = value;
+        inner.loaded = true;
     }
 
+    #[inline]
     pub fn reload(&mut self) -> Option<T> {
         let key = self.inner.read().key.clone();
         let value: Option<T> = LocalStorage::get(&key).ok();
         let changed = self.inner.read().value != value;
 
         if changed {
-            self.inner.write().value = value.clone();
+            let mut inner = self.inner.write();
+            inner.value = value.clone();
+            inner.loaded = true;
         }
 
         value

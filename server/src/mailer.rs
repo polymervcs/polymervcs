@@ -18,21 +18,22 @@ Sign in with this email address and the password you chose during setup.
 
 -PVCS";
 
+const INVITE_SUBJECT: &str =
+"You have been invited to a PolymerVCS Server";
+
 #[derive(Debug)]
 pub(crate) struct Mailer {
     transport: AsyncSmtpTransport<Tokio1Executor>,
     from: Mailbox,
 }
 
-pub(crate) fn build_mailer(config: &SMTP) -> Result<Mailer, anyhow::Error> {
+pub(crate) fn build_mailer(config: &SMTP) -> Result<Mailer, anyhow::Error> {    
     let from = Mailbox::new(
         Some(FROM_NAME.to_string()),
         config.username.parse().with_context(|| format!("SMTP Username '{}' must be an email address, it is used as the From address", config.username))?,
     );
 
-    // Only smtp:// (plain, or ?tls=required for STARTTLS) and smtps:// (implicit TLS) are understood.
-    let transport = AsyncSmtpTransport::<Tokio1Executor>::from_url(config.server_url.as_str())
-        .with_context(|| format!("SMTP Server URL '{}' must be an smtp:// or smtps:// URL", config.server_url))?
+    let transport = AsyncSmtpTransport::<Tokio1Executor>::relay(&config.server_url)?
         .credentials(Credentials::new(config.username.clone(), config.password.clone()))
         .build();
 
@@ -46,6 +47,23 @@ pub(crate) fn build_mailer(config: &SMTP) -> Result<Mailer, anyhow::Error> {
 impl Mailer {
     pub(crate) async fn send_init_welcome(&self, to: &str) -> Result<(), anyhow::Error> {
         self.send(to, INIT_WELCOME_SUBJECT, INIT_WELCOME_BODY).await
+    }
+
+    pub(crate) async fn send_invite(&self, to: &str, invite_url: &str, expires_in_days: i64) -> Result<(), anyhow::Error> {
+        let body = format!(
+"You have been invited to a PolymerVCS Server.
+
+Open the link below to choose a password and finish setting up your account:
+
+{invite_url}
+
+The link can only be used once, and expires in {expires_in_days} days.
+
+If you were not expecting this invitation you can ignore this email.
+
+-PVCS");
+
+        self.send(to, INVITE_SUBJECT, &body).await
     }
 
     async fn send(&self, to: &str, subject: &str, body: &str) -> Result<(), anyhow::Error> {

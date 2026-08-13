@@ -11,10 +11,10 @@ use crate::auth::{permission::Permission, role::Role};
 #[cfg_attr(feature = "non-wasm", key(role_id, permission_id))]
 pub struct RolePermission {
     #[cfg_attr(feature = "non-wasm", index)]
-    role_id: RoleId,
-    
+    pub role_id: RoleId,
+
     #[cfg_attr(feature = "non-wasm", index)]
-    permission_id: PermissionId,
+    pub permission_id: PermissionId,
     
     #[cfg(feature = "non-wasm")]
     #[cfg_attr(feature = "non-wasm", belongs_to(key = role_id, references = id))]
