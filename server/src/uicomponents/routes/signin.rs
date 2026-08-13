@@ -1,10 +1,8 @@
-use std::rc::Rc;
-
 use dioxus::prelude::*;
 use validator::{Validate, ValidationErrors};
 use web_sys::HtmlInputElement;
 
-use crate::{api::signin::post_signin, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, icons::{key::Key, mail::Mail}, router::Router}};
+use crate::{api::signin::post_signin, uicomponents::{email::Email, hooks::uselocalstorageloginsession::use_local_storage_login_session, password::Password, router::Router}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -21,10 +19,10 @@ pub fn Signin() -> Element {
     let mut local_storage_login_session = use_local_storage_login_session();
 
     let mut component_state = use_signal(|| ComponentState::None);
-    let mut signin = use_signal(|| Signin { email: String::new(), password: String::new()});
+    let signin = use_signal(|| Signin { email: String::new(), password: String::new()});
     
-    let mut email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
-    let mut password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
+    let email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
+    let password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
     
     let validation = use_memo(move || { 
         (&*signin.read()).validate() 
@@ -75,82 +73,30 @@ pub fn Signin() -> Element {
                 form { 
                     class: "relative flex flex-col w-full m-auto px-16 gap-4 fieldset place-content-center",
                     onsubmit: onsubmit,
-                    fieldset {
-                        class: "fieldset ",
-                        label {
-                            class: "input w-full",
-                            Mail {
-                                class: "h-[1em] opacity-50",                    
-                            }
-                            input {
-                                class: "w-full",
-                                r#type: "email",
-                                name: "email",
-                                placeholder: "Email",
-                                required: true,
-                                onmounted: move |e| {
-                                    let Some(element) = get_input(e.data()) else { return; };
-                                    let value = element.value();
-                                    if value != "" {
-                                        signin.write().email = value;
-                                    }
-                                    email_input.set(Some(element));
-                                },
-                                oninput: move |e| {
-                                    e.prevent_default();
-                                    signin.write().email = e.value();
-                                },
-                            }
-                        }
-                        div {
-                            class: "validator-hint hidden",
-                            "Enter a valid email address",
-                        }
-                    }
-                    fieldset {  
-                        class: "fieldset ",
-                        label {
-                            class: "input w-full",
-                            Key {
-                                class: "h-[1em] opacity-50",                    
-                            }
-                            input {
-                                class: "w-full",
-                                r#type: "password",
-                                name: "password",
-                                placeholder: "Password",
-                                required: true,
-                                onmounted: move |e| {
-                                    let Some(element) = get_input(e.data()) else { return; };
-                                    password_input.set(Some(element));
-                                },
-                                oninput: move |e| {
-                                    e.prevent_default();
-                                    signin.write().password = e.value();
-                                },
-                            }
-                        }
-                        div {
-                            class: "validator-hint hidden",
-                            "Enter a valid password",
-                        }
-                    }                    
+                    Email { 
+                        signin,
+                        email_input,
+                    },
+                    Password { 
+                        signin,
+                        password_input,
+                    },           
                     button {
                         class: "btn btn-submit",
                         r#type: "submit",
                         "Sign in" 
-                    }
+                    },
                     if let ComponentState::Creating = component_state {
                         div {
                             class: "absolute flex overflow-x-auto items-center justify-center left-16 right-16 -bottom-12",
                             span { class: "loading loading-xl loading-spinner text-primary" },
-                        }
+                        },
                     }
                     if let ComponentState::Failed(message) = component_state {
                         div {
                             class: "absolute alert alert-error left-16 right-16 -bottom-16", role: "alert",
                             span { "{message}" },
-                        }
+                        },
                     }
                 }
             }
@@ -174,18 +120,4 @@ fn set_invalidity(
     } else {
         input.set_custom_validity("");
     };   
-}
-
-#[cfg(feature = "web")]
-fn get_input(mounted_data: Rc<MountedData>) -> Option<HtmlInputElement> {
-    use dioxus::web::WebEventExt;
-    use web_sys::wasm_bindgen::JsCast;
-
-    let element = mounted_data.as_web_event();
-    element.dyn_into::<HtmlInputElement>().ok()
-}
-
-#[cfg(not(feature = "web"))]
-fn get_input(_: Rc<MountedData>) -> Option<HtmlInputElement> {
-    None
 }

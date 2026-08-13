@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
-use common::auth::signin::{Score, Signin, get_password_strength};
+use common::auth::signin::Signin;
 use dioxus::prelude::*;
 use validator::{Validate, ValidationErrors};
 use web_sys::HtmlInputElement;
 
-use crate::{api::init::post_init, uicomponents::{icons::{key::Key, mail::Mail}, router::Router}};
+use crate::{api::init::post_init, uicomponents::{newemail::NewEmail, newpassword::NewPassword, router::Router}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -19,10 +19,10 @@ pub fn Init() -> Element {
     let navigator = use_navigator();
     
     let mut component_state = use_signal(|| ComponentState::None);
-    let mut signin = use_signal(|| Signin { email: String::new(), password: String::new()});
+    let signin = use_signal(|| Signin { email: String::new(), password: String::new()});
     
-    let mut email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
-    let mut password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
+    let email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
+    let password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
     
     let validation = use_memo(move || { 
         (&*signin.read()).validate() 
@@ -32,28 +32,6 @@ pub fn Init() -> Element {
     });
     use_effect(move || { 
         set_invalidity(&*password_input.read(), &*validation.read(), "password", "Please enter a strong password");
-    });
-
-    let password_strength = use_memo(move || get_password_strength(&(&*signin.read()).password));
-    let password_strength_class = use_memo(move || {
-        match &*password_strength.read() {
-            Score::Zero => "progress-error",
-            Score::One => "progress-error",
-            Score::Two => "progress-warning",
-            Score::Three => "progress-success",
-            Score::Four => "progress-success",
-            _ => "progress-neutral",
-        }
-    });
-    let password_strength_score = use_memo(move || {
-        match &*password_strength.read() {
-            Score::Zero => 1,
-            Score::One => 2,
-            Score::Two => 3,
-            Score::Three => 4,
-            Score::Four => 5,
-            _ => 0,
-        }
     });
 
     let onsubmit = move |e: Event<FormData>| async move {
@@ -94,77 +72,14 @@ pub fn Init() -> Element {
                 form { 
                     class: "relative flex flex-col w-full m-auto px-16 gap-4 fieldset place-content-center",
                     onsubmit: onsubmit,
-                    fieldset {
-                        class: "fieldset ",
-                        label {
-                            class: "input validator w-full",
-                            Mail {
-                                class: "h-[1em] opacity-50",                    
-                            }
-                            input {
-                                class: "w-full",
-                                r#type: "email",
-                                name: "email",
-                                placeholder: "Email",
-                                required: true,
-                                onmounted: move |e| {
-                                    let Some(element) = get_input(e.data()) else { return; };
-                                    let value = element.value();
-                                    if value != "" {
-                                        signin.write().email = value;
-                                    }
-                                    email_input.set(Some(element));
-                                },
-                                oninput: move |e| {
-                                    e.prevent_default();
-                                    signin.write().email = e.value();
-                                },
-                            }
-                        }
-                        div {
-                            class: "validator-hint hidden",
-                            "Enter a valid email address",
-                        }
-                    }
-                    fieldset {  
-                        class: "fieldset ",
-                        label {
-                            class: "input validator w-full",
-                            Key {
-                                class: "h-[1em] opacity-50",                    
-                            }
-                            input {
-                                class: "w-full",
-                                r#type: "password",
-                                name: "password",
-                                placeholder: "Password",
-                                required: true,
-                                onmounted: move |e| {
-                                    let Some(element) = get_input(e.data()) else { return; };
-                                    password_input.set(Some(element));
-                                },
-                                oninput: move |e| {
-                                    e.prevent_default();
-                                    signin.write().password = e.value();
-                                },
-                            }
-                        }
-                        div {
-                            class: "validator-hint hidden",
-                            "Password is too weak",
-                        }
-                    }                    
-                    label {
-                        span {
-                            class: "label w-full text-sm",
-                            "Password Strength",
-                            progress {  
-                                class: "progress {password_strength_class}",
-                                value: password_strength_score,
-                                max: 5,
-                            }
-                        }
-                    }
+                    NewEmail {
+                        signin,
+                        email_input,
+                    },
+                    NewPassword {
+                        signin,
+                        password_input,
+                    },
                     button {
                         class: "btn btn-submit",
                         r#type: "submit",
