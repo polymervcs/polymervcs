@@ -1,7 +1,8 @@
+use ignorable::PartialEq;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::db::user::UserId;
+use crate::{auth::{role::Role, userrole::UserRole}, db::user::UserId};
 
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct User {
@@ -9,7 +10,6 @@ pub struct User {
     #[auto]
     pub id: UserId,
     pub aud: String,
-    pub role: String,
     #[index]
     pub email: String,
     #[serde(skip)]
@@ -18,4 +18,14 @@ pub struct User {
     pub last_sign_in_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+
+    #[ignored(PartialEq)]
+    #[serde(skip)]
+    #[has_one]
+    pub user_role: toasty::Deferred<UserRole>,
+
+    #[ignored(PartialEq)]
+    #[serde(skip)]
+    #[has_one(via = user_role.role)]
+    pub role: toasty::Deferred<Role>,
 }

@@ -1,8 +1,8 @@
 use dioxus::prelude::*;
-use validator::{Validate, ValidationErrors};
+use validator::Validate;
 use web_sys::HtmlInputElement;
 
-use crate::{api::signin::post_signin, uicomponents::{email::Email, hooks::uselocalstorageloginsession::use_local_storage_login_session, password::Password, router::Router}};
+use crate::{api::signin::post_signin, uicomponents::{email::Email, hooks::uselocalstorageloginsession::use_local_storage_login_session, password::Password, router::Router, util::set_invalidity}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -19,7 +19,9 @@ pub fn Signin() -> Element {
     let mut local_storage_login_session = use_local_storage_login_session();
 
     let mut component_state = use_signal(|| ComponentState::None);
-    let signin = use_signal(|| Signin { email: String::new(), password: String::new()});
+    let email = use_signal(|| String::new());
+    let password = use_signal(|| String::new());
+    let signin = use_memo(move || Signin { email: email.cloned(), password: password.cloned()});
     
     let email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
     let password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
@@ -74,11 +76,11 @@ pub fn Signin() -> Element {
                     class: "relative flex flex-col w-full m-auto px-16 gap-4 fieldset place-content-center",
                     onsubmit: onsubmit,
                     Email { 
-                        signin,
+                        email,
                         email_input,
                     },
                     Password { 
-                        signin,
+                        password,
                         password_input,
                     },           
                     button {
@@ -102,22 +104,4 @@ pub fn Signin() -> Element {
             }
         }
     }
-}
-
-fn set_invalidity(
-    input: &Option<HtmlInputElement>,
-    validation: &Result<(), ValidationErrors>,
-    error_key: &str,
-    custom_validity: &str,
-) {
-    let Some(input) = input else { return; };
-    
-    let has_matching_errors =  if let Err(errors) = validation
-        && errors.field_errors().iter().any(|e| e.0 == error_key && !e.1.is_empty()) { true } else { false };
-
-    if has_matching_errors {
-        input.set_custom_validity(custom_validity);
-    } else {
-        input.set_custom_validity("");
-    };   
 }

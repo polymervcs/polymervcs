@@ -23,6 +23,7 @@ getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 gloo-storage = "0.4.0"
+itertools = { version = "0.15.0" }
 jiff = { version = "0.2.35", features = ["js", "serde"] }
 jsonwebtoken = { version = "11.0.0", features = ["rust_crypto"], optional = true }
 lettre = { version = "0.11.23", features = ["builder", "smtp-transport", "tokio1", "tokio1-native-tls", "web"], optional = true }

@@ -51,6 +51,7 @@ uuid = { workspace = true }
 validator = { version = "0.21.0", features = ["derive"]}
 winapi = { version = "0.3", features = ["winuser"], optional = true }
 zxcvbn = "3.1.1"
+enum-display = "0.2.1"
 
 [features]
 desktop = [

@@ -1,4 +1,3 @@
-use common::auth::signin::Signin;
 use dioxus::prelude::*;
 use web_sys::HtmlInputElement;
 
@@ -6,7 +5,7 @@ use crate::{uicomponents::icons::mail::Mail, util::get_input};
 
 #[component]
 pub fn NewEmail(
-    signin: Signal<Signin>,
+    email: Signal<String>,
     email_input: Signal<Option<HtmlInputElement>>,
 ) -> Element {
     rsx! {
@@ -27,13 +26,13 @@ pub fn NewEmail(
                         let Some(element) = get_input(e.data()) else { return; };
                         let value = element.value();
                         if value != "" {
-                            signin.write().email = value;
+                            email.set(value);
                         }
                         email_input.set(Some(element));
                     },
                     oninput: move |e| {
                         e.prevent_default();
-                        signin.write().email = e.value();
+                        email.set(e.value());
                     },
                 }
             }

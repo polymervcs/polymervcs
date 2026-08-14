@@ -19,7 +19,10 @@ pub fn Init() -> Element {
     let navigator = use_navigator();
     
     let mut component_state = use_signal(|| ComponentState::None);
-    let signin = use_signal(|| Signin { email: String::new(), password: String::new()});
+    let email = use_signal(|| String::new());
+    let password = use_signal(|| String::new());
+    
+    let signin = use_memo(move || Signin { email: email.cloned(), password: password.cloned()});
     
     let email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
     let password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
@@ -73,11 +76,11 @@ pub fn Init() -> Element {
                     class: "relative flex flex-col w-full m-auto px-16 gap-4 fieldset place-content-center",
                     onsubmit: onsubmit,
                     NewEmail {
-                        signin,
+                        email,
                         email_input,
                     },
                     NewPassword {
-                        signin,
+                        password,
                         password_input,
                     },
                     button {

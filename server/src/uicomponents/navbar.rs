@@ -1,24 +1,33 @@
+use std::collections::HashSet;
+
 use common::auth::permission::PermissionType;
 use dioxus::prelude::*;
 
+use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
-use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session, usepermissions::use_permissions}, icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, users::Users as UsersIcon}, router::Router};
+use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, users::Users as UsersIcon}, router::Router};
 
 /// Shared navbar component.
 #[component]
 pub fn Navbar() -> Element {
     let navigator = use_navigator();
     let mut login_session = use_local_storage_login_session();
-    let permissions = use_permissions();
 
-    let can_manage_users = use_memo(move || match &*permissions.read() {
-        Some(permissions) => permissions.contains(&PermissionType::UserList),
-        None => false,
+    let current_user_permissions_resource = use_resource(move || async move {
+        dioxus::Ok(match login_session.get() {
+            Some(login_session) => get_permissions_for_user(login_session.user.id).await?,
+            None => HashSet::new(),
+        })        
     });
 
-    let can_manage_permissions = use_memo(move || match &*permissions.read() {
-        Some(permissions) => permissions.contains(&PermissionType::PermissionList),
-        None => false,
+    let can_manage_users = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::UserList),
+        _ => false,
+    });
+
+    let can_manage_role_permissions = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::RoleEdit),
+        _ => false,
     });
 
     let signed_in_as = use_memo(move || login_session.get().map(|login_session| login_session.user.email));
@@ -51,14 +60,14 @@ pub fn Navbar() -> Element {
                     "Users"
                 }
             }
-            if *can_manage_permissions.read() {
+            if *can_manage_role_permissions.read() {
                 Link {
                     class: "btn btn-ghost",
-                    to: Router::Permissions {},
+                    to: Router::RolePermissions {},
                     Key {
                         class: "h-[1.25em]",
                     }
-                    "Permissions"
+                    "Roles & Permissions"
                 }
             }
             if let Some(email) = &*signed_in_as.read() {
@@ -79,8 +88,15 @@ pub fn Navbar() -> Element {
                     }
                 }
             }
+            SuspenseBoundary {  
+                fallback: |_| rsx! {
+                    div {
+                        class: "flex items-center justify-center",
+                        span { class: "loading loading-xl loading-spinner text-primary" },
+                    }
+                },
+                Outlet::<Router> {}
+            }
         }
-
-        Outlet::<Router> {}
     }
 }

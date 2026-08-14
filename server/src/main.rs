@@ -1,11 +1,11 @@
 mod api;
 #[cfg(feature = "server")]
+mod auth;
+#[cfg(feature = "server")]
 mod serverconfig;
 mod uicomponents;
 mod util;
 
-#[cfg(feature = "server")]
-mod auth;
 #[cfg(feature = "server")]
 mod blobstorage;
 #[cfg(feature = "server")]

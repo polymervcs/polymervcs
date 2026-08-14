@@ -1,8 +1,10 @@
-use common::{auth::{newuser::NewUser, permission::PermissionType, role::ROLE_DEVELOPER_NAME}, db::user::UserId};
+use std::collections::{HashMap, HashSet};
+
+use common::{auth::{newuser::NewUser, permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
 use dioxus::prelude::*;
 use validator::Validate;
 
-use crate::{api::protected::users::{post_create_user, post_delete_user, post_resend_invite, get_role_names, get_users}, uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session, usepermissions::use_permissions}, icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash}}};
+use crate::{api::protected::{invite::post_resend_invite, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash}}};
 
 #[derive(Debug, PartialEq)]
 enum ComponentState {
@@ -17,7 +19,7 @@ enum ComponentState {
 struct UserRow {
     id: UserId,
     email: String,
-    roles: String,
+    role: Role,
     created_at: String,
     confirmed: bool,
     is_self: bool,
@@ -26,44 +28,64 @@ struct UserRow {
 #[component]
 pub fn Users() -> Element {
     let login_session = use_local_storage_login_session();
-    let permissions = use_permissions();
+    let Some(login_session) = login_session.get() else { return rsx! { }};
 
-    let mut component_state = use_signal(|| ComponentState::None);
-    let mut new_user = use_signal(new_developer);
+    let mut component_state = use_signal(|| ComponentState::None);    
     let mut pending_delete = use_signal(|| Option::<UserRow>::None);
 
-    let mut users = use_resource(move || async move {
-        get_users().await
+    let mut all_users = use_resource(move || async move {
+        get_all_users().await
+    });
+    let all_roles = use_resource(move || async move {
+        get_all_roles().await
+    });
+    let all_user_roles = use_resource(move || async move {
+        get_roles_for_all_users().await
+    });
+    let all_user_permissions = use_resource(move || async move {
+        get_permissions_for_all_users().await
+    });
+    let current_user_permissions = use_memo(move || {
+        let Some(Ok(all_user_permissions)) = &*all_user_permissions.read() else { return vec![]; };
+        all_user_permissions.get(&login_session.user.id).unwrap_or(&vec![]).clone()
     });
 
-    let role_names = use_resource(move || async move {
-        if login_session.get().is_none() { return Vec::new(); };
-
-        get_role_names().await.unwrap_or_default()
+    let loading = use_memo(move || {
+        all_users.read().is_none() ||
+        all_roles.read().is_none() ||
+        all_user_roles.read().is_none() ||
+        all_user_permissions.read().is_none()
+    });
+    let load_error = use_memo(move || {
+        match (&*all_users.read(), &*all_roles.read(), &*all_user_roles.read(), &*all_user_permissions.read()) {
+            (Some(Err(err)), _, _, _) |
+            (_, Some(Err(err)), _, _) |
+            (_, _, Some(Err(err)), _) |
+            (_, _, _, Some(Err(err))) => Some(err.to_string()),
+            (_, _, _, _) => None,
+        }
     });
 
-    let can_add = use_memo(move || has_permission(permissions, PermissionType::UserCreate));
-    let can_remove = use_memo(move || has_permission(permissions, PermissionType::UserDelete));
+    let can_add = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserCreate));
+    let can_remove = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserDelete));
 
     let rows = use_memo(move || {
-        let signed_in_as = login_session.get().map(|login_session| login_session.user.id);
+        let Some(Ok(users)) = &*all_users.read() else { return vec![]; };
+        let Some(Ok(user_roles)) = &*all_user_roles.read() else { return vec![]; };
 
-        let Some(Ok(users)) = &*users.read() else { return Vec::new(); };
-
-        users.iter().map(|user_with_roles| UserRow {
-            id: user_with_roles.user.id,
-            email: user_with_roles.user.email.clone(),
-            roles: user_with_roles.roles.join(", "),
-            created_at: user_with_roles.user.created_at.strftime("%Y-%m-%d").to_string(),
-            confirmed: user_with_roles.user.confirmed_at.is_some(),
-            is_self: signed_in_as == Some(user_with_roles.user.id),
+        users.iter().map(|user| UserRow {
+            id: user.id,
+            email: user.email.clone(),
+            role: (&*user_roles.get(&user.id).unwrap()).clone(),
+            created_at: user.created_at.strftime("%Y-%m-%d").to_string(),
+            confirmed: user.confirmed_at.is_some(),
+            is_self: &login_session.user.id == &user.id,
         }).collect()
     });
-    let loading = use_memo(move || users.read().is_none());
-    let load_error = use_memo(move || match &*users.read() {
-        Some(Err(err)) => Some(err.to_string()),
-        _ => None,
-    });
+
+    let mut email = use_signal(|| String::new());
+    let mut role_id = use_signal(|| RoleId::default());
+    let mut new_user = use_memo(move || NewUser { email: email.cloned(), role_id: role_id.cloned() });
 
     let validation = use_memo(move || (&*new_user.read()).validate());
 
@@ -74,12 +96,13 @@ pub fn Users() -> Element {
 
         component_state.set(ComponentState::Working);
 
-        match post_create_user(new_user.cloned()).await {
-            Ok(user_with_roles) => {
-                info!("Invited {}", user_with_roles.user.email);
-                new_user.set(new_developer());
-                component_state.set(ComponentState::Invited(user_with_roles.user.email));
-                users.restart();
+        match put_create_user(new_user.cloned()).await {
+            Ok(new_user) => {
+                info!("Invited {}", &new_user.email);
+                email.set(String::new());
+                role_id.set(RoleId::default());
+                component_state.set(ComponentState::Invited(new_user.email));
+                all_users.restart();
             },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }
@@ -91,14 +114,19 @@ pub fn Users() -> Element {
         pending_delete.set(None);
         component_state.set(ComponentState::Working);
 
-        match post_delete_user(user.id).await {
+        match delete_user(user.id).await {
             Ok(()) => {
                 info!("Removed user {}", user.email);
                 component_state.set(ComponentState::None);
-                users.restart();
+                all_users.restart();
             },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }
+    };
+
+    let all_roles = match &*all_roles.read() {
+        Some(Ok(all_roles)) => all_roles.clone(),
+        _ => HashMap::new(),
     };
 
     rsx! {
@@ -150,11 +178,11 @@ pub fn Users() -> Element {
                                 }
                             }
                             tbody {
-                                for row in rows.read().iter().cloned() {
-                                    tr {
+                                for row in &*rows.read() {
+                                     tr {
                                         key: "{row.id}",
                                         td { "{row.email}" }
-                                        td { "{row.roles}" }
+                                        td { "{row.role.name}" }
                                         td { "{row.created_at}" }
                                         td {
                                             if row.confirmed {
@@ -197,12 +225,15 @@ pub fn Users() -> Element {
                                                     r#type: "button",
                                                     title: "Remove user",
                                                     "aria-label": "Remove {row.email}",
-                                                    onclick: move |_| pending_delete.set(Some(row.clone())),
+                                                    onclick: {
+                                                        let row = row.clone();
+                                                        move |_| pending_delete.set(Some(row.clone()))
+                                                    },
                                                     Trash { class: "h-[1.25em]" }
                                                 }
                                             }
                                         }
-                                    }
+                                     }
                                 }
                             }
                         }
@@ -250,26 +281,6 @@ pub fn Users() -> Element {
                                         "Enter a valid email address",
                                     }
                                 }
-                                select {
-                                    class: "select w-full",
-                                    name: "role",
-                                    "aria-label": "Role",
-                                    value: "{new_user.read().role_name}",
-                                    onchange: move |e| {
-                                        new_user.write().role_name = e.value();
-                                    },
-                                    for role_name in role_names.read().clone().unwrap_or_default() {
-                                        option {
-                                            key: "{role_name}",
-                                            value: "{role_name}",
-                                            // The options arrive after the select does, and the
-                                            // browser defaults to the first one, so each option
-                                            // has to say whether it is the chosen role.
-                                            selected: role_name == new_user.read().role_name,
-                                            "{role_name}"
-                                        }
-                                    }
-                                }
                                 button {
                                     class: "btn btn-submit self-start",
                                     r#type: "submit",
@@ -314,13 +325,6 @@ pub fn Users() -> Element {
                 }
             }
         }
-    }
-}
-
-fn new_developer() -> NewUser {
-    NewUser {
-        email: String::new(),
-        role_name: ROLE_DEVELOPER_NAME.to_string(),
     }
 }
 

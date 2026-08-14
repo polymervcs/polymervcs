@@ -1,14 +1,33 @@
 use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
+use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::auth::{permission::Permission, rolepermission::RolePermission};
+use crate::{auth::{permission::Permission, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
+
+pub const ROLE_ADMIN_ID: RoleId = RoleId::default();
 
 pub const ROLE_ADMIN_NAME: &str = "admin";
 pub const ROLE_DEVELOPER_NAME: &str = "developer";
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Embed)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, toasty::Embed)]
 pub struct RoleId(Uuid);
+
+impl RoleId {
+    pub const fn default() -> Self {
+        RoleId(Uuid::from_u128(0))
+    }
+
+    pub fn new(time: &jiff::Timestamp) -> Self {
+        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
+        RoleId(Uuid::new_v7(timestamp))
+    }
+}
+
+impl std::fmt::Display for RoleId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0.to_string())
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct Role {
@@ -27,4 +46,14 @@ pub struct Role {
     #[ignored(PartialEq)]
     #[serde(skip)]
     permissions: toasty::Deferred<Vec<Permission>>,
+
+    #[has_many]
+    #[ignored(PartialEq)]
+    #[serde(skip)]
+    user_roles: toasty::Deferred<Vec<UserRole>>,
+
+    #[has_many(via = user_roles.user)]
+    #[ignored(PartialEq)]
+    #[serde(skip)]
+    users: toasty::Deferred<Vec<User>>,
 }

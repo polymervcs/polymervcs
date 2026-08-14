@@ -1,0 +1,29 @@
+use std::collections::{HashMap, HashSet};
+
+use common::{auth::{permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
+use dioxus::{fullstack::extract::Extension, prelude::*};
+
+#[cfg(feature = "server")]
+use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
+
+use crate::serverstate::ServerState;
+
+#[get("/api/roles", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+pub(crate) async fn get_all_roles() -> Result<HashMap<RoleId, Role>, anyhow::Error> {
+    Ok(server_state.auth.get_all_roles(authorization.token()).await?)
+}
+
+#[get("/api/roles/", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+pub(crate) async fn get_roles_for_all_users() -> Result<HashMap<UserId, Role>, anyhow::Error> {
+    Ok(server_state.auth.get_roles_for_all_users(authorization.token()).await?)
+}
+
+#[get("/api/roles/?permission_types", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>,)]
+pub(crate) async fn get_roles_for_permission_types(permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error> {
+    Ok(server_state.auth.get_roles_for_permission_types(authorization.token(), permission_types).await?)
+}
+
+#[patch("/api/roles/?role_id&permission_types", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+pub(crate) async fn patch_role_permissions(role_id: RoleId, permission_types: HashSet<PermissionType>) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
+    Ok(server_state.auth.set_role_permissions(authorization.token(), role_id, permission_types).await?)
+}

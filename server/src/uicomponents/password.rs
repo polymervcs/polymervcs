@@ -1,4 +1,3 @@
-use common::auth::signin::Signin;
 use dioxus::prelude::*;
 use web_sys::HtmlInputElement;
 
@@ -6,7 +5,7 @@ use crate::{uicomponents::icons::key::Key, util::get_input};
 
 #[component]
 pub fn Password(
-    signin: Signal<Signin>,
+    password: Signal<String>,
     password_input: Signal<Option<HtmlInputElement>>,
 ) -> Element {
     rsx! {
@@ -29,7 +28,7 @@ pub fn Password(
                     },
                     oninput: move |e| {
                         e.prevent_default();
-                        signin.write().password = e.value();
+                        password.set(e.value());
                     },
                 }
             }

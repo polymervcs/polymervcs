@@ -1,28 +1,23 @@
+use enum_display::EnumDisplay;
 use enum_iterator::Sequence;
 use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::auth::{role::Role, rolepermission::RolePermission};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Sequence, toasty::Embed)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Sequence, EnumDisplay, toasty::Embed)]
 pub enum PermissionType {
     UserCreate,
     UserDelete,
     UserList,
     PermissionList,
-    PermissionEdit,
+    RoleList,
+    RoleEdit,
 }
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Embed)]
-pub struct PermissionId(Uuid);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct Permission {
     #[key]
-    #[auto]
-    pub id: PermissionId,
-    #[index]
     pub permission_type: PermissionType,
 
     #[has_many]

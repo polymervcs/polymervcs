@@ -4,7 +4,9 @@
 // pub mod db;
 // pub mod lastupdated;
 // pub mod user;
+pub mod invite;
 pub mod permissions;
 pub mod refresh;
+pub mod roles;
 pub mod signout;
 pub mod users;

@@ -8,5 +8,6 @@ pub(crate) mod navbar;
 pub(crate) mod newemail;
 pub(crate) mod newpassword;
 pub(crate) mod password;
-pub(crate) mod permissionrow;
+pub(crate) mod rolepermissionrow;
 pub(crate) mod router;
+pub(crate) mod util;

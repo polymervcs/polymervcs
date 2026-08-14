@@ -9,7 +9,7 @@ pub struct UserId(pub Uuid);
 
 
 impl UserId {
-    pub fn default() -> Self {
+    pub const fn default() -> Self {
         UserId(Uuid::from_u128(0))
     }
 

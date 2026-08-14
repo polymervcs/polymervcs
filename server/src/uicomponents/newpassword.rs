@@ -1,4 +1,4 @@
-use common::auth::signin::{Score, Signin, get_password_strength};
+use common::auth::{get_password_strength, signin::Score};
 use dioxus::prelude::*;
 use web_sys::HtmlInputElement;
  
@@ -6,10 +6,10 @@ use crate::{util::get_input, uicomponents::icons::key::Key};
 
 #[component]
 pub fn NewPassword(
-    signin: Signal<Signin>,
+    password: Signal<String>,
     password_input: Signal<Option<HtmlInputElement>>,
 ) -> Element {
-    let password_strength = use_memo(move || get_password_strength(&(&*signin.read()).password));
+    let password_strength = use_memo(move || get_password_strength(&*password.read()));
     let password_strength_class = use_memo(move || {
         match &*password_strength.read() {
             Score::Zero => "progress-error",
@@ -51,7 +51,7 @@ pub fn NewPassword(
                     },
                     oninput: move |e| {
                         e.prevent_default();
-                        signin.write().password = e.value();
+                        password.set(e.value());
                     },
                 }
             }
