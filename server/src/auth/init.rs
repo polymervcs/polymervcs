@@ -113,7 +113,7 @@ impl Auth {
         let is_self_managed = Init::<InitIsSelfManaged>::new(&self);
         let is_server_uninitialized = is_self_managed.check().await?;
         let is_password_valid = is_server_uninitialized.check().await?;
-        let initialize_server = is_password_valid.check(&signin.email).await?;
+        let initialize_server = is_password_valid.check(&signin.password).await?;
         let send_welcome_email = initialize_server.init(&signin).await?;
         send_welcome_email.send(&signin.email).await;
         Ok(())
