@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use common::{auth::{IAuth, role::{ROLE_ADMIN_ID, Role}, signin::Signin, user::User, userrole::UserRole, validate_password}, db::user::UserId};
+use common::{auth::{role::{ROLE_ADMIN_ID, Role}, signin::Signin, user::User, userrole::UserRole, validate_password}, db::user::UserId};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 
