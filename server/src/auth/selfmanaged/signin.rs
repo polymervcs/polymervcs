@@ -1,27 +1,62 @@
-use common::{auth::{IAuth, REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, session::Session, signin::Signin, user::User}, random_alphanumeric};
+use common::{auth::{IAuth, REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, session::Session, signin::Signin as SigninRequest, user::User}, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, Header};
 
 use crate::auth::{SelfManaged, selfmanaged::{AAL1, REFRESH_TOKEN_LENGTH, TOKEN_AUDIENCE, TOKEN_ISSUER}};
 
-impl SelfManaged {
-    pub(crate) async fn signin(&self, signin: Signin) -> Result<LoginSession, anyhow::Error> {
-        use common::auth::{AUTH_TOKEN_TTL, requiredclaims::RequiredClaims};
+struct Signin<S> { state: S }
+struct SigninUserExists<'a> { auth: &'a SelfManaged }
+struct SigninPasswordIsValid<'a> { auth: &'a SelfManaged, user: User }
+struct SigninUserIsConfirmed<'a> { auth: &'a SelfManaged, user: User }
+struct SigninReady<'a> { auth: &'a SelfManaged, user: User }
 
-        let mut auth_db = self.auth_db.clone();
+impl<'a> Signin<SigninUserExists<'a>> {
+    pub fn new(auth: &'a SelfManaged) -> Self {
+        Self { state: SigninUserExists { auth } }
+    }
+    pub async fn check(self, email: &str, password: &str) -> Result<Signin<SigninPasswordIsValid<'a>>, anyhow::Error> {
+        let Self { state: SigninUserExists { auth } } = self;
+        let mut auth_db = auth.auth_db.clone();
 
-        let Ok(user) = User::get_by_email(&mut auth_db, &signin.email).await else {
+        let Ok(user) = User::get_by_email(&mut auth_db, email).await else {
             // Check against a dummy hash to prevent timing / enumeration attacks
-            let _ = bcrypt::verify(&signin.password, &self.dummy_hash);
+            let _ = bcrypt::verify(password, &auth.dummy_hash);
             return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
         };
 
-        if !bcrypt::verify(&signin.password, &user.encrypted_password)? {
+        Ok(Signin { state: SigninPasswordIsValid { auth, user } })
+    }
+}
+
+impl<'a> Signin<SigninPasswordIsValid<'a>> {
+    pub fn check(self, password: &str) -> Result<Signin<SigninUserIsConfirmed<'a>>, anyhow::Error> {
+        let Self { state: SigninPasswordIsValid { auth, user } } = self;
+
+        if !bcrypt::verify(password, &user.encrypted_password)? {
             return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
         }
 
+        Ok(Signin { state: SigninUserIsConfirmed { auth, user } })
+    }
+}
+
+impl<'a> Signin<SigninUserIsConfirmed<'a>> {
+    pub fn check(self) -> Result<Signin<SigninReady<'a>>, anyhow::Error> {
+        let Self { state: SigninUserIsConfirmed { auth, user } } = self;
+
         user.confirmed_at.or_unauthorized("User must confirm email.")?;
+
+        Ok(Signin { state: SigninReady { auth, user } })
+    }
+}
+
+impl<'a> Signin<SigninReady<'a>> {
+    pub async fn signin(self) -> Result<LoginSession, anyhow::Error> {
+        use common::auth::{AUTH_TOKEN_TTL, requiredclaims::RequiredClaims};
+
+        let Self { state: SigninReady { auth, user } } = self;
+        let mut auth_db = auth.auth_db.clone();
 
         let now = Timestamp::now();
         let expires_at = now + AUTH_TOKEN_TTL;
@@ -62,7 +97,7 @@ impl SelfManaged {
                 phone: "".to_string(),
                 is_anonymous: false,
             },
-            &self.enc,
+            &auth.enc,
         )?;
 
         Ok(LoginSession {
@@ -72,5 +107,15 @@ impl SelfManaged {
             refresh_token: refresh_token.token,
             user,
         })
+    }
+}
+
+impl SelfManaged {
+    pub(crate) async fn signin(&self, signin: SigninRequest) -> Result<LoginSession, anyhow::Error> {
+        let user_exists = Signin::<SigninUserExists>::new(self);
+        let password_is_valid = user_exists.check(&signin.email, &signin.password).await?;
+        let user_is_confirmed = password_is_valid.check(&signin.password)?;
+        let ready = user_is_confirmed.check()?;
+        ready.signin().await
     }
 }
