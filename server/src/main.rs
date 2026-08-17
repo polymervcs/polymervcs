@@ -23,7 +23,6 @@ fn main() {
 
         init(Level::INFO).expect("logger failed to init");
         info!("Starting Polymer VCS Server");
-        dotenv::dotenv().unwrap();
         dioxus::serve(crate::serve::serve);
     }
     

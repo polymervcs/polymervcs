@@ -19,4 +19,5 @@ Cargo.lock
 # NodeJS Modules (tailwindcss cli)
 **/node_modules
 
-.env
+**/*.env
+**/*.envrc
