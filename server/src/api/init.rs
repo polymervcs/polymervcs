@@ -1,4 +1,4 @@
-use common::auth::signin::Signin;
+use common::auth::{IAuth, signin::Signin};
 use dioxus::{fullstack::extract::Extension, prelude::*};
 
 use crate::serverstate::ServerState;

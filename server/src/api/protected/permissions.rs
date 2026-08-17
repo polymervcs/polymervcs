@@ -4,7 +4,7 @@ use dioxus::{fullstack::extract::Extension, prelude::*};
 #[cfg(feature = "server")]
 use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
 
-use common::{auth::{permission::PermissionType, role::RoleId}, db::user::UserId};
+use common::{auth::{IAuth, permission::PermissionType, role::RoleId}, db::user::UserId};
 
 use crate::serverstate::ServerState;
 

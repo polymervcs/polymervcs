@@ -1,3 +1,4 @@
+use common::auth::IAuth;
 use dioxus::{fullstack::extract::Extension, prelude::*};
 #[cfg(feature = "server")]
 use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};

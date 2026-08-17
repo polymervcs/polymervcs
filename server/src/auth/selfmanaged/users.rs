@@ -1,33 +1,25 @@
-use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, newuser::NewUser, permission::PermissionType, role::Role, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
+use common::{auth::{IAuth, INVITE_TOKEN_TTL, invitetoken::InviteToken, newuser::NewUser, permission::PermissionType, role::Role, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
 
-use crate::auth::{Auth, invite_ttl_days, invite_url, purge_user};
+use crate::auth::SelfManaged;
 
-impl Auth {
-     pub(crate) async fn get_all_users(&self, access_token: &str) -> Result<Vec<User>, anyhow::Error> {
-        let Auth::SelfManaged { .. } = &self else {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
-        };
-
+impl SelfManaged {
+    pub(crate) async fn get_all_users(&self, access_token: &str) -> Result<Vec<User>, anyhow::Error> {
         let (user, _) = self.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         self.check_permission_to(&user.id, &[PermissionType::UserList].into()).await?;
 
-        let mut auth_db = self.auth_db()?;
+        let mut auth_db = self.auth_db.clone();
 
         Ok(User::all().exec(&mut auth_db).await?)
      } 
 
     pub(crate) async fn create_user(&self, access_token: &str, new_user: NewUser) -> Result<User, anyhow::Error> {
-        let Auth::SelfManaged { mailer, base_url, .. } = &self else {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
-        };
-
         let (invited_by, _) = self.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         self.check_permission_to(&invited_by.id, &[PermissionType::UserCreate].into()).await?;
 
-        let mut auth_db = self.auth_db()?;
+        let mut auth_db = self.auth_db.clone();
 
         if let Err(_) = new_user.validate() {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "A valid email address is required").into());
@@ -69,9 +61,9 @@ impl Auth {
         };
         tx.commit().await?;
 
-        if let Err(err) = mailer.send_invite(&user.email, invite_url(base_url, &token)?.as_str(), invite_ttl_days()).await {
+        if let Err(err) = self.mailer.send_invite(&user.email, self.invite_url(&token)?.as_str(), Self::invite_ttl_days()).await {
             error!("Could not send an invite to {}: {err:?}", user.email);
-            purge_user(&mut auth_db, user.id).await?;
+            self.purge_user(user.id).await?;
             return Err(HttpError::new(StatusCode::BAD_GATEWAY, "The invite email could not be sent, so the user was not added").into());
         }
 
@@ -81,14 +73,10 @@ impl Auth {
     }
 
     pub(crate) async fn delete_user(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error> {
-        let Auth::SelfManaged { mailer, base_url, .. } = &self else {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
-        };
-
         let (deleted_by, _) = self.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         self.check_permission_to(&deleted_by.id, &[PermissionType::UserDelete].into()).await?;
 
-        let mut auth_db = self.auth_db()?;
+        let mut auth_db = self.auth_db.clone();
 
         if deleted_by.id == user_id {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "You cannot remove your own account").into());
@@ -98,7 +86,7 @@ impl Auth {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That user no longer exists").into());
         };
 
-        purge_user(&mut auth_db, user_id).await?;
+        self.purge_user(user_id).await?;
 
         info!("{} removed user {}", deleted_by.email, user.email);
 

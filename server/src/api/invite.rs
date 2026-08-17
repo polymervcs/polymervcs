@@ -1,4 +1,4 @@
-use common::auth::{acceptinvite::AcceptInvite, invitetoken::InviteToken, loginsession::LoginSession};
+use common::auth::{IAuth, acceptinvite::AcceptInvite, invitetoken::InviteToken, loginsession::LoginSession};
 use dioxus::{fullstack::extract::Extension, prelude::*};
 
 use crate::serverstate::ServerState;

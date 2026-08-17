@@ -1,69 +1,52 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{auth::{permission::{Permission, PermissionType}, role::{ROLE_ADMIN_ID, Role, RoleId}, rolepermission::RolePermission, user::User}, db::user::UserId};
+use common::{auth::{IAuth, permission::{Permission, PermissionType}, role::{ROLE_ADMIN_ID, Role, RoleId}, rolepermission::RolePermission, user::User}, db::user::UserId};
 use dioxus::prelude::*;
 use itertools::Itertools;
 
-use crate::auth::{Auth};
+use crate::auth::SelfManaged;
 
-impl Auth {
+impl SelfManaged {
     pub(crate) async fn get_all_roles(&self, access_token: &str) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
-        let Auth::SelfManaged { .. } = &self else {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
-        };
-
-        let auth_db = &mut self.auth_db()?;
-
+        let mut auth_db = self.auth_db.clone();
         let (user, _) = self.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         self.check_permission_to(&user.id, &[PermissionType::RoleList].into()).await?;
 
         Ok(Role::all()
             .select((Role::fields().id(), Role::fields()))
-            .exec(auth_db).await?
+            .exec(&mut auth_db).await?
             .into_iter().collect())
     }
 
     pub(crate) async fn get_roles_for_all_users(&self, access_token: &str) -> Result<HashMap<UserId, Role>, anyhow::Error> {
-        let Auth::SelfManaged { .. } = &self else {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
-        };
-
-        let auth_db = &mut self.auth_db()?;
+        let mut auth_db = self.auth_db.clone();
 
         let (user, _) = self.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         self.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::UserList].into()).await?;
 
         Ok(User::all().role()
             .select((User::fields().id(), Role::fields()))
-            .exec(auth_db).await?
+            .exec(&mut auth_db).await?
             .into_iter().collect())
     }
 
     pub(crate) async fn get_roles_for_permission_types(&self, access_token: &str, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error> {
-        let Auth::SelfManaged { .. } = &self else {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
-        };
-
-        let auth_db = &mut self.auth_db()?;
+        let mut auth_db = self.auth_db.clone();
 
         let (user, _) = self.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         self.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::RoleList].into()).await?;
 
         Ok(Permission::filter(Permission::fields().permission_type().in_list(permission_types)).roles()
             .select((Permission::fields().permission_type(), Role::fields()))
-            .exec(auth_db).await?
+            .exec(&mut auth_db).await?
             .into_iter().into_group_map())
     }
 
     pub(crate) async fn set_role_permissions(&self, access_token: &str, role_id: RoleId, permission_types: HashSet<PermissionType>) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
-        let Auth::SelfManaged { .. } = &self else {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Server does not manage its own users").into());
-        };
-
         let (edited_by, _) = self.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         self.check_permission_to(&edited_by.id, &[PermissionType::RoleEdit].into()).await?;
         
-        let mut auth_db = self.auth_db()?;
+        let mut auth_db = self.auth_db.clone();
 
         let Some(role) = Role::filter_by_id(&role_id).first().exec(&mut auth_db).await? else {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That role no longer exists").into());

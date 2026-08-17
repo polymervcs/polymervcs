@@ -2,7 +2,7 @@ use dioxus::{fullstack::extract::Extension, prelude::*};
 #[cfg(feature = "server")]
 use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
 
-use common::auth::loginsession::LoginSession;
+use common::auth::{IAuth, loginsession::LoginSession};
 
 use crate::serverstate::ServerState;
 

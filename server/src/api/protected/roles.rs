@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{auth::{permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
+use common::{auth::{IAuth, permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
 use dioxus::{fullstack::extract::Extension, prelude::*};
 
 #[cfg(feature = "server")]

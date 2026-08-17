@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) enum LoginType {
     #[default]
     SelfManaged,
-    PolymerVCS,
+    //PolymerVCS,
 }
 
 impl Display for LoginType {

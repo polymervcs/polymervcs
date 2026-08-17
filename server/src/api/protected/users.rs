@@ -1,4 +1,4 @@
-use common::{auth::{newuser::NewUser, user::User}, db::user::UserId};
+use common::{auth::{IAuth, newuser::NewUser, user::User}, db::user::UserId};
 use dioxus::{fullstack::extract::Extension, prelude::*};
 
 #[cfg(feature = "server")]

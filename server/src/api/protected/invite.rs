@@ -1,4 +1,4 @@
-use common::db::user::UserId;
+use common::{auth::IAuth, db::user::UserId};
 #[cfg(feature="server")]
 use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
 use dioxus::{fullstack::extract::Extension, prelude::*};
