@@ -174,7 +174,7 @@ impl<'a> DeleteUser<DeleteUserHasPermission<'a>> {
 }
 
 impl<'a> DeleteUser<DeleteUserIsNotSelf<'a>> {
-    pub fn check(self) -> Result<DeleteUser<DeleteUserUserExists<'a>>, anyhow::Error> {
+    pub async fn check(self) -> Result<DeleteUser<DeleteUserUserExists<'a>>, anyhow::Error> {
         let Self { state: DeleteUserIsNotSelf { auth, user_id, deleted_by } } = self;
 
         if deleted_by.id == user_id {
@@ -231,7 +231,7 @@ impl SelfManaged {
     pub(crate) async fn delete_user(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error> {
         let is_authenticated = DeleteUser::<DeleteUserIsAuthenticated>::new(self, user_id);
         let has_permission = is_authenticated.check(access_token).await?;
-        let is_not_self = has_permission.check()?;
+        let is_not_self = has_permission.check().await?;
         let user_exists = is_not_self.check().await?;
         let ready = user_exists.check().await?;
         ready.delete().await
