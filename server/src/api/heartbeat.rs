@@ -1,5 +1,6 @@
-use dioxus::fullstack::{StatusCode, response::IntoResponse};
+use dioxus::{fullstack::axum_core::response::{IntoResponse, Response}, prelude::*};
 
-pub(crate) async fn get_heartbeat() -> impl IntoResponse {
-    StatusCode::OK
+#[get("/api/v1/heartbeat")]
+pub(crate) async fn get_heartbeat() -> Result<Response, anyhow::Error>{
+    Ok(StatusCode::OK.into_response())
 }

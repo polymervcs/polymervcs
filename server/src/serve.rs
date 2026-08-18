@@ -3,7 +3,7 @@ use std::sync::Arc;
 use common::{current_dir};
 use dioxus::{fullstack::routing::get, prelude::*, server::axum::{Extension, Router}};
 
-use crate::{api::heartbeat::get_heartbeat, blobstorage::build_blob_storage, db::open_server_db, auth::Auth, serverconfig::serverconfig::ServerConfig, serverstate::ServerStateInner, uicomponents::app::App};
+use crate::{blobstorage::build_blob_storage, db::open_server_db, auth::Auth, serverconfig::serverconfig::ServerConfig, serverstate::ServerStateInner, uicomponents::app::App};
 
 pub(crate) async fn serve() -> Result<Router, anyhow::Error> {
     let current_dir = current_dir()?;
@@ -19,7 +19,6 @@ pub(crate) async fn serve() -> Result<Router, anyhow::Error> {
     });
 
     let dioxus = dioxus::server::router(App)
-        .route("/api/v1/heartbeat", get(get_heartbeat))
         .layer(Extension(server_state));
 
     Ok(dioxus)
