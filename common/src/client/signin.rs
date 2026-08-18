@@ -1,17 +1,15 @@
-use std::str::FromStr;
+use tracing::info;
 
-use uuid::Uuid;
+use crate::{auth::{loginsession::LoginSession, serversignin::ServerSignin, signin::Signin}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
 
-use crate::{auth::{signin::Signin, loginsession::LoginSession}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
-
-pub async fn signin(email: &String, password: &String) -> Result<LoginSession, PVCSError> {
+pub async fn signin(server_signin: &ServerSignin) -> Result<LoginSession, PVCSError> {
     let session = reqwest::Client::new()
-        .post("https://pvcscloud.com/api/v1/signin")
-        .json(&Signin { email: email.clone(), password: password.clone() })
+        .post(format!("{}/api/v1/signin", server_signin.server_url))
+        .json(&Signin { email: server_signin.email.clone(), password: server_signin.password.clone() })
         .send().await?
         .json::<LoginSession>().await?;
 
-    println!("Signed in as {}", email.to_string());
+    info!("Signed into {} as {}", server_signin.server_url, server_signin.email);
 
     let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
     config.sessions.insert(session.user.id.clone(), session.clone());

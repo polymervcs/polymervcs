@@ -1,9 +1,10 @@
 use common::auth::acceptinvite::AcceptInvite;
 use dioxus::prelude::*;
 use validator::Validate;
-use web_sys::HtmlInputElement;
 
-use crate::{api::invite::post_accept_invite, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, newpassword::NewPassword, router::Router, util::set_invalidity}};
+use commonui::components::newpassword::NewPassword;
+
+use crate::{api::invite::post_accept_invite, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
 
 #[derive(Debug, PartialEq)]
 enum ComponentState {
@@ -21,13 +22,8 @@ pub fn Invite(token: String) -> Element {
     let password = use_signal(|| String::new());
     let accept_invite = use_signal(|| AcceptInvite { password: String::new(), token, });
     
-    let password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
-    
     let validation = use_memo(move || { 
         (&*accept_invite.read()).validate() 
-    });
-    use_effect(move || { 
-        set_invalidity(&*password_input.read(), &*validation.read(), "password", "Please enter your password");
     });
 
     let onsubmit = move |e: Event<FormData>| async move {
@@ -68,7 +64,6 @@ pub fn Invite(token: String) -> Element {
                     onsubmit: onsubmit,
                     NewPassword {
                         password,
-                        password_input,
                     },
                     button {
                         class: "btn btn-submit",

@@ -7,6 +7,7 @@ edition = "2024"
 
 [dependencies]
 common = { path = "../common/" }
+commonui = { path = "../commonui/" }
 
 axum = { version = "0.8.8", features = ["macros"], optional = true}
 axum_typed_multipart = { version = "0.16.5", optional = true }
@@ -40,7 +41,6 @@ thiserror = { version = "2.0.18" }
 url = { version = "2.5.8", features = ["serde"], optional = true}
 uuid = { workspace = true }
 validator = { version = "0.21.0", features = ["derive"]}
-web-sys = { version = "0.3.104", features = ["Event", "EventTarget", "HtmlInputElement", "Node", "Storage"] }
 
 [features]
 default = ["web"]
@@ -50,6 +50,7 @@ web = [
 server = [
     "dioxus/server",
     "common/server",
+    "commonui/server",
     "dep:axum",
     "dep:bcrypt",
     "dep:clap",

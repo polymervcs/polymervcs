@@ -1,12 +1,8 @@
 @import "tailwindcss";
-@plugin "daisyui" {
-  themes: light, dark --default --prefersdark;
-}
 @source "./src/**/*.{rs,html,css}";
-
-@utility checkbox {
-  @apply rounded-none;
-}
+@source not "./tailwindcss";
+@plugin "daisyui"
+@plugin "@tailwindcss/typography";
 
 /* DaisyUI Overrides */
 .checkbox {

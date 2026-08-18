@@ -1,11 +1,10 @@
-use std::rc::Rc;
-
 use common::auth::signin::Signin;
 use dioxus::prelude::*;
-use validator::{Validate, ValidationErrors};
-use web_sys::HtmlInputElement;
+use validator::Validate;
 
-use crate::{api::init::post_init, uicomponents::{newemail::NewEmail, newpassword::NewPassword, router::Router}};
+use commonui::components::{newemail::NewEmail, newpassword::NewPassword};
+
+use crate::{api::init::post_init, uicomponents::router::Router};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -24,25 +23,12 @@ pub fn Init() -> Element {
     
     let signin = use_memo(move || Signin { email: email.cloned(), password: password.cloned()});
     
-    let email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
-    let password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
-    
     let validation = use_memo(move || { 
         (&*signin.read()).validate() 
-    });
-    use_effect(move || {
-        set_invalidity(&*email_input.read(), &*validation.read(), "email", "Please enter a valid email");
-    });
-    use_effect(move || { 
-        set_invalidity(&*password_input.read(), &*validation.read(), "password", "Please enter a strong password");
     });
 
     let onsubmit = move |e: Event<FormData>| async move {
         e.prevent_default();
-
-        if let Some(password_input) = &*password_input.read() {
-            password_input.report_validity();
-        }
 
         let Ok(_) = &*validation.read() else { return; };
         
@@ -77,11 +63,9 @@ pub fn Init() -> Element {
                     onsubmit: onsubmit,
                     NewEmail {
                         email,
-                        email_input,
                     },
                     NewPassword {
                         password,
-                        password_input,
                     },
                     button {
                         class: "btn btn-submit",
@@ -104,36 +88,4 @@ pub fn Init() -> Element {
             }
         }
     }
-}
-
-fn set_invalidity(
-    input: &Option<HtmlInputElement>,
-    validation: &Result<(), ValidationErrors>,
-    error_key: &str,
-    custom_validity: &str,
-) {
-    let Some(input) = input else { return; };
-    
-    let has_matching_errors =  if let Err(errors) = validation
-        && errors.field_errors().iter().any(|e| e.0 == error_key && !e.1.is_empty()) { true } else { false };
-
-    if has_matching_errors {
-        input.set_custom_validity(custom_validity);
-    } else {
-        input.set_custom_validity("");
-    };   
-}
-
-#[cfg(feature = "web")]
-fn get_input(mounted_data: Rc<MountedData>) -> Option<HtmlInputElement> {
-    use dioxus::web::WebEventExt;
-    use web_sys::wasm_bindgen::JsCast;
-
-    let element = mounted_data.as_web_event();
-    element.dyn_into::<HtmlInputElement>().ok()
-}
-
-#[cfg(not(feature = "web"))]
-fn get_input(_: Rc<MountedData>) -> Option<HtmlInputElement> {
-    None
 }

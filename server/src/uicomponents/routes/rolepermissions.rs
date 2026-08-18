@@ -5,7 +5,9 @@ use dioxus::prelude::*;
 use enum_iterator::all;
 use validator::Validate;
 
-use crate::{api::protected::{permissions::{get_permissions_for_all_roles, get_permissions_for_user}, roles::{delete_role, get_all_roles, patch_role_name, patch_role_permissions, put_create_role}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, icons::{pencil::Pencil, plus::Plus, trash::Trash}, rolepermissionrow::RolePermissionRow}};
+use commonui::components::icons::{pencil::Pencil, plus::Plus, trash::Trash};
+
+use crate::{api::protected::{permissions::{get_permissions_for_all_roles, get_permissions_for_user}, roles::{delete_role, get_all_roles, patch_role_name, patch_role_permissions, put_create_role}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, rolepermissionrow::RolePermissionRow}};
 
 #[derive(Debug, PartialEq)]
 enum ComponentState {

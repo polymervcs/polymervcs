@@ -1,13 +1,11 @@
 use common::auth::{get_password_strength, signin::Score};
 use dioxus::prelude::*;
-use web_sys::HtmlInputElement;
- 
-use crate::{util::get_input, uicomponents::icons::key::Key};
+
+use crate::components::icons::key::Key;
 
 #[component]
 pub fn NewPassword(
     password: Signal<String>,
-    password_input: Signal<Option<HtmlInputElement>>,
 ) -> Element {
     let password_strength = use_memo(move || get_password_strength(&*password.read()));
     let password_strength_class = use_memo(move || {
@@ -32,12 +30,12 @@ pub fn NewPassword(
     });
 
     rsx! {
-        fieldset {  
+        fieldset {
             class: "fieldset ",
             label {
                 class: "input validator w-full",
                 Key {
-                    class: "h-[1em] opacity-50",                    
+                    class: "h-[1em] opacity-50",
                 }
                 input {
                     class: "w-full",
@@ -45,10 +43,6 @@ pub fn NewPassword(
                     name: "password",
                     placeholder: "Password",
                     required: true,
-                    onmounted: move |e| {
-                        let Some(element) = get_input(e.data()) else { return; };
-                        password_input.set(Some(element));
-                    },
                     oninput: move |e| {
                         e.prevent_default();
                         password.set(e.value());
@@ -59,12 +53,12 @@ pub fn NewPassword(
                 class: "validator-hint hidden",
                 "Password is too weak",
             }
-        }                    
+        }
         label {
             span {
                 class: "label w-full text-sm",
                 "Password Strength",
-                progress {  
+                progress {
                     class: "progress {password_strength_class}",
                     value: password_strength_score,
                     max: 5,

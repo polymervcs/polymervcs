@@ -1,12 +1,10 @@
 use dioxus::prelude::*;
-use web_sys::HtmlInputElement;
 
-use crate::{uicomponents::icons::key::Key, util::get_input};
+use crate::components::icons::key::Key;
 
 #[component]
 pub fn Password(
     password: Signal<String>,
-    password_input: Signal<Option<HtmlInputElement>>,
 ) -> Element {
     rsx! {
         fieldset {
@@ -14,7 +12,7 @@ pub fn Password(
             label {
                 class: "input w-full",
                 Key {
-                    class: "h-[1em] opacity-50",                    
+                    class: "h-[1em] opacity-50",
                 }
                 input {
                     class: "w-full",
@@ -22,10 +20,6 @@ pub fn Password(
                     name: "password",
                     placeholder: "Password",
                     required: true,
-                    onmounted: move |e| {
-                        let Some(element) = get_input(e.data()) else { return; };
-                        password_input.set(Some(element));
-                    },
                     oninput: move |e| {
                         e.prevent_default();
                         password.set(e.value());

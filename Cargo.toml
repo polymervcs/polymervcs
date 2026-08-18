@@ -1,5 +1,5 @@
 [workspace]
-members = ["cmd", "common", "gui", "server",]
+members = ["cmd", "common", "commonui", "gui", "server",]
 resolver = "2"
 
 [workspace.dependencies]

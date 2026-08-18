@@ -1,0 +1,23 @@
+[package]
+name = "commonui"
+version = "0.1.0"
+edition = "2024"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+common = { path = "../common/" }
+
+dioxus = { version = "0.7.10", features = ["html", "router"] }
+validator = { version = "0.21.0", features = ["derive"]}
+
+[features]
+web = [
+    "dioxus/web",
+]
+desktop = [
+    "dioxus/desktop",
+]
+server = [
+    "dioxus/server",
+]

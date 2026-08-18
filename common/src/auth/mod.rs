@@ -8,6 +8,7 @@ pub mod requiredclaims;
 pub mod role;
 pub mod rolepermission;
 pub mod session;
+pub mod serversignin;
 pub mod signin;
 pub mod user;
 pub mod userrole;

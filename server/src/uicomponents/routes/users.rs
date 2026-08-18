@@ -4,7 +4,9 @@ use common::{auth::{newuser::NewUser, permission::PermissionType, role::{Role, R
 use dioxus::prelude::*;
 use validator::Validate;
 
-use crate::{api::protected::{invite::post_resend_invite, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash}}};
+use commonui::components::icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash};
+
+use crate::{api::protected::{invite::post_resend_invite, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session}};
 
 #[derive(Debug, PartialEq)]
 enum ComponentState {

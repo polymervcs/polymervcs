@@ -5,7 +5,9 @@ use dioxus::prelude::*;
 
 use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
-use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, users::Users as UsersIcon}, router::Router};
+use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, users::Users as UsersIcon};
+
+use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
 
 /// Shared navbar component.
 #[component]

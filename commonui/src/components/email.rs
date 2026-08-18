@@ -1,20 +1,18 @@
 use dioxus::prelude::*;
-use web_sys::HtmlInputElement;
 
-use crate::{uicomponents::icons::mail::Mail, util::get_input};
+use crate::components::icons::mail::Mail;
 
 #[component]
-pub fn NewEmail(
+pub fn Email(
     email: Signal<String>,
-    email_input: Signal<Option<HtmlInputElement>>,
 ) -> Element {
     rsx! {
         fieldset {
             class: "fieldset ",
             label {
-                class: "input validator w-full",
+                class: "input w-full",
                 Mail {
-                    class: "h-[1em] opacity-50",                    
+                    class: "h-[1em] opacity-50",
                 }
                 input {
                     class: "w-full",
@@ -22,14 +20,6 @@ pub fn NewEmail(
                     name: "email",
                     placeholder: "Email",
                     required: true,
-                    onmounted: move |e| {
-                        let Some(element) = get_input(e.data()) else { return; };
-                        let value = element.value();
-                        if value != "" {
-                            email.set(value);
-                        }
-                        email_input.set(Some(element));
-                    },
                     oninput: move |e| {
                         e.prevent_default();
                         email.set(e.value());

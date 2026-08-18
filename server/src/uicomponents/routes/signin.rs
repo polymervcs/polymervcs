@@ -1,8 +1,9 @@
 use dioxus::prelude::*;
 use validator::Validate;
-use web_sys::HtmlInputElement;
 
-use crate::{api::signin::post_signin, uicomponents::{email::Email, hooks::uselocalstorageloginsession::use_local_storage_login_session, password::Password, router::Router, util::set_invalidity}};
+use commonui::components::{email::Email, password::Password};
+
+use crate::{api::signin::post_signin, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -23,25 +24,12 @@ pub fn Signin() -> Element {
     let password = use_signal(|| String::new());
     let signin = use_memo(move || Signin { email: email.cloned(), password: password.cloned()});
     
-    let email_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
-    let password_input: Signal<Option<HtmlInputElement>> = use_signal(|| None);
-    
     let validation = use_memo(move || { 
         (&*signin.read()).validate() 
-    });
-    use_effect(move || {
-        set_invalidity(&*email_input.read(), &*validation.read(), "email", "Please enter your email");
-    });
-    use_effect(move || { 
-        set_invalidity(&*password_input.read(), &*validation.read(), "password", "Please enter your password");
     });
 
     let onsubmit = move |e: Event<FormData>| async move {
         e.prevent_default();
-
-        if let Some(password_input) = &*password_input.read() {
-            password_input.report_validity();
-        }
 
         let Ok(_) = &*validation.read() else { return; };
         
@@ -77,11 +65,9 @@ pub fn Signin() -> Element {
                     onsubmit: onsubmit,
                     Email { 
                         email,
-                        email_input,
                     },
                     Password { 
                         password,
-                        password_input,
                     },           
                     button {
                         class: "btn btn-submit",
