@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{auth::{permission::{Permission, PermissionType}, role::{Role, RoleId}, user::User}, db::user::UserId};
+use common::{auth::{permission::{Permission, PermissionType}, role::{Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
 use dioxus::prelude::*;
 use itertools::Itertools;
 
@@ -137,10 +137,17 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersReady<'a>> {
     pub async fn get(self) -> Result<HashMap<UserId, Vec<PermissionType>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllUsersReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
-        Ok(User::all().role().permissions()
-            .select((User::fields().id(), Permission::fields().permission_type()))
-            .exec(&mut auth_db).await?
-            .into_iter().into_group_map())
+        let user_roles = UserRole::all().exec(&mut auth_db).await?
+            .into_iter().map(|user_role| (user_role.user_id.clone(), user_role))
+            .collect::<HashMap<UserId, UserRole>>();
+
+        let role_permission_types = RolePermission::all().exec(&mut auth_db).await?
+            .into_iter().map(|role_permission| (role_permission.role_id.clone(), role_permission.permission_type.clone()))
+            .into_group_map();
+
+        Ok(user_roles.into_iter()
+            .map(|(user_id, user_role)| (user_id, role_permission_types.get(&user_role.role_id).unwrap().clone()))
+            .collect())
     }
 }
 
@@ -172,8 +179,8 @@ impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesReady<'a>> {
     pub async fn get(self) -> Result<HashMap<RoleId, HashSet<PermissionType>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllRolesReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
-        Ok(Role::all().permissions()
-            .select((Role::fields().id(), Permission::fields().permission_type()))
+        Ok(RolePermission::all()
+            .select((RolePermission::fields().role_id(), RolePermission::fields().permission().permission_type()))
             .exec(&mut auth_db).await?
             .into_iter().into_group_map()
             .into_iter().map(|(k, v)| (k, HashSet::from_iter(v)) )

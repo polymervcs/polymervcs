@@ -13,7 +13,7 @@ pub(crate) async fn get_all_roles() -> Result<HashMap<RoleId, Role>, anyhow::Err
     Ok(server_state.auth.get_all_roles(authorization.token()).await?)
 }
 
-#[get("/api/roles/", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[get("/api/roles/user", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn get_roles_for_all_users() -> Result<HashMap<UserId, Role>, anyhow::Error> {
     Ok(server_state.auth.get_roles_for_all_users(authorization.token()).await?)
 }
