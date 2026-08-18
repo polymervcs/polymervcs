@@ -43,59 +43,65 @@ pub fn Navbar() -> Element {
 
     rsx! {
         div {
-            id: "navbar",
-            class: "navbar bg-base-200 gap-2",
-            Link {
-                class: "btn btn-ghost",
-                to: Router::Home {},
-                "Home"
-            }
-            if *can_manage_users.read() {
+            class: "min-h-screen flex flex-col",
+            div {
+                id: "navbar",
+                class: "navbar bg-base-200 gap-2",
                 Link {
                     class: "btn btn-ghost",
-                    to: Router::Users {},
-                    UsersIcon {
-                        class: "h-[1.25em]",
-                    }
-                    "Users"
+                    to: Router::Home {},
+                    "Home"
                 }
-            }
-            if *can_manage_role_permissions.read() {
-                Link {
-                    class: "btn btn-ghost",
-                    to: Router::RolePermissions {},
-                    Key {
-                        class: "h-[1.25em]",
-                    }
-                    "Roles & Permissions"
-                }
-            }
-            if let Some(email) = &*signed_in_as.read() {
-                div {
-                    class: "ml-auto flex items-center gap-2",
-                    span {
-                        class: "hidden sm:inline text-sm opacity-70",
-                        "{email}"
-                    }
-                    button {
+                if *can_manage_users.read() {
+                    Link {
                         class: "btn btn-ghost",
-                        r#type: "button",
-                        onclick: onsignout,
-                        ArrowRightOnRectangle {
+                        to: Router::Users {},
+                        UsersIcon {
                             class: "h-[1.25em]",
                         }
-                        "Sign out"
+                        "Users"
+                    }
+                }
+                if *can_manage_role_permissions.read() {
+                    Link {
+                        class: "btn btn-ghost",
+                        to: Router::RolePermissions {},
+                        Key {
+                            class: "h-[1.25em]",
+                        }
+                        "Roles & Permissions"
+                    }
+                }
+                if let Some(email) = &*signed_in_as.read() {
+                    div {
+                        class: "ml-auto flex items-center gap-2",
+                        span {
+                            class: "hidden sm:inline text-sm opacity-70",
+                            "{email}"
+                        }
+                        button {
+                            class: "btn btn-ghost",
+                            r#type: "button",
+                            onclick: onsignout,
+                            ArrowRightOnRectangle {
+                                class: "h-[1.25em]",
+                            }
+                            "Sign out"
+                        }
                     }
                 }
             }
-            SuspenseBoundary {  
-                fallback: |_| rsx! {
-                    div {
-                        class: "flex items-center justify-center",
-                        span { class: "loading loading-xl loading-spinner text-primary" },
-                    }
-                },
-                Outlet::<Router> {}
+            div {
+                class: "flex-1 flex flex-col",
+                SuspenseBoundary {
+                    fallback: |_| rsx! {
+                        div {
+                            class: "flex items-center justify-center",
+                            span { class: "loading loading-xl loading-spinner text-primary" },
+                        }
+                    },
+                    Outlet::<Router> {}
+                }
             }
         }
     }
