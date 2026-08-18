@@ -19,7 +19,7 @@ pub(crate) async fn serve() -> Result<Router, anyhow::Error> {
     });
 
     let dioxus = dioxus::server::router(App)
-        .route("/api/heartbeat", get(get_heartbeat))
+        .route("/api/v1/heartbeat", get(get_heartbeat))
         .layer(Extension(server_state));
 
     Ok(dioxus)

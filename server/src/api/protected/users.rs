@@ -6,17 +6,17 @@ use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bea
 
 use crate::serverstate::ServerState;
 
-#[get("/api/users", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[get("/api/v1/users", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn get_all_users() -> Result<Vec<User>, anyhow::Error> {
     Ok(server_state.auth.get_all_users(authorization.token()).await?)
 }
 
-#[put("/api/users", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[put("/api/v1/users", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn put_create_user(new_user: NewUser) -> Result<User, anyhow::Error> {
     Ok(server_state.auth.create_user(authorization.token(), new_user).await?)
 }
 
-#[delete("/api/users/{user_id}", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[delete("/api/v1/users/{user_id}", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn delete_user(user_id: UserId) -> Result<(), anyhow::Error> {
     Ok(server_state.auth.delete_user(authorization.token(), user_id).await?)
 }

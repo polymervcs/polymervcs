@@ -1,4 +1,4 @@
-use common::{auth::loginsession::LoginSession, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
+use common::{auth::loginsession::LoginSession, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
 use dioxus::{logger::tracing, prelude::*};
 
 #[derive(Debug)]
