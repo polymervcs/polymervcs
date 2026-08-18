@@ -54,6 +54,9 @@ pub trait IAuth {
     fn get_roles_for_all_users(&self, access_token: &str) -> impl Future<Output = Result<HashMap<UserId, Role>, anyhow::Error>> + Send;
     fn get_roles_for_permission_types(&self, access_token: &str, permission_types: Vec<PermissionType>) -> impl Future<Output = Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error>> + Send;
     fn set_role_permissions(&self, access_token: &str, role_id: RoleId, permission_types: HashSet<PermissionType>) -> impl Future<Output = Result<(RoleId, HashSet<PermissionType>), anyhow::Error>> + Send;
+    fn create_role(&self, access_token: &str, new_role: &str) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
+    fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
+    fn delete_role(&self, access_token: &str, role_id: RoleId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn get_all_users(&self, access_token: &str) -> impl Future<Output = Result<Vec<User>, anyhow::Error>> + Send;
     fn create_user(&self, access_token: &str, new_user: NewUser) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
     fn delete_user(&self, access_token: &str, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;

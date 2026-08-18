@@ -3,6 +3,8 @@ use std::collections::{HashMap, HashSet};
 use common::{auth::{permission::{Permission, PermissionType}, role::{ROLE_ADMIN_ID, Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
 use dioxus::prelude::*;
 use itertools::Itertools;
+use jiff::Timestamp;
+use validator::Validate;
 
 use crate::auth::SelfManaged;
 
@@ -187,6 +189,250 @@ impl<'a> SetRolePermissions<SetRolePermissionsReady<'a>> {
     }
 }
 
+struct CreateRole<S> { state: S }
+struct CreateRoleIsAuthenticated<'a> { auth: &'a SelfManaged, new_role: &'a str }
+struct CreateRoleHasPermission<'a> { auth: &'a SelfManaged, new_role: &'a str, created_by: User }
+struct CreateRoleIsValid<'a> { auth: &'a SelfManaged, new_role: &'a str, created_by: User }
+struct CreateRoleNameIsAvailable<'a> { auth: &'a SelfManaged, new_role: &'a str, created_by: User }
+struct CreateRoleReady<'a> { auth: &'a SelfManaged, created_by: User, name: &'a str }
+
+impl<'a> CreateRole<CreateRoleIsAuthenticated<'a>> {
+    pub fn new(auth: &'a SelfManaged, new_role: &'a str) -> Self {
+        Self { state: CreateRoleIsAuthenticated { auth, new_role } }
+    }
+    pub async fn check(self, access_token: &str) -> Result<CreateRole<CreateRoleHasPermission<'a>>, anyhow::Error> {
+        let Self { state: CreateRoleIsAuthenticated { auth, new_role } } = self;
+        let (created_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        Ok(CreateRole { state: CreateRoleHasPermission { auth, new_role, created_by } })
+    }
+}
+
+impl<'a> CreateRole<CreateRoleHasPermission<'a>> {
+    pub async fn check(self) -> Result<CreateRole<CreateRoleIsValid<'a>>, anyhow::Error> {
+        let Self { state: CreateRoleHasPermission { auth, new_role, created_by } } = self;
+        auth.check_permission_to(&created_by.id, &[PermissionType::RoleEdit].into()).await?;
+        Ok(CreateRole { state: CreateRoleIsValid { auth, new_role, created_by } })
+    }
+}
+
+impl<'a> CreateRole<CreateRoleIsValid<'a>> {
+    pub fn check(self) -> Result<CreateRole<CreateRoleNameIsAvailable<'a>>, anyhow::Error> {
+        let Self { state: CreateRoleIsValid { auth, new_role, created_by } } = self;
+
+        if new_role.len() <= 0 {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "A valid role name is required").into());
+        }
+
+        Ok(CreateRole { state: CreateRoleNameIsAvailable { auth, new_role, created_by } })
+    }
+}
+
+impl<'a> CreateRole<CreateRoleNameIsAvailable<'a>> {
+    pub async fn check(self) -> Result<CreateRole<CreateRoleReady<'a>>, anyhow::Error> {
+        let Self { state: CreateRoleNameIsAvailable { auth, new_role, created_by } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        if Role::filter_by_name(new_role).first().exec(&mut auth_db).await?.is_some() {
+            return Err(HttpError::new(StatusCode::CONFLICT, "A role with that name already exists").into());
+        }
+
+        Ok(CreateRole { state: CreateRoleReady { auth, created_by, name: new_role } })
+    }
+}
+
+impl<'a> CreateRole<CreateRoleReady<'a>> {
+    pub async fn create(self) -> Result<Role, anyhow::Error> {
+        let Self { state: CreateRoleReady { auth, created_by, name } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        let role = toasty::create!(Role {
+            id: RoleId::new(&Timestamp::now()),
+            name: name,
+        }).exec(&mut auth_db).await?;
+
+        info!("{} created the {} role", created_by.email, role.name);
+
+        Ok(role)
+    }
+}
+
+struct RenameRole<S> { state: S }
+struct RenameRoleIsAuthenticated<'a> { auth: &'a SelfManaged, role_id: RoleId, name: String }
+struct RenameRoleHasPermission<'a> { auth: &'a SelfManaged, role_id: RoleId, name: String, renamed_by: User }
+struct RenameRoleRoleExists<'a> { auth: &'a SelfManaged, role_id: RoleId, name: String, renamed_by: User }
+struct RenameRoleRoleIsNotAdmin<'a> { auth: &'a SelfManaged, name: String, renamed_by: User, role: Role }
+struct RenameRoleNameIsValid<'a> { auth: &'a SelfManaged, name: String, renamed_by: User, role: Role }
+struct RenameRoleNameIsAvailable<'a> { auth: &'a SelfManaged, name: String, renamed_by: User, role: Role }
+struct RenameRoleReady<'a> { auth: &'a SelfManaged, name: String, renamed_by: User, role: Role }
+
+impl<'a> RenameRole<RenameRoleIsAuthenticated<'a>> {
+    pub fn new(auth: &'a SelfManaged, role_id: RoleId, name: String) -> Self {
+        Self { state: RenameRoleIsAuthenticated { auth, role_id, name } }
+    }
+    pub async fn check(self, access_token: &str) -> Result<RenameRole<RenameRoleHasPermission<'a>>, anyhow::Error> {
+        let Self { state: RenameRoleIsAuthenticated { auth, role_id, name } } = self;
+        let (renamed_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        Ok(RenameRole { state: RenameRoleHasPermission { auth, role_id, name, renamed_by } })
+    }
+}
+
+impl<'a> RenameRole<RenameRoleHasPermission<'a>> {
+    pub async fn check(self) -> Result<RenameRole<RenameRoleRoleExists<'a>>, anyhow::Error> {
+        let Self { state: RenameRoleHasPermission { auth, role_id, name, renamed_by } } = self;
+        auth.check_permission_to(&renamed_by.id, &[PermissionType::RoleEdit].into()).await?;
+        Ok(RenameRole { state: RenameRoleRoleExists { auth, role_id, name, renamed_by } })
+    }
+}
+
+impl<'a> RenameRole<RenameRoleRoleExists<'a>> {
+    pub async fn check(self) -> Result<RenameRole<RenameRoleRoleIsNotAdmin<'a>>, anyhow::Error> {
+        let Self { state: RenameRoleRoleExists { auth, role_id, name, renamed_by } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        let Some(role) = Role::filter_by_id(&role_id).first().exec(&mut auth_db).await? else {
+            return Err(HttpError::new(StatusCode::NOT_FOUND, "That role no longer exists").into());
+        };
+
+        Ok(RenameRole { state: RenameRoleRoleIsNotAdmin { auth, name, renamed_by, role } })
+    }
+}
+
+impl<'a> RenameRole<RenameRoleRoleIsNotAdmin<'a>> {
+    pub fn check(self) -> Result<RenameRole<RenameRoleNameIsValid<'a>>, anyhow::Error> {
+        let Self { state: RenameRoleRoleIsNotAdmin { auth, name, renamed_by, role } } = self;
+
+        if role.id == ROLE_ADMIN_ID {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "The admin role cannot be renamed").into());
+        }
+
+        Ok(RenameRole { state: RenameRoleNameIsValid { auth, name, renamed_by, role } })
+    }
+}
+
+impl<'a> RenameRole<RenameRoleNameIsValid<'a>> {
+    pub fn check(self) -> Result<RenameRole<RenameRoleNameIsAvailable<'a>>, anyhow::Error> {
+        let Self { state: RenameRoleNameIsValid { auth, name, renamed_by, role } } = self;
+
+        if name.trim().is_empty() {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "A role name is required").into());
+        }
+
+        Ok(RenameRole { state: RenameRoleNameIsAvailable { auth, name, renamed_by, role } })
+    }
+}
+
+impl<'a> RenameRole<RenameRoleNameIsAvailable<'a>> {
+    pub async fn check(self) -> Result<RenameRole<RenameRoleReady<'a>>, anyhow::Error> {
+        let Self { state: RenameRoleNameIsAvailable { auth, name, renamed_by, role } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        if let Some(existing) = Role::filter_by_name(&name).first().exec(&mut auth_db).await? {
+            if existing.id != role.id {
+                return Err(HttpError::new(StatusCode::CONFLICT, "A role with that name already exists").into());
+            }
+        }
+
+        Ok(RenameRole { state: RenameRoleReady { auth, name, renamed_by, role } })
+    }
+}
+
+impl<'a> RenameRole<RenameRoleReady<'a>> {
+    pub async fn rename(self) -> Result<Role, anyhow::Error> {
+        let Self { state: RenameRoleReady { auth, name, renamed_by, mut role } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        let old_name = role.name.clone();
+        toasty::update!(role { name: &name }).exec(&mut auth_db).await?;
+
+        info!("{} renamed the {} role to {}", renamed_by.email, old_name, role.name);
+
+        Ok(role)
+    }
+}
+
+struct DeleteRole<S> { state: S }
+struct DeleteRoleIsAuthenticated<'a> { auth: &'a SelfManaged, role_id: RoleId }
+struct DeleteRoleHasPermission<'a> { auth: &'a SelfManaged, role_id: RoleId, deleted_by: User }
+struct DeleteRoleRoleExists<'a> { auth: &'a SelfManaged, role_id: RoleId, deleted_by: User }
+struct DeleteRoleRoleIsNotAdmin<'a> { auth: &'a SelfManaged, deleted_by: User, role: Role }
+struct DeleteRoleRoleHasNoUsers<'a> { auth: &'a SelfManaged, deleted_by: User, role: Role }
+struct DeleteRoleReady<'a> { auth: &'a SelfManaged, deleted_by: User, role: Role }
+
+impl<'a> DeleteRole<DeleteRoleIsAuthenticated<'a>> {
+    pub fn new(auth: &'a SelfManaged, role_id: RoleId) -> Self {
+        Self { state: DeleteRoleIsAuthenticated { auth, role_id } }
+    }
+    pub async fn check(self, access_token: &str) -> Result<DeleteRole<DeleteRoleHasPermission<'a>>, anyhow::Error> {
+        let Self { state: DeleteRoleIsAuthenticated { auth, role_id } } = self;
+        let (deleted_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        Ok(DeleteRole { state: DeleteRoleHasPermission { auth, role_id, deleted_by } })
+    }
+}
+
+impl<'a> DeleteRole<DeleteRoleHasPermission<'a>> {
+    pub async fn check(self) -> Result<DeleteRole<DeleteRoleRoleExists<'a>>, anyhow::Error> {
+        let Self { state: DeleteRoleHasPermission { auth, role_id, deleted_by } } = self;
+        auth.check_permission_to(&deleted_by.id, &[PermissionType::RoleEdit].into()).await?;
+        Ok(DeleteRole { state: DeleteRoleRoleExists { auth, role_id, deleted_by } })
+    }
+}
+
+impl<'a> DeleteRole<DeleteRoleRoleExists<'a>> {
+    pub async fn check(self) -> Result<DeleteRole<DeleteRoleRoleIsNotAdmin<'a>>, anyhow::Error> {
+        let Self { state: DeleteRoleRoleExists { auth, role_id, deleted_by } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        let Some(role) = Role::filter_by_id(&role_id).first().exec(&mut auth_db).await? else {
+            return Err(HttpError::new(StatusCode::NOT_FOUND, "That role no longer exists").into());
+        };
+
+        Ok(DeleteRole { state: DeleteRoleRoleIsNotAdmin { auth, deleted_by, role } })
+    }
+}
+
+impl<'a> DeleteRole<DeleteRoleRoleIsNotAdmin<'a>> {
+    pub fn check(self) -> Result<DeleteRole<DeleteRoleRoleHasNoUsers<'a>>, anyhow::Error> {
+        let Self { state: DeleteRoleRoleIsNotAdmin { auth, deleted_by, role } } = self;
+
+        if role.id == ROLE_ADMIN_ID {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "The admin role cannot be deleted").into());
+        }
+
+        Ok(DeleteRole { state: DeleteRoleRoleHasNoUsers { auth, deleted_by, role } })
+    }
+}
+
+impl<'a> DeleteRole<DeleteRoleRoleHasNoUsers<'a>> {
+    pub async fn check(self) -> Result<DeleteRole<DeleteRoleReady<'a>>, anyhow::Error> {
+        let Self { state: DeleteRoleRoleHasNoUsers { auth, deleted_by, role } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        if UserRole::filter_by_role_id(&role.id).first().exec(&mut auth_db).await?.is_some() {
+            return Err(HttpError::new(StatusCode::CONFLICT, "Move any users out of that role before deleting it").into());
+        }
+
+        Ok(DeleteRole { state: DeleteRoleReady { auth, deleted_by, role } })
+    }
+}
+
+impl<'a> DeleteRole<DeleteRoleReady<'a>> {
+    pub async fn delete(self) -> Result<(), anyhow::Error> {
+        let Self { state: DeleteRoleReady { auth, deleted_by, role } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        let mut tx = auth_db.transaction().await?;
+        {
+            role.role_permissions().delete().exec(&mut tx).await?;
+            Role::filter_by_id(&role.id).delete().exec(&mut tx).await?;
+        }
+        tx.commit().await?;
+
+        info!("{} deleted the {} role", deleted_by.email, role.name);
+
+        Ok(())
+    }
+}
+
 impl SelfManaged {
     pub(crate) async fn get_all_roles(&self, access_token: &str) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
         info!("is_authenticated");
@@ -220,5 +466,35 @@ impl SelfManaged {
         let role_is_not_admin = role_exists.check().await?;
         let ready = role_is_not_admin.check()?;
         ready.set().await
+    }   
+
+    pub(crate) async fn create_role(&self, access_token: &str, new_role: &str) -> Result<Role, anyhow::Error> {
+        let is_authenticated = CreateRole::<CreateRoleIsAuthenticated>::new(self, new_role);
+        let has_permission = is_authenticated.check(access_token).await?;
+        let is_valid = has_permission.check().await?;
+        let name_is_available = is_valid.check()?;
+        let ready = name_is_available.check().await?;
+        ready.create().await
+    }
+
+    pub(crate) async fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> Result<Role, anyhow::Error> {
+        let is_authenticated = RenameRole::<RenameRoleIsAuthenticated>::new(self, role_id, name);
+        let has_permission = is_authenticated.check(access_token).await?;
+        let role_exists = has_permission.check().await?;
+        let role_is_not_admin = role_exists.check().await?;
+        let name_is_valid = role_is_not_admin.check()?;
+        let name_is_available = name_is_valid.check()?;
+        let ready = name_is_available.check().await?;
+        ready.rename().await
+    }
+
+    pub(crate) async fn delete_role(&self, access_token: &str, role_id: RoleId) -> Result<(), anyhow::Error> {
+        let is_authenticated = DeleteRole::<DeleteRoleIsAuthenticated>::new(self, role_id);
+        let has_permission = is_authenticated.check(access_token).await?;
+        let role_exists = has_permission.check().await?;
+        let role_is_not_admin = role_exists.check().await?;
+        let role_has_no_users = role_is_not_admin.check()?;
+        let ready = role_has_no_users.check().await?;
+        ready.delete().await
     }
 }

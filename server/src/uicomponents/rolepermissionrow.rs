@@ -2,7 +2,6 @@ use std::collections::{HashMap, HashSet};
 
 use common::auth::{permission::PermissionType, role::{ROLE_ADMIN_ID, RoleId}};
 use dioxus::prelude::*;
-use enum_iterator::all;
 
 #[component]
 pub fn RolePermissionRow(
@@ -20,7 +19,7 @@ pub fn RolePermissionRow(
             td { "{permission_name}" }
             for (role_id, permissions) in &*draft.read() {
                 td {
-                    key: "{permission_name}",
+                    key: "{role_id}",
                     class: "text-center",
                     input {
                         class: "checkbox checkbox-sm",

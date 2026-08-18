@@ -89,6 +89,9 @@ impl IAuth for Auth {
     async fn get_roles_for_all_users(&self, access_token: &str) ->Result<HashMap<UserId, Role>, anyhow::Error>;
     async fn get_roles_for_permission_types(&self, access_token: &str, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error>;
     async fn set_role_permissions(&self, access_token: &str, role_id: RoleId, permission_types: HashSet<PermissionType>) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error>;
+    async fn create_role(&self, access_token: &str, new_role: &str) -> Result<Role, anyhow::Error>;
+    async fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> Result<Role, anyhow::Error>;
+    async fn delete_role(&self, access_token: &str, role_id: RoleId) -> Result<(), anyhow::Error>;
     async fn get_all_users(&self, access_token: &str) -> Result<Vec<User>, anyhow::Error>;
     async fn create_user(&self, access_token: &str, new_user: NewUser) -> Result<User, anyhow::Error>;
     async fn delete_user(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error>;

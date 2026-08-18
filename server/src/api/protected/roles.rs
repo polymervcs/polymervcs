@@ -27,3 +27,18 @@ pub(crate) async fn get_roles_for_permission_types(permission_types: Vec<Permiss
 pub(crate) async fn patch_role_permissions(role_id: RoleId, permission_types: HashSet<PermissionType>) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
     Ok(server_state.auth.set_role_permissions(authorization.token(), role_id, permission_types).await?)
 }
+
+#[put("/api/roles/?name", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+pub(crate) async fn put_create_role(name: String) -> Result<Role, anyhow::Error> {
+    Ok(server_state.auth.create_role(authorization.token(), &name).await?)
+}
+
+#[patch("/api/roles/name?role_id&name", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+pub(crate) async fn patch_role_name(role_id: RoleId, name: String) -> Result<Role, anyhow::Error> {
+    Ok(server_state.auth.rename_role(authorization.token(), role_id, name).await?)
+}
+
+#[delete("/api/roles/{role_id}", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+pub(crate) async fn delete_role(role_id: RoleId) -> Result<(), anyhow::Error> {
+    Ok(server_state.auth.delete_role(authorization.token(), role_id).await?)
+}

@@ -146,7 +146,7 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersReady<'a>> {
             .into_group_map();
 
         Ok(user_roles.into_iter()
-            .map(|(user_id, user_role)| (user_id, role_permission_types.get(&user_role.role_id).unwrap().clone()))
+            .map(|(user_id, user_role)| (user_id, role_permission_types.get(&user_role.role_id).cloned().unwrap_or_default()))
             .collect())
     }
 }
@@ -179,13 +179,20 @@ impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesReady<'a>> {
     pub async fn get(self) -> Result<HashMap<RoleId, HashSet<PermissionType>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllRolesReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
-        Ok(RolePermission::all()
-            .select((RolePermission::fields().role_id(), RolePermission::fields().permission().permission_type()))
+
+        let mut permissions: HashMap<RoleId, HashSet<PermissionType>> = Role::all()
+            .select(Role::fields().id())
             .exec(&mut auth_db).await?
-            .into_iter().into_group_map()
-            .into_iter().map(|(k, v)| (k, HashSet::from_iter(v)) )
-            .collect()
-        )
+            .into_iter().map(|role_id| (role_id, HashSet::new()))
+            .collect();
+
+        for (role_id, permission_type) in RolePermission::all()
+            .select((RolePermission::fields().role_id(), RolePermission::fields().permission().permission_type()))
+            .exec(&mut auth_db).await? {
+            permissions.entry(role_id).or_default().insert(permission_type);
+        }
+
+        Ok(permissions)
     }
 }
 
