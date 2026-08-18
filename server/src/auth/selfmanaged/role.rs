@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{auth::{permission::{Permission, PermissionType}, role::{ROLE_ADMIN_ID, Role, RoleId}, rolepermission::RolePermission, user::User}, db::user::UserId};
+use common::{auth::{permission::{Permission, PermissionType}, role::{ROLE_ADMIN_ID, Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
 use dioxus::prelude::*;
 use itertools::Itertools;
 
@@ -34,10 +34,9 @@ impl<'a> GetAllRoles<GetAllRolesReady<'a>> {
     pub async fn get(self) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
         let Self { state: GetAllRolesReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
-        Ok(Role::all()
-            .select((Role::fields().id(), Role::fields()))
-            .exec(&mut auth_db).await?
-            .into_iter().collect())
+        Ok(Role::all().exec(&mut auth_db).await?
+            .into_iter().map(|r| (r.id.clone(), r.clone()))
+            .collect())
     }
 }
 
@@ -69,8 +68,8 @@ impl<'a> GetRolesForAllUsers<GetRolesForAllUsersReady<'a>> {
     pub async fn get(self) -> Result<HashMap<UserId, Role>, anyhow::Error> {
         let Self { state: GetRolesForAllUsersReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
-        Ok(User::all().role()
-            .select((User::fields().id(), Role::fields()))
+        Ok(UserRole::all()
+            .select((UserRole::fields().user_id(), UserRole::fields().role()))
             .exec(&mut auth_db).await?
             .into_iter().collect())
     }
@@ -190,9 +189,13 @@ impl<'a> SetRolePermissions<SetRolePermissionsReady<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn get_all_roles(&self, access_token: &str) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
+        info!("is_authenticated");
         let is_authenticated = GetAllRoles::<GetAllRolesIsAuthenticated>::new(self);
+        info!("has_permission");
         let has_permission = is_authenticated.check(access_token).await?;
+        info!("ready");
         let ready = has_permission.check().await?;
+        info!("ready.get()");
         ready.get().await
     }
 

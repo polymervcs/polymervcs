@@ -55,10 +55,10 @@ impl<'a> Init<InitInitializeServer<'a>> {
                 created_at: now,
                 updated_at: now,
                 confirmed_at: Some(now),
-            }).exec(&mut tx).await?;
-            toasty::create!(UserRole {
-                user_id,
-                role_id: admin_role.id,
+                user_role: {
+                    user_id,
+                    role_id: admin_role.id,
+                },
             }).exec(&mut tx).await?;
         }
         tx.commit().await?;
@@ -95,7 +95,7 @@ impl SelfManaged {
         let is_password_valid = is_server_uninitialized.check().await?;
         let initialize_server = is_password_valid.check(&signin.password).await?;
         let send_welcome_email = initialize_server.init(&signin).await?;
-        send_welcome_email.send(&signin.email).await;
+        //send_welcome_email.send(&signin.email).await;
         Ok(())
     }
 
