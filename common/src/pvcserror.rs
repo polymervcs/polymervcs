@@ -5,6 +5,7 @@ use reqwest::StatusCode;
 #[cfg(feature = "non-wasm")]
 use serde::Serialize;
 use thiserror::Error;
+use validator::ValidationErrors;
 
 #[derive(Debug, Error)]
 pub enum PVCSError {
@@ -52,8 +53,6 @@ pub enum PVCSError {
     UserPasswordError,
     #[error("Workspace Watcher Error")]
     WorkspaceWatcherError(String),
-    #[error("Polymer VCS URL Error: {0}")]
-    PolymerVCSUrlError(String),
 
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
@@ -74,6 +73,8 @@ pub enum PVCSError {
     #[cfg(feature = "non-wasm")]
     #[error(transparent)]
     MultipartError(#[from] MultipartError),
+    #[error(transparent)]
+    ValidationErrors(#[from] ValidationErrors),
 }
 
 #[cfg(feature = "non-wasm")]

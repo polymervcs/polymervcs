@@ -1,12 +1,11 @@
-use common::db::user::UserId;
+use common::{auth::validation::serverurl::ServerUrl, db::user::UserId};
 use dioxus::prelude::*;
-use url::Url;
 
 #[component]
 pub fn create_workspace(
-    selected: Url,
+    server_url: ServerUrl,
     user_id: UserId,
-    on_create_workspace: Callback<(Url, String, String)>,
+    on_create_workspace: Callback<(ServerUrl, String, String)>,
 ) -> Element {    
     let mut create_workspace_dir: Signal<Option<String>> = use_signal(|| None);
     let mut create_workspace_name: Signal<String> = use_signal(|| String::new());
@@ -23,7 +22,7 @@ pub fn create_workspace(
         create_workspace_name.set(e.value());
     };
     
-    let onsubmit_selected = selected.clone();
+    let onsubmit_selected = server_url.clone();
     let onsubmit = move |e: Event<FormData>| {
         // Dioxus form submission is inconsistent between web & desktop
         // Must call prevent_default() immediately and synchronously
@@ -42,7 +41,7 @@ pub fn create_workspace(
                 label { class: "label col-span-3",
                     b { "Repository:" }
                 }
-                label { class: "label col-span-9", {selected.to_string()} }
+                label { class: "label col-span-9", {server_url.server_url.to_string()} }
 
                 label { class: "label col-span-3",
                     b { "Workspace Name" }

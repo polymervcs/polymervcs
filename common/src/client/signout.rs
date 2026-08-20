@@ -1,11 +1,17 @@
-use crate::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
+use std::path::PathBuf;
 
-pub async fn signout<'a>(local_config: &mut LocalConfig) -> Result<(), PVCSError> {   
-    if let Some(user_id) = local_config.get_active_user_id() {
-        local_config.sessions.remove(&user_id);
-        local_config.servers.remove(&user_id);
-    };
+use crate::{auth::validation::serverurl::ServerUrl, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError};
+
+pub async fn signout_from_workspace(workspace_dir: &PathBuf) -> Result<(), PVCSError> {   
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
     
+    signout(&workspace.server_url)
+}
+
+pub fn signout(server_url: &ServerUrl) -> Result<(), PVCSError> {
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    local_config.sessions.remove(server_url);    
     local_config.sign_in_state = None;
     local_config.write(&LocalConfig::path())?;
 

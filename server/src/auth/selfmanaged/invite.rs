@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::{password::Password}, wire::{acceptinvite::AcceptInvite as AcceptInviteRequest, signin::Signin}}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -178,15 +178,15 @@ impl<'a> ResendInvite<ResendInviteReady<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn accept_invite(&self, accept_invite: AcceptInviteRequest) -> Result<LoginSession, anyhow::Error> {
+    pub(crate) async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error> {
         let token_exists =  AcceptInvite::<AcceptInviteTokenExists>::new(self);
-        let is_not_expired = token_exists.check(&accept_invite.token).await?;
+        let is_not_expired = token_exists.check(&token).await?;
         let user_exists = is_not_expired.check().await?;
         let is_password_valid = user_exists.check().await?;
-        let update_user = is_password_valid.check(&accept_invite.password).await?;
+        let update_user = is_password_valid.check(&password).await?;
         let user = update_user.accept().await?;
 
-        self.signin(Signin { email: user.email, password: accept_invite.password }).await
+        self.signin(user.email, password).await
     }
 
     pub(crate) async fn resend_invite(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error> {

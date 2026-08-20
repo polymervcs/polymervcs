@@ -1,16 +1,30 @@
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
-use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::SignInState, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
-use dioxus::{logger::tracing, prelude::*};
+use common::{
+    PVCS_ROOT_DIR,
+    auth::validation::serverurl::ServerUrl,
+    db::{
+        branch::Branch,
+        commit::Commit,
+        user::UserId,
+    },
+    client::branch::branch,
+    localconfig::localconfig::SignInState,
+    pvcserror::PVCSError,
+    workspace::op::{
+        addfile::add_file,
+        changefile::change_file,
+        deletefile::delete_file,
+    },
+    workspace_relative_path
+};
+use dioxus::prelude::*;
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
 use tokio::sync::mpsc::channel;
-use url::Url;
 
-use crate::{components::{branches, branchexplorer, commits, createbranch, debug, modal, pendingchanges}, localconfig::use_local_config};
-
-pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), PVCSError>>;
+use crate::{components::{branches, branchexplorer, commits, createbranch, debug, modal, pendingchanges}, hooks::useworkspaceresource::{WorkspaceResource, use_workspace_resource}, localconfig::use_local_config};
 
 #[derive(Debug)]
 pub(crate) enum ComponentState {
@@ -22,116 +36,56 @@ pub(crate) enum ComponentState {
 #[component]
 pub fn workspace(
     user_id: UserId,
-    url: Url,
-    dir: PathBuf
+    server_url: ServerUrl,
+    workspace_dir: PathBuf
 ) -> Element {
     let mut local_config = use_local_config();
-    let workspace_resource_dir = dir.clone();
-    let mut workspace_resource: WorkspaceResource = use_resource(move || {
-        let workspace_dir = workspace_resource_dir.clone();
-        async move {
-            let mut db = open_db(&workspace_dir).await?;
-
-            let mut workspace_db = open_workspace_db(&workspace_dir).await?;
-            let workspace = get_workspace(&mut workspace_db).await?;
-
-            let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
-            Ok((workspace, (parent_branch, parent_branch_full_name), parent_commit))
-        }
-    });
+    let workspace_resource = use_workspace_resource(workspace_dir.clone());
 
     let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
         Err(err) => {
-            tracing::debug!("Error opening workspace: {:?}", err);
-
-            let servers = local_config.read().get_servers(&user_id);
-            let selected = if servers.len() == 1 {
-                let server = servers.get(0).unwrap();
-                let server = Url::parse(server).unwrap();
-                Some(server)
-            } else {
-                None
-            };
-
-            local_config.write().sign_in_state = Some(SignInState::SignedIn(user_id, selected));
-            return rsx! {};
+            error!("Error opening workspace: {:?}", err);
+            return rsx! { }            
         },
     };
-    let workspace = Rc::new(workspace);
 
     let mut component_state = use_signal(|| ComponentState::None);
 
     let undo_in_progress = use_signal(|| false);
     let switch_in_progress = use_signal(|| false);
 
-    let workspace_dir = dir.clone();
+    let workspace_dir = workspace_dir.clone();
 
-    let on_create_branch_dir = dir.clone();
-    let on_create_branch = move |e: (Url, String, Branch, Option<Commit>)| {
-        tracing::debug!("Creating New Branch");
-        let config = local_config.read().clone();
+    let on_create_branch_dir = workspace_dir.clone();
+    let on_create_branch = move |e: (ServerUrl, String, Branch, Option<Commit>)| {
+        debug!("Creating New Branch");
         let dir = on_create_branch_dir.clone();
         let name = e.1;
         spawn(async move {
-            match common::client::branch::branch(&config, name, &dir).await {
+            match branch(name, &dir).await {
                 Ok(_) => {
                     component_state.set(ComponentState::None)
                 },
                 Err(err) => {
-                    tracing::debug!("Error Creating Branch: {:?}", err);
+                    debug!("Error Creating Branch: {:?}", err);
                     component_state.set(ComponentState::Result(Some(err)));
                 },
             }
         });
     };
 
-    spawn(async move {       
-        let (tx, mut rx) = channel(16);
+    spawn_workspace_watcher(
+        workspace_dir.clone(),
+        workspace_resource,
+        switch_in_progress,
+        undo_in_progress,    
+    );
 
-        let watcher_workspace_dir = dir.clone();
-        let mut watcher = RecommendedWatcher::new(
-            move |ev: notify::Result<notify::Event>| {
-                
-                let tx = tx.clone();
-                let Ok(ev) = ev else { return; };
-                
-                // Ignore any changes in PVCS_ROOT_DIR
-                for path in &ev.paths {                
-                    if workspace_relative_path(&watcher_workspace_dir, path).starts_with(PVCS_ROOT_DIR) {
-                        return;
-                    }
-                }
-                
-                match ev.kind {
-                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => tx.blocking_send(ev).unwrap(),
-                    _ => (),
-                }
-            },
-            Config::default(),
-        ).unwrap();
-        
-        watcher.watch(&dir, RecursiveMode::Recursive).unwrap();
-        // watcher should stop watching on drop
-        
-        let in_progress_rename = use_signal(|| None);
-        while let Some(ev) = rx.recv().await {
-            if *undo_in_progress.peek() { continue; };
-            if *switch_in_progress.peek() { continue; };
-
-            for file_path in &ev.paths {
-                handle_file(&dir, file_path, &ev.kind, in_progress_rename).await;
-            }
-            if ev.paths.len() > 0 {
-                workspace_resource.restart();
-            }
-        } 
-    });
-
-    let onclick_home_url = url.clone();
+    let onclick_home_url = server_url.clone();
     let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
-        local_config.write().sign_in_state = Some(SignInState::SignedIn(user_id, Some(onclick_home_url.clone())));
+        local_config.write().sign_in_state = Some(SignInState::SignedIn(user_id, onclick_home_url.clone()));
     };
 
     let onkeydown_create_branch = move|e: Event<KeyboardData>| {
@@ -159,7 +113,7 @@ pub fn workspace(
             },
             div { class: "flex bg-base-300 text-sm",
                 div { class: "m-1",
-                    {format!("{} @ {}", &parent_branch.name, &workspace.repository_url)}
+                    {format!("{} @ {}", &parent_branch.name, &workspace.server_url.server_url)}
                 }
             }
             div {
@@ -228,7 +182,7 @@ pub fn workspace(
                     commits::commits {
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
-                        workspace: workspace.clone(),
+                        parent_commit: parent_commit.clone(),
                         switch_in_progress,
                     }
                 }
@@ -254,7 +208,7 @@ pub fn workspace(
                     body: rsx! {
                         createbranch::create_branch {
                             workspace_state: component_state,
-                            url,
+                            server_url,
                             user_id,
                             parent_branch: parent_branch.clone(),
                             parent_commit: parent_commit.clone(),
@@ -267,6 +221,56 @@ pub fn workspace(
     } 
 }
 
+fn spawn_workspace_watcher(
+    workspace_dir: PathBuf,
+    workspace_resource: WorkspaceResource,
+    switch_in_progress: Signal<bool>,
+    undo_in_progress: Signal<bool>,
+) {
+    let mut workspace_resource = workspace_resource.clone();
+    spawn(async move {       
+        let (tx, mut rx) = channel(16);
+
+        let watcher_workspace_dir = workspace_dir.clone();
+        let mut watcher = RecommendedWatcher::new(
+            move |ev: notify::Result<notify::Event>| {
+                
+                let tx = tx.clone();
+                let Ok(ev) = ev else { return; };
+                
+                // Ignore any changes in PVCS_ROOT_DIR
+                for path in &ev.paths {                
+                    if workspace_relative_path(&watcher_workspace_dir, path).starts_with(PVCS_ROOT_DIR) {
+                        return;
+                    }
+                }
+                
+                match ev.kind {
+                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => tx.blocking_send(ev).unwrap(),
+                    _ => (),
+                }
+            },
+            Config::default(),
+        ).unwrap();
+        
+        watcher.watch(&workspace_dir, RecursiveMode::Recursive).unwrap();
+        // watcher should stop watching on drop
+        
+        let in_progress_rename = use_signal(|| None);
+        while let Some(ev) = rx.recv().await {
+            if *undo_in_progress.peek() { continue; };
+            if *switch_in_progress.peek() { continue; };
+
+            for file_path in &ev.paths {
+                handle_file(&workspace_dir, file_path, &ev.kind, in_progress_rename).await;
+            }
+            if ev.paths.len() > 0 {
+                workspace_resource.restart();
+            }
+        } 
+    });
+}
+
 #[inline(always)]
 async fn handle_file(
     workspace_dir: &PathBuf,
@@ -274,7 +278,7 @@ async fn handle_file(
     kind: &EventKind,
     mut in_progress_rename: Signal<Option<String>>,
 ) {
-    //tracing::debug!("path: {:?} | kind: {:?}", file_path, kind);
+    //debug!("path: {:?} | kind: {:?}", file_path, kind);
     let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
     match kind {
         EventKind::Any => { },
@@ -283,7 +287,7 @@ async fn handle_file(
             let _ = add_file(workspace_dir, &file_path, relative_path).await;
         },
         EventKind::Modify(modify_kind) => {
-            //tracing::debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
+            //debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
             match modify_kind {
                 ModifyKind::Any => {
                     let _ = change_file(&workspace_dir, &file_path).await;
@@ -300,7 +304,7 @@ async fn handle_file(
                                 assert!(!in_progress_rename.cloned().is_some());
                                 #[allow(unused_assignments)]
                                 {
-                                    tracing::debug!("RenameMode::From: {:?}", relative_path);                             
+                                    debug!("RenameMode::From: {:?}", relative_path);                             
                                     in_progress_rename.set(Some(relative_path));
                                 }
                             }

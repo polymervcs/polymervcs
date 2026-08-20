@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
 use common::{client::commit::commit, db::commit::CommitId, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::prelude::*;
 
-use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, localconfig::use_local_config, views::workspace::WorkspaceResource};
+use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, hooks::useworkspaceresource::WorkspaceResource, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -42,7 +42,7 @@ pub fn pending_changes(
             let pending_files = match get_pending_files(&workspace_dir).await {
                 Ok(pending) => pending,
                 Err(err) => {
-                    tracing::debug!("Error getting pending files: {:?}", err);
+                    debug!("Error getting pending files: {:?}", err);
                     vec![]
                 }
             };
@@ -74,10 +74,9 @@ pub fn pending_changes(
         // Must call prevent_default() immediately and synchronously
         e.prevent_default();
         component_state.set(ComponentState::Committing);
-        let config = local_config.read().clone();
         let workspace_dir = onclick_commit_workspace_dir.clone();
         async move {
-            match commit(&config, pending_comment.cloned(), &workspace_dir).await {
+            match commit(pending_comment.cloned(), &workspace_dir).await {
                 Ok(commit_id) => {
                     component_state.set(ComponentState::Committed(Ok(commit_id)));
                     pending_comment.set(String::new());

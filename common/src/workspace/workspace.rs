@@ -2,7 +2,7 @@ use ignorable::PartialEq;
 use url::Url;
 use uuid::Uuid;
 
-use crate::db::{onetomany::branchparents::Parent, user::UserId};
+use crate::{auth::validation::serverurl::ServerUrl, db::{onetomany::branchparents::Parent, user::UserId}};
 
 use super::{activemerge::ActiveMerge, manytomany::pendingfile::PendingFile};
 
@@ -22,8 +22,7 @@ pub struct Workspace {
     pub name: String,
     pub user_id: UserId,
     
-    #[column(type = text)]
-    pub repository_url: toasty::Json<Url>,
+    pub server_url: ServerUrl,
     #[column(type = text)]
     pub working_parent: toasty::Json<Parent>,
     #[column(type = text)]

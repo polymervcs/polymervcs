@@ -1,4 +1,3 @@
-use common::auth::wire::acceptinvite::AcceptInvite;
 use dioxus::prelude::*;
 
 use commonui::components::{newpassword::{NewPassword, use_new_password_validation}, password::use_password_signal};
@@ -31,8 +30,7 @@ pub fn Invite(token: String) -> Element {
 
             component_state.set(ComponentState::Accepting);
 
-            let accept_invite = AcceptInvite { token, password: new_password.cloned().password };
-            match post_accept_invite(accept_invite).await {
+            match post_accept_invite(token, new_password.cloned().password).await {
                 Ok(login_session) => {
                     info!("Invite accepted, signing in");
                     local_storage_login_session.set(Some(login_session));

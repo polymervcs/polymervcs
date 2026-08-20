@@ -1,11 +1,10 @@
 use std::path::PathBuf;
 
 use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data}, db::branch::{Branch, BranchId}, pvcserror::PVCSError, workspace::workspace::Workspace};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
-use uuid::Uuid;
 
-use crate::{components::operationmodal::{operation_modal, operation_modal_error}, views::workspace::WorkspaceResource};
+use crate::{components::operationmodal::{operation_modal, operation_modal_error}, hooks::useworkspaceresource::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -28,7 +27,7 @@ pub fn branches(
             match find_branches_and_display_data(&workspace_dir).await {
                 Ok(branches_display_data) => branches_display_data,
                 Err(err) => {
-                    tracing::debug!("Error getting branches display data: {:?}", err);
+                    debug!("Error getting branches display data: {:?}", err);
                     vec![]
                 }
             }
@@ -177,7 +176,7 @@ fn branch_context_menu(
                         // let mut local_config = (*local_config).clone();
                         // async move {
                         //     if let Err(err) = switch_to_commit(&mut local_config, &workspace_dir, &branch_id).await {
-                        //         tracing::error!("Could not switch to branch: {:?}", err);
+                        //         error!("Could not switch to branch: {:?}", err);
                         //         component_state.set(ComponentState::SwitchedBranch(Err(err)));
                         //         return;
                         //     };

@@ -1,10 +1,10 @@
-use std::{path::PathBuf, rc::Rc, str::FromStr};
+use std::{path::PathBuf, str::FromStr};
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, open_db, pvcserror::PVCSError, workspace::workspace::Workspace};
-use dioxus::{logger::tracing, prelude::*};
+use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry}, open_db, pvcserror::PVCSError};
+use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::operationmodal::{operation_modal, operation_modal_error}, localconfig::use_local_config, views::workspace::WorkspaceResource};
+use crate::{components::operationmodal::{operation_modal, operation_modal_error}, hooks::useworkspaceresource::WorkspaceResource, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -17,9 +17,11 @@ enum ComponentState {
 pub fn commits(
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
-    workspace: Rc<Workspace>,
+    parent_commit: Option<Commit>,
     switch_in_progress: Signal<bool>,
 ) -> Element {
+     
+
     let mut component_state = use_signal(|| ComponentState::None);
     let commits_resource_workspace_dir = workspace_dir.clone();
     let commits_display_data_resource = use_resource(move || {
@@ -28,7 +30,7 @@ pub fn commits(
             let commits_display_data = match find_commits_and_display_data(&workspace_dir).await {
                 Ok(c) => c,
                 Err(err) => {
-                    tracing::debug!("Error getting commits display data: {:?}", err);
+                    debug!("Error getting commits display data: {:?}", err);
                     FindCommitsAndDisplayData::default()
                 }
             };
@@ -38,7 +40,7 @@ pub fn commits(
     });
 
     let find_commits_and_display_data = commits_display_data_resource.suspend()?.cloned();
-    let parent_commit_id = if let Parent::Commit(commit_id) = &workspace.working_parent.0 { Some(*commit_id) } else { None };
+    let parent_commit_id = parent_commit.and_then(|p| Some(p.commit_id));
 
     rsx! {
         match &*component_state.read() {
@@ -206,7 +208,7 @@ fn commit_context_menu(
                                 )
                                 .await
                             {
-                                tracing::error!("Could not switch to branch: {:?}", err);
+                                error!("Could not switch to branch: {:?}", err);
                                 component_state.set(ComponentState::SwitchedCommit(Err(err)));
                                 return;
                             }

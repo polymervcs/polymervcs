@@ -1,4 +1,4 @@
-use common::{auth::{role::{ROLE_ADMIN_ID, Role}, user::User, validation::{email::Email, password::Password}, wire::{signin::Signin}}, db::user::UserId};
+use common::{auth::{role::{ROLE_ADMIN_ID, Role}, user::User, validation::{email::Email, password::Password}}, db::user::UserId};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -102,11 +102,11 @@ impl<'a> NeedsInit<NeedsInitNeedsInit<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn init(&self, signin: Signin) -> Result<(), anyhow::Error> {
+    pub(crate) async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error> {
         let is_server_uninitialized = Init::<InitIsServerUninitialized>::new(self);
         let is_email_valid = is_server_uninitialized.check().await?;
-        let is_password_valid = is_email_valid.check(&signin.email).await?;
-        let initialize_server = is_password_valid.check(&signin.password).await?;
+        let is_password_valid = is_email_valid.check(&email).await?;
+        let initialize_server = is_password_valid.check(&password).await?;
         let send_welcome_email = initialize_server.init().await?;
         send_welcome_email.send().await;
         Ok(())

@@ -10,4 +10,3 @@ pub mod operationmodal;
 pub mod pendingchanges;
 pub mod pendingitem;
 pub mod pendingitemgroup;
-pub mod servers;

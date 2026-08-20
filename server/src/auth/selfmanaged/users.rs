@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::{email::Email}, wire::{newuser::NewUser}}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -219,13 +219,13 @@ impl SelfManaged {
         ready.get().await
     }
 
-    pub(crate) async fn create_user(&self, access_token: &str, new_user: NewUser) -> Result<User, anyhow::Error> {
+    pub(crate) async fn create_user(&self, access_token: &str, email: String, role_id: RoleId) -> Result<User, anyhow::Error> {
         let is_authenticated = CreateUser::<CreateUserIsAuthenticated>::new(self);
         let has_permission = is_authenticated.check(access_token).await?;
         let is_valid = has_permission.check().await?;
-        let email_is_available = is_valid.check(&new_user.email)?;
+        let email_is_available = is_valid.check(&email)?;
         let role_exists = email_is_available.check().await?;
-        let ready = role_exists.check(&new_user.role_id).await?;
+        let ready = role_exists.check(&role_id).await?;
         ready.create().await
     }
 

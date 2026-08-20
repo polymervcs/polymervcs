@@ -1,24 +1,20 @@
-use common::db::{branch::Branch, commit::Commit, user::UserId};
+use common::{auth::validation::serverurl::ServerUrl, db::{branch::Branch, commit::Commit, user::UserId}};
 use dioxus::prelude::*;
-use url::Url;
 
 use crate::views::workspace;
 
 #[component]
 pub fn create_branch(
     workspace_state: Signal<workspace::ComponentState>,
-    url: Url,
+    server_url: ServerUrl,
     user_id: UserId,
     parent_branch: Branch,
     parent_commit: Option<Commit>,
-    on_create_branch: Callback<(Url, String, Branch, Option<Commit>)>,
+    on_create_branch: Callback<(ServerUrl, String, Branch, Option<Commit>)>,
 ) -> Element {    
     let mut create_branch_name: Signal<String> = use_signal(|| String::new());
-    let onchange_branch_name = move |e: Event<FormData>| async move {
-        create_branch_name.set(e.value());
-    };
     
-    let onsubmit_selected = url.clone();
+    let onsubmit_selected = server_url.clone();
     let onsubmit_parent_branch = parent_branch.clone();
     let onsubmit_parent_commit = parent_commit.clone();
     let onsubmit = move |e: Event<FormData>| {
@@ -39,7 +35,7 @@ pub fn create_branch(
                 label { class: "label col-span-3",
                     b { "Repository:" }
                 }
-                label { class: "label col-span-9", {url.to_string()} }
+                label { class: "label col-span-9", {server_url.server_url.to_string()} }
 
                 label { class: "label col-span-3",
                     b { "Parent Branch:" }
@@ -58,7 +54,9 @@ pub fn create_branch(
                 }
                 input {
                     r#type: "text",
-                    onchange: onchange_branch_name,
+                    onchange: { move |e| {
+                        create_branch_name.set(e.value());
+                    }},
                     class: "label col-span-9",
                     placeholder: "Branch Name",
                 }

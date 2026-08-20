@@ -1,5 +1,4 @@
 pub mod validation;
-pub mod wire;
 
 pub mod invitetoken;
 pub mod loginsession;
@@ -18,7 +17,7 @@ use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
 
-use crate::{auth::{loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, wire::{acceptinvite::AcceptInvite, newuser::NewUser, signin::Signin}}, db::user::UserId};
+use crate::{auth::{loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
@@ -39,11 +38,11 @@ pub fn get_password_strength(password: &str) -> Score {
 
 pub trait IAuth {
     fn authenticate(&self, bearer_token: &str) -> impl Future<Output = Result<Option<(User, Session)>, anyhow::Error>> + Send;
-    fn init(&self, signin: Signin) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
-    fn accept_invite(&self, accept_invite: AcceptInvite) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
+    fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn resend_invite(&self, access_token: &str, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn signin(&self, signin: Signin) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
+    fn signin(&self, email: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn signout(&self, access_token: &str) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn refresh(&self, refresh_token: &str, bearer_token: &str) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn get_permissions(&self, access_token: &str, permission_types: Vec<PermissionType>) -> impl Future<Output = Result<HashMap<PermissionType, Permission>, anyhow::Error>> + Send;
@@ -59,6 +58,6 @@ pub trait IAuth {
     fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
     fn delete_role(&self, access_token: &str, role_id: RoleId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn get_all_users(&self, access_token: &str) -> impl Future<Output = Result<Vec<User>, anyhow::Error>> + Send;
-    fn create_user(&self, access_token: &str, new_user: NewUser) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn create_user(&self, access_token: &str, email: String, role_id: RoleId) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
     fn delete_user(&self, access_token: &str, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
 }

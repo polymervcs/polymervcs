@@ -1,12 +1,10 @@
 use std::path::PathBuf;
 
-use url::Url;
-
-use crate::{client::lastupdated, db::op, open_db, pvcserror::PVCSError};
+use crate::{auth::validation::serverurl::ServerUrl, client::lastupdated, db::op, open_db, pvcserror::PVCSError};
 
 use super::downloaddb::download_db;
 
-pub async fn open_and_update_db(repository_url: &Url, bearer_token: &String, workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+pub async fn open_and_update_db(repository_url: &ServerUrl, bearer_token: &String, workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let mut db = open_db(&workspace_dir).await?;
     let db = if should_update_db(repository_url, &bearer_token, &mut db).await? {
         tracing::debug!("open_and_update_db(): Downloading updated database");
@@ -20,7 +18,7 @@ pub async fn open_and_update_db(repository_url: &Url, bearer_token: &String, wor
     Ok(db)
 }
 
-async fn should_update_db(server_url: &Url, bearer_token: &String, db: &mut dyn toasty::Executor) -> Result<bool, PVCSError> {
+async fn should_update_db(server_url: &ServerUrl, bearer_token: &String, db: &mut dyn toasty::Executor) -> Result<bool, PVCSError> {
     let server_last_updated = lastupdated::last_updated(&server_url, &bearer_token).await?;
     let client_last_updated = op::lastupdated::last_updated(db).await?;
 

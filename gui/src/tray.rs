@@ -1,7 +1,5 @@
-use dioxus::desktop::muda::MenuItem;
-use dioxus::desktop::trayicon::{init_tray_icon, DioxusTrayMenu};
-use dioxus::desktop::{use_tray_icon_event_handler, use_tray_menu_event_handler};
-use dioxus::logger::tracing;
+use dioxus::desktop::{muda::MenuItem, trayicon::{init_tray_icon, DioxusTrayMenu}, use_tray_icon_event_handler, use_tray_menu_event_handler};
+use dioxus::prelude::*;
 
 const EXIT_ID: &str = "EXIT"; 
 
@@ -13,7 +11,7 @@ pub(crate) fn init_tray() {
     use_tray_icon_event_handler(move |event| {
         match event.id().0.as_str() {
             EXIT_ID => {
-                tracing::debug!("MenuEvent: Exit");
+                debug!("MenuEvent: Exit");
             }
             _ => { }
         }
@@ -24,7 +22,7 @@ pub(crate) fn init_tray() {
             EXIT_ID => {
                 // tray menu event handling is broken for the moment
                 // https://github.com/DioxusLabs/dioxus/issues/4495
-                tracing::debug!("MenuEvent: Exit");
+                debug!("MenuEvent: Exit");
             }
             _ => { }
         }

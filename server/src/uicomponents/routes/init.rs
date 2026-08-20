@@ -1,4 +1,3 @@
-use common::auth::wire::signin::Signin;
 use dioxus::prelude::*;
 
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, newpassword::{NewPassword, use_new_password_signal, use_new_password_validation}};
@@ -30,7 +29,7 @@ pub fn Init() -> Element {
         
         component_state.set(ComponentState::Creating);
         
-        match post_init(Signin::new(email.cloned(), new_password.cloned())).await {
+        match post_init(email.cloned().email, new_password.cloned().password).await {
             Ok(()) => { navigator.replace(Router::Signin {}); },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }

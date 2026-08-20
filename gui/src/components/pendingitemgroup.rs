@@ -4,7 +4,7 @@ use common::workspace::{manytomany::pendingfile::PendingFile, op::pending::updat
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
-use crate::{components::{icons, pendingitem}, views::workspace::WorkspaceResource};
+use crate::{components::{icons, pendingitem}, hooks::useworkspaceresource::WorkspaceResource};
 
 #[component]
 pub fn pending_item_group(

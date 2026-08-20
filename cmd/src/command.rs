@@ -1,5 +1,4 @@
 use clap::{Parser, Subcommand};
-use url::Url;
 
 use crate::find::FindArgs;
 
@@ -14,7 +13,7 @@ pub struct Cli {
 pub enum Command {
     Branch { name: String, },
     Commit { message: String },
-    CreateWorkspace { server_url: Url, name: String },
+    CreateWorkspace { server_url: String, name: String },
     Find(FindArgs),
     Lock { file_name: String },
     Signout,

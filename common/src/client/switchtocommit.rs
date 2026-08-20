@@ -5,11 +5,6 @@ use tokio::task::JoinSet;
 use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &PathBuf, to_commit_id: &CommitId) -> Result<(), PVCSError> {
-    let config = LocalConfig::read(&LocalConfig::path())?;
-    let Some(user_id) = config.get_active_user_id() else {
-        return Err(PVCSError::SwitchCommitError("You do not appear to be logged in".to_owned()));
-    };
-
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
 
@@ -17,8 +12,8 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
         return Err(PVCSError::SwitchHasPendingChangesError);
     };
 
-    let bearer_token = local_config.get_session_access_token(&user_id)?;
-    let mut db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
+    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     let Some(to_commit) = Commit::filter_by_commit_id(to_commit_id).first().exec(&mut db).await? else {
         return Err(PVCSError::SwitchCommitError(format!("Commit with {:?} not found", &to_commit_id)));

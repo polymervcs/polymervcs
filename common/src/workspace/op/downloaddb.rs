@@ -1,11 +1,9 @@
 use std::path::PathBuf;
 
-use url::Url;
+use crate::{auth::validation::serverurl::ServerUrl, client::createworkspace::download_blobs, db_path, pvcserror::PVCSError};
 
-use crate::{client::createworkspace::{download_blobs, extend_repo_url}, db_path, pvcserror::PVCSError};
-
-pub async fn download_db<'a>(server_url: &Url, bearer_token: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
-    let db_url = extend_repo_url(server_url, &["db"]);
+pub async fn download_db<'a>(server_url: &ServerUrl, bearer_token: &String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+    let db_url = server_url.extend(&["db"])?.extended_server_url;
     tracing::info!("download_db(): db_url: {db_url}");
     
     let db_snapshot = reqwest::Client::new()

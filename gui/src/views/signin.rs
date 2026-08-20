@@ -32,27 +32,27 @@ pub fn signin() -> Element {
 
     let onsubmit = move |e: Event<FormData>| {
         async move {
-            use common::{auth::wire::signin::Signin, client::signin::signin};
+            use common::client::signin::signin;
             e.prevent_default();
             if *has_any_validation_errors.read() { return ;}
 
             component_state.set(ComponentState::SigningIn);
 
-            let sign_in_result = signin(&*server_url.read(), &Signin::new(email.cloned(), password.cloned())).await;
-
-            component_state.set(ComponentState::Result(sign_in_result));
-
-            let ComponentState::Result(Ok(session)) = &*component_state.read() else { return; };
-            let session = session.clone();
-
-            let user_id = session.user.id.clone();
-            let selected = local_config.read().servers.get(&user_id)
-                .and_then(|servers| servers.iter().next())
-                .cloned();
-
+            let login_session = match signin(&server_url.cloned(), &email.cloned(), &password.cloned()).await {
+                Ok(login_session) => {
+                    component_state.set(ComponentState::Result(Ok(login_session.clone())));
+                    login_session
+                },
+                Err(err) => {
+                    error!("{err}");
+                    component_state.set(ComponentState::Result(Err(err)));
+                    return;
+                },
+            };
+            
             let mut local_config = local_config.write();
-            local_config.sessions.insert(user_id.clone(), session);
-            local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected));
+            local_config.sessions.insert(server_url.cloned(), login_session.clone());
+            local_config.sign_in_state = Some(SignInState::SignedIn(login_session.user.id, server_url.cloned()));
         }
     };
 

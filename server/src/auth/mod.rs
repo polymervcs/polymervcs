@@ -3,22 +3,7 @@ pub(crate) mod selfmanaged;
 
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
-use common::{
-    auth::{
-        IAuth,
-        loginsession::LoginSession,
-        permission::{Permission, PermissionType},
-        role::{Role, RoleId},
-        session::Session,
-        user::User,
-        wire::{
-            acceptinvite::AcceptInvite,
-            newuser::NewUser,
-            signin::Signin,
-        }
-    },
-    db::user::UserId,
-};
+use common::{auth::{ IAuth, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
 use dioxus::prelude::*;
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use spire_enum::prelude::*;
@@ -56,11 +41,11 @@ impl Auth {
 #[delegate_impl]
 impl IAuth for Auth {
     async fn authenticate(&self, bearer_token: &str) -> Result<Option<(User, Session)>, anyhow::Error>;
-    async fn init(&self, signin: Signin) -> Result<(), anyhow::Error>;
+    async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error>;
     async fn needs_init(&self) -> Result<bool, anyhow::Error>;
-    async fn accept_invite(&self, accept_invite: AcceptInvite) -> Result<LoginSession, anyhow::Error>;
+    async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;
     async fn resend_invite(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error>;
-    async fn signin(&self, signin: Signin) -> Result<LoginSession, anyhow::Error>;
+    async fn signin(&self, email: String, password: String) -> Result<LoginSession, anyhow::Error>;
     async fn signout(&self, access_token: &str) -> Result<(), anyhow::Error>;
     async fn refresh(&self, refresh_token: &str, bearer_token: &str) -> Result<LoginSession, anyhow::Error>;
     async fn get_permissions(&self, access_token: &str, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Permission>, anyhow::Error>;
@@ -76,6 +61,6 @@ impl IAuth for Auth {
     async fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> Result<Role, anyhow::Error>;
     async fn delete_role(&self, access_token: &str, role_id: RoleId) -> Result<(), anyhow::Error>;
     async fn get_all_users(&self, access_token: &str) -> Result<Vec<User>, anyhow::Error>;
-    async fn create_user(&self, access_token: &str, new_user: NewUser) -> Result<User, anyhow::Error>;
+    async fn create_user(&self, access_token: &str, email: String, role_id: RoleId) -> Result<User, anyhow::Error>;
     async fn delete_user(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error>;
 }

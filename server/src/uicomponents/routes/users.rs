@@ -1,4 +1,4 @@
-use common::{auth::{permission::PermissionType, role::{Role, RoleId}, validation::email::Email, wire::newuser::NewUser}, db::user::UserId};
+use common::{auth::{permission::PermissionType, role::{Role, RoleId}, validation::email::Email}, db::user::UserId};
 use dioxus::prelude::*;
 
 use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash}};
@@ -95,12 +95,7 @@ pub fn Users() -> Element {
 
         component_state.set(ComponentState::Working);
 
-        let new_user = NewUser {
-            email: email.cloned().email,
-            role_id: role_id.cloned()
-        };
-
-        match put_create_user(new_user).await {
+        match put_create_user(email.cloned().email, role_id.cloned()).await {
             Ok(new_user) => {
                 info!("Invited {}", &new_user.email);
                 email.set(Email{ email: String::new() });

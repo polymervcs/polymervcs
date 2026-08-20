@@ -1,25 +1,28 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use fastcdc::v2020::StreamCDC;
-use reqwest::multipart::{Form, Part};use url::Url;
+use reqwest::multipart::{Form, Part};
 
-use crate::{client::createworkspace::extend_repo_url, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, path::FilePath, repository::{Repository, RepositoryId}, user::UserId}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::commit::{COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID, COMMIT_ARGS_USER_ID}, path::FilePath, repository::{Repository, RepositoryId}, user::UserId}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {
-    let config = LocalConfig::read(&LocalConfig::path())?;
-    let Some(user_id) = config.get_active_user_id() else {
-        return Err(PVCSError::CommitError("You do not appear to be logged in".to_owned()));
+pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {
+    let local_config = LocalConfig::read(&LocalConfig::path())?;
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    
+    let Some(login_session) = local_config.sessions.get(&workspace.server_url) else {
+        return Err(PVCSError::CommandError(format!("You are not signed in to {}", &workspace.server_url.server_url)));
     };
 
     tracing::info!("opening workspace");
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let workspace_url = workspace.repository_url.clone();
+    let workspace_url = workspace.server_url.clone();
 
     let pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
-    let bearer_token = local_config.get_session_access_token(&workspace.user_id)?;
+    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
     tracing::info!("opening db");
-    let mut db = open_and_update_db(&workspace.repository_url, &bearer_token, workspace_dir).await?;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     let repository =  Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?;
 
@@ -78,18 +81,17 @@ pub async fn commit<'a>(local_config: &LocalConfig, message: String, workspace_d
 
     // Send new commit
     let commit_id = post_form(
+        &login_session,
+        &workspace.server_url,
         &message,
-        &user_id,
         &workspace.working_parent,
         &workspace.active_merge,
-        &workspace.repository_url,
         &creation_time,
         &new_root_file_id,
         &new_ancestries,
         &new_paths,
         &new_committed_files, 
         &new_blobs,
-        &bearer_token
     ).await?;
 
     // Clean up workspace
@@ -287,22 +289,21 @@ fn to_blobs(path: &PathBuf, blob_size: &BlobSize) -> Vec<Blob> {
 }
 
 async fn post_form(
+    login_session: &LoginSession,
+    server_url: &ServerUrl,
     message: &String,
-    user_id: &UserId,
     working_parent: &Parent,
     active_merge: &Option<ActiveMerge>,
-    repository_url: &Url,
     creation_time: &jiff::Timestamp,
     new_root_file_id: &FileId,
     new_ancestries: &HashMap<String, Ancestry>,
     new_paths: &HashMap<String, FilePath>,
     new_committed_files: &Vec<CommittedFile>,
     new_blobs: &HashSet<Blob>,
-    bearer_token: &String,
 ) -> Result<CommitId, PVCSError> {
     let mut form = Form::new();
     form = form.part(COMMIT_ARGS_MESSAGE, Part::text(message.clone()));
-    form = form.part(COMMIT_ARGS_USER_ID, Part::text(serde_json::to_string(&user_id)?));
+    form = form.part(COMMIT_ARGS_USER_ID, Part::text(serde_json::to_string(&login_session.user.id)?));
     form = form.part(COMMIT_ARGS_CREATION_TIME, Part::text(serde_json::to_string(&creation_time)?));
     form = form.part(COMMIT_ARGS_PARENT, Part::text(serde_json::to_string(&working_parent)?));
     form = form.part(COMMIT_ARGS_MERGE, Part::text(serde_json::to_string(&active_merge.as_ref().and_then(|active_merge| Some(active_merge.commit_id)))?));
@@ -325,12 +326,12 @@ async fn post_form(
     };
     let form = form;
 
-    let commit_url = extend_repo_url(repository_url, &["commit"]);
-    tracing::debug!("commit(): commit_url: {commit_url}");
+    let commit_url = server_url.extend(&["commit"])?;
+    tracing::debug!("commit(): commit_url: {}", commit_url.extended_server_url);
 
     Ok(match reqwest::Client::new()
-        .post(commit_url)
-        .bearer_auth(&bearer_token)
+        .post(commit_url.extended_server_url)
+        .bearer_auth(&login_session.access_token)
         .multipart(form)
         .send().await?
         .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?

@@ -1,13 +1,15 @@
 #![windows_subsystem = "windows"] //https://github.com/DioxusLabs/dioxus/issues/4878#issuecomment-3476417954
+mod components;
+mod hooks;
+mod views;
+
+mod localconfig;
+mod tray;
+
 
 use common::localconfig::localconfig::SignInState;
 use dioxus::desktop::{Config, WindowBuilder};
 use dioxus::prelude::*;
-
-mod components;
-mod localconfig;
-mod tray;
-mod views;
 
 use crate::localconfig::LocalConfigSignal;
 
@@ -45,17 +47,17 @@ fn app() -> Element {
             match &local_config.read().sign_in_state {
                 Some(sign_in_state) => {
                     match sign_in_state {
-                        SignInState::SignedIn(user_id, selected) => rsx! {
+                        SignInState::SignedIn(user_id, server_url) => rsx! {
                             views::home::home {
                                 user_id: user_id.clone(),
-                                selected: selected.clone(),
+                                server_url: server_url.clone(),
                             }
                         },
                         SignInState::ActiveWorkspace(user_id, url, dir) => rsx! {
                             views::workspace::workspace {
                                 user_id: user_id.clone(),
-                                url: url.clone(),
-                                dir: dir.clone(),
+                                server_url: url.clone(),
+                                workspace_dir: dir.clone(),
                             }
                         },
                     }

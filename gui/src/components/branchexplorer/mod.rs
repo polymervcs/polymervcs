@@ -7,10 +7,10 @@ pub mod datecolumntitle;
 use std::{collections::{HashMap, HashSet}, ops::Index, path::PathBuf, rc::Rc};
 
 use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, file::FileId, onetomany::branchparents::Parent}, pvcserror::PVCSError, workspace::workspace::Workspace};
-use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
+use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
 
-use crate::views::workspace::WorkspaceResource;
+use crate::hooks::useworkspaceresource::WorkspaceResource;
 
 type CommitMountedDataMap = HashMap<usize, Rc<MountedData>>;
 type CommitRectMap = HashMap<usize, PixelsRect>;
@@ -46,7 +46,7 @@ pub fn branch_explorer(
             let commits_display_data = match find_commits_and_display_data(&workspace_dir).await {
                 Ok(c) => c,
                 Err(err) => {
-                    tracing::debug!("Error getting commits display data: {:?}", err);
+                    debug!("Error getting commits display data: {:?}", err);
                     FindCommitsAndDisplayData::default()
                 }
             };

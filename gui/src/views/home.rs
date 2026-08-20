@@ -1,16 +1,15 @@
 use std::path::PathBuf;
-use url::Url;
 
-use common::{client::signout::signout, db::user::UserId, localconfig::localconfig::SignInState, open_workspace_db, pvcserror::PVCSError};
-use dioxus::{logger::tracing, prelude::*};
+use common::{auth::validation::serverurl::ServerUrl, client::{createworkspace::create_workspace, signout::signout}, db::user::UserId, localconfig::localconfig::SignInState, open_workspace_db, pvcserror::PVCSError};
+use dioxus::prelude::*;
 
-use crate::{components::{createworkspace, modal, servers}, localconfig::use_local_config};
+use crate::{components::{createworkspace, modal}, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
     None,
     Opening,
-    Creating(Url),
+    Creating(ServerUrl),
     #[allow(dead_code)]
     Result(Option<PVCSError>),
 }
@@ -18,22 +17,22 @@ enum ComponentState {
 #[component]
 pub fn home(
     user_id: UserId,
-    selected: Option<Url>
+    server_url: ServerUrl
 ) -> Element {
     let mut local_config = use_local_config();
     let mut component_state = use_signal(|| ComponentState::None);
 
-    let open_workspace_selected = selected.clone();
+    let open_workspace_server_url = server_url.clone();
     let open_workspace = move |e: Event<FormData>| {
         e.stop_propagation();
-        component_state.set(ComponentState::Opening);
-        let Some(selected) = open_workspace_selected.clone() else { return; };
-
-        let files = e.data.files();
-        let Some(workspace_dir) = files.get(0) else { return; };
-        let workspace_dir = workspace_dir.path();
-
+        let workspace_url = open_workspace_server_url.clone();
         spawn(async move {
+            component_state.set(ComponentState::Opening);
+
+            let files = e.data.files();
+            let Some(workspace_dir) = files.get(0) else { return; };
+            let workspace_dir = workspace_dir.path();
+
             if let Err(err) = open_workspace_db(&workspace_dir).await {
                 component_state.set(ComponentState::Result(Some(err)));
                 return;
@@ -42,46 +41,35 @@ pub fn home(
             let mut local_config = local_config.write();
             local_config.workspaces.insert(workspace_dir.clone());
             local_config.sign_in_state = Some(
-                SignInState::ActiveWorkspace(user_id, selected, workspace_dir)
+                SignInState::ActiveWorkspace(user_id, workspace_url, workspace_dir)
             );
 
             component_state.set(ComponentState::Result(None));
         });
     };
-    let onclick_create_workspace_selected = selected.clone();
+
+    let onclick_create_workspace_server_url = server_url.clone();
     let onclick_create_workspace = move |e: Event<MouseData>| {
         e.stop_propagation();
-        if let Some(selected) = &onclick_create_workspace_selected {
-            component_state.set(ComponentState::Creating(selected.clone()));
-        }
+        component_state.set(ComponentState::Creating(onclick_create_workspace_server_url.clone()));
     };
 
+    let onclick_sign_out_server_url = server_url.clone();
     let onclick_sign_out = move |e: Event<MouseData>| {
         e.stop_propagation();
+        let server_url = onclick_sign_out_server_url.clone();
         async move {
-            let mut config = local_config.read().clone();
-            let _ = signout(&mut config).await;
-            *local_config.write() = config;
+            let _ = signout(&server_url);
         }
     };
 
-    let on_create_workspace = move |(selected, dir, name)| {
+    let on_create_workspace = move |(server_url, dir, name)| {
         async move {
-            use common::client::createworkspace::create_workspace;
-            tracing::debug!("Creating Workspace");
+            debug!("Creating Workspace");
             let dir = PathBuf::from(dir);
 
-            let token = match local_config.read().get_active_session_access_token() {
-                Ok(token) => token,
-                Err(err) => {
-                    tracing::debug!("create_workspace() token error: {:?}", err);
-                    component_state.set(ComponentState::Result(Some(err)));
-                    return;
-                },
-            };
-
-            if let Err(err) = create_workspace(&token, &selected, &user_id, &name, &dir,).await {
-                tracing::debug!("create_workspace() error: {:?}", err);
+            if let Err(err) = create_workspace(&server_url, &name, &dir,).await {
+                error!("create_workspace() error: {:?}", err);
                 component_state.set(ComponentState::Result(Some(err)));
                 return;
             };
@@ -89,7 +77,7 @@ pub fn home(
             let dir = dir.join(name);
             let mut local_config = local_config.write();
             local_config.workspaces.insert(dir.clone());
-            local_config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, selected, dir));
+            local_config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, server_url, dir));
 
             component_state.set(ComponentState::Result(None));
         }
@@ -97,17 +85,28 @@ pub fn home(
 
     rsx! {
         div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
-            servers::servers {
-                user_id,
-                selected: selected.clone()
-            },
-            if selected.is_some() {
-                label { r#for: "open-workspace", class: "btn btn-neutral", "Open Workspace",
-                    input { r#type: "file", onchange: open_workspace, directory: true, id: "open-workspace", hidden: true }
-                }
+            label {
+                class: "btn btn-neutral", 
+                r#for: "open-workspace",
+                input {
+                    r#type: "file",
+                    onchange: open_workspace,
+                    directory: true,
+                    id: "open-workspace",
+                    hidden: true
+                },
+                "Open Workspace",
             }
-            button { onclick: onclick_create_workspace, class: "btn", disabled: (!selected.is_some()).to_string(), "Create Workspace" }    
-            button { onclick: onclick_sign_out, class: "btn btn-error", "Sign Out" }
+            button {
+                onclick: onclick_create_workspace,
+                class: "btn",
+                "Create Workspace"
+            },    
+            button {
+                onclick: onclick_sign_out,
+                class: "btn btn-error",
+                "Sign Out"
+            },
         },
         if let ComponentState::Creating(selected) = &*component_state.read() {
             modal::modal {
@@ -115,7 +114,7 @@ pub fn home(
                 header: rsx ! { "Create Workspace" },
                 body: rsx! {
                     createworkspace::create_workspace {
-                        selected: selected.clone(),
+                        server_url: selected.clone(),
                         user_id,
                         on_create_workspace,
                     }

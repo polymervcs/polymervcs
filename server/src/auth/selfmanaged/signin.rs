@@ -1,4 +1,4 @@
-use common::{auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, session::Session, user::User, wire::{signin::Signin as SigninRequest}}, random_alphanumeric};
+use common::{auth::{REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, session::Session, user::User}, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, Header};
@@ -15,13 +15,13 @@ impl<'a> Signin<SigninUserExists<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: SigninUserExists { auth } }
     }
-    pub async fn check(self, email: &str, password: &str) -> Result<Signin<SigninPasswordIsValid<'a>>, anyhow::Error> {
+    pub async fn check(self, email: &str) -> Result<Signin<SigninPasswordIsValid<'a>>, anyhow::Error> {
         let Self { state: SigninUserExists { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
 
         let Ok(user) = User::get_by_email(&mut auth_db, email).await else {
             // Check against a dummy hash to prevent timing / enumeration attacks
-            let _ = bcrypt::verify(password, &auth.dummy_hash);
+            let _ = bcrypt::verify("dummy", &auth.dummy_hash);
             return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
         };
 
@@ -111,10 +111,10 @@ impl<'a> Signin<SigninReady<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn signin(&self, signin: SigninRequest) -> Result<LoginSession, anyhow::Error> {
+    pub(crate) async fn signin(&self, email: String, password: String) -> Result<LoginSession, anyhow::Error> {
         let user_exists = Signin::<SigninUserExists>::new(self);
-        let password_is_valid = user_exists.check(&signin.email, &signin.password).await?;
-        let user_is_confirmed = password_is_valid.check(&signin.password)?;
+        let password_is_valid = user_exists.check(&email).await?;
+        let user_is_confirmed = password_is_valid.check(&password)?;
         let ready = user_is_confirmed.check()?;
         ready.signin().await
     }

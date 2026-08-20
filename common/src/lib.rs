@@ -28,7 +28,7 @@ use url::Url;
 use workspace::workspace::{Workspace, WorkspaceId};
 
 #[cfg(feature = "non-wasm")]
-use crate::{db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, path::FilePath, repository::Repository}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, path::FilePath, repository::Repository}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
@@ -64,7 +64,7 @@ fn workspace_models() -> toasty::ModelSet {
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, repository_url: &Url) -> Result<toasty::Db, PVCSError> {
+pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, server_url: &ServerUrl) -> Result<toasty::Db, PVCSError> {
     let mut db = open_db(workspace_dir).await?;
     let mut workspace_db = create_workspace_db(workspace_dir).await?;
 
@@ -78,7 +78,7 @@ pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, repository
         workspace_id: WorkspaceId::default(),
         user_id: user_id.clone(),
         name: "Workspace",
-        repository_url: repository_url.clone(),
+        server_url: server_url.clone(),
         working_parent,
     }).exec(&mut workspace_db).await?;
 

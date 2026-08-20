@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use common::{pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selection, workspace::Workspace}, workspace_relative_path};
+use common::workspace::{manytomany::pendingfile::PendingFile, op::pending::update_pending_file_selection};
 use dioxus::prelude::*;
 
-use crate::views::workspace::WorkspaceResource;
+use crate::hooks::useworkspaceresource::WorkspaceResource;
 
 #[component]
 pub fn pending_item(

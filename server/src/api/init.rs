@@ -1,6 +1,5 @@
 #[cfg(feature = "server")]
 use common::auth::IAuth;
-use common::auth::wire::signin::Signin;
 #[cfg(feature = "server")]
 use dioxus::fullstack::extract::Extension;
 use dioxus::prelude::*;
@@ -14,6 +13,6 @@ pub(crate) async fn get_needs_init() -> Result<bool, anyhow::Error> {
 }
 
 #[post("/api/v1/init", server_state: Extension<ServerState>)]
-pub(crate) async fn post_init(signin: Signin) -> Result<(), anyhow::Error> {
-    Ok(server_state.auth.init(signin).await?)
+pub(crate) async fn post_init(email: String, password: String) -> Result<(), anyhow::Error> {
+    Ok(server_state.auth.init(email, password).await?)
 }
