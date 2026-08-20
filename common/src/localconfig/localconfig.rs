@@ -3,23 +3,31 @@ use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json_any_key::*;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::user::UserId, localconfig::root_dir, pvcserror::PVCSError};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, localconfig::root_dir, pvcserror::PVCSError};
 
 use super::mergetool::MergeTool;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub enum SignInState {
-   SignedIn(UserId, ServerUrl),
-   ActiveWorkspace(UserId, ServerUrl, PathBuf)
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum GuiState {
+   #[default]
+   SignedOut,
+   SignedIn(ServerUrl, GuiView),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub enum GuiView {
+   #[default]
+   Home,
+   Workspace(PathBuf)
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct LocalConfig {
    #[serde(with = "any_key_map")]
    pub sessions: HashMap<ServerUrl, LoginSession>,
    pub workspaces: HashSet<PathBuf>,
       
-   pub sign_in_state: Option<SignInState>,
+   pub gui_state: GuiState,
    pub merge_tool: Option<MergeTool>,
 }
 
@@ -42,21 +50,9 @@ impl LocalConfig {
    
    pub fn ensure_exists(config_path: &PathBuf) -> Result<(), PVCSError> {
       if !config_path.try_exists()? {
-         LocalConfig{
-            workspaces: HashSet::new(),
-            sessions: HashMap::new(),
-            sign_in_state: None, 
-            merge_tool: None,
-         }.write(config_path)?;
+         LocalConfig::default().write(config_path)?;
       }
       Ok(())
-   }
-
-   pub fn get_active_user_id(&self) -> Option<UserId> {
-      self.sign_in_state.as_ref().and_then(|s| match s {
-         SignInState::SignedIn(user_id, _) => Some(user_id.clone()),
-         SignInState::ActiveWorkspace(user_id, _, _) => Some(user_id.clone()),
-      })
    }
 
    pub fn get_session_access_token(&self, server_url: &ServerUrl) -> Result<String, PVCSError> {

@@ -1,22 +1,14 @@
 use std::path::PathBuf;
 
 use common::{
-    PVCS_ROOT_DIR,
-    auth::validation::serverurl::ServerUrl,
-    db::{
+    PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::branch::branch, db::{
         branch::Branch,
         commit::Commit,
-        user::UserId,
-    },
-    client::branch::branch,
-    localconfig::localconfig::SignInState,
-    pvcserror::PVCSError,
-    workspace::op::{
+    }, localconfig::localconfig::GuiState, pvcserror::PVCSError, workspace::op::{
         addfile::add_file,
         changefile::change_file,
         deletefile::delete_file,
-    },
-    workspace_relative_path
+    }, workspace_relative_path
 };
 use dioxus::prelude::*;
 
@@ -35,8 +27,8 @@ pub(crate) enum ComponentState {
 
 #[component]
 pub fn workspace(
-    user_id: UserId,
     server_url: ServerUrl,
+    login_session: LoginSession,
     workspace_dir: PathBuf
 ) -> Element {
     let mut local_config = use_local_config();
@@ -84,8 +76,8 @@ pub fn workspace(
 
     let onclick_home_url = server_url.clone();
     let onclick_home = move |e: Event<MouseData>| {
-        e.prevent_default();
-        local_config.write().sign_in_state = Some(SignInState::SignedIn(user_id, onclick_home_url.clone()));
+        // e.prevent_default();
+        // local_config.write().gui_state = Some(GuiState::SignedIn(user_id, onclick_home_url.clone()));
     };
 
     let onkeydown_create_branch = move|e: Event<KeyboardData>| {
@@ -199,24 +191,24 @@ pub fn workspace(
                     }
                 }
             }
-            if let ComponentState::CreatingBranch = &*component_state.read() {
-                modal::modal {
-                    onclose: move || {
-                        component_state.set(ComponentState::None);
-                    },
-                    header: rsx! { "Create Branch" },
-                    body: rsx! {
-                        createbranch::create_branch {
-                            workspace_state: component_state,
-                            server_url,
-                            user_id,
-                            parent_branch: parent_branch.clone(),
-                            parent_commit: parent_commit.clone(),
-                            on_create_branch,
-                        }
-                    },
-                }
-            }
+            // if let ComponentState::CreatingBranch = &*component_state.read() {
+            //     modal::modal {
+            //         onclose: move || {
+            //             component_state.set(ComponentState::None);
+            //         },
+            //         header: rsx! { "Create Branch" },
+            //         body: rsx! {
+            //             createbranch::create_branch {
+            //                 workspace_state: component_state,
+            //                 server_url,
+            //                 user_id,
+            //                 parent_branch: parent_branch.clone(),
+            //                 parent_commit: parent_commit.clone(),
+            //                 on_create_branch,
+            //             }
+            //         },
+            //     }
+            // }
         }
     } 
 }

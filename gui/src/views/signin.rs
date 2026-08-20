@@ -1,4 +1,4 @@
-use common::{auth::loginsession::LoginSession, localconfig::localconfig::SignInState, pvcserror::PVCSError};
+use common::{auth::loginsession::LoginSession, localconfig::localconfig::{GuiState, GuiView}, pvcserror::PVCSError};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
@@ -52,7 +52,7 @@ pub fn signin() -> Element {
             
             let mut local_config = local_config.write();
             local_config.sessions.insert(server_url.cloned(), login_session.clone());
-            local_config.sign_in_state = Some(SignInState::SignedIn(login_session.user.id, server_url.cloned()));
+            local_config.gui_state = GuiState::SignedIn(server_url.cloned(), GuiView::Home);
         }
     };
 

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
-use common::{auth::validation::serverurl::ServerUrl, client::{createworkspace::create_workspace, signout::signout}, db::user::UserId, localconfig::localconfig::SignInState, open_workspace_db, pvcserror::PVCSError};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{createworkspace::create_workspace, signout::signout}, localconfig::localconfig::{GuiState, GuiView}, open_workspace_db, pvcserror::PVCSError};
+use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 
 use crate::{components::{createworkspace, modal}, localconfig::use_local_config};
@@ -16,16 +17,17 @@ enum ComponentState {
 
 #[component]
 pub fn home(
-    user_id: UserId,
-    server_url: ServerUrl
+    server_url: ServerUrl,
+    login_session: LoginSession,
 ) -> Element {
     let mut local_config = use_local_config();
+
     let mut component_state = use_signal(|| ComponentState::None);
 
     let open_workspace_server_url = server_url.clone();
     let open_workspace = move |e: Event<FormData>| {
         e.stop_propagation();
-        let workspace_url = open_workspace_server_url.clone();
+        let server_url = open_workspace_server_url.clone();
         spawn(async move {
             component_state.set(ComponentState::Opening);
 
@@ -40,10 +42,7 @@ pub fn home(
 
             let mut local_config = local_config.write();
             local_config.workspaces.insert(workspace_dir.clone());
-            local_config.sign_in_state = Some(
-                SignInState::ActiveWorkspace(user_id, workspace_url, workspace_dir)
-            );
-
+            local_config.gui_state = GuiState::SignedIn(server_url, GuiView::Workspace(workspace_dir));
             component_state.set(ComponentState::Result(None));
         });
     };
@@ -66,48 +65,71 @@ pub fn home(
     let on_create_workspace = move |(server_url, dir, name)| {
         async move {
             debug!("Creating Workspace");
-            let dir = PathBuf::from(dir);
+            let workspace_dir = PathBuf::from(dir);
 
-            if let Err(err) = create_workspace(&server_url, &name, &dir,).await {
+            if let Err(err) = create_workspace(&server_url, &name, &workspace_dir,).await {
                 error!("create_workspace() error: {:?}", err);
                 component_state.set(ComponentState::Result(Some(err)));
                 return;
             };
 
-            let dir = dir.join(name);
+            let dir = workspace_dir.join(name);
             let mut local_config = local_config.write();
             local_config.workspaces.insert(dir.clone());
-            local_config.sign_in_state = Some(SignInState::ActiveWorkspace(user_id, server_url, dir));
+            local_config.gui_state = GuiState::SignedIn(server_url, GuiView::Workspace(workspace_dir));
 
             component_state.set(ComponentState::Result(None));
         }
     };
 
     rsx! {
-        div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
-            label {
-                class: "btn btn-neutral", 
-                r#for: "open-workspace",
-                input {
-                    r#type: "file",
-                    onchange: open_workspace,
-                    directory: true,
-                    id: "open-workspace",
-                    hidden: true
-                },
-                "Open Workspace",
+        div {
+            class: "min-h-screen flex flex-col",
+            div {
+                id: "navbar",
+                class: "navbar bg-base-200 p-0 min-h-3",
+                div {
+                    class: "ml-auto flex items-center gap-2",
+                    span {
+                        class: "hidden sm:inline text-sm opacity-70",
+                        "{server_url.server_url}"
+                    }
+                    span {
+                        class: "hidden sm:inline text-sm opacity-70",
+                        "{login_session.user.email}"
+                    }
+                    button {
+                        class: "btn btn-ghost pl-0",
+                        r#type: "button",
+                        onclick: onclick_sign_out,
+                        ArrowRightOnRectangle {
+                            class: "h-[1em]",
+                        }
+                        "Sign out"
+                    }
+                }
             }
-            button {
-                onclick: onclick_create_workspace,
-                class: "btn",
-                "Create Workspace"
-            },    
-            button {
-                onclick: onclick_sign_out,
-                class: "btn btn-error",
-                "Sign Out"
+            div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
+                label {
+                    class: "btn btn-neutral", 
+                    r#for: "open-workspace",
+                    input {
+                        r#type: "file",
+                        onchange: open_workspace,
+                        directory: true,
+                        id: "open-workspace",
+                        hidden: true
+                    },
+                    "Open Workspace",
+                }
+                button {
+                    onclick: onclick_create_workspace,
+                    class: "btn btn-primary",
+                    "Create Workspace"
+                },
             },
-        },
+        }
+
         if let ComponentState::Creating(selected) = &*component_state.read() {
             modal::modal {
                 onclose: move || { component_state.set(ComponentState::None); },
@@ -115,7 +137,7 @@ pub fn home(
                 body: rsx! {
                     createworkspace::create_workspace {
                         server_url: selected.clone(),
-                        user_id,
+                        login_session,
                         on_create_workspace,
                     }
                 }

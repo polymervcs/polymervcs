@@ -1,10 +1,10 @@
-use common::{auth::validation::serverurl::ServerUrl, db::user::UserId};
+use common::auth::{loginsession::LoginSession, validation::serverurl::ServerUrl};
 use dioxus::prelude::*;
 
 #[component]
 pub fn create_workspace(
     server_url: ServerUrl,
-    user_id: UserId,
+    login_session: LoginSession,
     on_create_workspace: Callback<(ServerUrl, String, String)>,
 ) -> Element {    
     let mut create_workspace_dir: Signal<Option<String>> = use_signal(|| None);

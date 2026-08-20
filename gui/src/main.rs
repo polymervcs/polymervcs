@@ -6,8 +6,7 @@ mod views;
 mod localconfig;
 mod tray;
 
-
-use common::localconfig::localconfig::SignInState;
+use common::localconfig::localconfig::{GuiState, GuiView};
 use dioxus::desktop::{Config, WindowBuilder};
 use dioxus::prelude::*;
 
@@ -42,28 +41,31 @@ fn app() -> Element {
                         "Loading..."
                         span { class: "loading loading-xs loading-spinner text-primary" }
                     }
-                }
+                },
             },
-            match &local_config.read().sign_in_state {
-                Some(sign_in_state) => {
-                    match sign_in_state {
-                        SignInState::SignedIn(user_id, server_url) => rsx! {
+            match &(&*local_config.read()).gui_state {
+                GuiState::SignedOut => rsx! { views::signin::signin {} },
+                GuiState::SignedIn(server_url, gui_view) => {
+                    let login_session = match (&*local_config.read()).sessions.get(server_url) {
+                        Some(login_session) => login_session.clone(),
+                        None => return rsx! { views::signin::signin {} },
+                    };
+                    let server_url = server_url.clone();
+                    match gui_view {
+                        GuiView::Home => rsx! {
                             views::home::home {
-                                user_id: user_id.clone(),
-                                server_url: server_url.clone(),
+                                server_url,
+                                login_session,
                             }
                         },
-                        SignInState::ActiveWorkspace(user_id, url, dir) => rsx! {
+                        GuiView::Workspace(workspace_dir) => rsx! {
                             views::workspace::workspace {
-                                user_id: user_id.clone(),
-                                server_url: url.clone(),
-                                workspace_dir: dir.clone(),
+                                server_url,
+                                login_session,
+                                workspace_dir: workspace_dir.clone(),
                             }
                         },
                     }
-                }
-                None => rsx! {
-                    views::signin::signin {}
                 },
             }
         }

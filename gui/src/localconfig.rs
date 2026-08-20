@@ -27,6 +27,10 @@ impl LocalConfigSignal {
         self.0.read()
     }
 
+    pub fn cloned(&self) -> LocalConfig {
+        self.0.cloned()
+    }
+
     pub fn write(&mut self) -> LocalConfigWriteGuard<'_> {
         LocalConfigWriteGuard(self.0.write())
     }
