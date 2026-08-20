@@ -1,10 +1,10 @@
 {
-  "devDependencies": {
-    "daisyui": "^5.5.20"
-  },
   "dependencies": {
     "@tailwindcss/cli": "^4.3.3",
-    "@tailwindcss/typography": "^0.5.20",
     "tailwindcss": "^4.3.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/typography": "^0.5.20",
+    "daisyui": "^5.7.19"
   }
 }
