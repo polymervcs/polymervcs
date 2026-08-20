@@ -30,11 +30,7 @@ pub fn Init() -> Element {
         
         component_state.set(ComponentState::Creating);
         
-        let signin = Signin {
-            email: email.cloned().email,
-            password: new_password.cloned().password,
-        };
-        match post_init(signin).await {
+        match post_init(Signin::new(email.cloned(), new_password.cloned())).await {
             Ok(()) => { navigator.replace(Router::Signin {}); },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }

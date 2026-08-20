@@ -4798,9 +4798,6 @@
   .h-screen {
     height: 100vh;
   }
-  .min-h-full {
-    min-height: 100%;
-  }
   .min-h-screen {
     min-height: 100vh;
   }
@@ -4850,9 +4847,6 @@
   }
   .min-w-84 {
     min-width: calc(var(--spacing) * 84);
-  }
-  .min-w-full {
-    min-width: 100%;
   }
   .min-w-screen {
     min-width: 100vw;
@@ -4989,9 +4983,6 @@
   }
   .place-content-center {
     place-content: center;
-  }
-  .content-center {
-    align-content: center;
   }
   .items-center {
     align-items: center;

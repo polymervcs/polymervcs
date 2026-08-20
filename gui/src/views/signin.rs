@@ -38,12 +38,7 @@ pub fn signin() -> Element {
 
             component_state.set(ComponentState::SigningIn);
 
-            let sign_in = Signin {
-                email: email.cloned().email,
-                password: password.cloned().password,
-            };
-            let sign_in_result = signin(&*server_url.read(), &sign_in).await;
-
+            let sign_in_result = signin(&*server_url.read(), &Signin::new(email.cloned(), password.cloned())).await;
 
             component_state.set(ComponentState::Result(sign_in_result));
 

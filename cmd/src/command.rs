@@ -14,14 +14,14 @@ pub struct Cli {
 pub enum Command {
     Branch { name: String, },
     Commit { message: String },
-    CreateWorkspace { repository_url: Url, name: String },
+    CreateWorkspace { server_url: Url, name: String },
     Find(FindArgs),
     Lock { file_name: String },
     Signout,
     Merge { branch_name: String },
     MergeResolve,
     RefreshPending,
-    Signin { email: String, password: String },
+    Signin { server_url: String, email: String, password: String },
     Status,
     Switch { branch_name: String }
 }

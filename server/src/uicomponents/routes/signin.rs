@@ -33,15 +33,11 @@ pub fn Signin() -> Element {
         e.prevent_default();
         
         if (&*email_validation.read()).is_err() { return; };
+        if (&*password_validation.read()).is_err() { return; };
 
         component_state.set(ComponentState::Creating);
         
-        let signin = Signin {
-            email: email.cloned().email,
-            password: password.cloned().password,
-        };
-
-        match post_signin(signin).await {
+        match post_signin(Signin::new(email.cloned(), password.cloned())).await {
             Ok(login_session) => {
                 info!("Updating local_storage_login_session");
                 local_storage_login_session.set(Some(login_session));
