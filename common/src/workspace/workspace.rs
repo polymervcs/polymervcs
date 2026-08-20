@@ -1,5 +1,4 @@
 use ignorable::PartialEq;
-use url::Url;
 use uuid::Uuid;
 
 use crate::{auth::validation::serverurl::ServerUrl, db::{onetomany::branchparents::Parent, user::UserId}};

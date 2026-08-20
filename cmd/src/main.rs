@@ -11,6 +11,9 @@ use validator::Validate;
 
 #[tokio::main]
 async fn main() -> Result<(), PVCSError> {
+    let subscriber = tracing_subscriber::FmtSubscriber::new();
+    tracing::subscriber::set_global_default(subscriber)?;
+
     let current_dir = current_dir()?;
     let cli = command::Cli::parse();
 
@@ -85,6 +88,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), PVCSE
                 return Err(PVCSError::CommandError("Password is invalid".to_owned()))
             };
 
+            tracing::info!("siging in");
             let login_session = signin(&server_url, &email, &password).await?;
 
             let mut local_config = LocalConfig::read(&LocalConfig::path())?;

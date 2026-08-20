@@ -1,6 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json_any_key::*;
 
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::user::UserId, localconfig::root_dir, pvcserror::PVCSError};
 
@@ -14,6 +15,7 @@ pub enum SignInState {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LocalConfig {
+   #[serde(with = "any_key_map")]
    pub sessions: HashMap<ServerUrl, LoginSession>,
    pub workspaces: HashSet<PathBuf>,
       

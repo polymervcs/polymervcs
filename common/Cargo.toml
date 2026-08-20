@@ -47,6 +47,7 @@ toasty-driver-turso = { version = "0.10.0", optional = true }
 tokio = { version = "1.49.0", features = ["full"], optional = true }
 tokio-retry = { version = "0.3.0", optional = true}
 tracing = { version = "0.1.44", optional = true}
+tracing-subscriber = { version = "0.3.23", optional = true }
 url = { version = "2.5.8", features = ["serde"]}
 uuid = { workspace = true }
 validator = { version = "0.21.0", features = ["derive"]}
@@ -83,4 +84,5 @@ non-wasm = [
     "dep:tokio",
     "dep:tokio-retry",
     "dep:tracing",
+    "dep:tracing-subscriber",
 ]

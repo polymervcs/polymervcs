@@ -23,8 +23,6 @@ use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 #[cfg(feature = "non-wasm")]
 use toasty_driver_turso::Turso;
 #[cfg(feature = "non-wasm")]
-use url::Url;
-#[cfg(feature = "non-wasm")]
 use workspace::workspace::{Workspace, WorkspaceId};
 
 #[cfg(feature = "non-wasm")]
