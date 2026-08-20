@@ -8,10 +8,10 @@ pub(crate) mod signin;
 pub(crate) mod signout;
 pub(crate) mod users;
 
-use std::{collections::HashSet, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
-use dioxus::{fullstack::HttpError, prelude::*};
+use dioxus::prelude::*;
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
 use path_slash::PathBufExt;
@@ -20,7 +20,7 @@ use toasty_driver_turso::Turso;
 use tokio::spawn;
 use url::Url;
 
-use crate::{auth::SelfManaged, mailer::{Mailer, build_mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
+use crate::{auth::SelfManaged, mailer::build_mailer, serverconfig::smtpconfig::SMTP};
 
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
@@ -37,7 +37,6 @@ pub fn auth_models() -> toasty::ModelSet {
 
 const AUTH_DIR: &str = "auth";
 const AAL1: &str = "aal1";
-const AAL2: &str = "aal2";
 const TOKEN_ISSUER: &str = "PolymerVCS Server";
 const TOKEN_AUDIENCE: &str = "authenticated";
 const AUTH_SECRET_PATH: &str = "auth.secret";

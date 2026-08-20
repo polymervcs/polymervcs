@@ -9,9 +9,6 @@ use crate::serverconfig::logintype::LoginType;
 pub(crate) struct Cli {
     #[arg(long)]
     pub login_type: Option<LoginType>,
-    
-    #[arg(long)]
-    pub port: Option<u16>,
 
     #[arg(long)]
     pub base_url: Option<Url>,

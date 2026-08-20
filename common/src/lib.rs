@@ -15,8 +15,6 @@ use std::path::PathBuf;
 #[cfg(feature = "non-wasm")]
 use db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
 #[cfg(feature = "non-wasm")]
-use fake::Rng;
-#[cfg(feature = "non-wasm")]
 use path_slash::PathBufExt;
 #[cfg(feature = "server")]
 use rand::distr::{Alphanumeric, SampleString};
@@ -37,7 +35,9 @@ pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
 
+#[cfg(feature = "non-wasm")]
 pub(crate) const BLOBS_DIR: &str = "blobs";
+#[cfg(feature = "non-wasm")]
 pub(crate) const DB_DIR: &str = "db";
 
 #[cfg(feature = "non-wasm")]

@@ -1,34 +1,16 @@
 //pub(crate) mod polymervcs;
 pub(crate) mod selfmanaged;
 
-use std::{collections::{HashMap, HashSet}, path::PathBuf, time::Duration};
+use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use common::{
-    PVCS_ROOT_DIR,
     auth::{
         IAuth,
-        INVITE_TOKEN_TTL,
-        invitetoken::InviteToken,
         loginsession::LoginSession,
         permission::{Permission, PermissionType},
-        refreshtoken::RefreshToken,
-        role::{
-            ROLE_ADMIN_ID,
-            ROLE_ADMIN_NAME,
-            ROLE_DEVELOPER_NAME,
-            Role,
-            RoleId
-        },
-        REFRESH_TOKEN_TTL,
-        rolepermission::RolePermission,
+        role::{Role, RoleId},
         session::Session,
         user::User,
-        userrole::UserRole,
-        validation::{
-            email::Email,
-            password::Password,
-            serverurl::ServerUrl,
-        },
         wire::{
             acceptinvite::AcceptInvite,
             newuser::NewUser,
@@ -36,19 +18,13 @@ use common::{
         }
     },
     db::user::UserId,
-    random_alphanumeric
 };
-use dioxus::{fullstack::HttpError, prelude::*};
-use enum_iterator::all;
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
-use path_slash::PathBufExt;
+use dioxus::prelude::*;
+use jsonwebtoken::{DecodingKey, EncodingKey};
 use spire_enum::prelude::*;
-use toasty::{Db, Executor};
-use toasty_driver_turso::Turso;
-use tokio::spawn;
 use url::Url;
 
-use crate::{mailer::{build_mailer, Mailer}, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
+use crate::{mailer::Mailer, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
 #[delegated_enum(extract_variants)]
 pub(crate) enum Auth {

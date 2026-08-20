@@ -1,7 +1,6 @@
 use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::{password::Password}, wire::{acceptinvite::AcceptInvite as AcceptInviteRequest, signin::Signin}}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
-use url::Url;
 use validator::Validate;
 
 use crate::auth::SelfManaged;
@@ -105,7 +104,6 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<ResendInvite<ResendInviteHasPermission<'a>>, anyhow::Error> {
         let Self { state: ResendInviteIsAuthenticated { auth } } = self;
-        let mut auth_db = auth.auth_db.clone();
         let (resender, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
         Ok(ResendInvite { state: ResendInviteHasPermission { auth, resender } })
     }
@@ -114,7 +112,6 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
 impl<'a> ResendInvite<ResendInviteHasPermission<'a>> {
     pub async fn check(self) -> Result<ResendInvite<ResendInviteUserExists<'a>>, anyhow::Error> {
         let Self { state: ResendInviteHasPermission { auth, resender, } } = self;
-        let auth_db = auth.auth_db.clone();
         auth.check_permission_to(&resender.id, &[PermissionType::UserCreate].into()).await?;
         Ok(ResendInvite { state: ResendInviteUserExists { auth, resender } })
     }

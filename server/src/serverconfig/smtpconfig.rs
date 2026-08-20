@@ -1,5 +1,4 @@
 use serde::{Deserialize, Serialize};
-use url::Url;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct SMTP {

@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use common::{auth::{permission::PermissionType, role::{Role, RoleId}, validation::email::Email, wire::newuser::NewUser}, db::user::UserId};
 use dioxus::prelude::*;
 
@@ -85,7 +83,7 @@ pub fn Users() -> Element {
     });
 
     let mut email = use_email_signal();
-    let mut email_validation = use_email_validation(email);
+    let email_validation = use_email_validation(email);
     
     let mut role_id = use_signal(|| RoleId::default());
     
@@ -128,11 +126,6 @@ pub fn Users() -> Element {
             },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }
-    };
-
-    let all_roles = match &*all_roles.read() {
-        Some(Ok(all_roles)) => all_roles.clone(),
-        _ => HashMap::new(),
     };
 
     rsx! {
@@ -333,11 +326,3 @@ pub fn Users() -> Element {
         }
     }
 }
-
-fn has_permission(permissions: Resource<Vec<PermissionType>>, permission_type: PermissionType) -> bool {
-    match &*permissions.read() {
-        Some(permissions) => permissions.contains(&permission_type),
-        None => false,
-    }
-}
-

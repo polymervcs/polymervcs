@@ -6,6 +6,9 @@ use object_store::{aws::{AmazonS3, AmazonS3Builder}};
 
 use crate::serverconfig::s3config::S3;
 
+// client and prefix are only read by the api/protected routes that are
+// still disabled in api/protected/mod.rs
+#[allow(dead_code)]
 #[derive(Clone)]
 pub enum BlobStorage {
     Local,

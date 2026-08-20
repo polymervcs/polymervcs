@@ -108,7 +108,7 @@ impl SelfManaged {
         let is_password_valid = is_email_valid.check(&signin.email).await?;
         let initialize_server = is_password_valid.check(&signin.password).await?;
         let send_welcome_email = initialize_server.init().await?;
-        //send_welcome_email.send(&signin.email).await;
+        send_welcome_email.send().await;
         Ok(())
     }
 

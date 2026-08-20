@@ -1,4 +1,4 @@
-use common::auth::{IAuth, refreshtoken::RefreshToken, requiredclaims::RequiredClaims, session::Session};
+use common::auth::{refreshtoken::RefreshToken, requiredclaims::RequiredClaims, session::Session};
 use dioxus::{fullstack::HttpError, prelude::*};
 
 use crate::auth::SelfManaged;

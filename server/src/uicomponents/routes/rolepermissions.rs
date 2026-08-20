@@ -3,7 +3,6 @@ use std::collections::HashMap;
 use common::auth::{permission::PermissionType, role::{ROLE_ADMIN_ID, RoleId}};
 use dioxus::prelude::*;
 use enum_iterator::all;
-use validator::Validate;
 
 use commonui::components::icons::{pencil::Pencil, plus::Plus, trash::Trash};
 

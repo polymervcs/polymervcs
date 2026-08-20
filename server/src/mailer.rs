@@ -6,9 +6,12 @@ use crate::serverconfig::smtpconfig::SMTP;
 
 const FROM_NAME: &str = "PolymerVCS";
 
+// not currently sent; see SelfManaged::init in auth/selfmanaged/init.rs
+#[allow(dead_code)]
 const INIT_WELCOME_SUBJECT: &str =
 "Welcome to your PolymerVCS Server!";
 
+#[allow(dead_code)]
 const INIT_WELCOME_BODY: &str =
 "Welcome to your new PolymerVCS Server!
 
@@ -45,6 +48,7 @@ pub(crate) fn build_mailer(config: &SMTP) -> Result<Mailer, anyhow::Error> {
 }
 
 impl Mailer {
+    #[allow(dead_code)]
     pub(crate) async fn send_init_welcome(&self, to: &str) -> Result<(), anyhow::Error> {
         self.send(to, INIT_WELCOME_SUBJECT, INIT_WELCOME_BODY).await
     }
