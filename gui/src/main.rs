@@ -1,17 +1,15 @@
 #![windows_subsystem = "windows"] //https://github.com/DioxusLabs/dioxus/issues/4878#issuecomment-3476417954
 
-use std::rc::Rc;
-
-use common::localconfig::localconfig::{LocalConfig, SignInState};
-use common::pvcserror::PVCSError;
+use common::localconfig::localconfig::SignInState;
 use dioxus::desktop::{Config, WindowBuilder};
 use dioxus::prelude::*;
-use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use tokio::sync::mpsc::channel;
 
 mod components;
+mod localconfig;
 mod tray;
 mod views;
+
+use crate::localconfig::LocalConfigSignal;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
@@ -30,15 +28,7 @@ fn main() {
 #[component]
 fn app() -> Element {
     //crate::tray::init_tray();
-
-    let local_config_resource = use_resource(move || async move {
-        LocalConfig::read(&LocalConfig::path()).unwrap()
-    });
-    spawn(async move {
-        let _ = watch_local_config(local_config_resource).await;
-    });
-    
-    let local_config = Rc::new(local_config_resource.suspend()?.cloned());    
+    let local_config = LocalConfigSignal::use_context_provider()?;
 
     rsx! {
         document::Stylesheet { href: TAILWIND_CSS }
@@ -52,19 +42,17 @@ fn app() -> Element {
                     }
                 }
             },
-            match &local_config.sign_in_state {
+            match &local_config.read().sign_in_state {
                 Some(sign_in_state) => {
                     match sign_in_state {
                         SignInState::SignedIn(user_id, selected) => rsx! {
                             views::home::home {
-                                local_config: local_config.clone(),
                                 user_id: user_id.clone(),
                                 selected: selected.clone(),
                             }
                         },
                         SignInState::ActiveWorkspace(user_id, url, dir) => rsx! {
                             views::workspace::workspace {
-                                local_config: local_config.clone(),
                                 user_id: user_id.clone(),
                                 url: url.clone(),
                                 dir: dir.clone(),
@@ -73,31 +61,9 @@ fn app() -> Element {
                     }
                 }
                 None => rsx! {
-                    views::signin::signin { local_config_resource }
+                    views::signin::signin {}
                 },
             }
         }
     }
-}
-
-async fn watch_local_config(mut local_config_resource: Resource<LocalConfig>) -> Result<(), PVCSError> {
-    let (tx, mut rx) = channel(1);
-
-    let mut watcher = RecommendedWatcher::new(
-        move |ev: notify::Result<Event>| {
-            let Ok(ev) = ev else { return; };
-            let EventKind::Modify(_modify) = ev.kind else { return; };
-            tx.blocking_send(()).unwrap(); 
-        },
-        notify::Config::default(),
-    )?;
-    
-    watcher.watch(&LocalConfig::path(), RecursiveMode::NonRecursive)?;
-
-    while rx.recv().await.is_some() {
-        //tracing::debug!("Local Config Modified, re-reading");
-        local_config_resource.restart();
-    } 
-
-    Ok(())
 }

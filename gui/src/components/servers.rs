@@ -1,10 +1,8 @@
-use std::rc::Rc;
-
-use common::{client::heartbeat::heartbeat, db::user::UserId, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
+use common::{client::heartbeat::heartbeat, db::user::UserId, localconfig::localconfig::SignInState, pvcserror::PVCSError};
 use dioxus::prelude::*;
 use url::Url;
 
-use crate::components::modal;
+use crate::{components::modal, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -16,25 +14,22 @@ enum ComponentState {
 
 #[component]
 pub fn servers(
-    local_config: Rc<LocalConfig>,
     user_id: UserId,
     selected: Option<Url>,
-) -> Element {    
+) -> Element {
+    let mut local_config = use_local_config();
     let mut component_state = use_signal(|| ComponentState::None);
 
     let mut added_server_url = use_signal(|| String::new());
 
-    let local_config_onchange_server = local_config.clone();
     let onchange_server = move |e: Event<FormData>| {
         e.prevent_default();
-        let mut local_config  = (*local_config_onchange_server).clone();
-        let value = e.data.value();        
+        let value = e.data.value();
         let Ok(url) = Url::parse(&value) else { return; };
-        
-        if !local_config.has_server(&user_id, &url) { return; };
 
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(url)));
-        let _ = local_config.write(&LocalConfig::path());
+        if !local_config.read().has_server(&user_id, &url) { return; };
+
+        local_config.write().sign_in_state = Some(SignInState::SignedIn(user_id, Some(url)));
     };
 
     let oninput_added_server_url = move |e: Event<FormData>| {
@@ -42,11 +37,9 @@ pub fn servers(
         added_server_url.set(e.value())
     };
 
-    let local_config_onclick_add = local_config.clone();
     let onclick_add = move |e: Event<MouseData>| {
         e.prevent_default();
         component_state.set(ComponentState::AddingServer);
-        let mut local_config = (*local_config_onclick_add).clone();
         async move {
             let server_url = match Url::parse(&*added_server_url.read()) {
                 Ok(server_url) => server_url,
@@ -60,27 +53,25 @@ pub fn servers(
                 component_state.set(ComponentState::Result(Err(err.into())));
                 return;
             }
-                    
-            let mut servers = local_config.servers.remove(&user_id).unwrap_or_default();
+
+            let mut config = local_config.write();
+            let mut servers = config.servers.remove(&user_id).unwrap_or_default();
             servers.insert(server_url.clone());
-            local_config.servers.insert(user_id, servers.clone());
-            local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(server_url)));
-            let _ = local_config.write(&LocalConfig::path());
+            config.servers.insert(user_id, servers);
+            config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(server_url)));
 
             component_state.set(ComponentState::Result(Ok(())));
-        }        
+        }
     };
 
-    let local_config_onclick_remove = local_config.clone();
     let onclick_remove = move |e: Event<MouseData>| {
         e.prevent_default();
-        let mut local_config = (*local_config_onclick_remove).clone();
-        let Some(SignInState::SignedIn(_, Some(selected_server))) = local_config.sign_in_state else { return; };
-        
-        let Some(servers) = local_config.servers.get_mut(&user_id) else { return; };
+        let mut config = local_config.write();
+        let Some(SignInState::SignedIn(_, Some(selected_server))) = config.sign_in_state.clone() else { return; };
+
+        let Some(servers) = config.servers.get_mut(&user_id) else { return; };
         servers.remove(&selected_server);
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, None));
-        let _ = local_config.write(&LocalConfig::path());
+        config.sign_in_state = Some(SignInState::SignedIn(user_id, None));
     };
 
     let show_modal = match &*component_state.read() {
@@ -94,7 +85,7 @@ pub fn servers(
     rsx! {
         div { class: "flex w-full gap-1",
             select { class: "select grow", onchange: onchange_server,
-                for server in local_config.get_servers(&user_id) {
+                for server in local_config.read().get_servers(&user_id) {
                     option { "selected": is_server_selected(server, &selected), "{server}" }  
                 }
             },

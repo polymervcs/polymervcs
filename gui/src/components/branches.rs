@@ -1,6 +1,6 @@
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
-use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data, switchtocommit::switch_to_commit}, db::branch::{Branch, BranchId}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data}, db::branch::{Branch, BranchId}, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 use uuid::Uuid;
@@ -16,7 +16,6 @@ enum ComponentState {
 
 #[component]
 pub fn branches(
-    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     parent_branch: Branch,
@@ -75,7 +74,6 @@ pub fn branches(
                     tbody {
                         for branch_display_data in branches_display_data {
                             branch_row {
-                                local_config: local_config.clone(),
                                 workspace_resource,
                                 workspace_dir: workspace_dir.clone(),
                                 component_state,
@@ -92,7 +90,6 @@ pub fn branches(
 
 #[component]
 fn branch_row(
-    local_config: Rc<LocalConfig>,
     workspace_dir: PathBuf,
     workspace_resource: WorkspaceResource,
     component_state: Signal<ComponentState>,
@@ -111,7 +108,6 @@ fn branch_row(
         tr { class: tr_text_class,
             td { class: "min-w-36 p-0",
                 branch_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
@@ -121,7 +117,6 @@ fn branch_row(
             }
             td { class: "min-w-36 p-0",
                 branch_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
@@ -131,7 +126,6 @@ fn branch_row(
             }
             td { class: "min-w-48 p-0",
                 branch_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
@@ -141,7 +135,6 @@ fn branch_row(
             }
             td { class: "min-w-12 p-0",
                 branch_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
@@ -155,7 +148,6 @@ fn branch_row(
 
 #[component]
 fn branch_context_menu(
-    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     component_state: Signal<ComponentState>,

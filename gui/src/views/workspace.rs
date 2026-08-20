@@ -1,6 +1,6 @@
 use std::{path::PathBuf, rc::Rc};
 
-use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::{LocalConfig, SignInState}, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, db::{branch::Branch, commit::Commit, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::SignInState, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{op::{addfile::add_file, changefile::change_file, deletefile::delete_file, renamefile::rename_file}, workspace::Workspace}, workspace_relative_path};
 use dioxus::{logger::tracing, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -8,7 +8,7 @@ use path_slash::PathBufExt;
 use tokio::sync::mpsc::channel;
 use url::Url;
 
-use crate::components::{branches, branchexplorer, commits, createbranch, debug, modal, pendingchanges};
+use crate::{components::{branches, branchexplorer, commits, createbranch, debug, modal, pendingchanges}, localconfig::use_local_config};
 
 pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), PVCSError>>;
 
@@ -21,11 +21,11 @@ pub(crate) enum ComponentState {
 
 #[component]
 pub fn workspace(
-    local_config: Rc<LocalConfig>,
     user_id: UserId,
     url: Url,
     dir: PathBuf
 ) -> Element {
+    let mut local_config = use_local_config();
     let workspace_resource_dir = dir.clone();
     let mut workspace_resource: WorkspaceResource = use_resource(move || {
         let workspace_dir = workspace_resource_dir.clone();
@@ -40,14 +40,12 @@ pub fn workspace(
         }
     });
 
-    let local_config_workspace = local_config.clone();  
     let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
         Err(err) => {
             tracing::debug!("Error opening workspace: {:?}", err);
 
-            let mut local_config = (*local_config_workspace).clone();
-            let servers = local_config.get_servers(&user_id);
+            let servers = local_config.read().get_servers(&user_id);
             let selected = if servers.len() == 1 {
                 let server = servers.get(0).unwrap();
                 let server = Url::parse(server).unwrap();
@@ -56,8 +54,7 @@ pub fn workspace(
                 None
             };
 
-            local_config.sign_in_state = Some(SignInState::SignedIn(user_id, selected));
-            let _ = local_config.write(&LocalConfig::path());
+            local_config.write().sign_in_state = Some(SignInState::SignedIn(user_id, selected));
             return rsx! {};
         },
     };
@@ -71,14 +68,13 @@ pub fn workspace(
     let workspace_dir = dir.clone();
 
     let on_create_branch_dir = dir.clone();
-    let on_create_branch_local_config = local_config.clone();
     let on_create_branch = move |e: (Url, String, Branch, Option<Commit>)| {
         tracing::debug!("Creating New Branch");
-        let local_config = on_create_branch_local_config.clone();
+        let config = local_config.read().clone();
         let dir = on_create_branch_dir.clone();
         let name = e.1;
         spawn(async move {
-            match common::client::branch::branch(&local_config, name, &dir).await {
+            match common::client::branch::branch(&config, name, &dir).await {
                 Ok(_) => {
                     component_state.set(ComponentState::None)
                 },
@@ -133,12 +129,9 @@ pub fn workspace(
     });
 
     let onclick_home_url = url.clone();
-    let onclick_local_config = local_config.clone();
     let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
-        let mut local_config = (*onclick_local_config).clone();
-        local_config.sign_in_state = Some(SignInState::SignedIn(user_id, Some(onclick_home_url.clone())));
-        let _ = local_config.write(&LocalConfig::path());
+        local_config.write().sign_in_state = Some(SignInState::SignedIn(user_id, Some(onclick_home_url.clone())));
     };
 
     let onkeydown_create_branch = move|e: Event<KeyboardData>| {
@@ -191,7 +184,6 @@ pub fn workspace(
                 }
                 div { class: "tab-content p-2",
                     pendingchanges::pending_changes {
-                        local_config: local_config.clone(),
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         undo_in_progress,
@@ -207,7 +199,6 @@ pub fn workspace(
                 }
                 div { class: "tab-content pt-2",
                     branchexplorer::branch_explorer {
-                        local_config: local_config.clone(),
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                     }
@@ -221,7 +212,6 @@ pub fn workspace(
                 }
                 div { class: "tab-content",
                     branches::branches {
-                        local_config: local_config.clone(),
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         parent_branch: parent_branch.clone(),
@@ -236,7 +226,6 @@ pub fn workspace(
                 }
                 div { class: "tab-content",
                     commits::commits {
-                        local_config: local_config.clone(),
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
                         workspace: workspace.clone(),
@@ -251,8 +240,7 @@ pub fn workspace(
                     aria_label: "Debug",
                 }
                 div { class: "tab-content",
-                    debug::debug {  
-                        local_config: local_config.clone(),
+                    debug::debug {
                         workspace_dir: workspace_dir.clone(),
                     }
                 }

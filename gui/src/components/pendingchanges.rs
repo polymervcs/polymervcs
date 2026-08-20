@@ -1,9 +1,9 @@
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
-use common::{client::commit::commit, db::commit::CommitId, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
+use common::{client::commit::commit, db::commit::CommitId, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
 use dioxus::{logger::tracing, prelude::*};
 
-use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, views::workspace::WorkspaceResource};
+use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, localconfig::use_local_config, views::workspace::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -24,12 +24,12 @@ struct PendingFilesResult {
 
 #[component]
 pub fn pending_changes(
-    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     mut undo_in_progress: Signal<bool>,
     onclick_create_branch: Callback<Event<MouseData>>,
 ) -> Element {
+    let local_config = use_local_config();
     let mut component_state = use_signal(|| ComponentState::None);
 
     let mut pending_comment = use_signal(|| String::new());
@@ -69,16 +69,15 @@ pub fn pending_changes(
     };
 
     let onclick_commit_workspace_dir = workspace_dir.clone();
-    let onclick_commit_local_config = local_config.clone();
     let onclick_commit = move |e: Event<MouseData>| {
         // Dioxus form submission is inconsistent between web & desktop
         // Must call prevent_default() immediately and synchronously
         e.prevent_default();
         component_state.set(ComponentState::Committing);
-        let local_config = onclick_commit_local_config.clone();
+        let config = local_config.read().clone();
         let workspace_dir = onclick_commit_workspace_dir.clone();
         async move {
-            match commit(&local_config, pending_comment.cloned(), &workspace_dir).await {
+            match commit(&config, pending_comment.cloned(), &workspace_dir).await {
                 Ok(commit_id) => {
                     component_state.set(ComponentState::Committed(Ok(commit_id)));
                     pending_comment.set(String::new());

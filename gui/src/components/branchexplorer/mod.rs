@@ -6,7 +6,7 @@ pub mod datecolumntitle;
 
 use std::{collections::{HashMap, HashSet}, ops::Index, path::PathBuf, rc::Rc};
 
-use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, file::FileId, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, file::FileId, onetomany::branchparents::Parent}, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, logger::tracing, prelude::*};
 use itertools::{sorted_unstable, Itertools, MinMaxResult};
 
@@ -36,7 +36,6 @@ enum Display {
 
 #[component]
 pub fn branch_explorer(
-    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
 ) -> Element {

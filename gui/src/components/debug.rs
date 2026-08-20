@@ -1,13 +1,12 @@
-use std::{path::PathBuf, rc::Rc};
+use std::path::PathBuf;
 
-use common::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::FilePath}, localconfig::localconfig::LocalConfig, open_db, pvcserror::PVCSError};
+use common::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::FilePath}, open_db, pvcserror::PVCSError};
 use dioxus::prelude::*;
 
 type DebugData = Result<(Vec<Ancestry>, Vec<FilePath>, Vec<CommittedFile>), PVCSError>;
 
 #[component]
 pub fn debug(
-    local_config: Rc<LocalConfig>,
     workspace_dir: PathBuf,
 ) -> Element {
     let debug_resource_workspace_dir = workspace_dir.clone();

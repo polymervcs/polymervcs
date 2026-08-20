@@ -1,10 +1,10 @@
 use std::{path::PathBuf, rc::Rc, str::FromStr};
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, localconfig::localconfig::LocalConfig, open_db, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, open_db, pvcserror::PVCSError, workspace::workspace::Workspace};
 use dioxus::{logger::tracing, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::operationmodal::{operation_modal, operation_modal_error}, views::workspace::WorkspaceResource};
+use crate::{components::operationmodal::{operation_modal, operation_modal_error}, localconfig::use_local_config, views::workspace::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -15,7 +15,6 @@ enum ComponentState {
 
 #[component]
 pub fn commits(
-    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     workspace: Rc<Workspace>,
@@ -80,7 +79,6 @@ pub fn commits(
                     tbody { class: "text-xs",
                         for commit_display_data in find_commits_and_display_data.commits {
                             commit_row {
-                                local_config: local_config.clone(),
                                 workspace_dir: workspace_dir.clone(),
                                 workspace_resource,
                                 switch_in_progress,
@@ -98,7 +96,6 @@ pub fn commits(
 
 #[component]
 fn commit_row(
-    local_config: Rc<LocalConfig>,
     workspace_dir: PathBuf,
     workspace_resource: WorkspaceResource,
     switch_in_progress: Signal<bool>,
@@ -117,7 +114,6 @@ fn commit_row(
         tr { class: tr_text_class,
             td { class: "min-w-12 p-1",
                 commit_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
@@ -128,7 +124,6 @@ fn commit_row(
             }
             td { class: "min-w-36 p-1",
                 commit_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
@@ -139,7 +134,6 @@ fn commit_row(
             }
             td { class: "min-w-84 p-1",
                 commit_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
@@ -150,7 +144,6 @@ fn commit_row(
             }
             td { class: "min-w-36 p-1",
                 commit_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
@@ -161,7 +154,6 @@ fn commit_row(
             }
             td { class: "min-w-48 p-1",
                 commit_context_menu {
-                    local_config: local_config.clone(),
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
@@ -176,7 +168,6 @@ fn commit_row(
 
 #[component]
 fn commit_context_menu(
-    local_config: Rc<LocalConfig>,
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     switch_in_progress: Signal<bool>,
@@ -184,6 +175,7 @@ fn commit_context_menu(
     commit_id: CommitId,
     cell_value: String
 ) -> Element {
+    let local_config = use_local_config();
     let on_select_workspace_dir = workspace_dir.clone();
     let print_ancestries_workspace_dir = workspace_dir.clone();
 
@@ -205,10 +197,10 @@ fn commit_context_menu(
                             u64::from_str(&commit_id_str).expect("Could not parse CommitId"),
                         );
                         let workspace_dir = on_select_workspace_dir.clone();
-                        let mut local_config = (*local_config).clone();
+                        let mut config = local_config.read().clone();
                         async move {
                             if let Err(err) = switch_to_commit(
-                                    &mut local_config,
+                                    &mut config,
                                     &workspace_dir,
                                     &commit_id,
                                 )
