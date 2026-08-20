@@ -8,28 +8,39 @@ use crate::serverconfig::logintype::LoginType;
 #[command(version, about, long_about = None)]
 pub(crate) struct Cli {
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub login_type: Option<LoginType>,
 
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub base_url: Option<Url>,
 
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub smtp_server_url: Option<String>,
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub smtp_username: Option<String>,
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub smtp_password: Option<String>,
 
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub s3_endpoint: Option<String>,
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub s3_bucket_name: Option<String>,    
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub s3_access_key_id: Option<String>,
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub s3_secret_access_key: Option<String>,
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub s3_region: Option<String>,
     #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub s3_prefix: Option<String>,
 }
