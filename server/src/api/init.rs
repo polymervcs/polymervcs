@@ -1,6 +1,11 @@
-use common::auth::{IAuth, signin::Signin};
-use dioxus::{fullstack::extract::Extension, prelude::*};
+#[cfg(feature = "server")]
+use common::auth::IAuth;
+use common::auth::wire::signin::Signin;
+#[cfg(feature = "server")]
+use dioxus::fullstack::extract::Extension;
+use dioxus::prelude::*;
 
+#[cfg(feature = "server")]
 use crate::serverstate::ServerState;
 
 #[get("/api/v1/needsinit", server_state: Extension<ServerState>)]

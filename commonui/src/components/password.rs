@@ -1,10 +1,11 @@
+use common::auth::validation::password::Password as AuthPassword;
 use dioxus::prelude::*;
 
 use crate::components::icons::key::Key;
 
 #[component]
 pub fn Password(
-    password: Signal<String>,
+    password: Signal<AuthPassword>,
 ) -> Element {
     rsx! {
         fieldset {
@@ -22,7 +23,7 @@ pub fn Password(
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();
-                        password.set(e.value());
+                        password.write().password = e.value();
                     },
                 }
             }
@@ -32,4 +33,8 @@ pub fn Password(
             }
         }
     }
+}
+
+pub fn use_password_signal() -> Signal<AuthPassword> {
+    use_signal(|| AuthPassword { password: String::new() })
 }

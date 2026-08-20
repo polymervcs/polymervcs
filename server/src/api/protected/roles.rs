@@ -1,11 +1,13 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{auth::{IAuth, permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
-use dioxus::{fullstack::extract::Extension, prelude::*};
+#[cfg(feature = "server")]
+use common::auth::IAuth;
+use common::{auth::{permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
+#[cfg(feature = "server")]
+use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
+use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
-
 use crate::serverstate::ServerState;
 
 #[get("/api/v1/roles", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]

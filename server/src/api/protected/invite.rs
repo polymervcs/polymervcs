@@ -1,8 +1,11 @@
-use common::{auth::IAuth, db::user::UserId};
-#[cfg(feature="server")]
-use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
-use dioxus::{fullstack::extract::Extension, prelude::*};
+#[cfg(feature = "server")]
+use common::auth::IAuth;
+use common::db::user::UserId;
+#[cfg(feature = "server")]
+use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
+use dioxus::prelude::*;
 
+#[cfg(feature = "server")]
 use crate::serverstate::ServerState;
 
 #[post("/api/v1/invite/?user_id", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]

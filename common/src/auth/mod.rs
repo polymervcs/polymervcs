@@ -1,24 +1,24 @@
-pub mod acceptinvite;
+pub mod validation;
+pub mod wire;
+
 pub mod invitetoken;
 pub mod loginsession;
-pub mod newuser;
 pub mod permission;
 pub mod refreshtoken;
 pub mod requiredclaims;
 pub mod role;
 pub mod rolepermission;
 pub mod session;
-pub mod serversignin;
-pub mod signin;
 pub mod user;
 pub mod userrole;
 
 use std::{collections::{HashMap, HashSet}, future::Future, time::Duration};
 
 use validator::ValidationError;
-use zxcvbn::{Score, zxcvbn};
+pub use zxcvbn::Score;
+use zxcvbn::zxcvbn;
 
-use crate::{auth::{acceptinvite::AcceptInvite, loginsession::LoginSession, newuser::NewUser, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, signin::Signin, user::User}, db::user::UserId};
+use crate::{auth::{loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, wire::{acceptinvite::AcceptInvite, newuser::NewUser, signin::Signin}}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);

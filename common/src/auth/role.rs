@@ -2,7 +2,7 @@ use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::{auth::{permission::Permission, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
+use crate::auth::{permission::Permission, rolepermission::RolePermission, user::User, userrole::UserRole};
 
 pub const ROLE_ADMIN_ID: RoleId = RoleId::default();
 

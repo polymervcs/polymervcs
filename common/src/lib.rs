@@ -9,7 +9,8 @@ pub mod localconfig;
 #[cfg(feature = "non-wasm")]
 pub mod workspace;
 
-use std::{path::PathBuf, thread};
+#[cfg(feature = "non-wasm")]
+use std::path::PathBuf;
 
 #[cfg(feature = "non-wasm")]
 use db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
@@ -23,6 +24,7 @@ use rand::distr::{Alphanumeric, SampleString};
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 #[cfg(feature = "non-wasm")]
 use toasty_driver_turso::Turso;
+#[cfg(feature = "non-wasm")]
 use url::Url;
 #[cfg(feature = "non-wasm")]
 use workspace::workspace::{Workspace, WorkspaceId};

@@ -6,12 +6,10 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf, time::Duration};
 use common::{
     PVCS_ROOT_DIR,
     auth::{
-        acceptinvite::AcceptInvite,
         IAuth,
         INVITE_TOKEN_TTL,
         invitetoken::InviteToken,
         loginsession::LoginSession,
-        newuser::NewUser,
         permission::{Permission, PermissionType},
         refreshtoken::RefreshToken,
         role::{
@@ -24,9 +22,18 @@ use common::{
         REFRESH_TOKEN_TTL,
         rolepermission::RolePermission,
         session::Session,
-        signin::Signin,
         user::User,
-        userrole::UserRole
+        userrole::UserRole,
+        validation::{
+            email::Email,
+            password::Password,
+            serverurl::ServerUrl,
+        },
+        wire::{
+            acceptinvite::AcceptInvite,
+            newuser::NewUser,
+            signin::Signin,
+        }
     },
     db::user::UserId,
     random_alphanumeric

@@ -1,10 +1,13 @@
+use common::auth::validation::email::Email as AuthEmail;
 use dioxus::prelude::*;
+use validator::{Validate, ValidationErrors};
 
 use crate::components::icons::mail::Mail;
 
 #[component]
 pub fn Email(
-    email: Signal<String>,
+    email: Signal<AuthEmail>,
+    email_validation: Memo<Result<(), ValidationErrors>>,
 ) -> Element {
     rsx! {
         fieldset {
@@ -22,7 +25,7 @@ pub fn Email(
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();
-                        email.set(e.value());
+                        email.write().email = e.value();
                     },
                 }
             }
@@ -32,4 +35,12 @@ pub fn Email(
             }
         }
     }
+}
+
+pub fn use_email_signal() -> Signal<AuthEmail>{
+    use_signal(|| AuthEmail { email: String::new() })
+}
+
+pub fn use_email_validation(email: Signal<AuthEmail>) -> Memo<Result<(), ValidationErrors>> {
+    use_memo(move || (&*email.read()).validate())
 }

@@ -4,7 +4,6 @@ use common::{auth::{permission::{Permission, PermissionType}, role::{ROLE_ADMIN_
 use dioxus::prelude::*;
 use itertools::Itertools;
 use jiff::Timestamp;
-use validator::Validate;
 
 use crate::auth::SelfManaged;
 

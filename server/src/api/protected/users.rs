@@ -1,9 +1,11 @@
-use common::{auth::{IAuth, newuser::NewUser, user::User}, db::user::UserId};
-use dioxus::{fullstack::extract::Extension, prelude::*};
+#[cfg(feature = "server")]
+use common::auth::IAuth;
+use common::{auth::{user::User, wire::newuser::NewUser}, db::user::UserId};
+#[cfg(feature = "server")]
+use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
+use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
-
 use crate::serverstate::ServerState;
 
 #[get("/api/v1/users", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]

@@ -1,10 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
-use common::{auth::{newuser::NewUser, permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
+use common::{auth::{permission::PermissionType, role::{Role, RoleId}, validation::email::Email, wire::newuser::NewUser}, db::user::UserId};
 use dioxus::prelude::*;
-use validator::Validate;
 
-use commonui::components::icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash};
+use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash}};
 
 use crate::{api::protected::{invite::post_resend_invite, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session}};
 
@@ -85,23 +84,28 @@ pub fn Users() -> Element {
         }).collect()
     });
 
-    let mut email = use_signal(|| String::new());
+    let mut email = use_email_signal();
+    let mut email_validation = use_email_validation(email);
+    
     let mut role_id = use_signal(|| RoleId::default());
-    let mut new_user = use_memo(move || NewUser { email: email.cloned(), role_id: role_id.cloned() });
-
-    let validation = use_memo(move || (&*new_user.read()).validate());
+    
 
     let onsubmit = move |e: Event<FormData>| async move {
         e.prevent_default();
 
-        let Ok(_) = &*validation.read() else { return; };
+        if (&*email_validation.read()).is_err() { return; };
 
         component_state.set(ComponentState::Working);
 
-        match put_create_user(new_user.cloned()).await {
+        let new_user = NewUser {
+            email: email.cloned().email,
+            role_id: role_id.cloned()
+        };
+
+        match put_create_user(new_user).await {
             Ok(new_user) => {
                 info!("Invited {}", &new_user.email);
-                email.set(String::new());
+                email.set(Email{ email: String::new() });
                 role_id.set(RoleId::default());
                 component_state.set(ComponentState::Invited(new_user.email));
                 all_users.restart();
@@ -271,10 +275,10 @@ pub fn Users() -> Element {
                                             name: "email",
                                             placeholder: "Email",
                                             required: true,
-                                            value: "{new_user.read().email}",
+                                            value: "{email.read().email}",
                                             oninput: move |e| {
                                                 e.prevent_default();
-                                                new_user.write().email = e.value();
+                                                email.write().email = e.value();
                                             },
                                         }
                                     }
@@ -286,7 +290,7 @@ pub fn Users() -> Element {
                                 button {
                                     class: "btn btn-submit self-start",
                                     r#type: "submit",
-                                    disabled: (&*validation.read()).is_err() || *component_state.read() == ComponentState::Working,
+                                    disabled: (&*email_validation.read()).is_err() || *component_state.read() == ComponentState::Working,
                                     "Send invite"
                                 }
                             }

@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, newuser::NewUser, permission::PermissionType, role::Role, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::{email::Email}, wire::{newuser::NewUser}}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -38,67 +38,68 @@ impl<'a> GetAllUsers<GetAllUsersReady<'a>> {
 }
 
 struct CreateUser<S> { state: S }
-struct CreateUserIsAuthenticated<'a> { auth: &'a SelfManaged, new_user: NewUser }
-struct CreateUserHasPermission<'a> { auth: &'a SelfManaged, new_user: NewUser, invited_by: User }
-struct CreateUserIsValid<'a> { auth: &'a SelfManaged, new_user: NewUser, invited_by: User }
-struct CreateUserEmailIsAvailable<'a> { auth: &'a SelfManaged, new_user: NewUser, invited_by: User }
-struct CreateUserRoleExists<'a> { auth: &'a SelfManaged, new_user: NewUser, invited_by: User }
-struct CreateUserReady<'a> { auth: &'a SelfManaged, invited_by: User, email: String, role: Role }
+struct CreateUserIsAuthenticated<'a> { auth: &'a SelfManaged }
+struct CreateUserHasPermission<'a> { auth: &'a SelfManaged, invited_by: User, }
+struct CreateUserEmailIsValid<'a> { auth: &'a SelfManaged, invited_by: User, }
+struct CreateUserEmailIsAvailable<'a> { auth: &'a SelfManaged, invited_by: User, email: Email }
+struct CreateUserRoleExists<'a> { auth: &'a SelfManaged, invited_by: User, email: Email }
+struct CreateUserReady<'a> { auth: &'a SelfManaged, invited_by: User, email: Email, role: Role }
 
 impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
-    pub fn new(auth: &'a SelfManaged, new_user: NewUser) -> Self {
-        Self { state: CreateUserIsAuthenticated { auth, new_user } }
+    pub fn new(auth: &'a SelfManaged) -> Self {
+        Self { state: CreateUserIsAuthenticated { auth } }
     }
     pub async fn check(self, access_token: &str) -> Result<CreateUser<CreateUserHasPermission<'a>>, anyhow::Error> {
-        let Self { state: CreateUserIsAuthenticated { auth, new_user } } = self;
+        let Self { state: CreateUserIsAuthenticated { auth  } } = self;
         let (invited_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
-        Ok(CreateUser { state: CreateUserHasPermission { auth, new_user, invited_by } })
+        Ok(CreateUser { state: CreateUserHasPermission { auth, invited_by } })
     }
 }
 
 impl<'a> CreateUser<CreateUserHasPermission<'a>> {
-    pub async fn check(self) -> Result<CreateUser<CreateUserIsValid<'a>>, anyhow::Error> {
-        let Self { state: CreateUserHasPermission { auth, new_user, invited_by } } = self;
+    pub async fn check(self) -> Result<CreateUser<CreateUserEmailIsValid<'a>>, anyhow::Error> {
+        let Self { state: CreateUserHasPermission { auth, invited_by } } = self;
         auth.check_permission_to(&invited_by.id, &[PermissionType::UserCreate].into()).await?;
-        Ok(CreateUser { state: CreateUserIsValid { auth, new_user, invited_by } })
+        Ok(CreateUser { state: CreateUserEmailIsValid { auth, invited_by } })
     }
 }
 
-impl<'a> CreateUser<CreateUserIsValid<'a>> {
-    pub fn check(self) -> Result<CreateUser<CreateUserEmailIsAvailable<'a>>, anyhow::Error> {
-        let Self { state: CreateUserIsValid { auth, new_user, invited_by } } = self;
+impl<'a> CreateUser<CreateUserEmailIsValid<'a>> {
+    pub fn check(self, email: &'a str) -> Result<CreateUser<CreateUserEmailIsAvailable<'a>>, anyhow::Error> {
+        let Self { state: CreateUserEmailIsValid { auth, invited_by } } = self;
 
-        if let Err(_) = new_user.validate() {
+        let email = Email { email: email.to_string() };
+        if email.validate().is_err() {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "A valid email address is required").into());
         }
 
-        Ok(CreateUser { state: CreateUserEmailIsAvailable { auth, new_user, invited_by } })
+        Ok(CreateUser { state: CreateUserEmailIsAvailable { auth, invited_by, email } })
     }
 }
 
 impl<'a> CreateUser<CreateUserEmailIsAvailable<'a>> {
     pub async fn check(self) -> Result<CreateUser<CreateUserRoleExists<'a>>, anyhow::Error> {
-        let Self { state: CreateUserEmailIsAvailable { auth, new_user, invited_by } } = self;
+        let Self { state: CreateUserEmailIsAvailable { auth, invited_by, email } } = self;
         let mut auth_db = auth.auth_db.clone();
 
-        if User::filter_by_email(&new_user.email).first().exec(&mut auth_db).await?.is_some() {
+        if User::filter_by_email(&email.email).first().exec(&mut auth_db).await?.is_some() {
             return Err(HttpError::new(StatusCode::CONFLICT, "A user with that email address already exists").into());
         }
 
-        Ok(CreateUser { state: CreateUserRoleExists { auth, new_user, invited_by } })
+        Ok(CreateUser { state: CreateUserRoleExists { auth, invited_by, email, } })
     }
 }
 
 impl<'a> CreateUser<CreateUserRoleExists<'a>> {
-    pub async fn check(self) -> Result<CreateUser<CreateUserReady<'a>>, anyhow::Error> {
-        let Self { state: CreateUserRoleExists { auth, new_user, invited_by } } = self;
+    pub async fn check(self, role_id: &RoleId) -> Result<CreateUser<CreateUserReady<'a>>, anyhow::Error> {
+        let Self { state: CreateUserRoleExists { auth, invited_by, email } } = self;
         let mut auth_db = auth.auth_db.clone();
 
-        let Some(role) = Role::filter_by_id(&new_user.role_id).first().exec(&mut auth_db).await? else {
+        let Some(role) = Role::filter_by_id(role_id).first().exec(&mut auth_db).await? else {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "role_id no longer exists").into());
         };
 
-        Ok(CreateUser { state: CreateUserReady { auth, invited_by, email: new_user.email, role } })
+        Ok(CreateUser { state: CreateUserReady { auth, invited_by, email, role } })
     }
 }
 
@@ -116,7 +117,7 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
             let user = toasty::create!(User {
                 id: user_id.clone(),
                 aud: "authenticated",
-                email: &email,
+                email: email.email.clone(),
                 encrypted_password: bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?,
                 created_at: now,
                 updated_at: now,
@@ -219,12 +220,12 @@ impl SelfManaged {
     }
 
     pub(crate) async fn create_user(&self, access_token: &str, new_user: NewUser) -> Result<User, anyhow::Error> {
-        let is_authenticated = CreateUser::<CreateUserIsAuthenticated>::new(self, new_user);
+        let is_authenticated = CreateUser::<CreateUserIsAuthenticated>::new(self);
         let has_permission = is_authenticated.check(access_token).await?;
         let is_valid = has_permission.check().await?;
-        let email_is_available = is_valid.check()?;
+        let email_is_available = is_valid.check(&new_user.email)?;
         let role_exists = email_is_available.check().await?;
-        let ready = role_exists.check().await?;
+        let ready = role_exists.check(&new_user.role_id).await?;
         ready.create().await
     }
 

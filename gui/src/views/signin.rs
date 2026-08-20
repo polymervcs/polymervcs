@@ -1,7 +1,6 @@
-use common::{auth::{loginsession::LoginSession, serversignin::ServerSignin}, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
-use commonui::components::{email::Email, password::Password};
+use common::{auth::loginsession::LoginSession, localconfig::localconfig::{LocalConfig, SignInState}, pvcserror::PVCSError};
+use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
-use validator::Validate;
 
 #[derive(Debug)]
 enum ComponentState {
@@ -21,28 +20,30 @@ pub fn signin(
 
     let mut component_state = use_signal(|| ComponentState::None);
 
-    let server_url = use_signal(|| String::new());
-    let email = use_signal(|| String::new());
-    let password = use_signal(|| String::new());
-    let server_signin = use_memo(move || ServerSignin {
-        server_url: server_url.cloned(),
-        email: email.cloned(),
-        password: password.cloned(),
-    });
+    let server_url = use_server_url_signal();
+    let email = use_email_signal();
+    let password = use_password_signal();
+    
+    let server_url_validation = use_server_url_validation(server_url);
+    let email_validation = use_email_validation(email);
 
-    let validation = use_memo(move || { 
-        (&*server_signin.read()).validate()
-    });
-
-    let submit = move |e: Event<FormData>| {
+    let onsubmit = move |e: Event<FormData>| {
         let mut local_config = local_config.clone();   
         async move {
+            use common::{auth::wire::signin::Signin, client::signin::signin};
             e.prevent_default();
+            if *&server_url_validation.read().is_err() { return ;} 
+            if *&email_validation.read().is_err() { return ;} 
 
             component_state.set(ComponentState::SigningIn);
-            debug!("Signing In");
-            let sign_in_result = common::client::signin::signin(&*server_signin.read()).await;
-            debug!("Signing In: Result");
+
+            let sign_in = Signin {
+                email: email.cloned().email,
+                password: password.cloned().password,
+            };
+            let sign_in_result = signin(&*server_url.read(), &sign_in).await;
+            
+            
             component_state.set(ComponentState::Result(sign_in_result));
 
             let ComponentState::Result(Ok(session)) = &*component_state.read() else { return; };
@@ -65,9 +66,16 @@ pub fn signin(
 
     rsx! {
         div { class: "flex h-screen w-screen",
-            form { onsubmit: submit, class: "relative flex flex-col w-full m-auto px-16 gap-4 place-content-center",
+            form {
+                class: "relative flex flex-col w-full m-auto px-16 gap-4 place-content-center",
+                onsubmit: onsubmit,
+                ServerUrl {
+                    server_url,
+                    server_url_validation,
+                },
                 Email {
                     email,
+                    email_validation
                 },
                 Password {
                     password,

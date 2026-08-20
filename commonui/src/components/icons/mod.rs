@@ -1,6 +1,7 @@
 pub mod arrowpath;
 pub mod arrowrightonrectangle;
 pub mod key;
+pub mod link;
 pub mod mail;
 pub mod pencil;
 pub mod plus;

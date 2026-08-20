@@ -1,8 +1,10 @@
-use common::auth::IAuth;
-use dioxus::{fullstack::extract::Extension, prelude::*};
 #[cfg(feature = "server")]
-use dioxus::fullstack::{TypedHeader, headers::{Authorization, authorization::Bearer}};
+use common::auth::IAuth;
+#[cfg(feature = "server")]
+use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
+use dioxus::prelude::*;
 
+#[cfg(feature = "server")]
 use crate::serverstate::ServerState;
 
 #[post("/api/v1/signout", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]

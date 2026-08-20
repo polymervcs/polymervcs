@@ -1,13 +1,15 @@
-use common::auth::{get_password_strength, signin::Score};
+use common::auth::{get_password_strength, Score, validation::password::Password as AuthPassword};
 use dioxus::prelude::*;
+use validator::{Validate, ValidationErrors};
 
 use crate::components::icons::key::Key;
 
 #[component]
 pub fn NewPassword(
-    password: Signal<String>,
+    new_password: Signal<AuthPassword>,
+    new_password_validation: Memo<Result<(), ValidationErrors>>,
 ) -> Element {
-    let password_strength = use_memo(move || get_password_strength(&*password.read()));
+    let password_strength = use_memo(move || get_password_strength(&new_password.read().password));
     let password_strength_class = use_memo(move || {
         match &*password_strength.read() {
             Score::Zero => "progress-error",
@@ -45,7 +47,7 @@ pub fn NewPassword(
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();
-                        password.set(e.value());
+                        new_password.write().password = e.value();
                     },
                 }
             }
@@ -66,4 +68,12 @@ pub fn NewPassword(
             }
         }
     }
+}
+
+pub fn use_new_password_signal() -> Signal<AuthPassword> {
+    use_signal(|| AuthPassword { password: String::new() })
+}
+
+pub fn use_new_password_validation(new_password: Signal<AuthPassword>) -> Memo<Result<(), ValidationErrors>> {
+    use_memo(move || (&*new_password.read()).validate())
 }

@@ -1,8 +1,7 @@
-use common::auth::signin::Signin;
+use common::auth::wire::signin::Signin;
 use dioxus::prelude::*;
-use validator::Validate;
 
-use commonui::components::{newemail::NewEmail, newpassword::NewPassword};
+use commonui::components::{email::{Email, use_email_signal, use_email_validation}, newpassword::{NewPassword, use_new_password_signal, use_new_password_validation}};
 
 use crate::{api::init::post_init, uicomponents::router::Router};
 
@@ -18,23 +17,24 @@ pub fn Init() -> Element {
     let navigator = use_navigator();
     
     let mut component_state = use_signal(|| ComponentState::None);
-    let email = use_signal(|| String::new());
-    let password = use_signal(|| String::new());
-    
-    let signin = use_memo(move || Signin { email: email.cloned(), password: password.cloned()});
-    
-    let validation = use_memo(move || { 
-        (&*signin.read()).validate() 
-    });
+    let email = use_email_signal();
+    let new_password = use_new_password_signal();
+
+    let email_validation = use_email_validation(email);
+    let new_password_validation = use_new_password_validation(new_password);
 
     let onsubmit = move |e: Event<FormData>| async move {
         e.prevent_default();
 
-        let Ok(_) = &*validation.read() else { return; };
+        if (&*new_password_validation.read()).is_err() { return; };
         
         component_state.set(ComponentState::Creating);
         
-        match post_init(signin.cloned()).await {
+        let signin = Signin {
+            email: email.cloned().email,
+            password: new_password.cloned().password,
+        };
+        match post_init(signin).await {
             Ok(()) => { navigator.replace(Router::Signin {}); },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }
@@ -61,11 +61,13 @@ pub fn Init() -> Element {
                 form { 
                     class: "relative flex flex-col w-full m-auto px-16 gap-4 fieldset place-content-center",
                     onsubmit: onsubmit,
-                    NewEmail {
+                    Email {
                         email,
+                        email_validation,
                     },
                     NewPassword {
-                        password,
+                        new_password,
+                        new_password_validation,
                     },
                     button {
                         class: "btn btn-submit",

@@ -1,17 +1,17 @@
-use common::{auth::{IAuth, INVITE_TOKEN_TTL, acceptinvite::AcceptInvite as AcceptInviteRequest, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, signin::Signin, user::User, validate_password}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::{password::Password}, wire::{acceptinvite::AcceptInvite as AcceptInviteRequest, signin::Signin}}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
 use url::Url;
+use validator::Validate;
 
-use crate::{auth::SelfManaged, mailer::Mailer};
+use crate::auth::SelfManaged;
 
 struct AcceptInvite<S> { state: S }
 struct AcceptInviteTokenExists<'a> { auth: &'a SelfManaged }
 struct AcceptInviteIsNotExpired { auth_db: toasty::Db, invite: InviteToken }
 struct AcceptInviteUserExists { auth_db: toasty::Db, invite: InviteToken }
 struct AcceptInviteIsPasswordValid { auth_db: toasty::Db, invite: InviteToken, user: User }
-struct AcceptInviteUpdateUser { auth_db: toasty::Db, invite: InviteToken, user: User }
+struct AcceptInviteUpdateUser { auth_db: toasty::Db, invite: InviteToken, user: User, password: Password }
 
 impl<'a> AcceptInvite<AcceptInviteTokenExists<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -59,23 +59,24 @@ impl AcceptInvite<AcceptInviteIsPasswordValid> {
     pub async fn check(self, password: &str) -> Result<AcceptInvite<AcceptInviteUpdateUser>, anyhow::Error> {
         let Self { state: AcceptInviteIsPasswordValid { auth_db, invite, user } } = self;
 
-        if let Err(_) = validate_password(password) {
+        let password = Password { password: password.to_string() };
+        if password.validate().is_err() {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
         }
 
-        Ok(AcceptInvite { state: AcceptInviteUpdateUser { auth_db, invite, user } })
+        Ok(AcceptInvite { state: AcceptInviteUpdateUser { auth_db, invite, user, password } })
     }
 }
 
 impl AcceptInvite<AcceptInviteUpdateUser> {
-    pub async fn accept(self, password: &str) -> Result<User, anyhow::Error> {
-        let Self { state: AcceptInviteUpdateUser { mut auth_db, invite, user } } = self;
+    pub async fn accept(self) -> Result<User, anyhow::Error> {
+        let Self { state: AcceptInviteUpdateUser { mut auth_db, invite, user, password } } = self;
 
         let now = Timestamp::now();
         let mut tx = auth_db.transaction().await?;
         {
             toasty::update!(User::filter_by_id(user.id) {
-                encrypted_password: bcrypt::hash(password, bcrypt::DEFAULT_COST)?,
+                encrypted_password: bcrypt::hash(&password.password, bcrypt::DEFAULT_COST)?,
                 confirmed_at: now,
                 updated_at: now,
             }).exec(&mut tx).await?;
@@ -113,7 +114,7 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
 impl<'a> ResendInvite<ResendInviteHasPermission<'a>> {
     pub async fn check(self) -> Result<ResendInvite<ResendInviteUserExists<'a>>, anyhow::Error> {
         let Self { state: ResendInviteHasPermission { auth, resender, } } = self;
-        let mut auth_db = auth.auth_db.clone();
+        let auth_db = auth.auth_db.clone();
         auth.check_permission_to(&resender.id, &[PermissionType::UserCreate].into()).await?;
         Ok(ResendInvite { state: ResendInviteUserExists { auth, resender } })
     }
@@ -186,7 +187,7 @@ impl SelfManaged {
         let user_exists = is_not_expired.check().await?;
         let is_password_valid = user_exists.check().await?;
         let update_user = is_password_valid.check(&accept_invite.password).await?;
-        let user = update_user.accept(&accept_invite.password).await?;
+        let user = update_user.accept().await?;
 
         self.signin(Signin { email: user.email, password: accept_invite.password }).await
     }

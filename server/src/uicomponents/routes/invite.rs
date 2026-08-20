@@ -1,8 +1,7 @@
-use common::auth::acceptinvite::AcceptInvite;
+use common::auth::wire::acceptinvite::AcceptInvite;
 use dioxus::prelude::*;
-use validator::Validate;
 
-use commonui::components::newpassword::NewPassword;
+use commonui::components::{newpassword::{NewPassword, use_new_password_validation}, password::use_password_signal};
 
 use crate::{api::invite::post_accept_invite, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
 
@@ -19,27 +18,28 @@ pub fn Invite(token: String) -> Element {
     let mut local_storage_login_session = use_local_storage_login_session();
 
     let mut component_state = use_signal(|| ComponentState::None);
-    let password = use_signal(|| String::new());
-    let accept_invite = use_signal(|| AcceptInvite { password: String::new(), token, });
     
-    let validation = use_memo(move || { 
-        (&*accept_invite.read()).validate() 
-    });
+    let new_password = use_password_signal();
+    let new_password_validation = use_new_password_validation(new_password);
+    
+    let onsubmit = move |e: Event<FormData>| {
+        let token = token.clone();
+        async move {
+            e.prevent_default();
 
-    let onsubmit = move |e: Event<FormData>| async move {
-        e.prevent_default();
+            let Ok(_) = &*new_password_validation.read() else { return; };
 
-        let Ok(_) = &*validation.read() else { return; };
+            component_state.set(ComponentState::Accepting);
 
-        component_state.set(ComponentState::Accepting);
-
-        match post_accept_invite(accept_invite.cloned()).await {
-            Ok(login_session) => {
-                info!("Invite accepted, signing in");
-                local_storage_login_session.set(Some(login_session));
-                navigator.replace(Router::Home {});
-            },
-            Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
+            let accept_invite = AcceptInvite { token, password: new_password.cloned().password };
+            match post_accept_invite(accept_invite).await {
+                Ok(login_session) => {
+                    info!("Invite accepted, signing in");
+                    local_storage_login_session.set(Some(login_session));
+                    navigator.replace(Router::Home {});
+                },
+                Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
+            }
         }
     };
 
@@ -63,12 +63,13 @@ pub fn Invite(token: String) -> Element {
                     class: "relative flex flex-col w-full m-auto px-16 gap-4 fieldset place-content-center",
                     onsubmit: onsubmit,
                     NewPassword {
-                        password,
+                        new_password,
+                        new_password_validation,
                     },
                     button {
                         class: "btn btn-submit",
                         r#type: "submit",
-                        disabled: (&*validation.read()).is_err() || *component_state.read() == ComponentState::Accepting,
+                        disabled: (&*new_password_validation.read()).is_err() || *component_state.read() == ComponentState::Accepting,
                         "Set password"
                     }
                     if let ComponentState::Accepting = &*component_state.read() {

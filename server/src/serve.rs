@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use common::{current_dir};
-use dioxus::{fullstack::routing::get, prelude::*, server::axum::{Extension, Router}};
+use dioxus::{prelude::*, server::axum::{Extension, Router}};
 
 use crate::{blobstorage::build_blob_storage, db::open_server_db, auth::Auth, serverconfig::serverconfig::ServerConfig, serverstate::ServerStateInner, uicomponents::app::App};
 

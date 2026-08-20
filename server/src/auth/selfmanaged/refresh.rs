@@ -1,4 +1,4 @@
-use common::{auth::{AUTH_TOKEN_TTL, IAuth, REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, requiredclaims::RequiredClaims, session::Session, user::User}, random_alphanumeric};
+use common::{auth::{AUTH_TOKEN_TTL, REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, requiredclaims::RequiredClaims, session::Session, user::User}, random_alphanumeric};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, Header};

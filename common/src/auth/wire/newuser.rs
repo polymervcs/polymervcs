@@ -1,11 +1,9 @@
 use serde::{Deserialize, Serialize};
-use validator::Validate;
 
 use crate::auth::role::RoleId;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Validate)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NewUser {
-    #[validate(email)]
     pub email: String,
     pub role_id: RoleId,
 }

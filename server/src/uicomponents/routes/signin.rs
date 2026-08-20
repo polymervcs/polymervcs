@@ -1,7 +1,6 @@
 use dioxus::prelude::*;
-use validator::Validate;
 
-use commonui::components::{email::Email, password::Password};
+use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal}};
 
 use crate::{api::signin::post_signin, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
 
@@ -13,29 +12,31 @@ enum ComponentState {
 }
 
 #[component]
-pub fn Signin() -> Element {
-    use common::auth::signin::Signin;
-    
+pub fn Signin() -> Element {    
     let navigator = use_navigator();
     let mut local_storage_login_session = use_local_storage_login_session();
 
     let mut component_state = use_signal(|| ComponentState::None);
-    let email = use_signal(|| String::new());
-    let password = use_signal(|| String::new());
-    let signin = use_memo(move || Signin { email: email.cloned(), password: password.cloned()});
     
-    let validation = use_memo(move || { 
-        (&*signin.read()).validate() 
-    });
+    let email = use_email_signal();
+    let password = use_password_signal();
+    
+    let email_validation = use_email_validation(email);
 
     let onsubmit = move |e: Event<FormData>| async move {
+        use common::auth::wire::signin::Signin;
         e.prevent_default();
-
-        let Ok(_) = &*validation.read() else { return; };
         
+        if (&*email_validation.read()).is_err() { return; };
+
         component_state.set(ComponentState::Creating);
         
-        match post_signin(signin.cloned()).await {
+        let signin = Signin {
+            email: email.cloned().email,
+            password: password.cloned().password,
+        };
+
+        match post_signin(signin).await {
             Ok(login_session) => {
                 info!("Updating local_storage_login_session");
                 local_storage_login_session.set(Some(login_session));
@@ -65,6 +66,7 @@ pub fn Signin() -> Element {
                     onsubmit: onsubmit,
                     Email { 
                         email,
+                        email_validation,
                     },
                     Password { 
                         password,
