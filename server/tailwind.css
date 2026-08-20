@@ -1,5 +1,0 @@
-@import "tailwindcss";
-@source "./src/**/*.{rs,html,css}";
-@source not "./tailwindcss";
-@plugin "daisyui";
-@plugin "@tailwindcss/typography";

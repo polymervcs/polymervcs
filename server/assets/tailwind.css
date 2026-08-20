@@ -25,6 +25,10 @@
     --font-weight-black: 900;
     --radius-sm: 0.25rem;
     --radius-lg: 0.5rem;
+    --ease-out: cubic-bezier(0, 0, 0.2, 1);
+    --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+    --default-transition-duration: 150ms;
+    --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
     --default-font-family: var(--font-sans);
     --default-mono-font-family: var(--font-mono);
   }
@@ -3054,6 +3058,9 @@
   .col-start-11 {
     grid-column-start: 11;
   }
+  .m-0 {
+    margin: 0px;
+  }
   .m-1 {
     margin: var(--spacing);
   }
@@ -3800,9 +3807,6 @@
   .h-24 {
     height: calc(var(--spacing) * 24);
   }
-  .h-\[0\.25em\] {
-    height: 0.25em;
-  }
   .h-\[1\.25em\] {
     height: 1.25em;
   }
@@ -4301,15 +4305,27 @@
     }
   }
 }
+.checkbox {
+  transition: none;
+}
+.checkbox::before {
+  transition: none;
+}
+.tabs {
+  --border: 0px;
+}
+.badge {
+  --border: 1px;
+}
 @layer base {
-  :where(:root),:root:has(input.theme-controller[value=light]:checked),[data-theme=light] {
-    color-scheme: light;
-    --color-base-100: oklch(100% 0 0);
-    --color-base-200: oklch(98% 0 0);
-    --color-base-300: oklch(95% 0 0);
-    --color-base-content: oklch(21% 0.006 285.885);
-    --color-primary: oklch(45% 0.24 277.023);
-    --color-primary-content: oklch(93% 0.034 272.788);
+  :where(:root),:root:has(input.theme-controller[value=dark]:checked),[data-theme=dark] {
+    color-scheme: dark;
+    --color-base-100: oklch(25.33% 0.016 252.42);
+    --color-base-200: oklch(23.26% 0.014 253.1);
+    --color-base-300: oklch(21.15% 0.012 254.09);
+    --color-base-content: oklch(97.807% 0.029 256.847);
+    --color-primary: oklch(58% 0.233 277.117);
+    --color-primary-content: oklch(96% 0.018 272.314);
     --color-secondary: oklch(65% 0.241 354.308);
     --color-secondary-content: oklch(94% 0.028 342.258);
     --color-accent: oklch(77% 0.152 181.912);

@@ -1,9 +1,7 @@
 use std::{path::PathBuf, rc::Rc};
 
 use common::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::FilePath}, localconfig::localconfig::LocalConfig, open_db, pvcserror::PVCSError};
-use dioxus::{logger::tracing, prelude::*};
-use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
-use itertools::Itertools;
+use dioxus::prelude::*;
 
 type DebugData = Result<(Vec<Ancestry>, Vec<FilePath>, Vec<CommittedFile>), PVCSError>;
 
@@ -27,7 +25,7 @@ pub fn debug(
     let (ancestries, paths, committed_files) = match debug_resource.suspend()?.read().as_ref() {
         Ok(data) => data.clone(),
         Err(err) => {
-            tracing::debug!("Error loading debug data: {:?}", err);
+            error!("Error loading debug data: {:?}", err);
             return rsx! {};
         },
     };

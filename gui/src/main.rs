@@ -5,11 +5,9 @@ use std::rc::Rc;
 use common::localconfig::localconfig::{LocalConfig, SignInState};
 use common::pvcserror::PVCSError;
 use dioxus::desktop::{Config, WindowBuilder};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::prelude::*;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
-
-use crate::tray::init_tray;
 
 mod components;
 mod tray;
@@ -31,7 +29,7 @@ fn main() {
 
 #[component]
 fn app() -> Element {
-    //init_tray();
+    //crate::tray::init_tray();
 
     let local_config_resource = use_resource(move || async move {
         LocalConfig::read(&LocalConfig::path()).unwrap()

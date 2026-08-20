@@ -1,1 +1,1 @@
-npx @tailwindcss/cli -i ./server/tailwind.css -o ./server/assets/tailwind.css --watch
+npx @tailwindcss/cli -i ./input.css -o ./server/assets/tailwind.css --watch

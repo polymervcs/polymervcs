@@ -1,7 +1,10 @@
 @import "tailwindcss";
-@source "./src/**/*.{rs,html,css}";
-@source not "./tailwindcss";
-@plugin "daisyui"
+@source "./commonui/src/**/*.{rs,html,css}";
+@source "./gui/src/**/*.{rs,html,css}";
+@source "./server/src/**/*.{rs,html,css}";
+@plugin "daisyui" {
+  themes: light, dark --default --prefersdark;
+}
 @plugin "@tailwindcss/typography";
 
 /* DaisyUI Overrides */
