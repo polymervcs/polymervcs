@@ -11,14 +11,14 @@ pub fn Email(
 ) -> Element {
     rsx! {
         fieldset {
-            class: "fieldset ",
+            class: "fieldset",
             label {
-                class: "input w-full",
+                class: "input validator w-full",
                 Mail {
                     class: "h-[1em] opacity-50",
                 }
                 input {
-                    class: "w-full",
+                    class: "w-full input p-0",
                     r#type: "email",
                     name: "email",
                     placeholder: "Email",
@@ -30,7 +30,7 @@ pub fn Email(
                 }
             }
             div {
-                class: "validator-hint hidden",
+                class: "validator-hint hidden m-0",
                 "Enter a valid email address",
             }
         }

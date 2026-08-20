@@ -1,5 +1,6 @@
 use common::auth::validation::password::Password as AuthPassword;
 use dioxus::prelude::*;
+use validator::{Validate, ValidationErrors};
 
 use crate::components::icons::key::Key;
 
@@ -9,14 +10,14 @@ pub fn Password(
 ) -> Element {
     rsx! {
         fieldset {
-            class: "fieldset ",
+            class: "fieldset",
             label {
-                class: "input w-full",
+                class: "input validator w-full",
                 Key {
                     class: "h-[1em] opacity-50",
                 }
                 input {
-                    class: "w-full",
+                    class: "w-full input p-0",
                     r#type: "password",
                     name: "password",
                     placeholder: "Password",
@@ -27,14 +28,14 @@ pub fn Password(
                     },
                 }
             }
-            div {
-                class: "validator-hint hidden",
-                "Enter a valid password",
-            }
         }
     }
 }
 
 pub fn use_password_signal() -> Signal<AuthPassword> {
     use_signal(|| AuthPassword { password: String::new() })
+}
+
+pub fn use_password_validation(password: Signal<AuthPassword>) -> Memo<Result<(), ValidationErrors>> {
+     use_memo(move || (&*password.read()).validate())
 }

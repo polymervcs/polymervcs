@@ -40,7 +40,7 @@ pub fn NewPassword(
                     class: "h-[1em] opacity-50",
                 }
                 input {
-                    class: "w-full",
+                    class: "w-full input p-0",
                     r#type: "password",
                     name: "password",
                     placeholder: "Password",
@@ -52,7 +52,7 @@ pub fn NewPassword(
                 }
             }
             div {
-                class: "validator-hint hidden",
+                class: "validator-hint hidden m-0",
                 "Password is too weak",
             }
         }

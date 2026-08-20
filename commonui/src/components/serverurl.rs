@@ -11,14 +11,14 @@ pub fn ServerUrl(
 ) -> Element {
     rsx! {
         fieldset {
-            class: "fieldset ",
+            class: "fieldset",
             label {
-                class: "input w-full",
+                class: "input validator w-full",
                 Link {
-                    class: "h-[0.25em] opacity-50",
+                    class: "h-[1em] opacity-50",
                 }
                 input {
-                    class: "w-full",
+                    class: "w-full input p-0",
                     r#type: "url",
                     name: "server url",
                     placeholder: "Server URL",
@@ -30,7 +30,7 @@ pub fn ServerUrl(
                 }
             }
             div {
-                class: "validator-hint hidden",
+                class: "validator-hint hidden m-0",
                 "Enter a valid url",
             }
         }
