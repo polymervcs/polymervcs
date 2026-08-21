@@ -13,6 +13,7 @@ axum = { version = "0.8.8", features = ["macros"], optional = true}
 axum_typed_multipart = { version = "0.16.5", optional = true }
 anyhow = { version = "1.0.104" }
 bcrypt = { version = "0.19.3", optional = true }
+bytes = { version = "1.11.1", optional = true }
 clap = { version = "4.6.1", features = ["derive", "env"], optional = true }
 dioxus = { version = "0.7.10", features = ["fullstack", "html", "router"], optional = true }
 dioxus-cli-config = { version = "0.7.10", optional = true }
@@ -30,7 +31,9 @@ lettre = { version = "0.11.23", features = ["builder", "smtp-transport", "tokio1
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue"], optional = true }
 object_store = { version = "0.13.1", features = ["aws"], optional = true }
 path-slash = { version = "0.2.1", optional = true }
+prost = { version = "0.14.4", optional = true }
 reqwest = { version = "0.13.2", default-features = false, features = ["json", "multipart"], optional = true }
+roaring = { version = "0.11.4", optional = true }
 serde = { version = "1.0.228", features = ["derive"]}
 serde_json = { version = "1.0.149" }
 spire_enum = "1.2.0"
@@ -38,6 +41,8 @@ toasty = { version = "0.10.0", features = ["serde", "jiff"] }
 toasty-driver-turso = { version = "0.10.0", features = ["jiff"], optional = true }
 tokio = { version = "1.49.0", features = ["full"], optional = true }
 thiserror = { version = "2.0.18" }
+turso_core = { version = "0.7.2", features = ["conn_raw_api"], optional = true }
+turso_sync_engine = { version = "0.7.2", optional = true }
 url = { version = "2.5.8", features = ["serde"], optional = true}
 uuid = { workspace = true }
 validator = { version = "0.21.0", features = ["derive"]}
@@ -53,6 +58,7 @@ server = [
     "commonui/server",
     "dep:axum",
     "dep:bcrypt",
+    "dep:bytes",
     "dep:clap",
     "dep:dioxus-cli-config",
     "dep:figment",
@@ -61,9 +67,13 @@ server = [
     "dep:notify",
     "dep:object_store",
     "dep:path-slash",
+    "dep:prost",
     "dep:reqwest",
+    "dep:roaring",
     "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",
+    "dep:turso_core",
+    "dep:turso_sync_engine",
     "dep:url",
 ]

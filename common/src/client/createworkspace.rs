@@ -1,9 +1,8 @@
 use std::{collections::HashSet, path::PathBuf};
 
-use futures_util::StreamExt;
-use tokio::{fs::File, io::AsyncWriteExt, task::JoinSet};
+use tokio::task::JoinSet;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, localconfig::localconfig::LocalConfig, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::syncdb::sync_db, db::{blob::BlobId, commit::Commit, committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, localconfig::localconfig::LocalConfig, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry};
 
 pub async fn create_workspace(server_url: &ServerUrl, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
     let local_config = LocalConfig::read(&LocalConfig::path())?;
@@ -19,10 +18,7 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, dir: &PathB
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
     }
 
-    let db_path = db_path(&workspace_dir);
-    tokio::fs::create_dir_all(db_path.parent().unwrap()).await?;
-    let mut db_file = File::create(&db_path).await?;
-    drop(db_path);
+    tokio::fs::create_dir_all(db_path(&workspace_dir).parent().unwrap()).await?;
 
     #[cfg(not(unix))]
     {
@@ -30,20 +26,9 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, dir: &PathB
         hf::hide(root_dir(&workspace_dir))?;
     }
 
-    tracing::debug!("Downloading Db");
-    let mut db_stream = reqwest::Client::new()
-        .get(server_url.extend(&["db"])?.extended_server_url)
-        .bearer_auth(&login_session.access_token)
-        .send().await?
-        .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
-        .bytes_stream();
-
-    while let Some(chunk_result) = db_stream.next().await {
-        let chunk = chunk_result?;
-        db_file.write_all(&chunk).await?;
-    }
-    db_file.flush().await?;
-    tracing::debug!("Download Db Complete");
+    tracing::debug!("Syncing Db");
+    sync_db(server_url, &login_session.access_token, &workspace_dir).await?;
+    tracing::debug!("Sync Db Complete");
 
     tracing::debug!("Downloading Blobs");
     tokio::fs::create_dir_all(&blobs_dir(&workspace_dir)).await?;

@@ -11,6 +11,8 @@ mod blobstorage;
 mod db;
 #[cfg(feature = "server")]
 mod mailer;
+#[cfg(feature = "server")]
+mod pullupdates;
 mod serverstate;
 #[cfg(feature = "server")]
 mod serve;

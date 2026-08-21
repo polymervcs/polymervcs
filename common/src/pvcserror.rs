@@ -68,6 +68,9 @@ pub enum PVCSError {
     #[cfg(feature = "non-wasm")]
     #[error(transparent)]
     ReqwestError(#[from] reqwest::Error),
+    #[cfg(feature = "non-wasm")]
+    #[error(transparent)]
+    TursoSyncError(#[from] turso::Error),
     #[error(transparent)]
     SerdeJsonError(#[from] serde_json::Error),
     #[error(transparent)]
