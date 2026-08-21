@@ -5,6 +5,8 @@ pub mod createworkspace;
 pub mod createbranch;
 pub mod debug;
 pub mod icons;
+pub mod navbar;
+pub mod navbarelement;
 pub mod modal;
 pub mod operationmodal;
 pub mod pendingchanges;

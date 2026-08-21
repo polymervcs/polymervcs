@@ -4,19 +4,20 @@ use common::{
     PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::branch::branch, db::{
         branch::Branch,
         commit::Commit,
-    }, localconfig::localconfig::GuiState, pvcserror::PVCSError, workspace::op::{
+    }, localconfig::localconfig::{GuiState, GuiView}, pvcserror::PVCSError, workspace::op::{
         addfile::add_file,
         changefile::change_file,
         deletefile::delete_file,
     }, workspace_relative_path
 };
+use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
 use tokio::sync::mpsc::channel;
 
-use crate::{components::{branches, branchexplorer, commits, createbranch, debug, modal, pendingchanges}, hooks::useworkspaceresource::{WorkspaceResource, use_workspace_resource}, localconfig::use_local_config};
+use crate::{components::{branches, branchexplorer, commits, createbranch, debug, modal, navbar::Navbar, navbarelement::NavbarElement, pendingchanges}, hooks::useworkspaceresource::{WorkspaceResource, use_workspace_resource}, localconfig::use_local_config};
 
 #[derive(Debug)]
 pub(crate) enum ComponentState {
@@ -76,8 +77,8 @@ pub fn workspace(
 
     let onclick_home_url = server_url.clone();
     let onclick_home = move |e: Event<MouseData>| {
-        // e.prevent_default();
-        // local_config.write().gui_state = Some(GuiState::SignedIn(user_id, onclick_home_url.clone()));
+        e.prevent_default();
+        local_config.write().gui_state = GuiState::SignedIn(onclick_home_url.clone(), GuiView::Home);
     };
 
     let onkeydown_create_branch = move|e: Event<KeyboardData>| {
@@ -96,15 +97,31 @@ pub fn workspace(
     rsx! {
         SuspenseBoundary {
             fallback: |_| rsx! {
-                div { class: "flex h-screen w-screen",
-                    div { class: "flex flex-row m-auto gap-2",
+                div {
+                    class: "h-screen w-screen",
+                    div {
+                        class: "flex flex-row m-auto gap-2",
                         "Loading Workspace"
-                        span { class: "loading loading-xs loading-spinner text-primary" }
+                        span {
+                            class: "loading loading-xs loading-spinner text-primary"
+                        }
                     }
                 }
             },
-            div { class: "flex bg-base-300 text-sm",
-                div { class: "m-1",
+            Navbar {
+                button {
+                    class: "btn btn-ghost bg-neutral",
+                    r#type: "button",
+                    onclick: onclick_home,
+                    ArrowRightOnRectangle {
+                        class: "h-[1em]",
+                    }
+                    "Home"
+                }
+                NavbarElement {
+                    "{login_session.user.email}"
+                }
+                NavbarElement {
                     {format!("{} @ {}", &parent_branch.name, &workspace.server_url.server_url)}
                 }
             }
@@ -112,15 +129,6 @@ pub fn workspace(
                 class: "tabs tabs-border h-full focus:outline-none",
                 tabindex: "-1",
                 onkeydown: onkeydown_create_branch,
-                input {
-                    r#type: "radio",
-                    onclick: onclick_home,
-                    name: "workspace",
-                    class: "tab",
-                    aria_label: "Home",
-                }
-                div { class: "tab-content" }
-
                 input {
                     r#type: "radio",
                     name: "workspace",
@@ -136,7 +144,6 @@ pub fn workspace(
                         onclick_create_branch,
                     }
                 }
-
                 input {
                     r#type: "radio",
                     name: "workspace",
@@ -149,7 +156,6 @@ pub fn workspace(
                         workspace_dir: workspace_dir.clone(),
                     }
                 }
-
                 input {
                     r#type: "radio",
                     name: "workspace",
@@ -163,7 +169,6 @@ pub fn workspace(
                         parent_branch: parent_branch.clone(),
                     }
                 }
-
                 input {
                     r#type: "radio",
                     name: "workspace",
@@ -178,7 +183,6 @@ pub fn workspace(
                         switch_in_progress,
                     }
                 }
-
                 input {
                     r#type: "radio",
                     name: "workspace",
@@ -191,24 +195,25 @@ pub fn workspace(
                     }
                 }
             }
-            // if let ComponentState::CreatingBranch = &*component_state.read() {
-            //     modal::modal {
-            //         onclose: move || {
-            //             component_state.set(ComponentState::None);
-            //         },
-            //         header: rsx! { "Create Branch" },
-            //         body: rsx! {
-            //             createbranch::create_branch {
-            //                 workspace_state: component_state,
-            //                 server_url,
-            //                 user_id,
-            //                 parent_branch: parent_branch.clone(),
-            //                 parent_commit: parent_commit.clone(),
-            //                 on_create_branch,
-            //             }
-            //         },
-            //     }
-            // }
+            if let ComponentState::CreatingBranch = &*component_state.read() {
+                modal::modal {
+                    onclose: move || {
+                        component_state.set(ComponentState::None);
+                    },
+                    header: rsx! { "Create Branch" },
+                    body: rsx! {
+                        createbranch::create_branch {
+                            workspace_state: component_state,
+                            server_url,
+                            login_session,
+                            workspace_dir,
+                            parent_branch: parent_branch.clone(),
+                            parent_commit: parent_commit.clone(),
+                            on_create_branch,
+                        }
+                    },
+                }
+            }
         }
     } 
 }

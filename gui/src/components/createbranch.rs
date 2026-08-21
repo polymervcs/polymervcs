@@ -1,4 +1,6 @@
-use common::{auth::validation::serverurl::ServerUrl, db::{branch::Branch, commit::Commit, user::UserId}};
+use std::path::PathBuf;
+
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::{branch::Branch, commit::Commit, user::UserId}};
 use dioxus::prelude::*;
 
 use crate::views::workspace;
@@ -7,7 +9,8 @@ use crate::views::workspace;
 pub fn create_branch(
     workspace_state: Signal<workspace::ComponentState>,
     server_url: ServerUrl,
-    user_id: UserId,
+    login_session: LoginSession,
+    workspace_dir: PathBuf,
     parent_branch: Branch,
     parent_commit: Option<Commit>,
     on_create_branch: Callback<(ServerUrl, String, Branch, Option<Commit>)>,

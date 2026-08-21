@@ -4,7 +4,7 @@ use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 
-use crate::{components::{createworkspace, modal}, localconfig::use_local_config};
+use crate::{components::{createworkspace, modal, navbar::Navbar, navbarelement::NavbarElement}, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -83,62 +83,70 @@ pub fn home(
     };
 
     rsx! {
-        div {
-            class: "min-h-screen flex flex-col",
-            div {
-                id: "navbar",
-                class: "navbar bg-base-200 p-0 min-h-3",
+        SuspenseBoundary {
+            fallback: |_| rsx! {
                 div {
-                    class: "ml-auto flex items-center gap-2",
-                    span {
-                        class: "hidden sm:inline text-sm opacity-70",
-                        "{server_url.server_url}"
+                    class: "h-screen w-screen",
+                    div {
+                        class: "flex flex-row m-auto gap-2",
+                        "Loading"
+                        span {
+                            class: "loading loading-xs loading-spinner text-primary"
+                        }
                     }
-                    span {
-                        class: "hidden sm:inline text-sm opacity-70",
-                        "{login_session.user.email}"
+                }
+            },
+            Navbar {
+                button {
+                    class: "btn btn-ghost bg-neutral",
+                    r#type: "button",
+                    onclick: onclick_sign_out,
+                    ArrowRightOnRectangle {
+                        class: "h-[1em]",
+                    }
+                    "Sign out"
+                },
+                NavbarElement {
+                    "{login_session.user.email}"
+                }
+                NavbarElement {
+                    {server_url.server_url}
+                },
+            }
+
+            div {
+                class: "h-full flex flex-col",
+                div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
+                    label {
+                        class: "btn btn-neutral", 
+                        r#for: "open-workspace",
+                        input {
+                            r#type: "file",
+                            onchange: open_workspace,
+                            directory: true,
+                            id: "open-workspace",
+                            hidden: true
+                        },
+                        "Open Workspace",
                     }
                     button {
-                        class: "btn btn-ghost pl-0",
-                        r#type: "button",
-                        onclick: onclick_sign_out,
-                        ArrowRightOnRectangle {
-                            class: "h-[1em]",
-                        }
-                        "Sign out"
-                    }
-                }
-            }
-            div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
-                label {
-                    class: "btn btn-neutral", 
-                    r#for: "open-workspace",
-                    input {
-                        r#type: "file",
-                        onchange: open_workspace,
-                        directory: true,
-                        id: "open-workspace",
-                        hidden: true
+                        onclick: onclick_create_workspace,
+                        class: "btn btn-primary",
+                        "Create Workspace"
                     },
-                    "Open Workspace",
-                }
-                button {
-                    onclick: onclick_create_workspace,
-                    class: "btn btn-primary",
-                    "Create Workspace"
                 },
-            },
-        }
+            }
 
-        if let ComponentState::Creating(selected) = &*component_state.read() {
-            modal::modal {
-                onclose: move || { component_state.set(ComponentState::None); },
-                header: rsx ! { "Create Workspace" },
-                body: rsx! {
-                    createworkspace::create_workspace {
-                        server_url: selected.clone(),
-                        login_session,
-                        on_create_workspace,
+            if let ComponentState::Creating(selected) = &*component_state.read() {
+                modal::modal {
+                    onclose: move || { component_state.set(ComponentState::None); },
+                    header: rsx ! { "Create Workspace" },
+                    body: rsx! {
+                        createworkspace::create_workspace {
+                            server_url: selected.clone(),
+                            login_session,
+                            on_create_workspace,
+                        }
                     }
                 }
             }
