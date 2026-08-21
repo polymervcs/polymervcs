@@ -74,6 +74,7 @@ pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, server_url
 
     toasty::create!(Workspace {
         workspace_id: WorkspaceId::default(),
+        active_merge: None,
         user_id: user_id.clone(),
         name: "Workspace",
         server_url: server_url.clone(),
