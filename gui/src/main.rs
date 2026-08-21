@@ -7,7 +7,7 @@ mod localconfig;
 mod tray;
 
 use common::localconfig::localconfig::{GuiState, GuiView};
-use dioxus::desktop::{Config, WindowBuilder};
+use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 use dioxus::prelude::*;
 
 use crate::localconfig::LocalConfigSignal;
@@ -19,6 +19,7 @@ fn main() {
         .with_cfg(Config::new()
             .with_window(WindowBuilder::new()
                 .with_resizable(true)
+                .with_min_inner_size(LogicalSize{ width: 1024, height: 768 })
                 .with_title("PolymerVCS")
             )
             .with_menu(None)
