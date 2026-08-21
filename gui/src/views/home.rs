@@ -62,20 +62,20 @@ pub fn home(
         }
     };
 
-    let on_create_workspace = move |(server_url, dir, name)| {
+    let on_create_workspace = move |(server_url, root_dir, name)| {
         async move {
             debug!("Creating Workspace");
-            let workspace_dir = PathBuf::from(dir);
+            let root_dir = PathBuf::from(root_dir);
 
-            if let Err(err) = create_workspace(&server_url, &name, &workspace_dir,).await {
+            if let Err(err) = create_workspace(&server_url, &name, &root_dir,).await {
                 error!("create_workspace() error: {:?}", err);
                 component_state.set(ComponentState::Result(Some(err)));
                 return;
             };
 
-            let dir = workspace_dir.join(name);
+            let workspace_dir = root_dir.join(name);
             let mut local_config = local_config.write();
-            local_config.workspaces.insert(dir.clone());
+            local_config.workspaces.insert(workspace_dir.clone());
             local_config.gui_state = GuiState::SignedIn(server_url, GuiView::Workspace(workspace_dir));
 
             component_state.set(ComponentState::Result(None));

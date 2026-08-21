@@ -4,13 +4,13 @@ use tokio::task::JoinSet;
 
 use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::syncdb::sync_db, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, localconfig::localconfig::LocalConfig, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry};
 
-pub async fn create_workspace(server_url: &ServerUrl, name: &String, dir: &PathBuf,) -> Result<(), PVCSError> {
+pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &PathBuf,) -> Result<(), PVCSError> {
     let local_config = LocalConfig::read(&LocalConfig::path())?;
     let Some(login_session) = local_config.sessions.get(&server_url) else {
         return Err(PVCSError::CommandError(format!("You are not signed in to {}", server_url.server_url)));
     };
     
-    let workspace_dir = dir.join(name);
+    let workspace_dir = root_.join(name);
     if db_path(&workspace_dir).try_exists()? {
         return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
     }
@@ -22,19 +22,19 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, dir: &PathB
 
     #[cfg(not(unix))]
     {
-        tracing::debug!("Hiding Workspace");
+        tracing::info!("Hiding Workspace");
         hf::hide(root_dir(&workspace_dir))?;
     }
 
-    tracing::debug!("Syncing Db");
+    tracing::info!("Syncing Db");
     sync_db(server_url, &login_session.access_token, &workspace_dir).await?;
-    tracing::debug!("Sync Db Complete");
+    tracing::info!("Sync Db Complete");
 
-    tracing::debug!("Creating Workspace");
+    tracing::info!("Creating Workspace");
     new_workspace(&workspace_dir, &login_session.user.id, server_url).await?;
-    tracing::debug!("Creating Workspace Complete");
+    tracing::info!("Creating Workspace Complete");
 
-    tracing::debug!("Building Workspace");
+    tracing::info!("Building Workspace");
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
     let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
     build_workspace(workspace_dir, &working_parent).await?;
