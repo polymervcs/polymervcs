@@ -6,6 +6,8 @@ use super::file::{FileEntry, FileId};
 pub struct CommittedFile {
     #[key]
     pub file_id: FileId,
+    #[index]
+    pub creation_time: jiff::Timestamp,
     #[column(type = text)]
     pub entry: toasty::Json<FileEntry>,
 }

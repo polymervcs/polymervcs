@@ -34,7 +34,7 @@ pub struct Commit {
     pub user_id: UserId,
     #[has_one]
     #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
 }
 

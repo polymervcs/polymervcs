@@ -38,6 +38,7 @@ toasty = { version = "0.10.0", features = ["serde", "jiff"] }
 toasty-driver-turso = { version = "0.10.0", features = ["jiff"], optional = true }
 tokio = { version = "1.49.0", features = ["full"], optional = true }
 thiserror = { version = "2.0.18" }
+tower-http = { version = "0.6.8", features = ["compression-zstd"], optional = true }
 url = { version = "2.5.8", features = ["serde"], optional = true}
 uuid = { workspace = true }
 validator = { version = "0.21.0", features = ["derive"]}
@@ -65,5 +66,6 @@ server = [
     "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",
+    "dep:tower-http",
     "dep:url",
 ]

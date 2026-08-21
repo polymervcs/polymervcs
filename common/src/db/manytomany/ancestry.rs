@@ -8,15 +8,17 @@ use crate::{db::{committedfile::CommittedFile, file::FileId, path::FilePath}, pv
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 #[key(parent_file_id, child_file_id)]
 pub struct Ancestry {
+    #[index]
+    pub creation_time: jiff::Timestamp,
     pub parent_file_id: FileId,
     pub child_file_id: FileId,
     #[belongs_to(key = child_file_id, references = file_id)]
     #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub committed_file: toasty::Deferred<CommittedFile>,
     #[belongs_to(key = child_file_id, references = file_id)]
     #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub file_path: toasty::Deferred<FilePath>,
 }
 

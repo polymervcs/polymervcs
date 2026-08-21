@@ -1,0 +1,181 @@
+use std::{collections::HashSet, path::PathBuf};
+
+use dioxus::fullstack::{decode_stream_frame, CborEncoding};
+use serde::Serialize;
+use toasty::Db;
+use tokio::task::JoinSet;
+use toasty_driver_turso::Turso;
+
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, db::{blob::BlobId, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, op::sync::SyncResponse, path::FilePath, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db, pvcserror::PVCSError};
+
+pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+    let mut db = open_or_create_db(workspace_dir).await?;
+
+    let since = match Repository::filter_by_repository_id(RepositoryId::default()).first().exec(&mut db).await? {
+        Some(repository) => repository.last_updated_time,
+        None => jiff::Timestamp::UNIX_EPOCH,
+    };
+
+    let response = request_sync(server_url, bearer_token, since).await?;
+    
+    let new_blob_ids = response.committed_files.iter()
+        .filter_map(|committed_file| match &committed_file.entry.0 {
+            FileEntry::File(blob_ids) => Some(blob_ids.iter().copied()),
+            FileEntry::Directory => None,
+        })
+        .flatten()
+        .collect::<HashSet<BlobId>>();
+
+    // Blobs land before the db rows that reference them (which is what
+    // advances the local `last_updated_time` this function's `since` check
+    // is based on). If blob download failed after the db rows were already
+    // applied, the client would look fully synced on the next call - since
+    // its timestamp already caught up - and never retry the missing blob.
+    download_blobs(server_url, bearer_token, workspace_dir, new_blob_ids).await?;
+    apply_sync_response(&mut db, response).await?;
+
+    Ok(())
+}
+
+async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf, blob_ids: HashSet<BlobId>) -> Result<(), PVCSError> {
+    let blobs_dir = blobs_dir(workspace_dir);
+    tokio::fs::create_dir_all(&blobs_dir).await?;
+
+    let mut join_set = JoinSet::new();
+    for blob_id in blob_ids {
+        if blobs_dir.join(blob_id.path()).try_exists()? { continue; }
+        join_set.spawn(download_blob(server_url.clone(), bearer_token.to_owned(), blob_id, blobs_dir.clone()));
+    }
+
+    while let Some(result) = join_set.join_next().await {
+        result.map_err(|err| PVCSError::CommandError(err.to_string()))??;
+    }
+
+    Ok(())
+}
+
+async fn download_blob(server_url: ServerUrl, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), PVCSError> {
+    let [a, b, c, d, rest] = blob_id.url_segments();
+    let blob_url = server_url.extend(["api", "v1", "blobs", a.as_str(), b.as_str(), c.as_str(), d.as_str(), rest.as_str()])?.extended_server_url;
+    let bytes = reqwest::Client::new()
+        .get(blob_url)
+        .bearer_auth(bearer_token)
+        .send().await?
+        .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
+        .bytes().await?;
+
+    let full_path = blobs_dir.join(blob_id.path());
+    tracing::debug!("Creating {:?} | Size: {}", &full_path, &bytes.len());
+    tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
+    tokio::fs::write(full_path, &bytes).await?;
+
+    Ok(())
+}
+
+async fn open_or_create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+    let path = db_path(workspace_dir);
+    if path.try_exists()? {
+        return open_db(workspace_dir).await;
+    }
+
+    tokio::fs::create_dir_all(db_dir(workspace_dir)).await?;
+    let db = toasty::Db::builder()
+        .models(db_models())
+        .build(Turso::file(&path))
+        .await?;
+    db.push_schema().await?;
+    Ok(db)
+}
+
+async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since: jiff::Timestamp) -> Result<SyncResponse, PVCSError> {
+    #[derive(Serialize)]
+    struct SinceArgs {
+        since: jiff::Timestamp,
+    }
+
+    let frame = reqwest::Client::new()
+        .post(server_url.extend(&["api", "v1", "sync"])?.extended_server_url)
+        .bearer_auth(bearer_token)
+        .json(&SinceArgs { since })
+        .send().await?
+        .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
+        .bytes().await?;
+
+    decode_stream_frame::<SyncResponse, CborEncoding>(frame)
+        .ok_or_else(|| PVCSError::CommandError("Failed to decode sync response".to_owned()))
+}
+
+async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), PVCSError> {
+    
+    let mut tx = db.transaction().await?;
+    {
+        let repository = response.repository;
+        Repository::upsert_by_repository_id(repository.repository_id)
+            .name(repository.name)
+            .commit_count(repository.commit_count)
+            .blob_size(repository.blob_size)
+            .last_updated_time(repository.last_updated_time)
+        .exec(&mut tx).await?;
+    
+        for branch in response.branches {
+            Branch::upsert_by_branch_id(&branch.branch_id)
+                .name(branch.name)
+                .creation_time(branch.creation_time)
+                .user_id(branch.user_id)
+            .exec(&mut tx).await?;
+        }
+    
+        for commit in response.commits {
+            Commit::upsert_by_commit_id(&commit.commit_id)
+                .root_file_id(commit.root_file_id)
+                .message(commit.message)
+                .creation_time(commit.creation_time)
+                .user_id(commit.user_id)
+            .exec(&mut tx).await?;
+        }
+    
+        for branch_commit in response.branch_commits {
+            BranchCommits::upsert_by_branch_id_and_commit_id(branch_commit.branch_id, branch_commit.commit_id)
+                .creation_time(branch_commit.creation_time)
+            .exec(&mut tx).await?;
+        }
+    
+        for branch_parent in response.branch_parents {
+            BranchParents::upsert_by_branch_id(branch_parent.branch_id)
+                .creation_time(branch_parent.creation_time)
+                .parent(branch_parent.parent)
+            .exec(&mut tx).await?;
+        }
+    
+        for committed_file in response.committed_files {
+            CommittedFile::upsert_by_file_id(committed_file.file_id)
+                .creation_time(committed_file.creation_time)
+                .entry(committed_file.entry)
+            .exec(&mut tx).await?;
+        }
+    
+        for file_path in response.file_paths {
+            FilePath::upsert_by_file_id(file_path.file_id)
+                .creation_time(file_path.creation_time)
+                .file_path(file_path.file_path)
+            .exec(&mut tx).await?;
+        }
+    
+        for ancestry in response.ancestries {
+            Ancestry::upsert_by_parent_file_id_and_child_file_id(ancestry.parent_file_id, ancestry.child_file_id)
+                .creation_time(ancestry.creation_time)
+            .exec(&mut tx).await?;
+        }
+    
+        for lock in response.locks {
+            Lock::upsert_by_lock_id(lock.lock_id)
+                .creation_time(lock.creation_time)
+                .file_path(lock.file_path)
+                .lock_type(lock.lock_type)
+            .exec(&mut tx).await?;
+        }
+    }
+    tx.commit().await?;    
+
+    Ok(())
+}

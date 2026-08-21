@@ -59,11 +59,11 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         }
     }
 
-    let (mut new_ancestries, new_paths) = build_new_ancestries_and_paths(&new_file_ids);
+    let (mut new_ancestries, new_paths) = build_new_ancestries_and_paths(&new_file_ids, &creation_time);
 
     for (path, file_id) in &new_file_ids {
         if new_leaf_paths.contains(path) { continue; }
-        new_committed_files.push(CommittedFile { file_id: *file_id, entry: toasty::Json(FileEntry::Directory) });
+        new_committed_files.push(CommittedFile { file_id: *file_id, creation_time: creation_time.clone(), entry: toasty::Json(FileEntry::Directory) });
     }
 
     if let Some(prev_root) = &prev_root {
@@ -71,12 +71,12 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         let hierarchy = Ancestry::get_hierarcy(&mut db, prev_root, &new_paths).await?;
         for (path, old_ancestry) in &hierarchy {
             let new_dir_id = new_file_ids[path];
-            add_old_children(&mut db, &mut new_ancestries, &old_ancestry.child_file_id, &new_dir_id, &new_excluded_paths).await?;
+            add_old_children(&mut db, &mut new_ancestries, &creation_time, &old_ancestry.child_file_id, &new_dir_id, &new_excluded_paths).await?;
         }
     }
 
     for (old_dir_id, new_dir_id) in &subtree_pull_forwards {
-        add_old_children(&mut db, &mut new_ancestries, old_dir_id, new_dir_id, &new_excluded_paths).await?;
+        add_old_children(&mut db, &mut new_ancestries, &creation_time, old_dir_id, new_dir_id, &new_excluded_paths).await?;
     }
 
     // Send new commit
@@ -130,6 +130,7 @@ fn build_new_content(
 
     new_committed_files.push(CommittedFile {
         file_id,
+        creation_time: *creation_time,
         entry: toasty::Json(create_file_entry(&full_path(workspace_dir, &pending_file.file_path), blob_size, new_blobs)),
     });
 
@@ -165,7 +166,7 @@ async fn build_renamed_content(
 
 // Builds the Ancestry edge and FilePath row for every path in `new_file_ids`, keyed by the
 // path itself (each entry describes that path's own edge to its parent).
-fn build_new_ancestries_and_paths(new_file_ids: &HashMap<String, FileId>) -> (HashMap<String, Ancestry>, HashMap<String, FilePath>) {
+fn build_new_ancestries_and_paths(new_file_ids: &HashMap<String, FileId>, creation_time: &jiff::Timestamp) -> (HashMap<String, Ancestry>, HashMap<String, FilePath>) {
     let mut new_ancestries = HashMap::new();
     let mut new_paths = HashMap::new();
 
@@ -178,12 +179,14 @@ fn build_new_ancestries_and_paths(new_file_ids: &HashMap<String, FileId>) -> (Ha
         };
 
         new_ancestries.insert(path.clone(), Ancestry {
+            creation_time: *creation_time,
             parent_file_id,
             child_file_id: *file_id,
             committed_file: Default::default(),
             file_path: Default::default(),
         });
         new_paths.insert(path.clone(), FilePath {
+            creation_time: *creation_time,
             file_id: *file_id,
             file_path: path.clone(),
         });
@@ -243,6 +246,7 @@ fn add_parent_path_to_new_file_ids(creation_time: &jiff::Timestamp, new_file_ids
 async fn add_old_children(
     db: &mut dyn toasty::Executor,
     new_ancestries: &mut HashMap<String, Ancestry>,
+    creation_time: &jiff::Timestamp,
     prev_file_id: &FileId,
     new_file_id: &FileId,
     excluded_paths: &HashSet<String>,
@@ -252,6 +256,7 @@ async fn add_old_children(
         let path = ancestry.file_path().exec(db).await?;
         if excluded_paths.contains(&path.file_path) { continue; }
         new_ancestries.entry(path.file_path).or_insert(Ancestry {
+            creation_time: *creation_time,
             parent_file_id: *new_file_id,
             child_file_id: ancestry.child_file_id,
             committed_file: Default::default(),

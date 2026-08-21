@@ -1,33 +1,23 @@
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
 
 use ignorable::PartialEq;
 use crate::db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
-pub struct BranchCommitsId(pub Uuid);
-
-impl BranchCommitsId {
-    pub fn new(time: &jiff::Timestamp) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
-        BranchCommitsId(Uuid::new_v7(timestamp))
-    }
-}
-
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
+#[key(branch_id, commit_id)]
 pub struct BranchCommits {
-    #[key]
-    pub branch_commits_id: BranchCommitsId,
     #[index]
     pub branch_id: BranchId,
     #[unique]
     pub commit_id: CommitId,
+    #[index]
+    pub creation_time: jiff::Timestamp,
     #[belongs_to(references = branch_id)]
     #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub branch: toasty::Deferred<Branch>,
     #[belongs_to(references = commit_id)]
     #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub commit: toasty::Deferred<Commit>,
 }

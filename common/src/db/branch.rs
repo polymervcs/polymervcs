@@ -83,11 +83,11 @@ pub struct Branch {
     pub user_id: UserId,
     #[has_many]
     #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub branch_commits: toasty::Deferred<Vec<BranchCommits>>,
     #[has_one]
     #[ignored(PartialEq)]
-    #[serde(skip_serializing)]
+    #[serde(skip_serializing, default)]
     pub branch_parent: toasty::Deferred<Option<BranchParents>>,
 }
 

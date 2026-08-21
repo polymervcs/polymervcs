@@ -6,6 +6,8 @@ use crate::{db::file::FileId, pvcserror::PVCSError};
 pub struct FilePath {
     #[key]
     pub file_id: FileId,
+    #[index]
+    pub creation_time: jiff::Timestamp,
     pub file_path: String,
 }
 

@@ -10,6 +10,7 @@ pub mod mergeresolve;
 pub mod signin;
 pub mod signout;
 pub mod switchtocommit;
+pub mod syncdb;
 
 use std::collections::HashMap;
 

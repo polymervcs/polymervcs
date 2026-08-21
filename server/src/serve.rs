@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use common::{current_dir};
 use dioxus::{prelude::*, server::axum::{Extension, Router}};
+use tower_http::compression::CompressionLayer;
 
 use crate::{blobstorage::build_blob_storage, db::open_server_db, auth::Auth, serverconfig::serverconfig::ServerConfig, serverstate::ServerStateInner, uicomponents::app::App};
 
@@ -19,7 +20,8 @@ pub(crate) async fn serve() -> Result<Router, anyhow::Error> {
     });
 
     let dioxus = dioxus::server::router(App)
-        .layer(Extension(server_state));
+        .layer(Extension(server_state))
+        .layer(CompressionLayer::new());
 
     Ok(dioxus)
 }

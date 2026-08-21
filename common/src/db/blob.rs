@@ -3,7 +3,7 @@ use std::{fs, hash::Hash, path::PathBuf};
 use base64::{engine::general_purpose::URL_SAFE, Engine as _};
 use serde::{Deserialize, Serialize};
 
-use crate::{pvcserror::PVCSError, BLOBS_DIR};
+use crate::pvcserror::PVCSError;
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct BlobId(blake3::Hash);
@@ -14,36 +14,24 @@ impl BlobId {
     }
 
     pub fn path(&self) -> PathBuf {
-        let base64 = URL_SAFE.encode(self.0.as_bytes());
-        let (a, base64) = base64.split_at(2);
-        let (b, base64) = base64.split_at(2);
-        let (c, base64) = base64.split_at(2);
-        let (d, base64) = base64.split_at(2);
-
-        [a, b, c, d, base64].iter().collect()
+        self.url_segments().into_iter().collect()
     }
 
-    pub fn url_segments(&self) -> Vec<String>{
+    pub fn url_segments(&self) -> [String; 5] {
         let base64 = URL_SAFE.encode(self.0.as_bytes());
         let (a, base64) = base64.split_at(2);
         let (b, base64) = base64.split_at(2);
         let (c, base64) = base64.split_at(2);
         let (d, base64) = base64.split_at(2);
 
-        vec![BLOBS_DIR.into(), a.to_string(), b.to_string(), c.to_string(), d.to_string(), base64.to_string()]
+        [a.to_string(), b.to_string(), c.to_string(), d.to_string(), base64.to_string()]
     }
 
     pub fn s3_path(&self, prefix: &Option<String>) -> String {
-        let base64 = URL_SAFE.encode(self.0.as_bytes());
-        let (a, base64) = base64.split_at(2);
-        let (b, base64) = base64.split_at(2);
-        let (c, base64) = base64.split_at(2);
-        let (d, base64) = base64.split_at(2);
-        
-        if let Some(prefix) = prefix {
-            format!("{}/{}/{}/{}/{}/{}", prefix, a, b, c, d, base64)
-        } else {
-            format!("{}/{}/{}/{}/{}", a, b, c, d, base64)
+        let [a, b, c, d, rest] = self.url_segments();
+        match prefix {
+            Some(prefix) => format!("{prefix}/{a}/{b}/{c}/{d}/{rest}"),
+            None => format!("{a}/{b}/{c}/{d}/{rest}"),
         }
     }
 }
