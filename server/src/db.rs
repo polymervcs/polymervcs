@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId}, repository::{Repository, RepositoryId}, user::UserId}, db_dir, db_models, db_path, open_db, pvcserror::PVCSError};
-use dioxus::prelude::*;
+use dioxus::{logger::tracing, prelude::*};
 use toasty_driver_turso::Turso;
 
 pub(crate) async fn open_server_db(current_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
@@ -10,7 +10,7 @@ pub(crate) async fn open_server_db(current_dir: &PathBuf) -> Result<toasty::Db, 
         return open_db(current_dir).await;
     }
 
-    info!("Initializing new database");
+    tracing::info!("Initializing new database");
     tokio::fs::create_dir_all(db_dir(current_dir)).await?;
     let mut db =  toasty::Db::builder()
         .models(db_models())

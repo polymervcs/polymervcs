@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::path::PathBuf;
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, auth::Auth, pullupdates::PullUpdatesServer};
+use crate::{blobstorage::BlobStorage, auth::Auth};
 
 #[allow(dead_code)]
 pub(crate) type ServerState = Arc::<ServerStateInner>;
@@ -17,7 +17,6 @@ pub struct ServerStateInner {
     pub db: toasty::Db,
     pub blob_storage: BlobStorage,
     pub auth: Auth,
-    pub pull_updates: PullUpdatesServer,
 }
 
 #[allow(dead_code)]
