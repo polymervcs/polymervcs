@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use dioxus::prelude::*;
 
 use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
@@ -9,7 +10,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
 
     let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
 
-    tracing::debug!("delete_file() working_parent: {:?}", working_parent);
+    debug!("delete_file() working_parent: {:?}", working_parent);
     match working_parent {
         Parent::Branch(_branch_id) => todo!(),
         Parent::Commit(commit_id) => {
@@ -21,7 +22,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
                 let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &path).await?.unwrap();
                 let committed_file = ancestry.committed_file().exec(&mut db).await?;
 
-                tracing::debug!("delete_file() PendingFile delete");
+                debug!("delete_file() PendingFile delete");
                 toasty::create!(PendingFile {
                     file_path: path.clone(),
                     pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },

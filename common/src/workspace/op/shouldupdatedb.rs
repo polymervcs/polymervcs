@@ -1,17 +1,17 @@
 use std::path::PathBuf;
 
-use crate::{auth::validation::serverurl::ServerUrl, client::lastupdated, db::op, open_db, pvcserror::PVCSError};
+use dioxus::prelude::*;
 
-use super::downloaddb::download_db;
+use crate::{auth::validation::serverurl::ServerUrl, client::lastupdated, db::op, open_db, pvcserror::PVCSError, workspace::op::downloaddb::download_db};
 
 pub async fn open_and_update_db(repository_url: &ServerUrl, bearer_token: &String, workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let mut db = open_db(&workspace_dir).await?;
     let db = if should_update_db(repository_url, &bearer_token, &mut db).await? {
-        tracing::debug!("open_and_update_db(): Downloading updated database");
+        debug!("open_and_update_db(): Downloading updated database");
         download_db(&repository_url, &bearer_token, workspace_dir).await?;
         open_db(&workspace_dir).await?
     } else {
-        tracing::debug!("open_and_update_db(): Skipping updating database");
+        debug!("open_and_update_db(): Skipping updating database");
         db
     };
 

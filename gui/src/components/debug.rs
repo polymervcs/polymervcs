@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, path::FilePath}, open_db, pvcserror::PVCSError};
+use common::{db::{committedfile::CommittedFile, file::FileEntry, manytomany::ancestry::Ancestry, filepath::FilePath}, open_db, pvcserror::PVCSError};
 use dioxus::prelude::*;
 
 type DebugData = Result<(Vec<Ancestry>, Vec<FilePath>, Vec<CommittedFile>), PVCSError>;

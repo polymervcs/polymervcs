@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{createworkspace::create_workspace, signout::signout}, localconfig::localconfig::{GuiState, GuiView}, open_workspace_db, pvcserror::PVCSError};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::{GuiState, GuiView}, open_workspace_db, pvcserror::PVCSError};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 

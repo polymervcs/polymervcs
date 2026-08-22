@@ -1,12 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{lock::{Lock, LockId, LockType}, op::lastupdated::touch_last_updated, repository::RepositoryId}, pvcserror::PVCSError};
-
-#[derive(Debug, Deserialize, Serialize, Clone)]
-pub struct LockArgs {
-    pub repository_id: RepositoryId,
-    pub file_path: String,
-}
+use common::{db::{lock::{Lock, LockId, LockType}}, pvcserror::PVCSError};
+use crate::db::op::lastupdated::touch_last_updated;
 
 pub async fn lock(db: &mut dyn toasty::Executor, file_path: &String) -> Result<(), PVCSError> {
     if Lock::filter_by_file_path(file_path).first().exec(db).await?.is_some() {

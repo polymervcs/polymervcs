@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::P
 use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{committedfile::CommittedFile, file::FileId, path::FilePath}, pvcserror::PVCSError};
+use crate::{db::{committedfile::CommittedFile, file::FileId, filepath::FilePath}, pvcserror::PVCSError};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 #[key(parent_file_id, child_file_id)]

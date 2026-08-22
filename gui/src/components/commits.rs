@@ -1,16 +1,24 @@
 use std::{path::PathBuf, str::FromStr};
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry}, open_db, pvcserror::PVCSError};
+use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, commit::edit_commit_message, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry}, open_db, pvcserror::PVCSError};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::operationmodal::{operation_modal, operation_modal_error}, hooks::useworkspaceresource::WorkspaceResource, localconfig::use_local_config};
+use crate::{components::{modal, operationmodal::{operation_modal, operation_modal_error}}, hooks::useworkspaceresource::WorkspaceResource, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
     None,
     SwitchingCommit,
     SwitchedCommit(Result<(), PVCSError>),
+    EditingMessage,
+    EditedMessage(Result<(), PVCSError>),
+}
+
+#[derive(Clone, PartialEq)]
+enum CommitModal {
+    None,
+    EditMessage(CommitId, String),
 }
 
 #[component]
@@ -20,11 +28,14 @@ pub fn commits(
     parent_commit: Option<Commit>,
     switch_in_progress: Signal<bool>,
 ) -> Element {
-     
+
 
     let mut component_state = use_signal(|| ComponentState::None);
+    let mut commit_modal = use_signal(|| CommitModal::None);
+    let mut edit_message = use_signal(|| String::new());
+
     let commits_resource_workspace_dir = workspace_dir.clone();
-    let commits_display_data_resource = use_resource(move || {
+    let mut commits_display_data_resource = use_resource(move || {
         let workspace_dir = commits_resource_workspace_dir.clone();
         async move {
             let commits_display_data = match find_commits_and_display_data(&workspace_dir).await {
@@ -41,6 +52,30 @@ pub fn commits(
 
     let find_commits_and_display_data = commits_display_data_resource.suspend()?.cloned();
     let parent_commit_id = parent_commit.and_then(|p| Some(p.commit_id));
+
+    let edit_message_workspace_dir = workspace_dir.clone();
+    let onconfirmeditmessage = move |_| {
+        let workspace_dir = edit_message_workspace_dir.clone();
+        async move {
+            let CommitModal::EditMessage(commit_id, _) = commit_modal.cloned() else { return; };
+            let message = edit_message.cloned();
+
+            commit_modal.set(CommitModal::None);
+            component_state.set(ComponentState::EditingMessage);
+
+            match edit_commit_message(commit_id, message, &workspace_dir).await {
+                Ok(()) => {
+                    component_state.set(ComponentState::None);
+                    commits_display_data_resource.restart();
+                    workspace_resource.restart();
+                },
+                Err(err) => {
+                    debug!("Error Editing Commit Message: {:?}", err);
+                    component_state.set(ComponentState::EditedMessage(Err(err)));
+                },
+            }
+        }
+    };
 
     rsx! {
         match &*component_state.read() {
@@ -64,6 +99,18 @@ pub fn commits(
                     }
                 }
             }
+            ComponentState::EditingMessage => rsx! {
+                operation_modal { operation: "Changing Commit Message".to_string() }
+            },
+            ComponentState::EditedMessage(Err(err)) => rsx! {
+                operation_modal_error {
+                    operation: "Changing Commit Message".to_string(),
+                    error: format!("{:?}", err),
+                    onclose: move || {
+                        component_state.set(ComponentState::None);
+                    },
+                }
+            },
             _ => rsx! {},
         }
         div { class: "overflow-x-hidden",
@@ -85,12 +132,38 @@ pub fn commits(
                                 workspace_resource,
                                 switch_in_progress,
                                 component_state,
+                                commit_modal,
+                                edit_message,
                                 parent_commit_id,
                                 commit_display_data,
                             }
                         }
                     }
                 }
+            }
+        }
+        if let CommitModal::EditMessage(_, current_message) = commit_modal.cloned() {
+            modal::modal {
+                onclose: move || commit_modal.set(CommitModal::None),
+                header: rsx! { "Change Message" },
+                body: rsx! {
+                    div { class: "flex flex-col gap-4",
+                        p { class: "text-xs opacity-70", "Was: \"{current_message}\"" }
+                        textarea {
+                            class: "textarea textarea-bordered w-full",
+                            rows: "4",
+                            value: "{edit_message.read()}",
+                            oninput: move |e| edit_message.set(e.value()),
+                        }
+                        button {
+                            class: "btn btn-primary self-end",
+                            r#type: "button",
+                            disabled: edit_message.read().trim().is_empty(),
+                            onclick: onconfirmeditmessage,
+                            "Save"
+                        }
+                    }
+                },
             }
         }
     }
@@ -102,10 +175,13 @@ fn commit_row(
     workspace_resource: WorkspaceResource,
     switch_in_progress: Signal<bool>,
     component_state: Signal<ComponentState>,
+    commit_modal: Signal<CommitModal>,
+    edit_message: Signal<String>,
     parent_commit_id: Option<CommitId>,
     commit_display_data: CommitDisplayData,
 ) -> Element {
     let commit_id= commit_display_data.commit_id.clone();
+    let message = commit_display_data.message.clone();
     let tr_text_class = if let Some(parent_commit_id) = parent_commit_id && parent_commit_id == commit_display_data.commit_id {
         "font-bold".to_string()
     } else {
@@ -120,7 +196,10 @@ fn commit_row(
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
                     component_state,
+                    commit_modal,
+                    edit_message,
                     commit_id,
+                    message: message.clone(),
                     cell_value: commit_id.0.to_string(),
                 }
             }
@@ -130,7 +209,10 @@ fn commit_row(
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
                     component_state,
+                    commit_modal,
+                    edit_message,
                     commit_id,
+                    message: message.clone(),
                     cell_value: "[PLACEHOLDER]",
                 }
             }
@@ -140,7 +222,10 @@ fn commit_row(
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
                     component_state,
+                    commit_modal,
+                    edit_message,
                     commit_id,
+                    message: message.clone(),
                     cell_value: commit_display_data.message,
                 }
             }
@@ -150,7 +235,10 @@ fn commit_row(
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
                     component_state,
+                    commit_modal,
+                    edit_message,
                     commit_id,
+                    message: message.clone(),
                     cell_value: commit_display_data.branch_name,
                 }
             }
@@ -160,7 +248,10 @@ fn commit_row(
                     workspace_dir: workspace_dir.clone(),
                     switch_in_progress,
                     component_state,
+                    commit_modal,
+                    edit_message,
                     commit_id,
+                    message: message.clone(),
                     cell_value: commit_display_data.creation_time.to_string(),
                 }
             }
@@ -174,7 +265,10 @@ fn commit_context_menu(
     workspace_dir: PathBuf,
     switch_in_progress: Signal<bool>,
     component_state: Signal<ComponentState>,
+    mut commit_modal: Signal<CommitModal>,
+    mut edit_message: Signal<String>,
     commit_id: CommitId,
+    message: String,
     cell_value: String
 ) -> Element {
     let local_config = use_local_config();
@@ -223,7 +317,10 @@ fn commit_context_menu(
                     class: "px-4 py-1 hover:bg-primary",
                     index: 1usize,
                     value: "".to_string(),
-                    on_select: |_: String| {},
+                    on_select: move |_: String| {
+                        edit_message.set(message.clone());
+                        commit_modal.set(CommitModal::EditMessage(commit_id, message.clone()));
+                    },
                     "Change Message"
                 }
                 ContextMenuItem {

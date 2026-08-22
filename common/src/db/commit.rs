@@ -50,3 +50,11 @@ impl Commit {
         })
     }
 }
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
+pub struct EditedCommit {
+    #[key]
+    pub commit_id: CommitId,
+    #[index]
+    pub time: jiff::Timestamp,
+}

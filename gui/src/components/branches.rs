@@ -1,16 +1,24 @@
 use std::path::PathBuf;
 
-use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data}, db::branch::{Branch, BranchId}, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{client::{BranchDisplayData, branch::rename_branch, findbranches::find_branches_and_display_data}, db::branch::{Branch, BranchId}, pvcserror::PVCSError};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::operationmodal::{operation_modal, operation_modal_error}, hooks::useworkspaceresource::WorkspaceResource};
+use crate::{components::{modal, operationmodal::{operation_modal, operation_modal_error}}, hooks::useworkspaceresource::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {
     None,
     SwitchingBranch,
     SwitchedBranch(Result<(), PVCSError>),
+    RenamingBranch,
+    RenamedBranch(Result<(), PVCSError>),
+}
+
+#[derive(Clone, PartialEq)]
+enum BranchModal {
+    None,
+    Rename(BranchId, String),
 }
 
 #[component]
@@ -20,8 +28,11 @@ pub fn branches(
     parent_branch: Branch,
 ) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
+    let mut branch_modal = use_signal(|| BranchModal::None);
+    let mut rename_name = use_signal(|| String::new());
+
     let branches_resource_workspace_dir = workspace_dir.clone();
-    let branches_display_data_resource = use_resource(move || {
+    let mut branches_display_data_resource = use_resource(move || {
         let workspace_dir = branches_resource_workspace_dir.clone();
         async move {
             match find_branches_and_display_data(&workspace_dir).await {
@@ -35,6 +46,30 @@ pub fn branches(
     });
 
     let branches_display_data = branches_display_data_resource.suspend()?.cloned();
+
+    let rename_workspace_dir = workspace_dir.clone();
+    let onconfirmrename = move |_| {
+        let workspace_dir = rename_workspace_dir.clone();
+        async move {
+            let BranchModal::Rename(branch_id, _) = branch_modal.cloned() else { return; };
+            let name = rename_name.cloned();
+
+            branch_modal.set(BranchModal::None);
+            component_state.set(ComponentState::RenamingBranch);
+
+            match rename_branch(branch_id, name, &workspace_dir).await {
+                Ok(()) => {
+                    component_state.set(ComponentState::None);
+                    branches_display_data_resource.restart();
+                    workspace_resource.restart();
+                },
+                Err(err) => {
+                    debug!("Error Renaming Branch: {:?}", err);
+                    component_state.set(ComponentState::RenamedBranch(Err(err)));
+                },
+            }
+        }
+    };
 
     rsx! {
         match &*component_state.read() {
@@ -57,6 +92,18 @@ pub fn branches(
                     }
                 }
             },
+            ComponentState::RenamingBranch => rsx! {
+                operation_modal {
+                    operation: "Renaming Branch".to_string()
+                }
+            },
+            ComponentState::RenamedBranch(Err(err)) => rsx! {
+                operation_modal_error {
+                    operation: "Renaming Branch".to_string(),
+                    error: format!("{:?}", err),
+                    onclose: move || { component_state.set(ComponentState::None); },
+                }
+            },
             _ => rsx! { }
         },
         div { class: "overflow-x-hidden",
@@ -76,12 +123,37 @@ pub fn branches(
                                 workspace_resource,
                                 workspace_dir: workspace_dir.clone(),
                                 component_state,
+                                branch_modal,
+                                rename_name,
                                 parent_branch: parent_branch.clone(),
                                 branch_display_data,
                             }
                         }
                     }
                 }
+            }
+        }
+        if let BranchModal::Rename(_, current_name) = branch_modal.cloned() {
+            modal::modal {
+                onclose: move || branch_modal.set(BranchModal::None),
+                header: rsx! { "Rename \"{current_name}\"" },
+                body: rsx! {
+                    div { class: "flex flex-col gap-4",
+                        input {
+                            class: "input input-bordered w-full",
+                            r#type: "text",
+                            value: "{rename_name.read()}",
+                            oninput: move |e| rename_name.set(e.value()),
+                        }
+                        button {
+                            class: "btn btn-primary self-end",
+                            r#type: "button",
+                            disabled: rename_name.read().trim().is_empty(),
+                            onclick: onconfirmrename,
+                            "Save"
+                        }
+                    }
+                },
             }
         }
     }
@@ -92,6 +164,8 @@ fn branch_row(
     workspace_dir: PathBuf,
     workspace_resource: WorkspaceResource,
     component_state: Signal<ComponentState>,
+    branch_modal: Signal<BranchModal>,
+    rename_name: Signal<String>,
     parent_branch: Branch,
     branch_display_data: BranchDisplayData,
 ) -> Element {
@@ -110,8 +184,11 @@ fn branch_row(
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
+                    branch_modal,
+                    rename_name,
                     branch_id: branch_id.clone(),
-                    cell_value: branch_name,
+                    branch_name: branch_name.clone(),
+                    cell_value: branch_name.clone(),
                 }
             }
             td { class: "min-w-36 p-0",
@@ -119,7 +196,10 @@ fn branch_row(
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
+                    branch_modal,
+                    rename_name,
                     branch_id: branch_id.clone(),
+                    branch_name: branch_name.clone(),
                     cell_value: "[PLACEHOLDER]",
                 }
             }
@@ -128,7 +208,10 @@ fn branch_row(
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
+                    branch_modal,
+                    rename_name,
                     branch_id: branch_id.clone(),
+                    branch_name: branch_name.clone(),
                     cell_value: branch_display_data.branch.creation_time.to_string(),
                 }
             }
@@ -137,7 +220,10 @@ fn branch_row(
                     workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     component_state,
+                    branch_modal,
+                    rename_name,
                     branch_id: branch_id.clone(),
+                    branch_name: branch_name.clone(),
                     cell_value: branch_id.0.to_string(),
                 }
             }
@@ -150,7 +236,10 @@ fn branch_context_menu(
     workspace_resource: WorkspaceResource,
     workspace_dir: PathBuf,
     component_state: Signal<ComponentState>,
+    mut branch_modal: Signal<BranchModal>,
+    mut rename_name: Signal<String>,
     branch_id: BranchId,
+    branch_name: String,
     cell_value: String
 ) -> Element {
     let on_select_workspace_dir = workspace_dir.clone();
@@ -191,7 +280,10 @@ fn branch_context_menu(
                     class: "px-4 py-1 hover:bg-primary",
                     index: 1usize,
                     value: "".to_string(),
-                    on_select: |_: String| { },
+                    on_select: move |_: String| {
+                        rename_name.set(branch_name.clone());
+                        branch_modal.set(BranchModal::Rename(branch_id, branch_name.clone()));
+                    },
                     "Rename"
                 }
             }

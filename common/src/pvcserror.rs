@@ -5,8 +5,6 @@ use reqwest::StatusCode;
 #[cfg(feature = "non-wasm")]
 use serde::Serialize;
 use thiserror::Error;
-#[cfg(feature = "non-wasm")]
-use tracing::subscriber::SetGlobalDefaultError;
 use validator::ValidationErrors;
 
 #[derive(Debug, Error)]
@@ -59,7 +57,6 @@ pub enum PVCSError {
     #[error("IO Error")]
     IOError(#[from] std::io::Error),
 
-    #[cfg(feature = "non-wasm")]
     #[error(transparent)]
     ToastyError(#[from] toasty::Error),
     #[cfg(feature = "non-wasm")]
@@ -77,9 +74,6 @@ pub enum PVCSError {
     MultipartError(#[from] MultipartError),
     #[error(transparent)]
     ValidationErrors(#[from] ValidationErrors),
-    #[cfg(feature = "non-wasm")]
-    #[error(transparent)]
-    SetGlobalDefaultError(#[from] SetGlobalDefaultError),
 }
 
 #[cfg(feature = "non-wasm")]

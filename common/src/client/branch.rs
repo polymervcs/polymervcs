@@ -1,8 +1,17 @@
 use std::path::PathBuf;
 
-use crate::{db::op::branch::BranchArgs, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
+use serde::{Deserialize, Serialize};
+
+use crate::{db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
 
 pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+    #[derive(Debug, Deserialize, Serialize, Clone)]
+    pub struct BranchArgs {
+        pub name: String,
+        pub user_id: UserId,
+        pub working_parent: Parent,
+    }
+    
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let local_config = LocalConfig::read(&LocalConfig::path())?;
@@ -22,5 +31,29 @@ pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), PVC
         .error_for_status()?;
 
     let _ = download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+    Ok(())
+}
+
+pub async fn rename_branch(branch_id: BranchId, name: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+    #[derive(Serialize)]
+    struct RenameBranchArgs {
+        branch_id: BranchId,
+        name: String,
+    }
+    
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    let local_config = LocalConfig::read(&LocalConfig::path())?;
+    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
+
+    reqwest::Client::new()
+        .patch(workspace.server_url.extend(&["api", "v1", "branch", "name"])?.extended_server_url)
+        .bearer_auth(&bearer_token)
+        .json(&RenameBranchArgs { branch_id, name })
+        .send().await?
+        .error_for_status()?;
+
+    download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+
     Ok(())
 }

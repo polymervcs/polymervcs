@@ -5155,6 +5155,9 @@
   .gap-8 {
     gap: calc(var(--spacing) * 8);
   }
+  .self-end {
+    align-self: flex-end;
+  }
   .self-start {
     align-self: flex-start;
   }

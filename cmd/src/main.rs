@@ -5,14 +5,14 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch, commit::commit, createworkspace::create_workspace, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace}, current_dir, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
 use find::FindCommands;
 use validator::Validate;
 
 #[tokio::main]
 async fn main() -> Result<(), PVCSError> {
     let subscriber = tracing_subscriber::FmtSubscriber::new();
-    tracing::subscriber::set_global_default(subscriber)?;
+    tracing::subscriber::set_global_default(subscriber).expect("Could not create global tracing subscriber");
 
     let current_dir = current_dir()?;
     let cli = command::Cli::parse();

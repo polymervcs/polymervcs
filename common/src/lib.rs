@@ -13,7 +13,7 @@ pub mod workspace;
 use std::path::PathBuf;
 
 #[cfg(feature = "non-wasm")]
-use db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
+use db::{blob::{Blob, BlobId}, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
 #[cfg(feature = "non-wasm")]
 use path_slash::PathBufExt;
 #[cfg(feature = "server")]
@@ -26,7 +26,7 @@ use toasty_driver_turso::Turso;
 use workspace::workspace::{Workspace, WorkspaceId};
 
 #[cfg(feature = "non-wasm")]
-use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, path::FilePath, repository::Repository}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::Repository}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
@@ -45,6 +45,8 @@ pub fn db_models() -> toasty::ModelSet {
         Branch,
         Commit,
         CommittedFile,
+        EditedBranch,
+        EditedCommit,
         Lock,
         BranchCommits,
         BranchParents,

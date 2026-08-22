@@ -1,43 +1,19 @@
-use axum::{debug_handler, extract::State, response::IntoResponse, routing::post, Json, Router};
-use axum_extra::TypedHeader;
-use common::{db::{branch::{Branch, BranchId}, onetomany::branchparents::{BranchParents, BranchParentsId}, op::{branch::BranchArgs, lastupdated::touch_last_updated}}, get_working_parent_branch_and_commit, pvcserror::PVCSError};
-use headers::{authorization::Bearer, Authorization};
+#[cfg(feature = "server")]
+use common::auth::IAuth;
+use common::db::branch::BranchId;
+#[cfg(feature = "server")]
+use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
+use dioxus::prelude::*;
 
-use crate::{api::protected::user::user, AppState};
+#[cfg(feature = "server")]
+use crate::{db::op::branch::rename_branch, serverstate::ServerState};
 
-pub fn branch_router(state: AppState) -> Router<> {
-    Router::new().route("/branch", post(post_branch)).with_state(state)
-}
+#[patch("/api/v1/branch/name", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+pub(crate) async fn patch_branch_name(branch_id: BranchId, name: String) -> Result<(), anyhow::Error> {
+    server_state.auth.authenticate(authorization.token()).await?.or_unauthorized("Not signed in")?;
 
-#[debug_handler]
-async fn post_branch(TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>, State(state): State<AppState>, Json(args): Json<BranchArgs>) -> Result<impl IntoResponse, PVCSError> {
-    //let _ = user(bearer.token()).await?;
-
-    let mut db = state.db.clone();
-
-    let ((parent_branch, _), _)  = get_working_parent_branch_and_commit(&mut db, &args.working_parent).await?;
-
-    let None = Branch::get_child(&mut db, &parent_branch, &args.name).await? else {
-        return Err(PVCSError::BranchError(format!("A branch named {} is already a child branch of {}", &args.name, &parent_branch.name)));
-    };
-
-    let now = jiff::Timestamp::now();
-    let branch_id = BranchId::new(&now);
-
-    let mut tx = db.transaction().await?;
-    toasty::create!(Branch {
-        branch_id: branch_id.clone(),
-        name: args.name,
-        creation_time: now.clone(),
-        user_id: args.user_id,
-    }).exec(&mut tx).await?;
-    toasty::create!(BranchParents {
-        branch_branches_id: BranchParentsId::new(&now),
-        branch_id: branch_id.clone(),
-        parent: args.working_parent,
-    }).exec(&mut tx).await?;
-    touch_last_updated(&mut tx).await?;
-    tx.commit().await?;
+    let mut db = server_state.db.clone();
+    rename_branch(&mut db, branch_id, name).await?;
 
     Ok(())
 }

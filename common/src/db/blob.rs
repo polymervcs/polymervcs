@@ -1,6 +1,7 @@
 use std::{fs, hash::Hash, path::PathBuf};
 
 use base64::{engine::general_purpose::URL_SAFE, Engine as _};
+use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::pvcserror::PVCSError;
@@ -49,7 +50,7 @@ impl Blob {
             return None;
         };
         
-        tracing::debug!("bytes.len() {:?}", bytes.len());
+        debug!("bytes.len() {:?}", bytes.len());
         Some(postcard::from_bytes(&bytes).unwrap())
     }
 

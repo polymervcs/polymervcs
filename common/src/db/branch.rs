@@ -159,3 +159,11 @@ impl Branch {
         Ok(parent)
     }
 }
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
+pub struct EditedBranch {
+    #[key]
+    pub branch_id: BranchId,
+    #[index]
+    pub time: jiff::Timestamp,
+}

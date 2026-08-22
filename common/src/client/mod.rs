@@ -1,6 +1,5 @@
 pub mod branch;
 pub mod commit;
-pub mod createworkspace;
 pub mod findbranches;
 pub mod findcommits;
 pub mod heartbeat;
@@ -11,6 +10,7 @@ pub mod signin;
 pub mod signout;
 pub mod switchtocommit;
 pub mod syncdb;
+pub mod workspace;
 
 use std::collections::HashMap;
 
