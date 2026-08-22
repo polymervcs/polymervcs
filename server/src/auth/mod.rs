@@ -1,7 +1,7 @@
 //pub(crate) mod polymervcs;
 pub(crate) mod selfmanaged;
 
-use std::{collections::{HashMap, HashSet}, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::Arc};
 
 use common::{auth::{ IAuth, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
 use dioxus::prelude::*;
@@ -9,7 +9,7 @@ use jsonwebtoken::{DecodingKey, EncodingKey};
 use spire_enum::prelude::*;
 use url::Url;
 
-use crate::{mailer::Mailer, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
+use crate::{mailer::Mailer, serverstate::ServerAuth, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
 #[delegated_enum(extract_variants)]
 pub(crate) enum Auth {
@@ -25,7 +25,7 @@ pub(crate) enum Auth {
 }
 
 impl Auth {
-    pub(crate) async fn new(current_dir: &PathBuf, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(current_dir: &PathBuf, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url) -> Result<ServerAuth, anyhow::Error> {
         Ok(match login_type {
             // LoginType::PolymerVCS => {
             //     info!("PolymerVCS Auth initialized");  
@@ -33,7 +33,7 @@ impl Auth {
             //         client: reqwest::Client::new()
             //     } 
             // },
-            LoginType::SelfManaged => Auth::SelfManaged(SelfManaged::new(current_dir, smtp, base_url).await?),
+            LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(current_dir, smtp, base_url).await?)),
         })
     }
 }

@@ -3,6 +3,7 @@ pub mod pvcserror;
 pub mod auth;
 #[cfg(feature = "non-wasm")]
 pub mod client;
+pub mod clientargs;
 pub mod db;
 #[cfg(feature = "non-wasm")]
 pub mod localconfig;

@@ -6,14 +6,15 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use crate::{db::op::branch::rename_branch, serverstate::ServerState};
+use crate::{db::op::branch::rename_branch, serverstate::ServerAuth};
 
-#[patch("/api/v1/branch/name", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[patch("/api/v1/branch/name",
+    Extension(auth): Extension<ServerAuth>,
+    Extension(mut db): Extension<toasty::Db>,
+    authorization: TypedHeader<Authorization<Bearer>>
+)]
 pub(crate) async fn patch_branch_name(branch_id: BranchId, name: String) -> Result<(), anyhow::Error> {
-    server_state.auth.authenticate(authorization.token()).await?;
-
-    let mut db = server_state.db.clone();
+    auth.authenticate(authorization.token()).await?;
     rename_branch(&mut db, branch_id, name).await?;
-
     Ok(())
 }

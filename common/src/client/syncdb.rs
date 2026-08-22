@@ -1,27 +1,14 @@
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
 use dioxus::{fullstack::{decode_stream_frame, CborEncoding}, prelude::*};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use toasty::Db;
 use tokio::task::JoinSet;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, db::{blob::BlobId, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db, pvcserror::PVCSError};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db, pvcserror::PVCSError};
 
 pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct SyncResponse {
-    pub repository: Repository,
-    pub branches: Vec<Branch>,
-    pub commits: Vec<Commit>,
-    pub branch_commits: Vec<BranchCommits>,
-    pub branch_parents: Vec<BranchParents>,
-    pub committed_files: Vec<CommittedFile>,
-    pub file_paths: Vec<FilePath>,
-    pub ancestries: Vec<Ancestry>,
-    pub locks: Vec<Lock>,
-}
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     let mut db = open_or_create_db(workspace_dir).await?;

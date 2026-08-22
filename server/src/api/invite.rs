@@ -5,10 +5,9 @@ use common::auth::loginsession::LoginSession;
 use dioxus::fullstack::extract::Extension;
 use dioxus::prelude::*;
 
-#[cfg(feature = "server")]
-use crate::serverstate::ServerState;
+use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/invite/accept", server_state: Extension<ServerState>)]
+#[post("/api/v1/invite/accept", Extension(auth): Extension<ServerAuth>)]
 pub(crate) async fn post_accept_invite(token: String, password: String) -> Result<LoginSession, anyhow::Error> {
-    Ok(server_state.auth.accept_invite(token, password).await?)
+    Ok(auth.accept_invite(token, password).await?)
 }

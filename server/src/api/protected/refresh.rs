@@ -6,9 +6,9 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use crate::serverstate::ServerState;
+use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/refresh", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[post("/api/v1/refresh", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn post_refresh(refresh_token: String) -> Result<LoginSession, anyhow::Error> {
-    Ok(server_state.auth.refresh(authorization.token(), &refresh_token).await?)
+    Ok(auth.refresh(authorization.token(), &refresh_token).await?)
 }

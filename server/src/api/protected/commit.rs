@@ -6,13 +6,15 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use crate::{db::op::commit::edit_commit_message, serverstate::ServerState};
+use crate::{db::op::commit::edit_commit_message, serverstate::ServerAuth};
 
-#[patch("/api/v1/commit/message", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[patch("/api/v1/commit/message",
+    Extension(auth): Extension<ServerAuth>,
+    Extension(mut db): Extension<toasty::Db>,
+    authorization: TypedHeader<Authorization<Bearer>>
+)]
 pub(crate) async fn patch_commit_message(commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
-    server_state.auth.authenticate(authorization.token()).await?;
-
-    let mut db = server_state.db.clone();
+    auth.authenticate(authorization.token()).await?;
     edit_commit_message(&mut db, commit_id, message).await?;
 
     Ok(())

@@ -6,9 +6,9 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use crate::serverstate::ServerState;
+use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/invite/?user_id", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[post("/api/v1/invite/?user_id", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn post_resend_invite(user_id: UserId) -> Result<(), anyhow::Error> {
-    Ok(server_state.auth.resend_invite(authorization.token(), user_id).await?)
+    Ok(auth.resend_invite(authorization.token(), user_id).await?)
 }

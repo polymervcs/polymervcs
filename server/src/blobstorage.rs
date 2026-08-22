@@ -1,10 +1,10 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use common::{blobs_dir, pvcserror::PVCSError};
-use dioxus::{logger::tracing, prelude::*};
+use dioxus::prelude::*;
 use object_store::{aws::{AmazonS3, AmazonS3Builder}};
 
-use crate::serverconfig::s3config::S3;
+use crate::{serverstate::ServerBlobStorage, serverconfig::s3config::S3};
 
 // client and prefix are only read by the api/protected routes that are
 // still disabled in api/protected/mod.rs
@@ -18,11 +18,11 @@ pub enum BlobStorage {
     },
 }
 
-pub(crate) async fn build_blob_storage(current_dir: &PathBuf, config: &Option<S3>) -> Result<BlobStorage, PVCSError> {
+pub(crate) async fn build_blob_storage(current_dir: &PathBuf, config: &Option<S3>) -> Result<ServerBlobStorage, PVCSError> {
     let Some(config) = config else {
-        tracing::info!("Blob Storage: Disk");
-        tracing::info!("  Dir: {:?}", blobs_dir(current_dir));
-        return Ok(BlobStorage::Local);
+        info!("Blob Storage: Disk");
+        info!("  Dir: {:?}", blobs_dir(current_dir));
+        return Ok(Arc::new(BlobStorage::Local));
     };
 
     let s3 = AmazonS3Builder::new()
@@ -36,15 +36,15 @@ pub(crate) async fn build_blob_storage(current_dir: &PathBuf, config: &Option<S3
 
     let client = s3.build()?;
 
-    tracing::info!("Blob Storage: S3");
-    tracing::info!("  Endpoint: {}", config.endpoint);
+    info!("Blob Storage: S3");
+    info!("  Endpoint: {}", config.endpoint);
     if let Some(region) = &config.region {
-        tracing::info!("  Region: {}", region);
+        info!("  Region: {}", region);
     }
-    tracing::info!("  Bucket: {}", config.bucket_name);
+    info!("  Bucket: {}", config.bucket_name);
     if let Some(prefix) = &config.prefix {
-        tracing::info!("  Prefix: {}", prefix);
+        info!("  Prefix: {}", prefix);
     }
 
-    Ok(BlobStorage::S3 { client, prefix: config.prefix.clone()})
+    Ok(Arc::new(BlobStorage::S3 { client, prefix: config.prefix.clone()}))
 }

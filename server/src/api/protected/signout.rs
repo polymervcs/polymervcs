@@ -5,9 +5,9 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use crate::serverstate::ServerState;
+use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/signout", server_state: Extension<ServerState>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[post("/api/v1/signout", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn post_signout() -> Result<(), anyhow::Error> {
-    Ok(server_state.auth.signout(authorization.token()).await?)
+    Ok(auth.signout(authorization.token()).await?)
 }

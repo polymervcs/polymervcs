@@ -6,9 +6,9 @@ use dioxus::fullstack::extract::Extension;
 use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use crate::serverstate::ServerState;
+use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/signin", server_state: Extension<ServerState>)]
+#[post("/api/v1/signin", Extension(auth): Extension<ServerAuth>)]
 pub(crate) async fn post_signin(email: String, password: String) -> Result<LoginSession, anyhow::Error> {
-    Ok(server_state.auth.signin(email, password).await?)
+    Ok(auth.signin(email, password).await?)
 }

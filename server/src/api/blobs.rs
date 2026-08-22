@@ -1,17 +1,23 @@
 #[cfg(feature = "server")]
-use dioxus::fullstack::{axum_core::body::Body, extract::Extension, FileStream};
-use dioxus::prelude::*;
+use std::path::PathBuf;
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, serverstate::ServerState};
+use dioxus::fullstack::{axum_core::body::Body, extract::Extension,};
+use dioxus::{fullstack::FileStream, prelude::*,};
 
-#[get("/api/v1/blobs/{a}/{b}/{c}/{d}/{rest}", server_state: Extension<ServerState>)]
+#[cfg(feature = "server")]
+use crate::{blobstorage::BlobStorage, serverstate::ServerBlobStorage};
+
+#[get("/api/v1/blobs/{a}/{b}/{c}/{d}/{rest}",
+    Extension(blob_storage): Extension<ServerBlobStorage>,
+    Extension(current_dir): Extension<PathBuf>,
+)]
 pub(crate) async fn get_blob(a: String, b: String, c: String, d: String, rest: String) -> Result<FileStream, anyhow::Error> {
     let blob_path: std::path::PathBuf = [a, b, c, d, rest].into_iter().collect();
 
-    match &server_state.blob_storage {
+    match &*blob_storage {
         BlobStorage::Local => {
-            let full_path = common::blobs_dir(&server_state.current_dir).join(blob_path);
+            let full_path = common::blobs_dir(&current_dir).join(blob_path);
             Ok(FileStream::from_path(full_path).await?)
         },
         BlobStorage::S3 { client, prefix } => {
