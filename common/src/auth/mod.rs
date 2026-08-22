@@ -37,7 +37,7 @@ pub fn get_password_strength(password: &str) -> Score {
 }
 
 pub trait IAuth {
-    fn authenticate(&self, bearer_token: &str) -> impl Future<Output = Result<Option<(User, Session)>, anyhow::Error>> + Send;
+    fn authenticate(&self, bearer_token: &str) -> impl Future<Output = Result<(User, Session), anyhow::Error>> + Send;
     fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;

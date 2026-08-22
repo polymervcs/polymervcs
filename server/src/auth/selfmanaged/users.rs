@@ -16,7 +16,7 @@ impl<'a> GetAllUsers<GetAllUsersIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<GetAllUsers<GetAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetAllUsers { state: GetAllUsersHasPermission { auth, user } })
     }
 }
@@ -51,7 +51,7 @@ impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<CreateUser<CreateUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateUserIsAuthenticated { auth  } } = self;
-        let (invited_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (invited_by, _) = auth.authenticate(access_token).await?;
         Ok(CreateUser { state: CreateUserHasPermission { auth, invited_by } })
     }
 }
@@ -161,7 +161,7 @@ impl<'a> DeleteUser<DeleteUserIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<DeleteUser<DeleteUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteUserIsAuthenticated { auth, user_id } } = self;
-        let (deleted_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (deleted_by, _) = auth.authenticate(access_token).await?;
         Ok(DeleteUser { state: DeleteUserHasPermission { auth, user_id, deleted_by } })
     }
 }

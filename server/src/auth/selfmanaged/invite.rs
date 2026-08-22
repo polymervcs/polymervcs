@@ -104,7 +104,7 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<ResendInvite<ResendInviteHasPermission<'a>>, anyhow::Error> {
         let Self { state: ResendInviteIsAuthenticated { auth } } = self;
-        let (resender, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (resender, _) = auth.authenticate(access_token).await?;
         Ok(ResendInvite { state: ResendInviteHasPermission { auth, resender } })
     }
 }

@@ -18,7 +18,7 @@ impl<'a> GetAllRoles<GetAllRolesIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<GetAllRoles<GetAllRolesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllRolesIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetAllRoles { state: GetAllRolesHasPermission { auth, user } })
     }
 }
@@ -52,7 +52,7 @@ impl<'a> GetRolesForAllUsers<GetRolesForAllUsersIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetRolesForAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetRolesForAllUsers { state: GetRolesForAllUsersHasPermission { auth, user } })
     }
 }
@@ -87,7 +87,7 @@ impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesIsAuthenticated<'a
     }
     pub async fn check(self, access_token: &str) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetRolesForPermissionTypesIsAuthenticated { auth, permission_types } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetRolesForPermissionTypes { state: GetRolesForPermissionTypesHasPermission { auth, permission_types, user } })
     }
 }
@@ -124,7 +124,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<SetRolePermissions<SetRolePermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsIsAuthenticated { auth, role_id, permission_types } } = self;
-        let (edited_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (edited_by, _) = auth.authenticate(access_token).await?;
         Ok(SetRolePermissions { state: SetRolePermissionsHasPermission { auth, role_id, permission_types, edited_by } })
     }
 }
@@ -201,7 +201,7 @@ impl<'a> CreateRole<CreateRoleIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<CreateRole<CreateRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateRoleIsAuthenticated { auth, new_role } } = self;
-        let (created_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (created_by, _) = auth.authenticate(access_token).await?;
         Ok(CreateRole { state: CreateRoleHasPermission { auth, new_role, created_by } })
     }
 }
@@ -270,7 +270,7 @@ impl<'a> RenameRole<RenameRoleIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<RenameRole<RenameRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: RenameRoleIsAuthenticated { auth, role_id, name } } = self;
-        let (renamed_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (renamed_by, _) = auth.authenticate(access_token).await?;
         Ok(RenameRole { state: RenameRoleHasPermission { auth, role_id, name, renamed_by } })
     }
 }
@@ -363,7 +363,7 @@ impl<'a> DeleteRole<DeleteRoleIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<DeleteRole<DeleteRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleIsAuthenticated { auth, role_id } } = self;
-        let (deleted_by, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (deleted_by, _) = auth.authenticate(access_token).await?;
         Ok(DeleteRole { state: DeleteRoleHasPermission { auth, role_id, deleted_by } })
     }
 }

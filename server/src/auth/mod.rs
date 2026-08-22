@@ -40,7 +40,7 @@ impl Auth {
 
 #[delegate_impl]
 impl IAuth for Auth {
-    async fn authenticate(&self, bearer_token: &str) -> Result<Option<(User, Session)>, anyhow::Error>;
+    async fn authenticate(&self, bearer_token: &str) -> Result<(User, Session), anyhow::Error>;
     async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error>;
     async fn needs_init(&self) -> Result<bool, anyhow::Error>;
     async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;

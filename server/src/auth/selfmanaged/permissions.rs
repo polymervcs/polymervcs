@@ -17,7 +17,7 @@ impl<'a> GetPermissions<GetPermissionsIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<GetPermissions<GetPermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsIsAuthenticated { auth, permission_types } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetPermissions { state: GetPermissionsHasPermission { auth, permission_types, user } })
     }
 }
@@ -53,7 +53,7 @@ impl<'a> GetAllPermissions<GetAllPermissionsIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<GetAllPermissions<GetAllPermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllPermissionsIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetAllPermissions { state: GetAllPermissionsHasPermission { auth, user } })
     }
 }
@@ -85,7 +85,7 @@ impl<'a> GetPermissionsForUser<GetPermissionsForUserIsAuthenticated<'a>> {
     }
     pub async fn check(self, access_token: &str) -> Result<GetPermissionsForUser<GetPermissionsForUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForUserIsAuthenticated { auth, user_id } } = self;
-        let (checking_user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (checking_user, _) = auth.authenticate(access_token).await?;
         Ok(GetPermissionsForUser { state: GetPermissionsForUserHasPermission { auth, user_id, checking_user } })
     }
 }
@@ -120,7 +120,7 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersIsAuthenticated<'a>>
     }
     pub async fn check(self, access_token: &str) -> Result<GetPermissionsForAllUsers<GetPermissionsForAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetPermissionsForAllUsers { state: GetPermissionsForAllUsersHasPermission { auth, user } })
     }
 }
@@ -162,7 +162,7 @@ impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesIsAuthenticated<'a>>
     }
     pub async fn check(self, access_token: &str) -> Result<GetPermissionsForAllRoles<GetPermissionsForAllRolesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllRolesIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?.or_unauthorized("Not signed in")?;
+        let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetPermissionsForAllRoles { state: GetPermissionsForAllRolesHasPermission { auth, user } })
     }
 }
