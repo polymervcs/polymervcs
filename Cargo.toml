@@ -5,6 +5,9 @@ resolver = "2"
 [workspace.dependencies]
 uuid = { version = "1.23.3", features = ["fast-rng", "js", "serde", "v7"] }
 
+[workspace.lints.rust]
+unused_variables = "deny"
+
 [profile.wasm-dev]
 inherits = "dev"
 opt-level = 1

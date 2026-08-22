@@ -6,7 +6,6 @@ use common::{client::syncdb::EDITED_RETENTION,db::{blobsize::BlobSize, branch::{
 use dioxus::prelude::*;
 use toasty_driver_turso::Turso;
 
-
 pub(crate) async fn open_server_db(current_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
     let db_path = db_path(current_dir);
     let db = if db_path.try_exists()? {
