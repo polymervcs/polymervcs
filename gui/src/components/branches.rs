@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{client::{BranchDisplayData, branch::rename_branch, findbranches::find_branches_and_display_data}, db::branch::{Branch, BranchId}, pvcserror::PVCSError};
+use common::{client::{BranchDisplayData, branch::rename_branch, findbranches::find_branches_and_display_data, switchtocommit::SwitchHasPendingChangesError}, db::branch::{Branch, BranchId}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -10,9 +10,9 @@ use crate::{components::{modal, operationmodal::{operation_modal, operation_moda
 enum ComponentState {
     None,
     SwitchingBranch,
-    SwitchedBranch(Result<(), PVCSError>),
+    SwitchedBranch(Result<(), anyhow::Error>),
     RenamingBranch,
-    RenamedBranch(Result<(), PVCSError>),
+    RenamedBranch(Result<(), anyhow::Error>),
 }
 
 #[derive(Clone, PartialEq)]
@@ -79,7 +79,7 @@ pub fn branches(
                 }
             },
             ComponentState::SwitchedBranch(Err(err)) => {
-                let error = if let PVCSError::SwitchHasPendingChangesError = err {
+                let error = if err.downcast_ref::<SwitchHasPendingChangesError>().is_some() {
                     "Cannot switch to branch while workspace has pending changes.".to_string()
                 } else {
                     format!("{:?}", err)

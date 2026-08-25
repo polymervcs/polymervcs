@@ -3,23 +3,23 @@ use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
 use filetime::FileTime;
 use path_slash::PathBufExt;
 
-use crate::{db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile, workspace_absolute_path, PVCS_ROOT_DIR};
+use crate::{db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, workspace::manytomany::pendingfile::PendingFile, workspace_absolute_path, PVCS_ROOT_DIR};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file};
 
-pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, PVCSError> {
+pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     Ok(get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?)
 }
 
-pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), PVCSError> {
+pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     PendingFile::update_by_file_path(path).selected(selected).exec(&mut workspace_db).await?;
 
     Ok(())
 }
 
-pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: bool, paths: Vec<String>) -> Result<(), PVCSError> {
+pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: bool, paths: Vec<String>) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let mut tx = workspace_db.transaction().await?;
     for path in paths {
@@ -30,7 +30,7 @@ pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: b
     Ok(())
 }
 
-pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -90,7 +90,7 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), PVCSError> {
     Ok(())
 }
 
-fn collect_all_children(set: &mut HashSet<PathBuf>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), PVCSError> {
+fn collect_all_children(set: &mut HashSet<PathBuf>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), anyhow::Error> {
     for entry in fs::read_dir(current_path)? {
         let path = entry?.path();
 

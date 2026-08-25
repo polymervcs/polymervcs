@@ -1,11 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use common::{db::{lock::{Lock, LockId, LockType}}, pvcserror::PVCSError};
+use common::{db::{lock::{Lock, LockId, LockType}}};
 use crate::db::op::lastupdated::touch_last_updated;
 
-pub async fn lock(db: &mut dyn toasty::Executor, file_path: &String) -> Result<(), PVCSError> {
+pub async fn lock(db: &mut dyn toasty::Executor, file_path: &String) -> Result<(), anyhow::Error> {
     if Lock::filter_by_file_path(file_path).first().exec(db).await?.is_some() {
-        return Err(PVCSError::LockError(format!("Lock already exists for file {}", &file_path)));
+        return Err(anyhow::anyhow!("Lock already exists for file {}", &file_path));
     }
 
     let now = jiff::Timestamp::now();

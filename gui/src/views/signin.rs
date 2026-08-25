@@ -1,4 +1,4 @@
-use common::{auth::loginsession::LoginSession, localconfig::localconfig::{GuiState, GuiView}, pvcserror::PVCSError};
+use common::{auth::loginsession::LoginSession, localconfig::localconfig::{GuiState, GuiView}};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
@@ -8,7 +8,7 @@ use crate::localconfig::use_local_config;
 enum ComponentState {
     None,
     SigningIn,
-    Result(Result<LoginSession, PVCSError>),
+    Result(Result<LoginSession, anyhow::Error>),
 }
 
 #[component]

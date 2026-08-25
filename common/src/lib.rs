@@ -1,5 +1,3 @@
-pub mod pvcserror;
-
 pub mod auth;
 #[cfg(feature = "non-wasm")]
 pub mod client;
@@ -27,7 +25,7 @@ use toasty_driver_turso::Turso;
 use workspace::workspace::{Workspace, WorkspaceId};
 
 #[cfg(feature = "non-wasm")]
-use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::Repository}, pvcserror::PVCSError, workspace::manytomany::pendingfile::PendingFile};
+use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::Repository}, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
@@ -65,7 +63,7 @@ fn workspace_models() -> toasty::ModelSet {
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, server_url: &ServerUrl) -> Result<toasty::Db, PVCSError> {
+pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, server_url: &ServerUrl) -> Result<toasty::Db, anyhow::Error> {
     let mut db = open_db(workspace_dir).await?;
     let mut workspace_db = create_workspace_db(workspace_dir).await?;
 
@@ -88,12 +86,12 @@ pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, server_url
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn current_dir() -> Result<PathBuf, PVCSError> {
+pub fn current_dir() -> Result<PathBuf, anyhow::Error> {
     Ok(PathBuf::from(String::from(std::env::current_dir()?.to_slash_lossy())))
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
     let workspace_db_path = workspace_db_path(workspace_dir);
     std::fs::create_dir_all(&workspace_db_path.parent().unwrap())?;
     let workspace_db = toasty::Db::builder()
@@ -105,7 +103,7 @@ pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, 
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn open_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+pub async fn open_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
     Ok(toasty::Db::builder()
         .models(db_models())
         .build(Turso::file(&db_path(workspace_dir)))
@@ -115,13 +113,13 @@ pub async fn open_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
 #[cfg(feature = "non-wasm")]
 // Toasty has no native "export a consistent snapshot" API for the turso/sqlite
 // backend, so this copies the underlying database file directly.
-pub async fn snapshot_db(workspace_dir: &PathBuf, snapshot_path: &PathBuf) -> Result<(), PVCSError> {
+pub async fn snapshot_db(workspace_dir: &PathBuf, snapshot_path: &PathBuf) -> Result<(), anyhow::Error> {
     tokio::fs::copy(db_path(workspace_dir), snapshot_path).await?;
     Ok(())
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError>{
+pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error>{
     Ok(toasty::Db::builder()
         .models(workspace_models())
         .build(Turso::file(&workspace_db_path(workspace_dir)))
@@ -129,12 +127,12 @@ pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PV
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Workspace, PVCSError> {
+pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Workspace, anyhow::Error> {
     Ok(Workspace::get_by_workspace_id(workspace_db, &WorkspaceId::default()).await?)
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), PVCSError> {
+pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), anyhow::Error> {
     match working_parent {
         Parent::Branch(branch_id) => {
             let branch = Branch::filter_by_branch_id(branch_id).first().exec(db).await?.expect(&format!("Branch {:?} not found", branch_id));
@@ -191,7 +189,7 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> 
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), PVCSError> {
+pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), anyhow::Error> {
     Ok(match file_entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
         FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?
@@ -199,12 +197,12 @@ pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: 
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), PVCSError> {
+pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), anyhow::Error> {
     // This all could probably be optimized
     tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
     let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
     for blob_id in blob_ids {
-        let blob =  Blob::read(&blob_id, &blobs_dir).ok_or(PVCSError::BlobError)?;
+        let blob =  Blob::read(&blob_id, &blobs_dir).ok_or_else(|| anyhow::anyhow!("Blob {:?} not found", blob_id))?;
         new_file.write_all(&blob.bytes).await?;
     }
     new_file.flush().await?;
@@ -212,7 +210,7 @@ pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<(), PVCSError> {
+pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<(), anyhow::Error> {
     Ok(if absolute_workspace_file_path.is_dir() {
         tokio::fs::remove_dir_all(absolute_workspace_file_path).await?
     } else {

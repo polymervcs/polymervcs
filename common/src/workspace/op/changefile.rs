@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
-pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), PVCSError> {
+pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
     let mut db = open_db(workspace_dir).await?;
@@ -13,7 +13,7 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
         Parent::Branch(branch_id) => {
             if let Some(parent_commit) = branch_id.get_parent_commit(&mut db).await? {
                 let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &parent_commit.root_file_id).first().exec(&mut db).await? else {
-                    return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &parent_commit.root_file_id)));
+                    return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &parent_commit.root_file_id));
                 };
                 create_pending_file(&mut db, &mut workspace_db, file_path, &prev_root_from_branch, path).await?;
             }
@@ -21,7 +21,7 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
         Parent::Commit(commit_id) => {
             if let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await? {
                 let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(&mut db).await? else {
-                    return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
+                    return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
                 };
                 create_pending_file(&mut db, &mut workspace_db, file_path, &prev_root_from_commit, path).await?;
             }
@@ -32,7 +32,7 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
     Ok(())
 }
 
-async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, file_path: &PathBuf, root: &Ancestry, path: String) -> Result<(), PVCSError> {
+async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, file_path: &PathBuf, root: &Ancestry, path: String) -> Result<(), anyhow::Error> {
     if let Some(ancestry) = Ancestry::get_at_path(db, root, &path).await? {
         if PendingFile::filter_by_file_path(&path).first().exec(workspace_db).await?.is_none() {
             toasty::create!(PendingFile {

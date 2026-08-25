@@ -5,12 +5,12 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, pvcserror::PVCSError, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
 use find::FindCommands;
 use validator::Validate;
 
 #[tokio::main]
-async fn main() -> Result<(), PVCSError> {
+async fn main() -> Result<(), anyhow::Error> {
     let subscriber = tracing_subscriber::FmtSubscriber::new();
     tracing::subscriber::set_global_default(subscriber).expect("Could not create global tracing subscriber");
 
@@ -20,11 +20,11 @@ async fn main() -> Result<(), PVCSError> {
     if let Some(command) = cli.command {
         run_command(command, current_dir).await
     } else {
-        Err(PVCSError::CommandError("No commands specified".to_owned()))
+        Err(anyhow::anyhow!("No commands specified"))
     }
 }
 
-async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), PVCSError> {
+async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyhow::Error> {
     match command {
         Command::Branch { name } => { 
             branch(name.clone(), &current_dir).await
@@ -36,7 +36,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), PVCSE
         Command::CreateWorkspace { server_url, name } => {
             let server_url = ServerUrl { server_url };
             if server_url.validate().is_err() {
-                return Err(PVCSError::CommandError("Server URL is invalid".to_owned()))
+                return Err(anyhow::anyhow!("Server URL is invalid"))
             };
             create_workspace(&server_url, &name, &current_dir,).await
         },
@@ -75,17 +75,17 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), PVCSE
         Command::Signin{ server_url, email, password } => {
             let server_url = ServerUrl { server_url };
             if server_url.validate().is_err() {
-                return Err(PVCSError::CommandError("Server URL is invalid".to_owned()))
+                return Err(anyhow::anyhow!("Server URL is invalid"))
             };
 
             let email = Email { email };
             if email.validate().is_err() {
-                return Err(PVCSError::CommandError("Email is invalid".to_owned()))
+                return Err(anyhow::anyhow!("Email is invalid"))
             };
 
             let password = Password { password };
             if password.validate().is_err() {
-                return Err(PVCSError::CommandError("Password is invalid".to_owned()))
+                return Err(anyhow::anyhow!("Password is invalid"))
             };
 
             tracing::info!("siging in");

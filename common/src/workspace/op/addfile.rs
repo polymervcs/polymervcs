@@ -1,8 +1,8 @@
 use std::{future::Future, path::PathBuf, pin::Pin};
 
-use crate::{open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
+use crate::{open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
-pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), PVCSError> {
+pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let mut tx = workspace_db.transaction().await?;
     add_file_inner(&mut tx, workspace_dir, file_path.clone(), relative_path).await?;
@@ -16,7 +16,7 @@ fn add_file_inner<'a>(
     workspace_dir: &'a PathBuf,
     file_path: PathBuf,
     relative_path: String,
-) -> Pin<Box<dyn Future<Output = Result<(), PVCSError>> + Send + 'a>> {
+) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
     Box::pin(async move {
         PendingFile::upsert_by_file_path(relative_path.clone())
             .pending_file_type(PendingFileType::Add)

@@ -4,7 +4,7 @@ use common::{
     PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::branch::branch, db::{
         branch::Branch,
         commit::Commit,
-    }, localconfig::localconfig::{GuiState, GuiView}, pvcserror::PVCSError, workspace::op::{
+    }, localconfig::localconfig::{GuiState, GuiView}, workspace::op::{
         addfile::add_file,
         changefile::change_file,
         deletefile::delete_file,
@@ -23,7 +23,7 @@ use crate::{components::{branches, branchexplorer, commits, createbranch, debug,
 pub(crate) enum ComponentState {
     None,
     CreatingBranch,
-    Result(Option<PVCSError>),
+    Result(Option<anyhow::Error>),
 }
 
 #[component]

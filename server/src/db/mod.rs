@@ -2,11 +2,11 @@ pub(crate) mod op;
 
 use std::{path::PathBuf, time::Duration};
 
-use common::{client::syncdb::EDITED_RETENTION,db::{blobsize::BlobSize, branch::{Branch, BranchId, EditedBranch,}, commit::EditedCommit, repository::{Repository, RepositoryId}, user::UserId}, db_dir, db_models, db_path, open_db, pvcserror::PVCSError};
+use common::{client::syncdb::EDITED_RETENTION,db::{blobsize::BlobSize, branch::{Branch, BranchId, EditedBranch,}, commit::EditedCommit, repository::{Repository, RepositoryId}, user::UserId}, db_dir, db_models, db_path, open_db};
 use dioxus::prelude::*;
 use toasty_driver_turso::Turso;
 
-pub(crate) async fn open_server_db(current_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+pub(crate) async fn open_server_db(current_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
     let db_path = db_path(current_dir);
     let db = if db_path.try_exists()? {
         open_db(current_dir).await?
@@ -54,7 +54,7 @@ fn spawn_clear_expired_edits(mut db: toasty::Db) {
     });
 }
 
-async fn clear_expired_edits(db: &mut dyn toasty::Executor) -> Result<(), PVCSError> {
+async fn clear_expired_edits(db: &mut dyn toasty::Executor) -> Result<(), anyhow::Error> {
     let cutoff = jiff::Timestamp::now() - EDITED_RETENTION;
 
     EditedBranch::filter(EditedBranch::fields().time().le(&cutoff)).delete().exec(db).await?;

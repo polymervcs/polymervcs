@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use reqwest::multipart::{Form, Part};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub const COMMIT_ARGS_MESSAGE: &str = "message";
 pub const COMMIT_ARGS_CREATION_TIME: &str = "creation_time";
@@ -17,7 +17,7 @@ pub const COMMIT_ARGS_NEW_PATHS: &str = "new_paths";
 pub const COMMIT_ARGS_NEW_ANCESTRIES: &str = "new_ancestries";
 pub const COMMIT_ARGS_NEW_FILES: &str = "new_files";
 
-pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<CommitId, PVCSError> {
+pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
         workspace_dir: &PathBuf,
         blob_size: &BlobSize,
@@ -27,7 +27,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         new_leaf_paths: &mut HashSet<String>,
         new_committed_files: &mut Vec<CommittedFile>,
         new_blobs: &mut HashSet<Blob>,
-    ) -> Result<FileId, PVCSError> {
+    ) -> Result<FileId, anyhow::Error> {
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &pending_file.file_path)?;
 
         let file_id = FileId::new(creation_time);
@@ -56,7 +56,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         new_committed_files: &mut Vec<CommittedFile>,
         new_blobs: &mut HashSet<Blob>,
         subtree_pull_forwards: &mut Vec<(FileId, FileId)>,
-    ) -> Result<(), PVCSError> {
+    ) -> Result<(), anyhow::Error> {
         let old_path = FilePath::get_or_err(db, &old_file_id).await?.file_path;
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &old_path)?;
         new_excluded_paths.insert(old_path);
@@ -101,13 +101,13 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         (new_ancestries, new_paths)
     }
 
-    async fn init_prev_root(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Ancestry>, PVCSError> {
+    async fn init_prev_root(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Ancestry>, anyhow::Error> {
         let prev_root = match working_parent {
             Parent::Branch(branch_id) => {
                 if let Some(parent_commit) = branch_id.get_parent_commit(db).await? {
                     //prev_parents.insert(String::new(), (parent_commit.root_file_id.clone(), new_root_file_id.clone()));
                     let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &parent_commit.root_file_id).first().exec(db).await? else {
-                        return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &parent_commit.root_file_id)));
+                        return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &parent_commit.root_file_id));
                     };
                     Some(prev_root_from_branch)
                 } else {
@@ -117,11 +117,11 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
             Parent::Commit(commit_id) => {
                 info!("adding previous children from last commit");
                 let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
-                    return Err(PVCSError::CommitError(format!("Commit {:?} does not exist", &commit_id)));
+                    return Err(anyhow::anyhow!("Commit {:?} does not exist", &commit_id));
                 };
                 //prev_parents.insert(String::new(), (commit.root_file_id.clone(), new_root_file_id.clone()));
                 let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(db).await? else {
-                    return Err(PVCSError::CommitError(format!("Ancestry {:?} does not exist", &commit.root_file_id)));
+                    return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
                 };
                 Some(prev_root_from_commit)
             },
@@ -136,7 +136,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         Some(String::from(parent_path.to_string_lossy()))
     }
 
-    fn add_parent_path_to_new_file_ids(creation_time: &jiff::Timestamp, new_file_ids: &mut HashMap<String, FileId>, child_path: &String) -> Result<(), PVCSError> {
+    fn add_parent_path_to_new_file_ids(creation_time: &jiff::Timestamp, new_file_ids: &mut HashMap<String, FileId>, child_path: &String) -> Result<(), anyhow::Error> {
         let Some(parent_path_str) = get_parent_path(child_path) else { return Ok(()); };
 
         if new_file_ids.contains_key(&parent_path_str) { return Ok(()); };
@@ -156,7 +156,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         prev_file_id: &FileId,
         new_file_id: &FileId,
         excluded_paths: &HashSet<String>,
-    ) -> Result<(), PVCSError>{
+    ) -> Result<(), anyhow::Error>{
         let children = Ancestry::filter_by_parent_file_id(prev_file_id).exec(db).await?;
         for ancestry in children {
             let path = ancestry.file_path().exec(db).await?;
@@ -211,7 +211,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         new_paths: &HashMap<String, FilePath>,
         new_committed_files: &Vec<CommittedFile>,
         new_blobs: &HashSet<Blob>,
-    ) -> Result<CommitId, PVCSError> {
+    ) -> Result<CommitId, anyhow::Error> {
         let mut form = Form::new();
         form = form.part(COMMIT_ARGS_MESSAGE, Part::text(message.clone()));
         form = form.part(COMMIT_ARGS_CREATION_TIME, Part::text(serde_json::to_string(&creation_time)?));
@@ -244,12 +244,12 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
             .bearer_auth(&login_session.access_token)
             .multipart(form)
             .send().await?
-            .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
+            .error_for_status()?
             .json::<CommitId>().await {
                 Ok(commit_id) => commit_id,
                 Err(err) => {
                     eprintln!("{:?}", err);
-                    return Err(PVCSError::ReqwestError(err));
+                    return Err(err.into());
                 },
             })
     }
@@ -262,7 +262,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
     let workspace = get_workspace(&mut workspace_db).await?;
     
     let Some(login_session) = local_config.sessions.get(&workspace.server_url) else {
-        return Err(PVCSError::CommandError(format!("You are not signed in to {}", &workspace.server_url.server_url)));
+        return Err(anyhow::anyhow!("You are not signed in to {}", &workspace.server_url.server_url));
     };
 
     info!("opening workspace");
@@ -363,7 +363,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
     Ok(commit_id)
 }
 
-pub async fn edit_commit_message(commit_id: CommitId, message: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn edit_commit_message(commit_id: CommitId, message: String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct EditCommitMessageArgs {
         commit_id: CommitId,

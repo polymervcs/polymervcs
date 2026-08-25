@@ -1,9 +1,9 @@
 use serde::{Serialize, Deserialize};
 use dioxus::prelude::*;
 
-use crate::{auth::{loginsession::LoginSession, validation::{email::Email, password::Password, serverurl::ServerUrl}}, localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
+use crate::{auth::{loginsession::LoginSession, validation::{email::Email, password::Password, serverurl::ServerUrl}}, localconfig::localconfig::LocalConfig};
 
-pub async fn signin(server_url: &ServerUrl, email: &Email, password: &Password) -> Result<LoginSession, PVCSError> {    
+pub async fn signin(server_url: &ServerUrl, email: &Email, password: &Password) -> Result<LoginSession, anyhow::Error> {    
     #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
     struct Signin {
         pub email: String,

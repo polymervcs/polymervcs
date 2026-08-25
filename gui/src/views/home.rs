@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::{GuiState, GuiView}, open_workspace_db, pvcserror::PVCSError};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::{GuiState, GuiView}, open_workspace_db};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 
@@ -12,7 +12,7 @@ enum ComponentState {
     Opening,
     Creating(ServerUrl),
     #[allow(dead_code)]
-    Result(Option<PVCSError>),
+    Result(Option<anyhow::Error>),
 }
 
 #[component]

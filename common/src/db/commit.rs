@@ -2,7 +2,6 @@ use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::UserId};
-use crate::pvcserror::PVCSError;
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash, toasty::Embed)]
 pub struct CommitId(pub u64);
@@ -12,9 +11,9 @@ impl CommitId {
         CommitId(repo_commit_count)
     }
 
-    pub async fn get_branch(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, PVCSError> {
+    pub async fn get_branch(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, anyhow::Error> {
         let Some(branch_commit) = BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await? else {
-            return Err(PVCSError::FindError(format!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string())));
+            return Err(anyhow::anyhow!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string()));
         };
 
         Ok(Some(branch_commit.branch().exec(db).await?))
@@ -39,7 +38,7 @@ pub struct Commit {
 }
 
 impl Commit {
-    pub async fn get_parent_from_branch_id(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<Commit>, PVCSError> {
+    pub async fn get_parent_from_branch_id(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<Commit>, anyhow::Error> {
         let Some(parent) = BranchParents::filter_by_branch_id(branch_id).first().exec(db).await? else {
             return Ok(None);
         };

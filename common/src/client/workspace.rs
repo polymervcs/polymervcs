@@ -3,10 +3,10 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use tokio::task::JoinSet;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::syncdb::sync_db, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, localconfig::localconfig::LocalConfig, new_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace_absolute_path, workspace_db_path, write_file_entry};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::syncdb::sync_db, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, localconfig::localconfig::LocalConfig, new_workspace, open_db, open_workspace_db, workspace_absolute_path, workspace_db_path, write_file_entry};
 
-pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &PathBuf,) -> Result<(), PVCSError> {
-    pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) -> Result<(), PVCSError> {
+pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &PathBuf,) -> Result<(), anyhow::Error> {
+    pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) -> Result<(), anyhow::Error> {
         let mut db = open_db(&workspace_dir).await?;
 
         match working_parent {
@@ -24,7 +24,7 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
         Ok(())
     }
 
-    async fn build_workspace_files(workspace_dir: &PathBuf, commit: &Commit, db: &mut dyn toasty::Executor) -> Result<(), PVCSError> {
+    async fn build_workspace_files(workspace_dir: &PathBuf, commit: &Commit, db: &mut dyn toasty::Executor) -> Result<(), anyhow::Error> {
         let mut ancestries = vec![];
         Ancestry::get_decendents(db, &commit.root_file_id, &mut ancestries, true).await?;
 
@@ -47,15 +47,15 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
     
     let local_config = LocalConfig::read(&LocalConfig::path())?;
     let Some(login_session) = local_config.sessions.get(&server_url) else {
-        return Err(PVCSError::CommandError(format!("You are not signed in to {}", server_url.server_url)));
+        return Err(anyhow::anyhow!("You are not signed in to {}", server_url.server_url));
     };
     
     let workspace_dir = root_.join(name);
     if db_path(&workspace_dir).try_exists()? {
-        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
+        return Err(anyhow::anyhow!("A version control repo already seems to exist at {}", name));
     }
     if workspace_db_path(&workspace_dir).try_exists()? {
-        return Err(PVCSError::CommitError(format!("A version control repo already seems to exist at {}", name)));
+        return Err(anyhow::anyhow!("A version control repo already seems to exist at {}", name));
     }
 
     tokio::fs::create_dir_all(db_path(&workspace_dir).parent().unwrap()).await?;

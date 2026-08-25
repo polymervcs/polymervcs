@@ -6,11 +6,11 @@ use toasty::Db;
 use tokio::task::JoinSet;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db, pvcserror::PVCSError};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db};
 
 pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
 
-pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
 
     let since = match Repository::filter_by_repository_id(RepositoryId::default()).first().exec(&mut db).await? {
@@ -39,7 +39,7 @@ pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: 
     Ok(())
 }
 
-async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf, blob_ids: HashSet<BlobId>) -> Result<(), PVCSError> {
+async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf, blob_ids: HashSet<BlobId>) -> Result<(), anyhow::Error> {
     let blobs_dir = blobs_dir(workspace_dir);
     tokio::fs::create_dir_all(&blobs_dir).await?;
 
@@ -50,20 +50,20 @@ async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_di
     }
 
     while let Some(result) = join_set.join_next().await {
-        result.map_err(|err| PVCSError::CommandError(err.to_string()))??;
+        result.map_err(|err| anyhow::anyhow!(err.to_string()))??;
     }
 
     Ok(())
 }
 
-async fn download_blob(server_url: ServerUrl, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), PVCSError> {
+async fn download_blob(server_url: ServerUrl, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), anyhow::Error> {
     let [a, b, c, d, rest] = blob_id.url_segments();
     let blob_url = server_url.extend(["api", "v1", "blobs", a.as_str(), b.as_str(), c.as_str(), d.as_str(), rest.as_str()])?.extended_server_url;
     let bytes = reqwest::Client::new()
         .get(blob_url)
         .bearer_auth(bearer_token)
         .send().await?
-        .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
+        .error_for_status()?
         .bytes().await?;
 
     let full_path = blobs_dir.join(blob_id.path());
@@ -74,7 +74,7 @@ async fn download_blob(server_url: ServerUrl, bearer_token: String, blob_id: Blo
     Ok(())
 }
 
-async fn open_or_create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSError> {
+async fn open_or_create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
     let path = db_path(workspace_dir);
     if path.try_exists()? {
         return open_db(workspace_dir).await;
@@ -89,7 +89,7 @@ async fn open_or_create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, PVCSEr
     Ok(db)
 }
 
-async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since: jiff::Timestamp) -> Result<SyncResponse, PVCSError> {
+async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since: jiff::Timestamp) -> Result<SyncResponse, anyhow::Error> {
     #[derive(Serialize)]
     struct SinceArgs {
         since: jiff::Timestamp,
@@ -100,14 +100,14 @@ async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since: jiff::T
         .bearer_auth(bearer_token)
         .json(&SinceArgs { since })
         .send().await?
-        .error_for_status().map_err(|err| PVCSError::ReqwestError(err))?
+        .error_for_status()?
         .bytes().await?;
 
     decode_stream_frame::<SyncResponse, CborEncoding>(frame)
-        .ok_or_else(|| PVCSError::CommandError("Failed to decode sync response".to_owned()))
+        .ok_or_else(|| anyhow::anyhow!("Failed to decode sync response"))
 }
 
-async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), PVCSError> {
+async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), anyhow::Error> {
     
     let mut tx = db.transaction().await?;
     {

@@ -1,10 +1,10 @@
 use std::collections::HashSet;
 
-use common::{client::syncdb::{EDITED_RETENTION}, clientargs::SyncResponse, db::{branch::{Branch, BranchId, EditedBranch}, commit::{Commit, CommitId, EditedCommit}, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::{Repository, RepositoryId}}, pvcserror::PVCSError};
+use common::{client::syncdb::{EDITED_RETENTION}, clientargs::SyncResponse, db::{branch::{Branch, BranchId, EditedBranch}, commit::{Commit, CommitId, EditedCommit}, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::{Repository, RepositoryId}}};
 
-pub async fn sync(db: &mut dyn toasty::Executor, since: jiff::Timestamp) -> Result<SyncResponse, PVCSError> {
+pub async fn sync(db: &mut dyn toasty::Executor, since: jiff::Timestamp) -> Result<SyncResponse, anyhow::Error> {
     let Some(repository) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
-        return Err(PVCSError::RepositoryError("Could not read Repository table".to_owned()));
+        return Err(anyhow::anyhow!("Could not read Repository table"));
     };
 
     let full_resync = since < jiff::Timestamp::now() - EDITED_RETENTION;

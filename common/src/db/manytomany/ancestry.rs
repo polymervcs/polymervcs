@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::P
 use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{committedfile::CommittedFile, file::FileId, filepath::FilePath}, pvcserror::PVCSError};
+use crate::{db::{committedfile::CommittedFile, file::FileId, filepath::FilePath}};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 #[key(parent_file_id, child_file_id)]
@@ -23,7 +23,7 @@ pub struct Ancestry {
 }
 
 impl Ancestry {
-    pub fn get_decendents<'a>(db: &'a mut dyn toasty::Executor, parent_file_id: &'a FileId, decendents: &'a mut Vec<Ancestry>, recurse: bool) -> Pin<Box<dyn Future<Output = Result<(), PVCSError>> + Send + 'a>> {
+    pub fn get_decendents<'a>(db: &'a mut dyn toasty::Executor, parent_file_id: &'a FileId, decendents: &'a mut Vec<Ancestry>, recurse: bool) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
         Box::pin(async move {
             for child_ancestry in Ancestry::filter_by_parent_file_id(parent_file_id).exec(db).await? {
                 Ancestry::get_decendents(db, &child_ancestry.child_file_id, decendents, recurse).await?;
@@ -35,7 +35,7 @@ impl Ancestry {
 
     // Ancestry.child_file_id is the file_id at the given path
     // Ancestry.parent_file_id is the parent file_id, and one dir up from the given path
-    pub async fn get_at_path(db: &mut dyn toasty::Executor, root: &Ancestry, path: &String) -> Result<Option<Ancestry>, PVCSError> {
+    pub async fn get_at_path(db: &mut dyn toasty::Executor, root: &Ancestry, path: &String) -> Result<Option<Ancestry>, anyhow::Error> {
         let mut hierarchy = vec![];
         {
             let mut path_buf = PathBuf::from(path);
@@ -49,7 +49,7 @@ impl Ancestry {
     }
 
     // given a list of paths, populate the hierarchy up to the give root file_id
-    pub async fn get_hierarcy(db: &mut dyn toasty::Executor, root: &Ancestry, paths: &HashSet<String>) -> Result<HashMap<String, Ancestry>, PVCSError> {
+    pub async fn get_hierarcy(db: &mut dyn toasty::Executor, root: &Ancestry, paths: &HashSet<String>) -> Result<HashMap<String, Ancestry>, anyhow::Error> {
         let mut hierarchy = HashMap::new();
         for path in paths {
             if let Some(ancestry) = Ancestry::get_at_path(db, root, path).await? {
@@ -60,7 +60,7 @@ impl Ancestry {
     }
 }
 
-fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Vec<PathBuf>, ancestry: &'a Ancestry) -> Pin<Box<dyn Future<Output = Result<Option<Ancestry>, PVCSError>> + Send + 'a>> {
+fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Vec<PathBuf>, ancestry: &'a Ancestry) -> Pin<Box<dyn Future<Output = Result<Option<Ancestry>, anyhow::Error>> + Send + 'a>> {
     Box::pin(async move {
         let ancestry = if let Some(last) = hierarchy.pop() {
             let mut found = None;

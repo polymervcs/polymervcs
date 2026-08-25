@@ -1,6 +1,6 @@
 use ignorable::PartialEq;
 
-use crate::{db::file::FileId, get_workspace, pvcserror::PVCSError, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::file::FileId, get_workspace, workspace::workspace::{Workspace, WorkspaceId}};
 
 #[derive(Debug, Clone, PartialEq, toasty::Model)]
 pub struct PendingFile {
@@ -26,7 +26,7 @@ pub enum PendingFileType {
 }
 
 impl PendingFile {
-    pub async fn get_descendants(db: &mut dyn toasty::Executor, file_path: &str) -> Result<Vec<PendingFile>, PVCSError> {
+    pub async fn get_descendants(db: &mut dyn toasty::Executor, file_path: &str) -> Result<Vec<PendingFile>, anyhow::Error> {
         Ok(get_workspace(db).await?
             .pending_files()
             .exec(db).await?
@@ -35,7 +35,7 @@ impl PendingFile {
             .collect::<Vec<_>>())
     }
 
-    pub async fn has_any(db: &mut dyn toasty::Executor) -> Result<bool, PVCSError> {
+    pub async fn has_any(db: &mut dyn toasty::Executor) -> Result<bool, anyhow::Error> {
         Ok(get_workspace(db).await?.pending_files().first().exec(db).await?.is_some())
     }
 }

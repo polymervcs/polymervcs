@@ -1,9 +1,9 @@
 use std::path::PathBuf;
 
-use common::{db::{branch::Branch, commit::Commit}, get_working_parent_branch_and_commit, get_workspace, open_db, open_workspace_db, pvcserror::PVCSError, workspace::workspace::Workspace};
+use common::{db::{branch::Branch, commit::Commit}, get_working_parent_branch_and_commit, get_workspace, open_db, open_workspace_db, workspace::workspace::Workspace};
 use dioxus::prelude::*;
 
-pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), PVCSError>>;
+pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), anyhow::Error>>;
 
 pub(crate) fn use_workspace_resource(workspace_dir: PathBuf) -> WorkspaceResource {
     use_resource(move || {

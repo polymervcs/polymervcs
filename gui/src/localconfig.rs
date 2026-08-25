@@ -1,6 +1,6 @@
 use std::ops::{Deref, DerefMut};
 
-use common::{localconfig::localconfig::LocalConfig, pvcserror::PVCSError};
+use common::{localconfig::localconfig::LocalConfig};
 use dioxus::prelude::*;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use tokio::sync::mpsc::channel;
@@ -35,7 +35,7 @@ impl LocalConfigSignal {
         LocalConfigWriteGuard(self.0.write())
     }
 
-    pub async fn watch(&mut self) -> Result<(), PVCSError> {
+    pub async fn watch(&mut self) -> Result<(), anyhow::Error> {
         let (tx, mut rx) = channel(1);
 
         let mut watcher = RecommendedWatcher::new(

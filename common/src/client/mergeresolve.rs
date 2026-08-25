@@ -1,12 +1,12 @@
 use std::{io::BufRead, path::PathBuf};
 
-use crate::{get_workspace, open_workspace_db, pvcserror::PVCSError};
+use crate::{get_workspace, open_workspace_db};
 
-pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let Some(active_merge) = workspace.active_merge.as_ref() else {
-        return Err(PVCSError::MergeResolveError("No active merge".to_owned()));
+        return Err(anyhow::anyhow!("No active merge"));
     };
 
     let Some(_conflict) = active_merge.conflicts.last() else {
@@ -35,7 +35,7 @@ pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError>
     //     "3" => {
     //         let config = LocalConfig::read(&LocalConfig::path())?;
     //         let Some(merge_tool) = config.merge_tool else {
-    //             return Err(PVCSError::MergeResolveError("Merge tool not set in config".to_owned()));
+    //             return Err(anyhow::anyhow!("Merge tool not set in config"));
     //         };
 
     //         let temp_dir = std::env::temp_dir().join(Uuid::now_v7().to_string());
@@ -57,32 +57,32 @@ pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), PVCSError>
     //         remove_dir_all(temp_dir).await?;
     //     },
     //     "4" => (),
-    //     _ => { return Err(PVCSError::MergeResolveError("Invalid option".to_owned()));}
+    //     _ => { return Err(anyhow::anyhow!("Invalid option"));}
     // }
 
     Ok(())
 }
 
-// async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, file_id: &FileId, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+// async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, file_id: &FileId, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
 //     let Some((committed_file, ancestry)) = file_id.get_committed_file_and_ancestry(r)? else {
-//         return Err(PVCSError::MergeResolveError("".to_owned()));
+//         return Err(anyhow::anyhow!(""));
 //     };
 
 //     let FileEntry::File(blobs) = committed_file.entry else {
-//         return Err(PVCSError::MergeResolveError("file is a directory".to_owned()));
+//         return Err(anyhow::anyhow!("file is a directory"));
 //     };
 
 //     write(workspace_dir.join(ancestry.path), to_bytes(&blobs, blobs_dir)?).await?;
 //     Ok(())
 // }
 
-// async fn write_temp_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, temp_dir: &PathBuf, file_id: &FileId) -> Result<PathBuf, PVCSError>{
+// async fn write_temp_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, temp_dir: &PathBuf, file_id: &FileId) -> Result<PathBuf, anyhow::Error>{
 //     let Some((committed_file, ancestry)) = file_id.get_committed_file_and_ancestry(r)? else {
-//         return Err(PVCSError::MergeResolveError("".to_owned()));
+//         return Err(anyhow::anyhow!(""));
 //     };
 
 //     let FileEntry::File(blobs) = committed_file.entry else {
-//         return Err(PVCSError::MergeResolveError("file is a directory".to_owned()));
+//         return Err(anyhow::anyhow!("file is a directory"));
 //     };
 
 //     let bytes = to_bytes(&blobs, blobs_dir)?;

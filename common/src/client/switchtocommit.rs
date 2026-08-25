@@ -2,24 +2,36 @@ use std::{collections::HashMap, path::PathBuf};
 
 use tokio::task::JoinSet;
 
-use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
-pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &PathBuf, to_commit_id: &CommitId) -> Result<(), PVCSError> {
+// Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
+#[derive(Debug)]
+pub struct SwitchHasPendingChangesError;
+
+impl std::fmt::Display for SwitchHasPendingChangesError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Cannot switch while the workspace has pending changes")
+    }
+}
+
+impl std::error::Error for SwitchHasPendingChangesError {}
+
+pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &PathBuf, to_commit_id: &CommitId) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
 
     if PendingFile::has_any(&mut workspace_db).await? {
-        return Err(PVCSError::SwitchHasPendingChangesError);
+        return Err(SwitchHasPendingChangesError.into());
     };
 
     let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     let Some(to_commit) = Commit::filter_by_commit_id(to_commit_id).first().exec(&mut db).await? else {
-        return Err(PVCSError::SwitchCommitError(format!("Commit with {:?} not found", &to_commit_id)));
+        return Err(anyhow::anyhow!("Commit with {:?} not found", &to_commit_id));
     };
     let Some(to_ancestry) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &to_commit.root_file_id).first().exec(&mut db).await? else {
-        return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &to_commit.root_file_id)));
+        return Err(anyhow::anyhow!("Ancestry with {:?} not found", &to_commit.root_file_id));
     };
     let to_path = to_ancestry.file_path().exec(&mut db).await?;
 
@@ -27,10 +39,10 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
         Parent::Branch(_branch_id) => todo!(),
         Parent::Commit(from_commit_id) => {
             let Some(from_commit) = Commit::filter_by_commit_id(&from_commit_id).first().exec(&mut db).await? else {
-                return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &to_commit.root_file_id)));
+                return Err(anyhow::anyhow!("Ancestry with {:?} not found", &to_commit.root_file_id));
             };
             let Some(from_ancestry) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &from_commit.root_file_id).first().exec(&mut db).await? else {
-                return Err(PVCSError::SwitchCommitError(format!("Ancestry with {:?} not found", &from_commit.root_file_id)));
+                return Err(anyhow::anyhow!("Ancestry with {:?} not found", &from_commit.root_file_id));
             };
             let from_path = from_ancestry.file_path().exec(&mut db).await?;
 
@@ -98,7 +110,7 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
             }
         }
 
-        let mut join_set = JoinSet::<Result<(), PVCSError>>::new();
+        let mut join_set = JoinSet::<Result<(), anyhow::Error>>::new();
         for (path, committed_file) in file_entries {
             let path = path.clone();
             let workspace_dir = workspace_dir.clone();

@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
-use common::{blobs_dir, pvcserror::PVCSError};
+use common::{blobs_dir};
 use dioxus::prelude::*;
 use object_store::{aws::{AmazonS3, AmazonS3Builder}};
 
@@ -18,7 +18,7 @@ pub enum BlobStorage {
     },
 }
 
-pub(crate) async fn build_blob_storage(current_dir: &PathBuf, config: &Option<S3>) -> Result<ServerBlobStorage, PVCSError> {
+pub(crate) async fn build_blob_storage(current_dir: &PathBuf, config: &Option<S3>) -> Result<ServerBlobStorage, anyhow::Error> {
     let Some(config) = config else {
         info!("Blob Storage: Disk");
         info!("  Dir: {:?}", blobs_dir(current_dir));

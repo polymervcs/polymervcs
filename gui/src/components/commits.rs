@@ -1,6 +1,6 @@
 use std::{path::PathBuf, str::FromStr};
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, commit::edit_commit_message, findcommits::find_commits_and_display_data, switchtocommit::switch_to_commit}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry}, open_db, pvcserror::PVCSError};
+use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, commit::edit_commit_message, findcommits::find_commits_and_display_data, switchtocommit::{switch_to_commit, SwitchHasPendingChangesError}}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry}, open_db};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -10,9 +10,9 @@ use crate::{components::{modal, operationmodal::{operation_modal, operation_moda
 enum ComponentState {
     None,
     SwitchingCommit,
-    SwitchedCommit(Result<(), PVCSError>),
+    SwitchedCommit(Result<(), anyhow::Error>),
     EditingMessage,
-    EditedMessage(Result<(), PVCSError>),
+    EditedMessage(Result<(), anyhow::Error>),
 }
 
 #[derive(Clone, PartialEq)]
@@ -83,7 +83,7 @@ pub fn commits(
                 operation_modal { operation: "Switching Commit".to_string() }
             },
             ComponentState::SwitchedCommit(Err(err)) => {
-                let error = if let PVCSError::SwitchHasPendingChangesError = err {
+                let error = if err.downcast_ref::<SwitchHasPendingChangesError>().is_some() {
                     "Cannot switch to a commit while workspace has pending changes."
                         .to_string()
                 } else {

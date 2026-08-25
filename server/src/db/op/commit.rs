@@ -28,7 +28,7 @@ use common::{
             Repository,
             RepositoryId,
         },
-    }, pvcserror::PVCSError,
+    },
 };
 use serde::{Deserialize, Serialize};
 use crate::db::op::lastupdated::touch_last_updated;
@@ -36,9 +36,9 @@ use crate::db::op::lastupdated::touch_last_updated;
 // The hook every commit-message edit path should go through: editing the message doesn't
 // touch creation_time, so without this log entry a client whose delta sync only looks at
 // creation_time would never see the new message (see op::sync::sync).
-pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: CommitId, message: String) -> Result<(), PVCSError> {
+pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
     if Commit::filter_by_commit_id(&commit_id).first().exec(db).await?.is_none() {
-        return Err(PVCSError::FindError(format!("Commit {:?} does not exist", commit_id)));
+        return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
     }
 
     let mut tx = db.transaction().await?;
@@ -51,7 +51,7 @@ pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: Commi
     Ok(())
 }
 
-pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSError> {
+pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, anyhow::Error> {
     let mut commit_args = CommitArgs::default();
 
     while let Some(field) = multipart.next_field().await? {
@@ -98,7 +98,7 @@ pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVC
     Ok(commit_args)
 }
 
-pub async fn write_new_blob_s3(client: &object_store::aws::AmazonS3, prefix: &Option<String>, new_blob: &Blob) -> Result<(), PVCSError> {
+pub async fn write_new_blob_s3(client: &object_store::aws::AmazonS3, prefix: &Option<String>, new_blob: &Blob) -> Result<(), anyhow::Error> {
     use object_store::ObjectStoreExt;
 
     let path = object_store::path::Path::parse(new_blob.blob_id.s3_path(prefix))?;

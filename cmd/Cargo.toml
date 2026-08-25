@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 common = { path = "../common/" }
 
+anyhow = { version = "1.0.104" }
 clap = { version = "4.6.1", features = ["derive"] }
 filetime = "0.2"
 path-slash = "0.2.1"

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{client::commit::commit, db::commit::CommitId, pvcserror::PVCSError, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
+use common::{client::commit::commit, db::commit::CommitId, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
 use dioxus::prelude::*;
 
 use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, hooks::useworkspaceresource::WorkspaceResource, localconfig::use_local_config};
@@ -9,7 +9,7 @@ use crate::{components::{operationmodal::{operation_modal, operation_modal_error
 enum ComponentState {
     None,
     Committing,
-    Committed(Result<CommitId, PVCSError>),
+    Committed(Result<CommitId, anyhow::Error>),
     Undoing,
 }
 

@@ -2,9 +2,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
+use crate::{db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
 
-pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
     pub struct BranchArgs {
         pub name: String,
@@ -34,7 +34,7 @@ pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), PVC
     Ok(())
 }
 
-pub async fn rename_branch(branch_id: BranchId, name: String, workspace_dir: &PathBuf) -> Result<(), PVCSError> {
+pub async fn rename_branch(branch_id: BranchId, name: String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct RenameBranchArgs {
         branch_id: BranchId,

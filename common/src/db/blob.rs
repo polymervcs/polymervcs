@@ -4,7 +4,6 @@ use base64::{engine::general_purpose::URL_SAFE, Engine as _};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::pvcserror::PVCSError;
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct BlobId(blake3::Hash);
@@ -54,7 +53,7 @@ impl Blob {
         Some(postcard::from_bytes(&bytes).unwrap())
     }
 
-    pub fn write(&self, blobs_dir: &PathBuf) -> Result<(), PVCSError> {
+    pub fn write(&self, blobs_dir: &PathBuf) -> Result<(), anyhow::Error> {
         let blob_path = blobs_dir.join(self.blob_id.path());
         fs::create_dir_all(blob_path.parent().unwrap())?;
         let bytes = postcard::to_stdvec(&self).unwrap();
