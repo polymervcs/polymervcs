@@ -1,22 +1,13 @@
 use std::collections::HashSet;
 
+use anyhow::anyhow;
 use axum::extract::Multipart;
 use dioxus::prelude::*;
 
 use common::{
-    client::commit::{
-        COMMIT_ARGS_MESSAGE,
-        COMMIT_ARGS_USER_ID,
-        COMMIT_ARGS_CREATION_TIME,
-        COMMIT_ARGS_PARENT,
-        COMMIT_ARGS_MERGE,
-        COMMIT_ARGS_ROOT_FILE_ID,
-        COMMIT_ARGS_NEW_BLOBS,
-        COMMIT_ARGS_NEW_PATHS,
-        COMMIT_ARGS_NEW_ANCESTRIES,
-        COMMIT_ARGS_NEW_FILES,
-    },
-    db::{
+    auth::user::User, client::commit::{
+        COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID,
+    }, db::{
         blob::Blob,
         branch::Branch,
         commit::{
@@ -36,10 +27,9 @@ use common::{
             Repository,
             RepositoryId,
         },
-        user::UserId,
-    },
-    pvcserror::PVCSError,
+    }, pvcserror::PVCSError,
 };
+use serde::{Deserialize, Serialize};
 use crate::db::op::lastupdated::touch_last_updated;
 
 // The hook every commit-message edit path should go through: editing the message doesn't
@@ -67,10 +57,9 @@ pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: Commi
 // patch_branch_name/patch_commit_message in server/src/api/protected/ for the current
 // endpoint pattern) without having to reconstruct this from history.
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub struct CommitArgs {
     pub message: String,
-    pub user_id: UserId,
     pub creation_time: jiff::Timestamp,
     pub parent: Parent,
     pub merge: Option<CommitId>,
@@ -96,9 +85,6 @@ pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVC
         match name_str {
             COMMIT_ARGS_MESSAGE => {
                 commit_args.message = field.text().await?;
-            },
-            COMMIT_ARGS_USER_ID => {
-                commit_args.user_id = serde_json::from_str(&field.text().await?)?;
             },
             COMMIT_ARGS_CREATION_TIME => {
                 commit_args.creation_time = serde_json::from_str(&field.text().await?)?;
@@ -148,10 +134,15 @@ pub async fn write_new_blob_s3(client: &object_store::aws::AmazonS3, prefix: &Op
 // BranchCommits, Ancestry, CommittedFile and FilePath rows for a new commit and bumps the
 // repository's commit_count. Callers must write commit_args.new_blobs to blob storage
 // beforehand (see from_multipart's doc comment) - this function never reads that field.
-pub async fn create_commit(db: &mut dyn toasty::Executor, commit_args: CommitArgs) -> Result<CommitId, PVCSError> {
+pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
     let creation_time = commit_args.creation_time.clone();
+    let Some(mut repo) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
+        return Err(anyhow!("Could not find repository".to_owned()));
+    };
 
-    // Check if there's a later commit
+    let last_updated_time = repo.last_updated_time;
+
+    // Check if there's a later commit on that branch
     let parent_branch = match &commit_args.parent {
         Parent::Branch(branch_id) => Branch::filter_by_branch_id(branch_id).first().exec(db).await?.unwrap(),
         Parent::Commit(commit_id) => {
@@ -164,61 +155,62 @@ pub async fn create_commit(db: &mut dyn toasty::Executor, commit_args: CommitArg
         if let Parent::Commit(parent_commit_id) = branch_parent.parent.0 {
             if let Some(latest_commit) = parent_branch.branch_id.get_latest_commit(db).await? {
                 if latest_commit.commit_id != parent_commit_id {
-                    return Err(PVCSError::CommitError("Branch has commits beyond given parent".to_owned()));
+                    return Err(anyhow!("Branch has commits beyond given parent".to_owned()));
                 }
             }
         }
     }
 
-    let Some(repo) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
-        return Err(PVCSError::RepositoryError("Could not find repository".to_owned()));
-    };
     let commit_id = CommitId::new(repo.commit_count);
 
     let mut tx = db.transaction().await?;
-
-    toasty::create!(Commit {
-        commit_id,
-        creation_time: commit_args.creation_time,
-        message: commit_args.message,
-        root_file_id: commit_args.root_file_id,
-        user_id: commit_args.user_id,
-    }).exec(&mut tx).await?;
-
-    toasty::create!(BranchCommits {
-        branch_id: parent_branch.branch_id,
-        commit_id,
-        creation_time,
-    }).exec(&mut tx).await?;
-
-    for ancestry in commit_args.new_ancestries {
-        toasty::create!(Ancestry {
-            parent_file_id: ancestry.parent_file_id,
-            child_file_id: ancestry.child_file_id,
+    {
+        toasty::create!(Commit {
+            commit_id,
+            creation_time: commit_args.creation_time,
+            message: commit_args.message,
+            root_file_id: commit_args.root_file_id,
+            user_id: user.id,
         }).exec(&mut tx).await?;
-    }
 
-    for file in commit_args.new_files {
-        // TODO: validate file is within repository's blob size
-        toasty::create!(CommittedFile {
-            file_id: file.file_id,
-            entry: file.entry,
+        toasty::create!(BranchCommits {
+            branch_id: parent_branch.branch_id,
+            commit_id,
+            creation_time,
         }).exec(&mut tx).await?;
-    }
 
-    for path in commit_args.new_paths {
-        toasty::create!(FilePath {
-            file_id: path.file_id,
-            file_path: path.file_path,
+        for ancestry in commit_args.new_ancestries {
+            toasty::create!(Ancestry {
+                parent_file_id: ancestry.parent_file_id,
+                child_file_id: ancestry.child_file_id,
+            }).exec(&mut tx).await?;
+        }
+
+        for file in commit_args.new_files {
+            // TODO: validate file is within repository's blob size
+            toasty::create!(CommittedFile {
+                file_id: file.file_id,
+                entry: file.entry,
+            }).exec(&mut tx).await?;
+        }
+
+        for path in commit_args.new_paths {
+            toasty::create!(FilePath {
+                file_id: path.file_id,
+                file_path: path.file_path,
+            }).exec(&mut tx).await?;
+        }
+
+        toasty::update!(repo {
+            commit_count: repo.commit_count + 1,
         }).exec(&mut tx).await?;
+
+        if creation_time > last_updated_time {
+            toasty::update!(repo {
+                last_updated_time: creation_time
+            }).exec(&mut tx).await?;
+        }        
     }
-
-    Repository::update_by_repository_id(RepositoryId::default())
-        .commit_count(repo.commit_count + 1)
-        .last_updated_time(jiff::Timestamp::now())
-        .exec(&mut tx)
-        .await?;
-
     tx.commit().await?;
 
     Ok(commit_id)

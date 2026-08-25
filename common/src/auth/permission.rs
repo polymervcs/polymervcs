@@ -7,6 +7,14 @@ use crate::auth::{role::Role, rolepermission::RolePermission};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Sequence, EnumDisplay, toasty::Embed)]
 pub enum PermissionType {
+    BranchList,
+    BranchCreate,
+    BranchEdit,
+    BranchDelete,
+    CommitList,
+    CommitCreate,
+    CommitEdit,
+    CommitDelete,
     UserCreate,
     UserDelete,
     UserList,

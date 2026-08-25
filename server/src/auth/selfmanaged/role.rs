@@ -16,7 +16,7 @@ impl<'a> GetAllRoles<GetAllRolesIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetAllRolesIsAuthenticated { auth } }
     }
-    pub async fn check(self, access_token: &str) -> Result<GetAllRoles<GetAllRolesHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetAllRoles<GetAllRolesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllRolesIsAuthenticated { auth } } = self;
         let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetAllRoles { state: GetAllRolesHasPermission { auth, user } })
@@ -24,7 +24,7 @@ impl<'a> GetAllRoles<GetAllRolesIsAuthenticated<'a>> {
 }
 
 impl<'a> GetAllRoles<GetAllRolesHasPermission<'a>> {
-    pub async fn check(self) -> Result<GetAllRoles<GetAllRolesReady<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<GetAllRoles<GetAllRolesReady<'a>>, anyhow::Error> {
         let Self { state: GetAllRolesHasPermission { auth, user } } = self;
         auth.check_permission_to(&user.id, &[PermissionType::RoleList].into()).await?;
         Ok(GetAllRoles { state: GetAllRolesReady { auth } })
@@ -32,7 +32,7 @@ impl<'a> GetAllRoles<GetAllRolesHasPermission<'a>> {
 }
 
 impl<'a> GetAllRoles<GetAllRolesReady<'a>> {
-    pub async fn get(self) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
+    pub async fn get_all_roles(self) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
         let Self { state: GetAllRolesReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
         Ok(Role::all().exec(&mut auth_db).await?
@@ -50,7 +50,7 @@ impl<'a> GetRolesForAllUsers<GetRolesForAllUsersIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetRolesForAllUsersIsAuthenticated { auth } }
     }
-    pub async fn check(self, access_token: &str) -> Result<GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetRolesForAllUsersIsAuthenticated { auth } } = self;
         let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetRolesForAllUsers { state: GetRolesForAllUsersHasPermission { auth, user } })
@@ -58,7 +58,7 @@ impl<'a> GetRolesForAllUsers<GetRolesForAllUsersIsAuthenticated<'a>> {
 }
 
 impl<'a> GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>> {
-    pub async fn check(self) -> Result<GetRolesForAllUsers<GetRolesForAllUsersReady<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<GetRolesForAllUsers<GetRolesForAllUsersReady<'a>>, anyhow::Error> {
         let Self { state: GetRolesForAllUsersHasPermission { auth, user } } = self;
         auth.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::UserList].into()).await?;
         Ok(GetRolesForAllUsers { state: GetRolesForAllUsersReady { auth } })
@@ -66,7 +66,7 @@ impl<'a> GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>> {
 }
 
 impl<'a> GetRolesForAllUsers<GetRolesForAllUsersReady<'a>> {
-    pub async fn get(self) -> Result<HashMap<UserId, Role>, anyhow::Error> {
+    pub async fn get_roles_for_all_users(self) -> Result<HashMap<UserId, Role>, anyhow::Error> {
         let Self { state: GetRolesForAllUsersReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
         Ok(UserRole::all()
@@ -85,7 +85,7 @@ impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesIsAuthenticated<'a
     pub fn new(auth: &'a SelfManaged, permission_types: Vec<PermissionType>) -> Self {
         Self { state: GetRolesForPermissionTypesIsAuthenticated { auth, permission_types } }
     }
-    pub async fn check(self, access_token: &str) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetRolesForPermissionTypesIsAuthenticated { auth, permission_types } } = self;
         let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetRolesForPermissionTypes { state: GetRolesForPermissionTypesHasPermission { auth, permission_types, user } })
@@ -93,7 +93,7 @@ impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesIsAuthenticated<'a
 }
 
 impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>> {
-    pub async fn check(self) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesReady<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesReady<'a>>, anyhow::Error> {
         let Self { state: GetRolesForPermissionTypesHasPermission { auth, permission_types, user } } = self;
         auth.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::RoleList].into()).await?;
         Ok(GetRolesForPermissionTypes { state: GetRolesForPermissionTypesReady { auth, permission_types } })
@@ -101,7 +101,7 @@ impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>>
 }
 
 impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesReady<'a>> {
-    pub async fn get(self) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error> {
+    pub async fn get_roles_for_permission_types(self) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error> {
         let Self { state: GetRolesForPermissionTypesReady { auth, permission_types } } = self;
         let mut auth_db = auth.auth_db.clone();
         Ok(Permission::filter(Permission::fields().permission_type().in_list(permission_types)).roles()
@@ -122,7 +122,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, role_id: RoleId, permission_types: HashSet<PermissionType>) -> Self {
         Self { state: SetRolePermissionsIsAuthenticated { auth, role_id, permission_types } }
     }
-    pub async fn check(self, access_token: &str) -> Result<SetRolePermissions<SetRolePermissionsHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<SetRolePermissions<SetRolePermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsIsAuthenticated { auth, role_id, permission_types } } = self;
         let (edited_by, _) = auth.authenticate(access_token).await?;
         Ok(SetRolePermissions { state: SetRolePermissionsHasPermission { auth, role_id, permission_types, edited_by } })
@@ -130,7 +130,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsIsAuthenticated<'a>> {
 }
 
 impl<'a> SetRolePermissions<SetRolePermissionsHasPermission<'a>> {
-    pub async fn check(self) -> Result<SetRolePermissions<SetRolePermissionsRoleExists<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<SetRolePermissions<SetRolePermissionsRoleExists<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsHasPermission { auth, role_id, permission_types, edited_by } } = self;
         auth.check_permission_to(&edited_by.id, &[PermissionType::RoleEdit].into()).await?;
         Ok(SetRolePermissions { state: SetRolePermissionsRoleExists { auth, role_id, permission_types, edited_by } })
@@ -138,7 +138,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsHasPermission<'a>> {
 }
 
 impl<'a> SetRolePermissions<SetRolePermissionsRoleExists<'a>> {
-    pub async fn check(self) -> Result<SetRolePermissions<SetRolePermissionsRoleIsNotAdmin<'a>>, anyhow::Error> {
+    pub async fn check_role_exists(self) -> Result<SetRolePermissions<SetRolePermissionsRoleIsNotAdmin<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsRoleExists { auth, role_id, permission_types, edited_by } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -151,7 +151,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsRoleExists<'a>> {
 }
 
 impl<'a> SetRolePermissions<SetRolePermissionsRoleIsNotAdmin<'a>> {
-    pub fn check(self) -> Result<SetRolePermissions<SetRolePermissionsReady<'a>>, anyhow::Error> {
+    pub fn check_role_is_not_admin(self) -> Result<SetRolePermissions<SetRolePermissionsReady<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsRoleIsNotAdmin { auth, permission_types, edited_by, role } } = self;
 
         if role.id == ROLE_ADMIN_ID {
@@ -163,7 +163,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsRoleIsNotAdmin<'a>> {
 }
 
 impl<'a> SetRolePermissions<SetRolePermissionsReady<'a>> {
-    pub async fn set(self) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
+    pub async fn set_role_permissions(self) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
         let Self { state: SetRolePermissionsReady { auth, permission_types, edited_by, role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -199,7 +199,7 @@ impl<'a> CreateRole<CreateRoleIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, new_role: &'a str) -> Self {
         Self { state: CreateRoleIsAuthenticated { auth, new_role } }
     }
-    pub async fn check(self, access_token: &str) -> Result<CreateRole<CreateRoleHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<CreateRole<CreateRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateRoleIsAuthenticated { auth, new_role } } = self;
         let (created_by, _) = auth.authenticate(access_token).await?;
         Ok(CreateRole { state: CreateRoleHasPermission { auth, new_role, created_by } })
@@ -207,7 +207,7 @@ impl<'a> CreateRole<CreateRoleIsAuthenticated<'a>> {
 }
 
 impl<'a> CreateRole<CreateRoleHasPermission<'a>> {
-    pub async fn check(self) -> Result<CreateRole<CreateRoleIsValid<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<CreateRole<CreateRoleIsValid<'a>>, anyhow::Error> {
         let Self { state: CreateRoleHasPermission { auth, new_role, created_by } } = self;
         auth.check_permission_to(&created_by.id, &[PermissionType::RoleEdit].into()).await?;
         Ok(CreateRole { state: CreateRoleIsValid { auth, new_role, created_by } })
@@ -215,7 +215,7 @@ impl<'a> CreateRole<CreateRoleHasPermission<'a>> {
 }
 
 impl<'a> CreateRole<CreateRoleIsValid<'a>> {
-    pub fn check(self) -> Result<CreateRole<CreateRoleNameIsAvailable<'a>>, anyhow::Error> {
+    pub fn check_name_is_valid(self) -> Result<CreateRole<CreateRoleNameIsAvailable<'a>>, anyhow::Error> {
         let Self { state: CreateRoleIsValid { auth, new_role, created_by } } = self;
 
         if new_role.len() <= 0 {
@@ -227,7 +227,7 @@ impl<'a> CreateRole<CreateRoleIsValid<'a>> {
 }
 
 impl<'a> CreateRole<CreateRoleNameIsAvailable<'a>> {
-    pub async fn check(self) -> Result<CreateRole<CreateRoleReady<'a>>, anyhow::Error> {
+    pub async fn check_name_is_available(self) -> Result<CreateRole<CreateRoleReady<'a>>, anyhow::Error> {
         let Self { state: CreateRoleNameIsAvailable { auth, new_role, created_by } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -240,7 +240,7 @@ impl<'a> CreateRole<CreateRoleNameIsAvailable<'a>> {
 }
 
 impl<'a> CreateRole<CreateRoleReady<'a>> {
-    pub async fn create(self) -> Result<Role, anyhow::Error> {
+    pub async fn create_role(self) -> Result<Role, anyhow::Error> {
         let Self { state: CreateRoleReady { auth, created_by, name } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -268,7 +268,7 @@ impl<'a> RenameRole<RenameRoleIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, role_id: RoleId, name: String) -> Self {
         Self { state: RenameRoleIsAuthenticated { auth, role_id, name } }
     }
-    pub async fn check(self, access_token: &str) -> Result<RenameRole<RenameRoleHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<RenameRole<RenameRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: RenameRoleIsAuthenticated { auth, role_id, name } } = self;
         let (renamed_by, _) = auth.authenticate(access_token).await?;
         Ok(RenameRole { state: RenameRoleHasPermission { auth, role_id, name, renamed_by } })
@@ -276,7 +276,7 @@ impl<'a> RenameRole<RenameRoleIsAuthenticated<'a>> {
 }
 
 impl<'a> RenameRole<RenameRoleHasPermission<'a>> {
-    pub async fn check(self) -> Result<RenameRole<RenameRoleRoleExists<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<RenameRole<RenameRoleRoleExists<'a>>, anyhow::Error> {
         let Self { state: RenameRoleHasPermission { auth, role_id, name, renamed_by } } = self;
         auth.check_permission_to(&renamed_by.id, &[PermissionType::RoleEdit].into()).await?;
         Ok(RenameRole { state: RenameRoleRoleExists { auth, role_id, name, renamed_by } })
@@ -284,7 +284,7 @@ impl<'a> RenameRole<RenameRoleHasPermission<'a>> {
 }
 
 impl<'a> RenameRole<RenameRoleRoleExists<'a>> {
-    pub async fn check(self) -> Result<RenameRole<RenameRoleRoleIsNotAdmin<'a>>, anyhow::Error> {
+    pub async fn check_role_exists(self) -> Result<RenameRole<RenameRoleRoleIsNotAdmin<'a>>, anyhow::Error> {
         let Self { state: RenameRoleRoleExists { auth, role_id, name, renamed_by } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -297,7 +297,7 @@ impl<'a> RenameRole<RenameRoleRoleExists<'a>> {
 }
 
 impl<'a> RenameRole<RenameRoleRoleIsNotAdmin<'a>> {
-    pub fn check(self) -> Result<RenameRole<RenameRoleNameIsValid<'a>>, anyhow::Error> {
+    pub fn check_role_is_not_admin(self) -> Result<RenameRole<RenameRoleNameIsValid<'a>>, anyhow::Error> {
         let Self { state: RenameRoleRoleIsNotAdmin { auth, name, renamed_by, role } } = self;
 
         if role.id == ROLE_ADMIN_ID {
@@ -309,7 +309,7 @@ impl<'a> RenameRole<RenameRoleRoleIsNotAdmin<'a>> {
 }
 
 impl<'a> RenameRole<RenameRoleNameIsValid<'a>> {
-    pub fn check(self) -> Result<RenameRole<RenameRoleNameIsAvailable<'a>>, anyhow::Error> {
+    pub fn check_name_is_valid(self) -> Result<RenameRole<RenameRoleNameIsAvailable<'a>>, anyhow::Error> {
         let Self { state: RenameRoleNameIsValid { auth, name, renamed_by, role } } = self;
 
         if name.trim().is_empty() {
@@ -321,7 +321,7 @@ impl<'a> RenameRole<RenameRoleNameIsValid<'a>> {
 }
 
 impl<'a> RenameRole<RenameRoleNameIsAvailable<'a>> {
-    pub async fn check(self) -> Result<RenameRole<RenameRoleReady<'a>>, anyhow::Error> {
+    pub async fn check_name_is_available(self) -> Result<RenameRole<RenameRoleReady<'a>>, anyhow::Error> {
         let Self { state: RenameRoleNameIsAvailable { auth, name, renamed_by, role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -336,7 +336,7 @@ impl<'a> RenameRole<RenameRoleNameIsAvailable<'a>> {
 }
 
 impl<'a> RenameRole<RenameRoleReady<'a>> {
-    pub async fn rename(self) -> Result<Role, anyhow::Error> {
+    pub async fn rename_role(self) -> Result<Role, anyhow::Error> {
         let Self { state: RenameRoleReady { auth, name, renamed_by, mut role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -361,7 +361,7 @@ impl<'a> DeleteRole<DeleteRoleIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, role_id: RoleId) -> Self {
         Self { state: DeleteRoleIsAuthenticated { auth, role_id } }
     }
-    pub async fn check(self, access_token: &str) -> Result<DeleteRole<DeleteRoleHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<DeleteRole<DeleteRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleIsAuthenticated { auth, role_id } } = self;
         let (deleted_by, _) = auth.authenticate(access_token).await?;
         Ok(DeleteRole { state: DeleteRoleHasPermission { auth, role_id, deleted_by } })
@@ -369,7 +369,7 @@ impl<'a> DeleteRole<DeleteRoleIsAuthenticated<'a>> {
 }
 
 impl<'a> DeleteRole<DeleteRoleHasPermission<'a>> {
-    pub async fn check(self) -> Result<DeleteRole<DeleteRoleRoleExists<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<DeleteRole<DeleteRoleRoleExists<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleHasPermission { auth, role_id, deleted_by } } = self;
         auth.check_permission_to(&deleted_by.id, &[PermissionType::RoleEdit].into()).await?;
         Ok(DeleteRole { state: DeleteRoleRoleExists { auth, role_id, deleted_by } })
@@ -377,7 +377,7 @@ impl<'a> DeleteRole<DeleteRoleHasPermission<'a>> {
 }
 
 impl<'a> DeleteRole<DeleteRoleRoleExists<'a>> {
-    pub async fn check(self) -> Result<DeleteRole<DeleteRoleRoleIsNotAdmin<'a>>, anyhow::Error> {
+    pub async fn check_role_exists(self) -> Result<DeleteRole<DeleteRoleRoleIsNotAdmin<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleRoleExists { auth, role_id, deleted_by } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -390,7 +390,7 @@ impl<'a> DeleteRole<DeleteRoleRoleExists<'a>> {
 }
 
 impl<'a> DeleteRole<DeleteRoleRoleIsNotAdmin<'a>> {
-    pub fn check(self) -> Result<DeleteRole<DeleteRoleRoleHasNoUsers<'a>>, anyhow::Error> {
+    pub fn check_role_is_not_admin(self) -> Result<DeleteRole<DeleteRoleRoleHasNoUsers<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleRoleIsNotAdmin { auth, deleted_by, role } } = self;
 
         if role.id == ROLE_ADMIN_ID {
@@ -402,7 +402,7 @@ impl<'a> DeleteRole<DeleteRoleRoleIsNotAdmin<'a>> {
 }
 
 impl<'a> DeleteRole<DeleteRoleRoleHasNoUsers<'a>> {
-    pub async fn check(self) -> Result<DeleteRole<DeleteRoleReady<'a>>, anyhow::Error> {
+    pub async fn check_role_has_no_users(self) -> Result<DeleteRole<DeleteRoleReady<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleRoleHasNoUsers { auth, deleted_by, role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -415,7 +415,7 @@ impl<'a> DeleteRole<DeleteRoleRoleHasNoUsers<'a>> {
 }
 
 impl<'a> DeleteRole<DeleteRoleReady<'a>> {
-    pub async fn delete(self) -> Result<(), anyhow::Error> {
+    pub async fn delete_role(self) -> Result<(), anyhow::Error> {
         let Self { state: DeleteRoleReady { auth, deleted_by, role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -434,66 +434,62 @@ impl<'a> DeleteRole<DeleteRoleReady<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn get_all_roles(&self, access_token: &str) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
-        info!("is_authenticated");
-        let is_authenticated = GetAllRoles::<GetAllRolesIsAuthenticated>::new(self);
-        info!("has_permission");
-        let has_permission = is_authenticated.check(access_token).await?;
-        info!("ready");
-        let ready = has_permission.check().await?;
-        info!("ready.get()");
-        ready.get().await
+        GetAllRoles::new(self)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .get_all_roles().await
     }
 
     pub(crate) async fn get_roles_for_all_users(&self, access_token: &str) -> Result<HashMap<UserId, Role>, anyhow::Error> {
-        let is_authenticated = GetRolesForAllUsers::<GetRolesForAllUsersIsAuthenticated>::new(self);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let ready = has_permission.check().await?;
-        ready.get().await
+        GetRolesForAllUsers::new(self)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .get_roles_for_all_users().await
     }
 
     pub(crate) async fn get_roles_for_permission_types(&self, access_token: &str, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error> {
-        let is_authenticated = GetRolesForPermissionTypes::<GetRolesForPermissionTypesIsAuthenticated>::new(self, permission_types);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let ready = has_permission.check().await?;
-        ready.get().await
+        GetRolesForPermissionTypes::new(self, permission_types)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .get_roles_for_permission_types().await
     }
 
     pub(crate) async fn set_role_permissions(&self, access_token: &str, role_id: RoleId, permission_types: HashSet<PermissionType>) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
-        let is_authenticated = SetRolePermissions::<SetRolePermissionsIsAuthenticated>::new(self, role_id, permission_types);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let role_exists = has_permission.check().await?;
-        let role_is_not_admin = role_exists.check().await?;
-        let ready = role_is_not_admin.check()?;
-        ready.set().await
-    }   
-
+        SetRolePermissions::new(self, role_id, permission_types)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .check_role_exists().await?
+            .check_role_is_not_admin()?
+            .set_role_permissions().await
+    }
+    
     pub(crate) async fn create_role(&self, access_token: &str, new_role: &str) -> Result<Role, anyhow::Error> {
-        let is_authenticated = CreateRole::<CreateRoleIsAuthenticated>::new(self, new_role);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let is_valid = has_permission.check().await?;
-        let name_is_available = is_valid.check()?;
-        let ready = name_is_available.check().await?;
-        ready.create().await
+        CreateRole::new(self, new_role)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .check_name_is_valid()?
+            .check_name_is_available().await?
+            .create_role().await
     }
 
     pub(crate) async fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> Result<Role, anyhow::Error> {
-        let is_authenticated = RenameRole::<RenameRoleIsAuthenticated>::new(self, role_id, name);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let role_exists = has_permission.check().await?;
-        let role_is_not_admin = role_exists.check().await?;
-        let name_is_valid = role_is_not_admin.check()?;
-        let name_is_available = name_is_valid.check()?;
-        let ready = name_is_available.check().await?;
-        ready.rename().await
+        RenameRole::new(self, role_id, name)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .check_role_exists().await?
+            .check_role_is_not_admin()?
+            .check_name_is_valid()?
+            .check_name_is_available().await?
+            .rename_role().await
     }
 
     pub(crate) async fn delete_role(&self, access_token: &str, role_id: RoleId) -> Result<(), anyhow::Error> {
-        let is_authenticated = DeleteRole::<DeleteRoleIsAuthenticated>::new(self, role_id);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let role_exists = has_permission.check().await?;
-        let role_is_not_admin = role_exists.check().await?;
-        let role_has_no_users = role_is_not_admin.check()?;
-        let ready = role_has_no_users.check().await?;
-        ready.delete().await
+        DeleteRole::new(self, role_id)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .check_role_exists().await?
+            .check_role_is_not_admin()?
+            .check_role_has_no_users().await?
+            .delete_role().await
     }
 }

@@ -11,7 +11,7 @@ impl<'a> Signout<SignoutBearerTokenIsValid<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: SignoutBearerTokenIsValid { auth } }
     }
-    pub fn check(self, access_token: &str) -> Result<Signout<SignoutReady<'a>>, anyhow::Error> {
+    pub fn check_bearer_token_is_valid(self, access_token: &str) -> Result<Signout<SignoutReady<'a>>, anyhow::Error> {
         let Self { state: SignoutBearerTokenIsValid { auth } } = self;
 
         let Ok(claims) = auth.decode_claims(access_token) else {
@@ -46,8 +46,8 @@ impl<'a> Signout<SignoutReady<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn signout(&self, access_token: &str) -> Result<(), anyhow::Error> {
-        let bearer_token_is_valid = Signout::<SignoutBearerTokenIsValid>::new(self);
-        let ready = bearer_token_is_valid.check(access_token)?;
-        ready.signout().await
+        Signout::new(self)
+            .check_bearer_token_is_valid(access_token)?
+            .signout().await
     }
 }

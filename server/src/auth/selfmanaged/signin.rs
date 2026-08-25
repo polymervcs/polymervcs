@@ -15,7 +15,7 @@ impl<'a> Signin<SigninUserExists<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: SigninUserExists { auth } }
     }
-    pub async fn check(self, email: &str) -> Result<Signin<SigninPasswordIsValid<'a>>, anyhow::Error> {
+    pub async fn check_user_exists(self, email: &str) -> Result<Signin<SigninPasswordIsValid<'a>>, anyhow::Error> {
         let Self { state: SigninUserExists { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -30,7 +30,7 @@ impl<'a> Signin<SigninUserExists<'a>> {
 }
 
 impl<'a> Signin<SigninPasswordIsValid<'a>> {
-    pub fn check(self, password: &str) -> Result<Signin<SigninUserIsConfirmed<'a>>, anyhow::Error> {
+    pub fn check_password_is_valid(self, password: &str) -> Result<Signin<SigninUserIsConfirmed<'a>>, anyhow::Error> {
         let Self { state: SigninPasswordIsValid { auth, user } } = self;
 
         if !bcrypt::verify(password, &user.encrypted_password)? {
@@ -42,7 +42,7 @@ impl<'a> Signin<SigninPasswordIsValid<'a>> {
 }
 
 impl<'a> Signin<SigninUserIsConfirmed<'a>> {
-    pub fn check(self) -> Result<Signin<SigninReady<'a>>, anyhow::Error> {
+    pub fn check_user_is_confirmed(self) -> Result<Signin<SigninReady<'a>>, anyhow::Error> {
         let Self { state: SigninUserIsConfirmed { auth, user } } = self;
 
         user.confirmed_at.or_unauthorized("User must confirm email.")?;
@@ -112,10 +112,10 @@ impl<'a> Signin<SigninReady<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn signin(&self, email: String, password: String) -> Result<LoginSession, anyhow::Error> {
-        let user_exists = Signin::<SigninUserExists>::new(self);
-        let password_is_valid = user_exists.check(&email).await?;
-        let user_is_confirmed = password_is_valid.check(&password)?;
-        let ready = user_is_confirmed.check()?;
-        ready.signin().await
+        Signin::new(self)
+            .check_user_exists(&email).await?
+            .check_password_is_valid(&password)?
+            .check_user_is_confirmed()?
+            .signin().await
     }
 }

@@ -19,7 +19,7 @@ impl<'a> Refresh<RefreshTokenExists<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: RefreshTokenExists { auth } }
     }
-    pub async fn check(self, refresh_token: &str) -> Result<Refresh<RefreshBearerTokenIsValid<'a>>, anyhow::Error> {
+    pub async fn check_refresh_token_exists(self, refresh_token: &str) -> Result<Refresh<RefreshBearerTokenIsValid<'a>>, anyhow::Error> {
         let Self { state: RefreshTokenExists { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -34,7 +34,7 @@ impl<'a> Refresh<RefreshTokenExists<'a>> {
 }
 
 impl<'a> Refresh<RefreshBearerTokenIsValid<'a>> {
-    pub fn check(self, bearer_token: &str) -> Result<Refresh<RefreshTokensMatch<'a>>, anyhow::Error> {
+    pub fn check_bearer_token_is_valid(self, bearer_token: &str) -> Result<Refresh<RefreshTokensMatch<'a>>, anyhow::Error> {
         let Self { state: RefreshBearerTokenIsValid { auth, refresh_token } } = self;
 
         let Ok(claims) = auth.decode_claims(bearer_token) else {
@@ -46,7 +46,7 @@ impl<'a> Refresh<RefreshBearerTokenIsValid<'a>> {
 }
 
 impl<'a> Refresh<RefreshTokensMatch<'a>> {
-    pub fn check(self) -> Result<Refresh<RefreshIsNotRevoked<'a>>, anyhow::Error> {
+    pub fn check_tokens_match(self) -> Result<Refresh<RefreshIsNotRevoked<'a>>, anyhow::Error> {
         let Self { state: RefreshTokensMatch { auth, refresh_token, claims } } = self;
 
         if refresh_token.session_id != claims.session_id || refresh_token.user_id != claims.user_id {
@@ -58,7 +58,7 @@ impl<'a> Refresh<RefreshTokensMatch<'a>> {
 }
 
 impl<'a> Refresh<RefreshIsNotRevoked<'a>> {
-    pub async fn check(self) -> Result<Refresh<RefreshIsNotExpired<'a>>, anyhow::Error> {
+    pub async fn check_is_not_revoked(self) -> Result<Refresh<RefreshIsNotExpired<'a>>, anyhow::Error> {
         let Self { state: RefreshIsNotRevoked { auth, refresh_token } } = self;
 
         if refresh_token.revoked_at.is_some() {
@@ -81,7 +81,7 @@ impl<'a> Refresh<RefreshIsNotRevoked<'a>> {
 }
 
 impl<'a> Refresh<RefreshIsNotExpired<'a>> {
-    pub fn check(self) -> Result<Refresh<RefreshSessionAndUserExist<'a>>, anyhow::Error> {
+    pub fn check_is_not_exired(self) -> Result<Refresh<RefreshSessionAndUserExist<'a>>, anyhow::Error> {
         let Self { state: RefreshIsNotExpired { auth, refresh_token } } = self;
 
         // spawn_clear_expired may not have run yet
@@ -94,7 +94,7 @@ impl<'a> Refresh<RefreshIsNotExpired<'a>> {
 }
 
 impl<'a> Refresh<RefreshSessionAndUserExist<'a>> {
-    pub async fn check(self) -> Result<Refresh<RefreshUserIsConfirmed<'a>>, anyhow::Error> {
+    pub async fn check_session_and_user_exist(self) -> Result<Refresh<RefreshUserIsConfirmed<'a>>, anyhow::Error> {
         let Self { state: RefreshSessionAndUserExist { auth, refresh_token } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -111,7 +111,7 @@ impl<'a> Refresh<RefreshSessionAndUserExist<'a>> {
 }
 
 impl<'a> Refresh<RefreshUserIsConfirmed<'a>> {
-    pub fn check(self) -> Result<Refresh<RefreshReady<'a>>, anyhow::Error> {
+    pub fn check_user_is_confirmed(self) -> Result<Refresh<RefreshReady<'a>>, anyhow::Error> {
         let Self { state: RefreshUserIsConfirmed { auth, refresh_token, session, user } } = self;
 
         user.confirmed_at.or_unauthorized("User must confirm email.")?;
@@ -179,14 +179,14 @@ impl<'a> Refresh<RefreshReady<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn refresh(&self, refresh_token: &str, bearer_token: &str) -> Result<LoginSession, anyhow::Error> {
-        let token_exists = Refresh::<RefreshTokenExists>::new(self);
-        let bearer_token_is_valid = token_exists.check(refresh_token).await?;
-        let tokens_match = bearer_token_is_valid.check(bearer_token)?;
-        let is_not_revoked = tokens_match.check()?;
-        let is_not_expired = is_not_revoked.check().await?;
-        let session_and_user_exist = is_not_expired.check()?;
-        let user_is_confirmed = session_and_user_exist.check().await?;
-        let ready = user_is_confirmed.check()?;
-        ready.refresh().await
+        Refresh::new(self)
+            .check_refresh_token_exists(refresh_token).await?
+            .check_bearer_token_is_valid(bearer_token)?
+            .check_tokens_match()?
+            .check_is_not_revoked().await?
+            .check_is_not_exired()?
+            .check_session_and_user_exist().await?
+            .check_user_is_confirmed()?
+            .refresh().await
     }
 }

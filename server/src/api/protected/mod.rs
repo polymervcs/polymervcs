@@ -1,6 +1,5 @@
 // pub mod blobs;
 // pub mod branch;
-// pub mod commit;
 // pub mod db;
 // pub mod lastupdated;
 // pub mod user;

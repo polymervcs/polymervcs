@@ -14,7 +14,7 @@ impl<'a> GetAllUsers<GetAllUsersIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetAllUsersIsAuthenticated { auth } }
     }
-    pub async fn check(self, access_token: &str) -> Result<GetAllUsers<GetAllUsersHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetAllUsers<GetAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllUsersIsAuthenticated { auth } } = self;
         let (user, _) = auth.authenticate(access_token).await?;
         Ok(GetAllUsers { state: GetAllUsersHasPermission { auth, user } })
@@ -22,7 +22,7 @@ impl<'a> GetAllUsers<GetAllUsersIsAuthenticated<'a>> {
 }
 
 impl<'a> GetAllUsers<GetAllUsersHasPermission<'a>> {
-    pub async fn check(self) -> Result<GetAllUsers<GetAllUsersReady<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<GetAllUsers<GetAllUsersReady<'a>>, anyhow::Error> {
         let Self { state: GetAllUsersHasPermission { auth, user } } = self;
         auth.check_permission_to(&user.id, &[PermissionType::UserList].into()).await?;
         Ok(GetAllUsers { state: GetAllUsersReady { auth } })
@@ -30,7 +30,7 @@ impl<'a> GetAllUsers<GetAllUsersHasPermission<'a>> {
 }
 
 impl<'a> GetAllUsers<GetAllUsersReady<'a>> {
-    pub async fn get(self) -> Result<Vec<User>, anyhow::Error> {
+    pub async fn get_all_users(self) -> Result<Vec<User>, anyhow::Error> {
         let Self { state: GetAllUsersReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
         Ok(User::all().exec(&mut auth_db).await?)
@@ -49,7 +49,7 @@ impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: CreateUserIsAuthenticated { auth } }
     }
-    pub async fn check(self, access_token: &str) -> Result<CreateUser<CreateUserHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<CreateUser<CreateUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateUserIsAuthenticated { auth  } } = self;
         let (invited_by, _) = auth.authenticate(access_token).await?;
         Ok(CreateUser { state: CreateUserHasPermission { auth, invited_by } })
@@ -57,7 +57,7 @@ impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
 }
 
 impl<'a> CreateUser<CreateUserHasPermission<'a>> {
-    pub async fn check(self) -> Result<CreateUser<CreateUserEmailIsValid<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<CreateUser<CreateUserEmailIsValid<'a>>, anyhow::Error> {
         let Self { state: CreateUserHasPermission { auth, invited_by } } = self;
         auth.check_permission_to(&invited_by.id, &[PermissionType::UserCreate].into()).await?;
         Ok(CreateUser { state: CreateUserEmailIsValid { auth, invited_by } })
@@ -65,7 +65,7 @@ impl<'a> CreateUser<CreateUserHasPermission<'a>> {
 }
 
 impl<'a> CreateUser<CreateUserEmailIsValid<'a>> {
-    pub fn check(self, email: &'a str) -> Result<CreateUser<CreateUserEmailIsAvailable<'a>>, anyhow::Error> {
+    pub fn check_is_email_valid(self, email: &'a str) -> Result<CreateUser<CreateUserEmailIsAvailable<'a>>, anyhow::Error> {
         let Self { state: CreateUserEmailIsValid { auth, invited_by } } = self;
 
         let email = Email { email: email.to_string() };
@@ -78,7 +78,7 @@ impl<'a> CreateUser<CreateUserEmailIsValid<'a>> {
 }
 
 impl<'a> CreateUser<CreateUserEmailIsAvailable<'a>> {
-    pub async fn check(self) -> Result<CreateUser<CreateUserRoleExists<'a>>, anyhow::Error> {
+    pub async fn check_email_is_available(self) -> Result<CreateUser<CreateUserRoleExists<'a>>, anyhow::Error> {
         let Self { state: CreateUserEmailIsAvailable { auth, invited_by, email } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -91,7 +91,7 @@ impl<'a> CreateUser<CreateUserEmailIsAvailable<'a>> {
 }
 
 impl<'a> CreateUser<CreateUserRoleExists<'a>> {
-    pub async fn check(self, role_id: &RoleId) -> Result<CreateUser<CreateUserReady<'a>>, anyhow::Error> {
+    pub async fn check_role_exists(self, role_id: &RoleId) -> Result<CreateUser<CreateUserReady<'a>>, anyhow::Error> {
         let Self { state: CreateUserRoleExists { auth, invited_by, email } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -104,7 +104,7 @@ impl<'a> CreateUser<CreateUserRoleExists<'a>> {
 }
 
 impl<'a> CreateUser<CreateUserReady<'a>> {
-    pub async fn create(self) -> Result<User, anyhow::Error> {
+    pub async fn create_user(self) -> Result<User, anyhow::Error> {
         let Self { state: CreateUserReady { auth, invited_by, email, role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -159,7 +159,7 @@ impl<'a> DeleteUser<DeleteUserIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, user_id: UserId) -> Self {
         Self { state: DeleteUserIsAuthenticated { auth, user_id } }
     }
-    pub async fn check(self, access_token: &str) -> Result<DeleteUser<DeleteUserHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<DeleteUser<DeleteUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteUserIsAuthenticated { auth, user_id } } = self;
         let (deleted_by, _) = auth.authenticate(access_token).await?;
         Ok(DeleteUser { state: DeleteUserHasPermission { auth, user_id, deleted_by } })
@@ -167,7 +167,7 @@ impl<'a> DeleteUser<DeleteUserIsAuthenticated<'a>> {
 }
 
 impl<'a> DeleteUser<DeleteUserHasPermission<'a>> {
-    pub async fn check(self) -> Result<DeleteUser<DeleteUserIsNotSelf<'a>>, anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<DeleteUser<DeleteUserIsNotSelf<'a>>, anyhow::Error> {
         let Self { state: DeleteUserHasPermission { auth, user_id, deleted_by } } = self;
         auth.check_permission_to(&deleted_by.id, &[PermissionType::UserDelete].into()).await?;
         Ok(DeleteUser { state: DeleteUserIsNotSelf { auth, user_id, deleted_by } })
@@ -175,7 +175,7 @@ impl<'a> DeleteUser<DeleteUserHasPermission<'a>> {
 }
 
 impl<'a> DeleteUser<DeleteUserIsNotSelf<'a>> {
-    pub async fn check(self) -> Result<DeleteUser<DeleteUserUserExists<'a>>, anyhow::Error> {
+    pub async fn check_is_not_self(self) -> Result<DeleteUser<DeleteUserUserExists<'a>>, anyhow::Error> {
         let Self { state: DeleteUserIsNotSelf { auth, user_id, deleted_by } } = self;
 
         if deleted_by.id == user_id {
@@ -187,7 +187,7 @@ impl<'a> DeleteUser<DeleteUserIsNotSelf<'a>> {
 }
 
 impl<'a> DeleteUser<DeleteUserUserExists<'a>> {
-    pub async fn check(self) -> Result<DeleteUser<DeleteUserReady<'a>>, anyhow::Error> {
+    pub async fn check_user_exists(self) -> Result<DeleteUser<DeleteUserReady<'a>>, anyhow::Error> {
         let Self { state: DeleteUserUserExists { auth, user_id, deleted_by } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -200,7 +200,7 @@ impl<'a> DeleteUser<DeleteUserUserExists<'a>> {
 }
 
 impl<'a> DeleteUser<DeleteUserReady<'a>> {
-    pub async fn delete(self) -> Result<(), anyhow::Error> {
+    pub async fn delete_user(self) -> Result<(), anyhow::Error> {
         let Self { state: DeleteUserReady { auth, deleted_by, user } } = self;
 
         auth.purge_user(user.id).await?;
@@ -213,28 +213,28 @@ impl<'a> DeleteUser<DeleteUserReady<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn get_all_users(&self, access_token: &str) -> Result<Vec<User>, anyhow::Error> {
-        let is_authenticated = GetAllUsers::<GetAllUsersIsAuthenticated>::new(self);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let ready = has_permission.check().await?;
-        ready.get().await
+        GetAllUsers::new(self)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .get_all_users().await
     }
 
     pub(crate) async fn create_user(&self, access_token: &str, email: String, role_id: RoleId) -> Result<User, anyhow::Error> {
-        let is_authenticated = CreateUser::<CreateUserIsAuthenticated>::new(self);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let is_valid = has_permission.check().await?;
-        let email_is_available = is_valid.check(&email)?;
-        let role_exists = email_is_available.check().await?;
-        let ready = role_exists.check(&role_id).await?;
-        ready.create().await
+        CreateUser::new(self)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .check_is_email_valid(&email)?
+            .check_email_is_available().await?
+            .check_role_exists(&role_id).await?
+            .create_user().await
     }
 
     pub(crate) async fn delete_user(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error> {
-        let is_authenticated = DeleteUser::<DeleteUserIsAuthenticated>::new(self, user_id);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let is_not_self = has_permission.check().await?;
-        let user_exists = is_not_self.check().await?;
-        let ready = user_exists.check().await?;
-        ready.delete().await
+        DeleteUser::new(self, user_id)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission_to().await?
+            .check_is_not_self().await?
+            .check_user_exists().await?
+            .delete_user().await
     }
 }

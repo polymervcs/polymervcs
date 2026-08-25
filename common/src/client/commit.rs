@@ -8,7 +8,6 @@ use serde::Serialize;
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, pvcserror::PVCSError, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub const COMMIT_ARGS_MESSAGE: &str = "message";
-pub const COMMIT_ARGS_USER_ID: &str = "user_id";
 pub const COMMIT_ARGS_CREATION_TIME: &str = "creation_time";
 pub const COMMIT_ARGS_PARENT: &str = "parent";
 pub const COMMIT_ARGS_MERGE: &str = "merge";
@@ -215,7 +214,6 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
     ) -> Result<CommitId, PVCSError> {
         let mut form = Form::new();
         form = form.part(COMMIT_ARGS_MESSAGE, Part::text(message.clone()));
-        form = form.part(COMMIT_ARGS_USER_ID, Part::text(serde_json::to_string(&login_session.user.id)?));
         form = form.part(COMMIT_ARGS_CREATION_TIME, Part::text(serde_json::to_string(&creation_time)?));
         form = form.part(COMMIT_ARGS_PARENT, Part::text(serde_json::to_string(&working_parent)?));
         form = form.part(COMMIT_ARGS_MERGE, Part::text(serde_json::to_string(&active_merge.as_ref().and_then(|active_merge| Some(active_merge.commit_id)))?));

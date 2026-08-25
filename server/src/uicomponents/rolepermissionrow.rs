@@ -61,5 +61,13 @@ pub fn get_permission_name(permission_type: &PermissionType) -> &'static str {
         PermissionType::PermissionList => "List permissions",
         PermissionType::RoleList => "List roles",
         PermissionType::RoleEdit => "Edit roles",
+        PermissionType::BranchList => "List branches",
+        PermissionType::BranchCreate => "Create branches",
+        PermissionType::BranchEdit => "Edit branches",
+        PermissionType::BranchDelete => "Delete branches",
+        PermissionType::CommitList => "List commits",
+        PermissionType::CommitCreate => "Create commits",
+        PermissionType::CommitEdit => "Edit commits",
+        PermissionType::CommitDelete => "Delete commits",
     }
 }

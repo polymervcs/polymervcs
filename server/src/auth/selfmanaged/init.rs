@@ -16,7 +16,7 @@ impl<'a> Init<InitIsServerUninitialized<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self { 
         Self { state: InitIsServerUninitialized { auth } }
     }
-    pub async fn check(self) -> Result<Init<InitIsEmailValid<'a>>, anyhow::Error> {
+    pub async fn check_server_uninitialized(self) -> Result<Init<InitIsEmailValid<'a>>, anyhow::Error> {
         let Self { state: InitIsServerUninitialized { auth } }  = self;
         let mut auth_db = auth.auth_db.clone();
         if User::all().first().exec(&mut auth_db).await?.is_some() {
@@ -28,7 +28,7 @@ impl<'a> Init<InitIsServerUninitialized<'a>> {
 }
 
 impl<'a> Init<InitIsEmailValid<'a>> {
-    pub async fn check(self, email: &str) -> Result<Init<InitIsPasswordValid<'a>>, anyhow::Error> {
+    pub async fn check_email_valid(self, email: &str) -> Result<Init<InitIsPasswordValid<'a>>, anyhow::Error> {
         let Self { state: InitIsEmailValid { auth } }  = self;
         let email = Email { email: email.to_string() };
         if email.validate().is_err() {
@@ -39,7 +39,7 @@ impl<'a> Init<InitIsEmailValid<'a>> {
 }
 
 impl<'a> Init<InitIsPasswordValid<'a>> {
-    pub async fn check(self, password: &str) -> Result<Init<InitInitializeServer<'a>>, anyhow::Error> {
+    pub async fn check_password_valid(self, password: &str) -> Result<Init<InitInitializeServer<'a>>, anyhow::Error> {
         let Self { state: InitIsPasswordValid { auth, email } }  = self;
         let password = Password { password: password.to_string() };
         if password.validate().is_err() {
@@ -51,7 +51,7 @@ impl<'a> Init<InitIsPasswordValid<'a>> {
 }
 
 impl<'a> Init<InitInitializeServer<'a>> {
-    pub async fn init(self) -> Result<Init<InitSendWelcomeEmail<'a>>, anyhow::Error> {
+    pub async fn init_server(self) -> Result<Init<InitSendWelcomeEmail<'a>>, anyhow::Error> {
         let Self { state: InitInitializeServer { auth, email, password } }  = self;
         let mut auth_db = auth.auth_db.clone();
         let admin_role = Role::get_by_id(&mut auth_db, ROLE_ADMIN_ID).await?;
@@ -79,7 +79,7 @@ impl<'a> Init<InitInitializeServer<'a>> {
 }
 
 impl<'a> Init<InitSendWelcomeEmail<'a>> {
-    pub async fn send(self) {
+    pub async fn send_welcome_email(self) {
         let Self { state: InitSendWelcomeEmail { auth, email } }  = self;
         if let Err(err) = auth.mailer.send_init_welcome(&email.email).await {
             error!("Could not send welcome email to {}: {err:?}", &email.email);
@@ -103,12 +103,12 @@ impl<'a> NeedsInit<NeedsInitNeedsInit<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error> {
-        let is_server_uninitialized = Init::<InitIsServerUninitialized>::new(self);
-        let is_email_valid = is_server_uninitialized.check().await?;
-        let is_password_valid = is_email_valid.check(&email).await?;
-        let initialize_server = is_password_valid.check(&password).await?;
-        let send_welcome_email = initialize_server.init().await?;
-        send_welcome_email.send().await;
+        Init::new(self)
+            .check_server_uninitialized().await?
+            .check_email_valid(&email).await?
+            .check_password_valid(&password).await?
+            .init_server().await?
+            .send_welcome_email().await;
         Ok(())
     }
 

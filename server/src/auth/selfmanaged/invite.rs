@@ -16,7 +16,7 @@ impl<'a> AcceptInvite<AcceptInviteTokenExists<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: AcceptInviteTokenExists { auth } }
     }
-    pub async fn check(self, token: &str) -> Result<AcceptInvite<AcceptInviteIsNotExpired>, anyhow::Error> {
+    pub async fn check_invite_token_exists(self, token: &str) -> Result<AcceptInvite<AcceptInviteIsNotExpired>, anyhow::Error> {
         let Self { state: AcceptInviteTokenExists { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
         let encrypted_token = bcrypt::hash(token, bcrypt::DEFAULT_COST)?;
@@ -30,7 +30,7 @@ impl<'a> AcceptInvite<AcceptInviteTokenExists<'a>> {
 }
 
 impl AcceptInvite<AcceptInviteIsNotExpired> {
-    pub async fn check(self) -> Result<AcceptInvite<AcceptInviteUserExists>, anyhow::Error> {
+    pub async fn check_invite_not_expired(self) -> Result<AcceptInvite<AcceptInviteUserExists>, anyhow::Error> {
         let Self { state: AcceptInviteIsNotExpired { auth_db, invite } } = self;
 
         // spawn_clear_expired may not have run yet
@@ -43,7 +43,7 @@ impl AcceptInvite<AcceptInviteIsNotExpired> {
 }
 
 impl AcceptInvite<AcceptInviteUserExists> {
-    pub async fn check(self) -> Result<AcceptInvite<AcceptInviteIsPasswordValid>, anyhow::Error> {
+    pub async fn check_invite_user_exists(self) -> Result<AcceptInvite<AcceptInviteIsPasswordValid>, anyhow::Error> {
         let Self { state: AcceptInviteUserExists { mut auth_db, invite } } = self;
 
         let Some(user) = User::filter_by_id(invite.user_id).first().exec(&mut auth_db).await? else {
@@ -55,7 +55,7 @@ impl AcceptInvite<AcceptInviteUserExists> {
 }
 
 impl AcceptInvite<AcceptInviteIsPasswordValid> {
-    pub async fn check(self, password: &str) -> Result<AcceptInvite<AcceptInviteUpdateUser>, anyhow::Error> {
+    pub async fn check_password_valid(self, password: &str) -> Result<AcceptInvite<AcceptInviteUpdateUser>, anyhow::Error> {
         let Self { state: AcceptInviteIsPasswordValid { auth_db, invite, user } } = self;
 
         let password = Password { password: password.to_string() };
@@ -68,7 +68,7 @@ impl AcceptInvite<AcceptInviteIsPasswordValid> {
 }
 
 impl AcceptInvite<AcceptInviteUpdateUser> {
-    pub async fn accept(self) -> Result<User, anyhow::Error> {
+    pub async fn accept_invite(self) -> Result<User, anyhow::Error> {
         let Self { state: AcceptInviteUpdateUser { mut auth_db, invite, user, password } } = self;
 
         let now = Timestamp::now();
@@ -102,7 +102,7 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: ResendInviteIsAuthenticated { auth } }
     }
-    pub async fn check(self, access_token: &str) -> Result<ResendInvite<ResendInviteHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, access_token: &str) -> Result<ResendInvite<ResendInviteHasPermission<'a>>, anyhow::Error> {
         let Self { state: ResendInviteIsAuthenticated { auth } } = self;
         let (resender, _) = auth.authenticate(access_token).await?;
         Ok(ResendInvite { state: ResendInviteHasPermission { auth, resender } })
@@ -110,7 +110,7 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
 }
 
 impl<'a> ResendInvite<ResendInviteHasPermission<'a>> {
-    pub async fn check(self) -> Result<ResendInvite<ResendInviteUserExists<'a>>, anyhow::Error> {
+    pub async fn check_has_permission(self) -> Result<ResendInvite<ResendInviteUserExists<'a>>, anyhow::Error> {
         let Self { state: ResendInviteHasPermission { auth, resender, } } = self;
         auth.check_permission_to(&resender.id, &[PermissionType::UserCreate].into()).await?;
         Ok(ResendInvite { state: ResendInviteUserExists { auth, resender } })
@@ -118,7 +118,7 @@ impl<'a> ResendInvite<ResendInviteHasPermission<'a>> {
 }
 
 impl<'a> ResendInvite<ResendInviteUserExists<'a>> {
-    pub async fn check(self, user_id: UserId) -> Result<ResendInvite<ResendInviteIsNotAccepted<'a>>, anyhow::Error> {
+    pub async fn check_user_exists(self, user_id: UserId) -> Result<ResendInvite<ResendInviteIsNotAccepted<'a>>, anyhow::Error> {
         let Self { state: ResendInviteUserExists { auth, resender } } = self;
         let mut auth_db = auth.auth_db.clone();
 
@@ -131,7 +131,7 @@ impl<'a> ResendInvite<ResendInviteUserExists<'a>> {
 }
 
 impl<'a> ResendInvite<ResendInviteIsNotAccepted<'a>> {
-    pub async fn check(self) -> Result<ResendInvite<ResendInviteReady<'a>>, anyhow::Error> {
+    pub async fn check_has_not_accepted(self) -> Result<ResendInvite<ResendInviteReady<'a>>, anyhow::Error> {
         let Self { state: ResendInviteIsNotAccepted { auth, resender, user } } = self;
 
         if user.confirmed_at.is_some() {
@@ -179,22 +179,22 @@ impl<'a> ResendInvite<ResendInviteReady<'a>> {
 
 impl SelfManaged {
     pub(crate) async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error> {
-        let token_exists =  AcceptInvite::<AcceptInviteTokenExists>::new(self);
-        let is_not_expired = token_exists.check(&token).await?;
-        let user_exists = is_not_expired.check().await?;
-        let is_password_valid = user_exists.check().await?;
-        let update_user = is_password_valid.check(&password).await?;
-        let user = update_user.accept().await?;
+        let user = AcceptInvite::new(self)
+            .check_invite_token_exists(&token).await?
+            .check_invite_not_expired().await?
+            .check_invite_user_exists().await?
+            .check_password_valid(&password).await?
+            .accept_invite().await?;
 
         self.signin(user.email, password).await
     }
 
     pub(crate) async fn resend_invite(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error> {
-        let is_authenticated = ResendInvite::<ResendInviteIsAuthenticated>::new(self);
-        let has_permission = is_authenticated.check(access_token).await?;
-        let user_exists = has_permission.check().await?;
-        let is_not_accepted = user_exists.check(user_id).await?;
-        let ready = is_not_accepted.check().await?;
-        ready.resend().await
+        ResendInvite::new(self)
+            .check_is_authenticated(access_token).await?
+            .check_has_permission().await?
+            .check_user_exists(user_id).await?
+            .check_has_not_accepted().await?
+            .resend().await
     }
 }
