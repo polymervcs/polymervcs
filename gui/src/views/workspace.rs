@@ -8,7 +8,7 @@ use common::{
         addfile::add_file,
         changefile::change_file,
         deletefile::delete_file,
-    }, workspace_relative_path
+    }, workspace_db_path, workspace_relative_path
 };
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
@@ -33,6 +33,14 @@ pub fn workspace(
     workspace_dir: PathBuf
 ) -> Element {
     let mut local_config = use_local_config();
+
+    if !workspace_db_path(&workspace_dir).try_exists().unwrap_or(false) {
+        let mut local_config = local_config.write();
+        local_config.workspaces.remove(&workspace_dir);
+        local_config.gui_state = GuiState::SignedIn(server_url.clone(), GuiView::Home);
+        return rsx! { };
+    }
+
     let workspace_resource = use_workspace_resource(workspace_dir.clone());
 
     let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
