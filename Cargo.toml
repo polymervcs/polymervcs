@@ -17,3 +17,11 @@ inherits = "dev"
 
 [profile.android-dev]
 inherits = "dev"
+
+# Fixes a bug in dioxus-fullstack 0.7.10's Streaming<T, E>::FromRequest/FromResponse decoding:
+# it decodes frames only out of whatever bytes a single physical network read handed it, so any
+# frame whose bytes straddle two reads gets corrupted instead of reassembled. See
+# server/src/db/op/commit.rs's chunked_byte_stream_tests for a reproduction. Remove this patch
+# once upstream fixes byte_stream_to_client_stream (dioxus-fullstack src/payloads/stream.rs).
+[patch.crates-io]
+dioxus-fullstack = { path = "vendor/dioxus-fullstack-0.7.10" }

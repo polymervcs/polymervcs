@@ -1,32 +1,23 @@
 use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use fastcdc::v2020::StreamCDC;
-use dioxus::prelude::*;
-use reqwest::multipart::{Form, Part};
+use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
-
-pub const COMMIT_ARGS_MESSAGE: &str = "message";
-pub const COMMIT_ARGS_CREATION_TIME: &str = "creation_time";
-pub const COMMIT_ARGS_PARENT: &str = "parent";
-pub const COMMIT_ARGS_MERGE: &str = "merge";
-pub const COMMIT_ARGS_ROOT_FILE_ID: &str = "root_file_id";
-pub const COMMIT_ARGS_NEW_BLOBS: &str = "new_blobs";
-pub const COMMIT_ARGS_NEW_PATHS: &str = "new_paths";
-pub const COMMIT_ARGS_NEW_ANCESTRIES: &str = "new_ancestries";
-pub const COMMIT_ARGS_NEW_FILES: &str = "new_files";
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
         workspace_dir: &PathBuf,
         blob_size: &BlobSize,
+        blobs_dir: &PathBuf,
         creation_time: &jiff::Timestamp,
         pending_file: &PendingFile,
         new_file_ids: &mut HashMap<String, FileId>,
         new_leaf_paths: &mut HashSet<String>,
         new_committed_files: &mut Vec<CommittedFile>,
-        new_blobs: &mut HashSet<Blob>,
+        new_blob_ids: &mut HashSet<BlobId>,
+        written_blob_ids: &mut HashSet<BlobId>,
     ) -> Result<FileId, anyhow::Error> {
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &pending_file.file_path)?;
 
@@ -37,7 +28,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         new_committed_files.push(CommittedFile {
             file_id,
             creation_time: *creation_time,
-            entry: toasty::Json(create_file_entry(&full_path(workspace_dir, &pending_file.file_path), blob_size, new_blobs)),
+            entry: toasty::Json(create_file_entry(&full_path(workspace_dir, &pending_file.file_path), blob_size, blobs_dir, new_blob_ids, written_blob_ids)?),
         });
 
         Ok(file_id)
@@ -47,6 +38,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         db: &mut dyn toasty::Executor,
         workspace_dir: &PathBuf,
         blob_size: &BlobSize,
+        blobs_dir: &PathBuf,
         creation_time: &jiff::Timestamp,
         old_file_id: FileId,
         pending_file: &PendingFile,
@@ -54,14 +46,15 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         new_leaf_paths: &mut HashSet<String>,
         new_excluded_paths: &mut HashSet<String>,
         new_committed_files: &mut Vec<CommittedFile>,
-        new_blobs: &mut HashSet<Blob>,
+        new_blob_ids: &mut HashSet<BlobId>,
+        written_blob_ids: &mut HashSet<BlobId>,
         subtree_pull_forwards: &mut Vec<(FileId, FileId)>,
     ) -> Result<(), anyhow::Error> {
         let old_path = FilePath::get_or_err(db, &old_file_id).await?.file_path;
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &old_path)?;
         new_excluded_paths.insert(old_path);
 
-        let new_file_id = build_new_content(workspace_dir, blob_size, creation_time, pending_file, new_file_ids, new_leaf_paths, new_committed_files, new_blobs)?;
+        let new_file_id = build_new_content(workspace_dir, blob_size, blobs_dir, creation_time, pending_file, new_file_ids, new_leaf_paths, new_committed_files, new_blob_ids, written_blob_ids)?;
 
         if pending_file.is_dir {
             subtree_pull_forwards.push((old_file_id, new_file_id));
@@ -172,34 +165,33 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         Ok(())
     }
 
-    fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, new_blobs: &mut HashSet<Blob>) -> FileEntry {
+    fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, blobs_dir: &PathBuf, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<FileEntry, anyhow::Error> {
         if full_path.is_dir() {
-            FileEntry::Directory
+            Ok(FileEntry::Directory)
         } else {
-            let mut file_hashes = Vec::new();
-            for blob in to_blobs(&full_path, blob_size) {
-                file_hashes.push(blob.blob_id);
-                new_blobs.insert(blob);
-            }
-            FileEntry::File(file_hashes)
+            Ok(FileEntry::File(to_blobs(&full_path, blob_size, blobs_dir, new_blob_ids, written_blob_ids)?))
         }
     }
 
-    fn to_blobs(path: &PathBuf, blob_size: &BlobSize) -> Vec<Blob> {
+    fn to_blobs(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &PathBuf, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<Vec<BlobId>, anyhow::Error> {
         let source = std::fs::File::open(path).unwrap();
-        let mut blobs = vec![];
+        let mut file_hashes = vec![];
         for result in StreamCDC::new(source, blob_size.min, blob_size.average, blob_size.max) {
-            let chunk = &result.unwrap().data[..];
-            blobs.push(Blob {
-                blob_id: BlobId::new(chunk),
-                bytes: chunk.into(),
-            });
+            let chunk = result.unwrap().data;
+            let blob_id = BlobId::new(&chunk);
+            file_hashes.push(blob_id);
+            if new_blob_ids.insert(blob_id) {
+                let blob = Blob { blob_id, bytes: chunk };
+                if blob.write_if_new(blobs_dir)? {
+                    written_blob_ids.insert(blob_id);
+                }
+            }
         }
 
-        blobs
+        Ok(file_hashes)
     }
 
-    async fn post_form(
+    async fn post_stream(
         login_session: &LoginSession,
         server_url: &ServerUrl,
         message: &String,
@@ -210,45 +202,61 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
         new_ancestries: &HashMap<String, Ancestry>,
         new_paths: &HashMap<String, FilePath>,
         new_committed_files: &Vec<CommittedFile>,
-        new_blobs: &HashSet<Blob>,
+        new_blob_ids: &HashSet<BlobId>,
+        blobs_dir: &PathBuf,
     ) -> Result<CommitId, anyhow::Error> {
-        let mut form = Form::new();
-        form = form.part(COMMIT_ARGS_MESSAGE, Part::text(message.clone()));
-        form = form.part(COMMIT_ARGS_CREATION_TIME, Part::text(serde_json::to_string(&creation_time)?));
-        form = form.part(COMMIT_ARGS_PARENT, Part::text(serde_json::to_string(&working_parent)?));
-        form = form.part(COMMIT_ARGS_MERGE, Part::text(serde_json::to_string(&active_merge.as_ref().and_then(|active_merge| Some(active_merge.commit_id)))?));
-        form = form.part(COMMIT_ARGS_ROOT_FILE_ID, Part::text(serde_json::to_string(&new_root_file_id)?));
+        let mut frames = Vec::with_capacity(1 + new_ancestries.len() + new_paths.len() + new_committed_files.len());
 
-        for new_blob in new_blobs {
-            form = form.part(COMMIT_ARGS_NEW_BLOBS, Part::text(serde_json::to_string(&new_blob).unwrap()));
-        };
+        frames.push(CommitFrame::Meta(CommitMeta {
+            message: message.clone(),
+            creation_time: *creation_time,
+            parent: working_parent.clone(),
+            merge: active_merge.as_ref().map(|active_merge| active_merge.commit_id),
+            root_file_id: *new_root_file_id,
+        }));
+        frames.extend(new_ancestries.values().cloned().map(CommitFrame::Ancestry));
+        frames.extend(new_paths.values().cloned().map(CommitFrame::Path));
+        frames.extend(new_committed_files.iter().cloned().map(CommitFrame::File));
 
-        for new_ancestry in new_ancestries {
-            form = form.part(COMMIT_ARGS_NEW_ANCESTRIES, Part::text(serde_json::to_string(&new_ancestry.1).unwrap()));
-        };
+        // The server takes this as a `ChunkedByteStream` (`Streaming<Bytes, CborEncoding>`), which
+        // decodes each length-prefixed frame's payload as a `Bytes` value - so each frame here
+        // wraps a `CommitFrame`'s own raw CBOR encoding inside that outer framing.
+        fn encode_commit_frame(frame: CommitFrame) -> Result<bytes::Bytes, std::io::Error> {
+            let raw = CborEncoding::to_bytes(frame)
+                .ok_or_else(|| std::io::Error::other("Failed to encode commit frame"))?;
+            encode_stream_frame::<bytes::Bytes, CborEncoding>(raw)
+                .ok_or_else(|| std::io::Error::other("Failed to encode commit frame"))
+        }
 
-        for new_path in new_paths {
-            form = form.part(COMMIT_ARGS_NEW_PATHS, Part::text(serde_json::to_string(&new_path.1).unwrap()));
-        };
+        // Blobs are read back from the workspace's local blob cache (see to_blobs, which wrote
+        // them there while the commit was being built) one at a time as the request body is
+        // polled, instead of being kept in memory for the whole commit alongside `frames`.
+        let blobs_dir = blobs_dir.clone();
+        let blob_ids: Vec<BlobId> = new_blob_ids.iter().copied().collect();
+        let blob_frames = blob_ids.into_iter().map(move |blob_id| {
+            let blob = Blob::read(&blob_id, &blobs_dir)
+                .ok_or_else(|| std::io::Error::other(format!("Blob {blob_id:?} missing from local blob cache")))?;
+            encode_commit_frame(CommitFrame::Blob(blob))
+        });
 
-        for new_committed_file in new_committed_files {
-            form = form.part(COMMIT_ARGS_NEW_FILES, Part::text(serde_json::to_string(new_committed_file).unwrap()));
-        };
-        let form = form;
+        let metadata_frames = frames.into_iter().map(encode_commit_frame);
 
-        let commit_url = server_url.extend(&["commit"])?;
+        let body = futures_util::stream::iter(blob_frames.chain(metadata_frames));
+
+        let commit_url = server_url.extend(&["api", "v1", "commit"])?;
         debug!("commit(): commit_url: {}", commit_url.extended_server_url);
 
         Ok(match reqwest::Client::new()
             .post(commit_url.extended_server_url)
             .bearer_auth(&login_session.access_token)
-            .multipart(form)
+            .header(reqwest::header::CONTENT_TYPE, CborEncoding::stream_content_type())
+            .body(reqwest::Body::wrap_stream(body))
             .send().await?
             .error_for_status()?
             .json::<CommitId>().await {
                 Ok(commit_id) => commit_id,
                 Err(err) => {
-                    eprintln!("{:?}", err);
+                    error!("{:?}", err);
                     return Err(err.into());
                 },
             })
@@ -289,61 +297,76 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
     let mut new_leaf_paths = HashSet::new();
     let mut new_excluded_paths = HashSet::new();
     let mut new_committed_files = vec![];
-    let mut new_blobs = HashSet::new();
+    let mut new_blob_ids = HashSet::new();
+    let mut written_blob_ids = HashSet::new();
     let mut subtree_pull_forwards = vec![];
+    let blobs_dir = blobs_dir(workspace_dir);
 
-    for pending_file in &pending_files {
-        match pending_file.pending_file_type {
-            PendingFileType::Add | PendingFileType::Changed { .. } => {
-                build_new_content(workspace_dir, &repository.blob_size, &creation_time, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_committed_files, &mut new_blobs)?;
-            },
-            PendingFileType::Renamed { renamed_file_id } => {
-                build_renamed_content(&mut db, workspace_dir, &repository.blob_size, &creation_time, renamed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blobs, &mut subtree_pull_forwards).await?;
-            },
-            PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
-                build_renamed_content(&mut db, workspace_dir, &repository.blob_size, &creation_time, renamed_and_changed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blobs, &mut subtree_pull_forwards).await?;
-            },
-            PendingFileType::Delete { .. } => {
-                add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.file_path)?;
-                new_excluded_paths.insert(pending_file.file_path.clone());
-            },
+    let commit_id = match async {
+        for pending_file in &pending_files {
+            match pending_file.pending_file_type {
+                PendingFileType::Add | PendingFileType::Changed { .. } => {
+                    build_new_content(workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids)?;
+                },
+                PendingFileType::Renamed { renamed_file_id } => {
+                    build_renamed_content(&mut db, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
+                },
+                PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
+                    build_renamed_content(&mut db, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_and_changed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
+                },
+                PendingFileType::Delete { .. } => {
+                    add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.file_path)?;
+                    new_excluded_paths.insert(pending_file.file_path.clone());
+                },
+            }
         }
-    }
 
-    let (mut new_ancestries, new_paths) = build_new_ancestries_and_paths(&new_file_ids, &creation_time);
+        let (mut new_ancestries, new_paths) = build_new_ancestries_and_paths(&new_file_ids, &creation_time);
 
-    for (path, file_id) in &new_file_ids {
-        if new_leaf_paths.contains(path) { continue; }
-        new_committed_files.push(CommittedFile { file_id: *file_id, creation_time: creation_time.clone(), entry: toasty::Json(FileEntry::Directory) });
-    }
-
-    if let Some(prev_root) = &prev_root {
-        let new_paths = new_file_ids.keys().cloned().collect::<HashSet<_>>();
-        let hierarchy = Ancestry::get_hierarcy(&mut db, prev_root, &new_paths).await?;
-        for (path, old_ancestry) in &hierarchy {
-            let new_dir_id = new_file_ids[path];
-            add_old_children(&mut db, &mut new_ancestries, &creation_time, &old_ancestry.child_file_id, &new_dir_id, &new_excluded_paths).await?;
+        for (path, file_id) in &new_file_ids {
+            if new_leaf_paths.contains(path) { continue; }
+            new_committed_files.push(CommittedFile { file_id: *file_id, creation_time: creation_time.clone(), entry: toasty::Json(FileEntry::Directory) });
         }
-    }
 
-    for (old_dir_id, new_dir_id) in &subtree_pull_forwards {
-        add_old_children(&mut db, &mut new_ancestries, &creation_time, old_dir_id, new_dir_id, &new_excluded_paths).await?;
-    }
+        if let Some(prev_root) = &prev_root {
+            let new_paths = new_file_ids.keys().cloned().collect::<HashSet<_>>();
+            let hierarchy = Ancestry::get_hierarcy(&mut db, prev_root, &new_paths).await?;
+            for (path, old_ancestry) in &hierarchy {
+                let new_dir_id = new_file_ids[path];
+                add_old_children(&mut db, &mut new_ancestries, &creation_time, &old_ancestry.child_file_id, &new_dir_id, &new_excluded_paths).await?;
+            }
+        }
 
-    // Send new commit
-    let commit_id = post_form(
-        &login_session,
-        &workspace.server_url,
-        &message,
-        &workspace.working_parent,
-        &workspace.active_merge,
-        &creation_time,
-        &new_root_file_id,
-        &new_ancestries,
-        &new_paths,
-        &new_committed_files, 
-        &new_blobs,
-    ).await?;
+        for (old_dir_id, new_dir_id) in &subtree_pull_forwards {
+            add_old_children(&mut db, &mut new_ancestries, &creation_time, old_dir_id, new_dir_id, &new_excluded_paths).await?;
+        }
+
+        // Send new commit
+        post_stream(
+            &login_session,
+            &workspace.server_url,
+            &message,
+            &workspace.working_parent,
+            &workspace.active_merge,
+            &creation_time,
+            &new_root_file_id,
+            &new_ancestries,
+            &new_paths,
+            &new_committed_files,
+            &new_blob_ids,
+            &blobs_dir,
+        ).await
+    }.await {
+        Ok(commit_id) => commit_id,
+        Err(err) => {
+            for blob_id in &written_blob_ids {
+                if let Err(delete_err) = blob_id.delete(&blobs_dir) {
+                    error!("Failed to roll back local blob {blob_id:?} after a failed commit: {delete_err}");
+                }
+            }
+            return Err(err);
+        },
+    };
 
     // Clean up workspace
     debug!("cleaning up workspace");

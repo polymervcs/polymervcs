@@ -1,15 +1,9 @@
-use std::collections::HashSet;
-
 use anyhow::anyhow;
-use axum::extract::Multipart;
-use common::clientargs::CommitArgs;
-use dioxus::prelude::*;
+use common::clientargs::{CommitArgs, CommitFrame};
+use dioxus::{fullstack::{CborEncoding, ChunkedByteStream, Encoding}, prelude::*};
 
 use common::{
-    auth::user::User, client::commit::{
-        COMMIT_ARGS_CREATION_TIME, COMMIT_ARGS_MERGE, COMMIT_ARGS_MESSAGE, COMMIT_ARGS_NEW_ANCESTRIES, COMMIT_ARGS_NEW_BLOBS, COMMIT_ARGS_NEW_FILES, COMMIT_ARGS_NEW_PATHS, COMMIT_ARGS_PARENT, COMMIT_ARGS_ROOT_FILE_ID,
-    }, db::{
-        blob::Blob,
+    auth::user::User, db::{
         branch::Branch,
         commit::{
             Commit,
@@ -17,7 +11,6 @@ use common::{
             EditedCommit,
         },
         committedfile::CommittedFile,
-        file::FileId,
         filepath::FilePath,
         manytomany::ancestry::Ancestry,
         onetomany::{
@@ -30,7 +23,6 @@ use common::{
         },
     },
 };
-use serde::{Deserialize, Serialize};
 use crate::db::op::lastupdated::touch_last_updated;
 
 // The hook every commit-message edit path should go through: editing the message doesn't
@@ -51,65 +43,57 @@ pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: Commi
     Ok(())
 }
 
-pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, anyhow::Error> {
+// `ChunkedByteStream` (`Streaming<Bytes, CborEncoding>`) decodes each length-prefixed frame's
+// payload as a `Bytes` value - so each `Bytes` we get back is the raw, un-framed CBOR encoding
+// of one `CommitFrame`, which we decode ourselves below.
+//
+// dioxus-fullstack 0.7.10's own decoder only looked for a frame within whatever bytes a single
+// physical network read handed it, silently corrupting any frame (e.g. a large blob) whose bytes
+// spanned more than one read - see chunked_byte_stream_tests below for a reproduction. We carry
+// a patch (see the workspace Cargo.toml's `[patch.crates-io]` and vendor/dioxus-fullstack-0.7.10)
+// that makes it buffer across reads instead, so frames of any size decode correctly here.
+pub async fn from_stream(stream: &mut ChunkedByteStream) -> Result<CommitArgs, anyhow::Error> {
     let mut commit_args = CommitArgs::default();
 
-    while let Some(field) = multipart.next_field().await? {
-        let name_str = field.name().unwrap();
-        let name = String::from(name_str);
-        trace!("CommitArgs::from_multipart(): Received multipart field \"{}\"", name);
-        match name_str {
-            COMMIT_ARGS_MESSAGE => {
-                commit_args.message = field.text().await?;
-            },
-            COMMIT_ARGS_CREATION_TIME => {
-                commit_args.creation_time = serde_json::from_str(&field.text().await?)?;
-            },
-            COMMIT_ARGS_PARENT => {
-                commit_args.parent = serde_json::from_str(&field.text().await?)?;
-            },
-            COMMIT_ARGS_MERGE => {
-                commit_args.merge = serde_json::from_str(&field.text().await?)?;
-            },
-            COMMIT_ARGS_ROOT_FILE_ID => {
-                commit_args.root_file_id = serde_json::from_str(&field.text().await?)?;
-            }
-            COMMIT_ARGS_NEW_BLOBS => {
-                commit_args.new_blobs.insert(serde_json::from_str(&field.text().await?)?);
-            }
-            COMMIT_ARGS_NEW_ANCESTRIES => {
-                commit_args.new_ancestries.push(serde_json::from_str(&field.text().await?)?);
-            },
-            COMMIT_ARGS_NEW_FILES => {
-                commit_args.new_files.push(serde_json::from_str(&field.text().await?)?);
-            },
-            COMMIT_ARGS_NEW_PATHS => {
-                commit_args.new_paths.push(serde_json::from_str(&field.text().await?)?);
-            }
-            _ => {
-                error!("CommitArgs::from_multipart(): Received unknown part \"{}\"", name);
-            }
-        };
-        trace!("CommitArgs::from_multipart(): Processed multipart field \"{}\"", name);
-    };
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|err| anyhow!("Failed to read commit stream: {err}"))?;
+        let frame = CborEncoding::decode::<CommitFrame>(chunk)
+            .ok_or_else(|| anyhow!("Failed to decode commit frame"))?;
 
-    trace!("CommitArgs::from_multipart(): Received all fields");
+        trace!("CommitArgs::from_stream(): Received commit frame");
+
+        match frame {
+            CommitFrame::Meta(meta) => {
+                commit_args.message = meta.message;
+                commit_args.creation_time = meta.creation_time;
+                commit_args.parent = meta.parent;
+                commit_args.merge = meta.merge;
+                commit_args.root_file_id = meta.root_file_id;
+            },
+            CommitFrame::Blob(blob) => {
+                commit_args.new_blobs.insert(blob);
+            },
+            CommitFrame::Ancestry(ancestry) => {
+                commit_args.new_ancestries.push(ancestry);
+            },
+            CommitFrame::File(file) => {
+                commit_args.new_files.push(file);
+            },
+            CommitFrame::Path(path) => {
+                commit_args.new_paths.push(path);
+            },
+        };
+    }
+
+    trace!("CommitArgs::from_stream(): Received all frames");
 
     Ok(commit_args)
-}
-
-pub async fn write_new_blob_s3(client: &object_store::aws::AmazonS3, prefix: &Option<String>, new_blob: &Blob) -> Result<(), anyhow::Error> {
-    use object_store::ObjectStoreExt;
-
-    let path = object_store::path::Path::parse(new_blob.blob_id.s3_path(prefix))?;
-    client.put(&path, new_blob.bytes.clone().into()).await?;
-    Ok(())
 }
 
 // The transactional half of what used to be post_commit_impl: creates the Commit,
 // BranchCommits, Ancestry, CommittedFile and FilePath rows for a new commit and bumps the
 // repository's commit_count. Callers must write commit_args.new_blobs to blob storage
-// beforehand (see from_multipart's doc comment) - this function never reads that field.
+// beforehand (see api::protected::commit::post_commit) - this function never reads that field.
 pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
     let creation_time = commit_args.creation_time.clone();
     let Some(mut repo) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
@@ -157,6 +141,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
 
         for ancestry in commit_args.new_ancestries {
             toasty::create!(Ancestry {
+                creation_time: ancestry.creation_time,
                 parent_file_id: ancestry.parent_file_id,
                 child_file_id: ancestry.child_file_id,
             }).exec(&mut tx).await?;
@@ -165,6 +150,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
         for file in commit_args.new_files {
             // TODO: validate file is within repository's blob size
             toasty::create!(CommittedFile {
+                creation_time: file.creation_time,
                 file_id: file.file_id,
                 entry: file.entry,
             }).exec(&mut tx).await?;
@@ -172,6 +158,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
 
         for path in commit_args.new_paths {
             toasty::create!(FilePath {
+                creation_time: path.creation_time,
                 file_id: path.file_id,
                 file_path: path.file_path,
             }).exec(&mut tx).await?;
@@ -185,9 +172,126 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             toasty::update!(repo {
                 last_updated_time: creation_time
             }).exec(&mut tx).await?;
-        }        
+        }
     }
     tx.commit().await?;
 
     Ok(commit_id)
+}
+
+// These drive the real `ChunkedByteStream` extractor over a real loopback TCP socket (bypassing
+// auth/db/blob-storage), the same way `post_commit` receives it. They guard the patch applied in
+// vendor/dioxus-fullstack-0.7.10 (see the workspace Cargo.toml's `[patch.crates-io]`): without
+// it, `large_blob_frame_survives_real_tcp` fails after a couple of physical reads.
+#[cfg(test)]
+mod chunked_byte_stream_tests {
+    use axum::{routing::post, Router};
+    use bytes::Bytes;
+    use common::db::blob::{Blob, BlobId};
+    use dioxus::fullstack::encode_stream_frame;
+
+    use super::*;
+
+    async fn spawn_echo_server() -> std::net::SocketAddr {
+        async fn echo(mut stream: ChunkedByteStream) -> String {
+            let mut frame_count = 0usize;
+            let mut byte_count = 0usize;
+
+            loop {
+                match stream.next().await {
+                    Some(Ok(bytes)) => {
+                        byte_count += bytes.len();
+                        match CborEncoding::decode::<CommitFrame>(bytes) {
+                            Some(_) => frame_count += 1,
+                            None => return format!("DECODE_ERROR after {frame_count} frames / {byte_count} bytes"),
+                        }
+                    },
+                    Some(Err(err)) => return format!("STREAM_ERROR after {frame_count} frames / {byte_count} bytes: {err}"),
+                    None => return format!("OK {frame_count} frames / {byte_count} bytes"),
+                }
+            }
+        }
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new().route("/echo", post(echo));
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+        addr
+    }
+
+    fn blob_frame(bytes: Vec<u8>) -> Bytes {
+        let blob = Blob { blob_id: BlobId::new(&bytes), bytes };
+        let raw = CborEncoding::to_bytes(CommitFrame::Blob(blob)).expect("failed to CBOR-encode commit frame");
+        encode_stream_frame::<Bytes, CborEncoding>(raw).expect("failed to frame commit frame")
+    }
+
+    // A single frame far larger than any plausible physical TCP read - before the patch, this
+    // reliably failed after the first one or two reads.
+    #[tokio::test]
+    async fn large_blob_frame_survives_real_tcp() {
+        let addr = spawn_echo_server().await;
+
+        let framed = blob_frame(vec![0xABu8; 8 * 1024 * 1024]);
+        let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(framed)]);
+        let response = reqwest::Client::new()
+            .post(format!("http://{addr}/echo"))
+            .header("Content-Type", CborEncoding::stream_content_type())
+            .body(reqwest::Body::wrap_stream(body))
+            .send().await.expect("request failed");
+
+        let text = response.text().await.expect("failed to read response body");
+        println!("large_blob_frame_survives_real_tcp: {text}");
+        assert!(text.starts_with("OK "), "large blob frame did not survive real TCP chunking: {text}");
+    }
+
+    // Control: a frame small enough to arrive in a single physical read.
+    #[tokio::test]
+    async fn small_blob_frame_survives_real_tcp() {
+        let addr = spawn_echo_server().await;
+
+        let framed = blob_frame(vec![0xABu8; 64]);
+        let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(framed)]);
+        let response = reqwest::Client::new()
+            .post(format!("http://{addr}/echo"))
+            .header("Content-Type", CborEncoding::stream_content_type())
+            .body(reqwest::Body::wrap_stream(body))
+            .send().await.expect("request failed");
+
+        let text = response.text().await.expect("failed to read response body");
+        println!("small_blob_frame_survives_real_tcp: {text}");
+        assert!(text.starts_with("OK "), "small blob frame unexpectedly failed: {text}");
+    }
+
+    // The actual production path, end to end: a large blob committed as one `CommitFrame::Blob`,
+    // decoded by the real `from_stream`.
+    #[tokio::test]
+    async fn large_blob_commit_via_from_stream() {
+        async fn handler(mut stream: ChunkedByteStream) -> String {
+            match from_stream(&mut stream).await {
+                Ok(args) => {
+                    let total_bytes: usize = args.new_blobs.iter().map(|blob| blob.bytes.len()).sum();
+                    format!("OK blobs={} total_bytes={total_bytes}", args.new_blobs.len())
+                },
+                Err(err) => format!("ERROR: {err}"),
+            }
+        }
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new().route("/echo", post(handler));
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap(); });
+
+        let blob_bytes = vec![0xCDu8; 8 * 1024 * 1024];
+        let framed = blob_frame(blob_bytes.clone());
+        let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(framed)]);
+        let response = reqwest::Client::new()
+            .post(format!("http://{addr}/echo"))
+            .header("Content-Type", CborEncoding::stream_content_type())
+            .body(reqwest::Body::wrap_stream(body))
+            .send().await.expect("request failed");
+
+        let text = response.text().await.expect("failed to read response body");
+        println!("large_blob_commit_via_from_stream: {text}");
+        assert_eq!(text, format!("OK blobs=1 total_bytes={}", blob_bytes.len()));
+    }
 }

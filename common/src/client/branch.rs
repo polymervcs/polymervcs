@@ -17,7 +17,7 @@ pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), any
     let local_config = LocalConfig::read(&LocalConfig::path())?;
     let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
     let _ = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
-    let extended_server_url = workspace.server_url.extend(&["branch"])?.extended_server_url;
+    let extended_server_url = workspace.server_url.extend(&["api", "v1", "branch"])?.extended_server_url;
     
     reqwest::Client::new()
         .post(extended_server_url)

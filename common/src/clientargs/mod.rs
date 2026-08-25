@@ -29,3 +29,25 @@ pub struct CommitArgs {
     pub new_files: Vec<CommittedFile>,
     pub new_paths: Vec<FilePath>,
 }
+
+/// The metadata for a commit, sent as the first frame of a [`CommitFrame`] stream.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct CommitMeta {
+    pub message: String,
+    pub creation_time: jiff::Timestamp,
+    pub parent: Parent,
+    pub merge: Option<CommitId>,
+    pub root_file_id: FileId,
+}
+
+/// A single frame of a commit, streamed from the client to the server in place of a
+/// multipart form. The client sends one [`CommitFrame::Meta`] followed by any number of
+/// blob/ancestry/path/file frames.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub enum CommitFrame {
+    Meta(CommitMeta),
+    Blob(Blob),
+    Ancestry(Ancestry),
+    Path(FilePath),
+    File(CommittedFile),
+}

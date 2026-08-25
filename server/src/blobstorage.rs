@@ -1,14 +1,11 @@
 use std::{path::PathBuf, sync::Arc};
 
-use common::{blobs_dir};
+use common::{blobs_dir, db::blob::{Blob, BlobId}};
 use dioxus::prelude::*;
 use object_store::{aws::{AmazonS3, AmazonS3Builder}};
 
 use crate::{serverstate::ServerBlobStorage, serverconfig::s3config::S3};
 
-// client and prefix are only read by the api/protected routes that are
-// still disabled in api/protected/mod.rs
-#[allow(dead_code)]
 #[derive(Clone)]
 pub enum BlobStorage {
     Local,
@@ -16,6 +13,55 @@ pub enum BlobStorage {
         client: AmazonS3,
         prefix: Option<String>,
     },
+}
+
+impl BlobStorage {
+    pub(crate) async fn write_blob(&self, current_dir: &PathBuf, blob: &Blob) -> Result<bool, anyhow::Error> {
+        match self {
+            BlobStorage::Local => {
+                let path = blobs_dir(current_dir).join(blob.blob_id.path());
+                if tokio::fs::try_exists(&path).await? {
+                    return Ok(false);
+                }
+                tokio::fs::create_dir_all(path.parent().unwrap()).await?;
+                tokio::fs::write(path, &blob.bytes).await?;
+                Ok(true)
+            },
+            BlobStorage::S3 { client, prefix } => {
+                use object_store::ObjectStoreExt;
+
+                let path = object_store::path::Path::parse(blob.blob_id.s3_path(prefix))?;
+                if client.head(&path).await.is_ok() {
+                    return Ok(false);
+                }
+                client.put(&path, blob.bytes.clone().into()).await?;
+                Ok(true)
+            },
+        }
+    }
+
+    pub(crate) async fn delete_blob(&self, current_dir: &PathBuf, blob_id: &BlobId) -> Result<(), anyhow::Error> {
+        match self {
+            BlobStorage::Local => {
+                let path = blobs_dir(current_dir).join(blob_id.path());
+                match tokio::fs::remove_file(&path).await {
+                    Ok(()) => Ok(()),
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(err) => Err(err.into()),
+                }
+            },
+            BlobStorage::S3 { client, prefix } => {
+                use object_store::ObjectStoreExt;
+
+                let path = object_store::path::Path::parse(blob_id.s3_path(prefix))?;
+                match client.delete(&path).await {
+                    Ok(()) => Ok(()),
+                    Err(object_store::Error::NotFound { .. }) => Ok(()),
+                    Err(err) => Err(err.into()),
+                }
+            },
+        }
+    }
 }
 
 pub(crate) async fn build_blob_storage(current_dir: &PathBuf, config: &Option<S3>) -> Result<ServerBlobStorage, anyhow::Error> {

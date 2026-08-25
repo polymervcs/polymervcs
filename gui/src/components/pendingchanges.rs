@@ -83,6 +83,7 @@ pub fn pending_changes(
                     workspace_resource.restart();
                 },
                 Err(err) => {
+                    error!("{err}");
                     component_state.set(ComponentState::Committed(Err(err)));
                 },
             }
