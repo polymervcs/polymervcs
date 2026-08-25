@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+
 use serde::{Serialize, Deserialize};
 
-use crate::db::{branch::Branch, commit::Commit, committedfile::CommittedFile, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::Repository};
+use crate::db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, file::FileId, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SyncResponse {
@@ -13,4 +15,17 @@ pub struct SyncResponse {
     pub file_paths: Vec<FilePath>,
     pub ancestries: Vec<Ancestry>,
     pub locks: Vec<Lock>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize, Clone)]
+pub struct CommitArgs {
+    pub message: String,
+    pub creation_time: jiff::Timestamp,
+    pub parent: Parent,
+    pub merge: Option<CommitId>,
+    pub root_file_id: FileId,
+    pub new_blobs: HashSet<Blob>,
+    pub new_ancestries: Vec<Ancestry>,
+    pub new_files: Vec<CommittedFile>,
+    pub new_paths: Vec<FilePath>,
 }

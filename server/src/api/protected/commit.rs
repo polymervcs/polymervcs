@@ -1,13 +1,12 @@
 #[cfg(feature = "server")]
 use common::auth::IAuth;
-use common::db::commit::CommitId;
+use common::{clientargs::CommitArgs, db::commit::CommitId};
 #[cfg(feature = "server")]
 use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
 use dioxus::prelude::*;
 
-use crate::db::op::commit::{CommitArgs, create_commit};
 #[cfg(feature = "server")]
-use crate::{db::op::commit::edit_commit_message, serverstate::ServerAuth};
+use crate::{db::op::commit::{create_commit, edit_commit_message}, serverstate::ServerAuth};
 
 #[post("/api/v1/commit",
     Extension(auth): Extension<ServerAuth>,

@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use anyhow::anyhow;
 use axum::extract::Multipart;
+use common::clientargs::CommitArgs;
 use dioxus::prelude::*;
 
 use common::{
@@ -50,31 +51,6 @@ pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: Commi
     Ok(())
 }
 
-// Everything below is carried over from the now-dead server/src/api/protected/commit.rs
-// (disconnected from the module tree since the "Server backend rework" commit, see git log).
-// It's unused today, but kept here - rather than deleted - so commit creation can be wired
-// back up against a live protected endpoint (see rename_branch/edit_commit_message above and
-// patch_branch_name/patch_commit_message in server/src/api/protected/ for the current
-// endpoint pattern) without having to reconstruct this from history.
-
-#[derive(Debug, Default, Serialize, Deserialize, Clone)]
-pub struct CommitArgs {
-    pub message: String,
-    pub creation_time: jiff::Timestamp,
-    pub parent: Parent,
-    pub merge: Option<CommitId>,
-    pub root_file_id: FileId,
-    pub new_blobs: HashSet<Blob>,
-    pub new_ancestries: Vec<Ancestry>,
-    pub new_files: Vec<CommittedFile>,
-    pub new_paths: Vec<FilePath>,
-}
-
-// Parses the multipart form a client posts for a new commit (fields named by the
-// COMMIT_ARGS_* constants above) into CommitArgs. `new_blobs` still needs to be written to
-// whatever blob storage the server is using (local disk via db::blob::Blob::write, or S3 -
-// see write_new_blob_s3 below) before calling create_commit; that dispatch is
-// storage-backend-specific and belongs in the server endpoint, not here.
 pub async fn from_multipart(multipart: &mut Multipart) -> Result<CommitArgs, PVCSError> {
     let mut commit_args = CommitArgs::default();
 
