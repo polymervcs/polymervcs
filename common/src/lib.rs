@@ -12,7 +12,7 @@ pub mod workspace;
 use std::path::PathBuf;
 
 #[cfg(feature = "non-wasm")]
-use db::{blob::{Blob, BlobId}, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
+use db::{blob::{Blob, BlobId}, branch::{Branch, DeletedBranch, EditedBranch}, commit::{Commit, EditedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
 #[cfg(feature = "non-wasm")]
 use path_slash::PathBufExt;
 #[cfg(feature = "server")]
@@ -44,6 +44,7 @@ pub fn db_models() -> toasty::ModelSet {
         Branch,
         Commit,
         CommittedFile,
+        DeletedBranch,
         EditedBranch,
         EditedCommit,
         Lock,

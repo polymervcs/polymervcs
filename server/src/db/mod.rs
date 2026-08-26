@@ -2,7 +2,7 @@ pub(crate) mod op;
 
 use std::{path::PathBuf, time::Duration};
 
-use common::{client::syncdb::EDITED_RETENTION,db::{blobsize::BlobSize, branch::{Branch, BranchId, EditedBranch,}, commit::EditedCommit, repository::{Repository, RepositoryId}, user::UserId}, db_dir, db_models, db_path, open_db};
+use common::{client::syncdb::EDITED_RETENTION,db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch, EditedBranch,}, commit::EditedCommit, repository::{Repository, RepositoryId}, user::UserId}, db_dir, db_models, db_path, open_db};
 use dioxus::prelude::*;
 use toasty_driver_turso::Turso;
 
@@ -59,6 +59,7 @@ async fn clear_expired_edits(db: &mut dyn toasty::Executor) -> Result<(), anyhow
 
     EditedBranch::filter(EditedBranch::fields().time().le(&cutoff)).delete().exec(db).await?;
     EditedCommit::filter(EditedCommit::fields().time().le(&cutoff)).delete().exec(db).await?;
+    DeletedBranch::filter(DeletedBranch::fields().time().le(&cutoff)).delete().exec(db).await?;
 
     Ok(())
 }

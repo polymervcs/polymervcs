@@ -43,6 +43,9 @@ impl IAuth for Auth {
     async fn authenticate(&self, bearer_token: &str) -> Result<(User, Session), anyhow::Error>;
     async fn authorize_create_commit(&self, access_token: &str) -> Result<User, anyhow::Error>;
     async fn authorize_edit_commit_message(&self, access_token: &str) -> Result<(), anyhow::Error>;
+    async fn authorize_create_branch(&self, access_token: &str) -> Result<User, anyhow::Error>;
+    async fn authorize_rename_branch(&self, access_token: &str) -> Result<(), anyhow::Error>;
+    async fn authorize_delete_branch(&self, access_token: &str) -> Result<(), anyhow::Error>;
     async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error>;
     async fn needs_init(&self) -> Result<bool, anyhow::Error>;
     async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;

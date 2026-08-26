@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Deserialize};
 
-use crate::db::{blob::Blob, branch::Branch, commit::{Commit, CommitId}, committedfile::CommittedFile, file::FileId, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository};
+use crate::db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitId}, committedfile::CommittedFile, file::FileId, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SyncResponse {
@@ -15,6 +15,7 @@ pub struct SyncResponse {
     pub file_paths: Vec<FilePath>,
     pub ancestries: Vec<Ancestry>,
     pub locks: Vec<Lock>,
+    pub deleted_branches: Vec<BranchId>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]

@@ -12,6 +12,12 @@ use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::BranchCommits
 #[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
 pub struct BranchId(pub Uuid);
 
+impl std::fmt::Display for BranchId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0.to_string())
+    }
+}
+
 impl BranchId {
     pub fn default() -> Self {
         BranchId(Uuid::from_u128(0))
@@ -75,7 +81,7 @@ impl BranchId {
 pub struct Branch {
     #[key]
     pub branch_id: BranchId,
-    #[unique]
+    #[index]
     pub name: String,
     #[index]
     pub creation_time: jiff::Timestamp,
@@ -94,15 +100,14 @@ pub struct Branch {
 impl Branch {
     pub async fn get_from_full_branch_name(db: &mut dyn toasty::Executor, full_branch_name: &str) -> Result<Option<Branch>, anyhow::Error> {
         let (_, branch_name) = full_branch_name.rsplit_once("/").unwrap_or(("", full_branch_name));
-        let Some(branch) = Branch::filter_by_name(branch_name).first().exec(db).await? else {
-            return Ok(None);
-        };
 
-        if full_branch_name == branch.branch_id.get_full_branch_name(db).await? {
-            Ok(Some(branch))
-        } else {
-            Ok(None)
+        for branch in Branch::filter(Branch::fields().name().eq(branch_name)).exec(db).await? {
+            if full_branch_name == branch.branch_id.get_full_branch_name(db).await? {
+                return Ok(Some(branch));
+            }
         }
+
+        Ok(None)
     }
 
     pub async fn get_from_commit_id(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, anyhow::Error> {
@@ -113,20 +118,25 @@ impl Branch {
         Ok(Some(branch_commit.branch().exec(db).await?))
     }
 
+    pub async fn get_from_parent(db: &mut dyn toasty::Executor, parent: &Parent) -> Result<Option<Branch>, anyhow::Error> {
+        Ok(match parent {
+            Parent::Branch(branch_id) => Branch::filter_by_branch_id(branch_id).first().exec(db).await?,
+            Parent::Commit(commit_id) => Branch::get_from_commit_id(db, commit_id).await?,
+        })
+    }
+
     pub async fn get_parent(db: &mut dyn toasty::Executor, branch: &Branch) -> Result<Option<Branch>, anyhow::Error> {
         let Some(branch_parent) = branch.branch_parent().exec(db).await? else {
             return Ok(None);
         };
 
-        Ok(match branch_parent.parent.0 {
-            Parent::Branch(branch_id) => Branch::filter_by_branch_id(&branch_id).first().exec(db).await?,
-            Parent::Commit(commit_id) => Branch::get_from_commit_id(db, &commit_id).await?,
-        })
+        Branch::get_from_parent(db, &branch_parent.parent.0).await
     }
 
     pub async fn get_child(db: &mut dyn toasty::Executor, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, anyhow::Error> {
         for branch_parent in BranchParents::all().exec(db).await? {
-            if branch_parent.parent.0 != Parent::Branch(parent_branch.branch_id) { continue; }
+            let Some(candidate_parent) = Branch::get_from_parent(db, &branch_parent.parent.0).await? else { continue; };
+            if candidate_parent.branch_id != parent_branch.branch_id { continue; }
 
             let Ok(child_branch) = branch_parent.branch().exec(db).await else { continue; };
             if child_branch.name == child_branch_name {
@@ -162,6 +172,14 @@ impl Branch {
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct EditedBranch {
+    #[key]
+    pub branch_id: BranchId,
+    #[index]
+    pub time: jiff::Timestamp,
+}
+
+#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
+pub struct DeletedBranch {
     #[key]
     pub branch_id: BranchId,
     #[index]

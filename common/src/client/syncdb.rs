@@ -6,7 +6,7 @@ use toasty::Db;
 use tokio::task::JoinSet;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::{Branch, EditedBranch}, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db};
 
 pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
 
@@ -126,7 +126,14 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
                 .user_id(branch.user_id)
             .exec(&mut tx).await?;
         }
-    
+
+        for deleted_branch_id in response.deleted_branches {
+            BranchCommits::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
+            BranchParents::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
+            EditedBranch::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
+            Branch::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
+        }
+
         for commit in response.commits {
             Commit::upsert_by_commit_id(&commit.commit_id)
                 .root_file_id(commit.root_file_id)

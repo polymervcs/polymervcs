@@ -1,4 +1,5 @@
 pub(crate) mod authenticate;
+pub(crate) mod branch;
 pub(crate) mod commit;
 pub(crate) mod init;
 pub(crate) mod invite;
