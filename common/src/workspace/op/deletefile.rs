@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use dioxus::prelude::*;
+use toasty::Db;
 
 use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
@@ -11,29 +12,36 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
     let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
 
     debug!("delete_file() working_parent: {:?}", working_parent);
-    match working_parent {
-        Parent::Branch(_branch_id) => todo!(),
-        Parent::Commit(commit_id) => {
-            if let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await? {
-                let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(&mut db).await? else {
-                    return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
-                };
+    let commit = match working_parent {
+        Parent::Branch(branch_id) => branch_id.get_parent_commit(&mut db).await?,
+        Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await?,
+    };
 
-                let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &path).await?.unwrap();
-                let committed_file = ancestry.committed_file().exec(&mut db).await?;
-
-                debug!("delete_file() PendingFile delete");
-                toasty::create!(PendingFile {
-                    file_path: path.clone(),
-                    pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },
-                    is_dir: committed_file.entry.0.is_dir(),
-                    selected: true,
-                    workspace_id: WorkspaceId::default(),
-                }).exec(&mut workspace_db).await?;
-            }
-        },
+    if let Some(commit) = commit {
+        add_pending_delete(&mut workspace_db, &mut db, &commit, &path).await?
+    } else {
+        PendingFile::delete_by_file_path(&mut workspace_db, &path).await?;
     }
 
-    // Path should have already been deleted on disk
+    Ok(())
+}
+
+async fn add_pending_delete(workspace_db: &mut Db, db: &mut Db, commit: &Commit, path: &String) -> Result<(), anyhow::Error>{
+    let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(db).await? else {
+        return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
+    };
+
+    let ancestry = Ancestry::get_at_path(db, &prev_root_from_commit, &path).await?.unwrap();
+    let committed_file = ancestry.committed_file().exec(db).await?;
+
+    debug!("delete_file() PendingFile delete");
+    toasty::create!(PendingFile {
+        file_path: path.clone(),
+        pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },
+        is_dir: committed_file.entry.0.is_dir(),
+        selected: true,
+        workspace_id: WorkspaceId::default(),
+    }).exec(workspace_db).await?;
+
     Ok(())
 }
