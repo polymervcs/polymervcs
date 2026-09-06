@@ -1,7 +1,7 @@
 use serde::{Serialize, Deserialize};
 use dioxus::prelude::*;
 
-use crate::{auth::{loginsession::LoginSession, validation::{email::Email, password::Password, serverurl::ServerUrl}}, localconfig::localconfig::LocalConfig};
+use crate::auth::{loginsession::LoginSession, validation::{email::Email, password::Password, serverurl::ServerUrl}};
 
 pub async fn signin(server_url: &ServerUrl, email: &Email, password: &Password) -> Result<LoginSession, anyhow::Error> {    
     #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
@@ -21,9 +21,5 @@ pub async fn signin(server_url: &ServerUrl, email: &Email, password: &Password) 
 
     info!("Signed into {} as {}", &server_url.server_url, email.email);
 
-    let mut config = LocalConfig::read(&LocalConfig::path()).unwrap();
-    config.sessions.insert(server_url.clone(), session.clone());
-    let _ = config.write(&LocalConfig::path());
-    
     Ok(session)
 }
