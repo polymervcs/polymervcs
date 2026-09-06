@@ -8,6 +8,7 @@ mod tray;
 
 use common::localconfig::localconfig::{GuiState, GuiView};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
+use dioxus::logger::tracing::Level;
 use dioxus::prelude::*;
 
 use crate::localconfig::LocalConfigSignal;
@@ -15,6 +16,7 @@ use crate::localconfig::LocalConfigSignal;
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
 fn main() {
+    dioxus::logger::init(Level::INFO).expect("failed to init logger");
     dioxus::LaunchBuilder::desktop()
         .with_cfg(Config::new()
             .with_window(WindowBuilder::new()
