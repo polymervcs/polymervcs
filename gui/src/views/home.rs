@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::{GuiState, GuiView}, open_workspace_db};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::*, open_workspace_db};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 
@@ -20,7 +20,7 @@ pub fn home(
     server_url: ServerUrl,
     login_session: LoginSession,
 ) -> Element {
-    let mut local_config = use_local_config();
+    let local_config = use_local_config();
 
     let mut component_state = use_signal(|| ComponentState::None);
 
@@ -40,9 +40,11 @@ pub fn home(
                 return;
             };
 
-            let mut local_config = local_config.write();
-            local_config.workspaces.insert(workspace_dir.clone());
-            local_config.gui_state = GuiState::SignedIn(server_url, GuiView::Workspace(workspace_dir));
+            local_config.workspaces().write().insert(workspace_dir.clone());
+            *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
+                server_url,
+                gui_view: GuiViewState::Workspace(WorkspaceViewState { workspace_dir, ..Default::default() }),
+            });
             component_state.set(ComponentState::Result(None));
         });
     };
@@ -74,9 +76,11 @@ pub fn home(
             };
 
             let workspace_dir = root_dir.join(name);
-            let mut local_config = local_config.write();
-            local_config.workspaces.insert(workspace_dir.clone());
-            local_config.gui_state = GuiState::SignedIn(server_url, GuiView::Workspace(workspace_dir));
+            local_config.workspaces().write().insert(workspace_dir.clone());
+            *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
+                server_url,
+                gui_view: GuiViewState::Workspace(WorkspaceViewState { workspace_dir, ..Default::default() }),
+            });
 
             component_state.set(ComponentState::Result(None));
         }
@@ -118,7 +122,7 @@ pub fn home(
                 class: "h-full flex flex-col",
                 div { class: "grid grid-cols-1 h-screen w-screen p-16 gap-4 place-content-center",
                     label {
-                        class: "btn btn-neutral", 
+                        class: "btn btn-neutral",
                         r#for: "open-workspace",
                         input {
                             r#type: "file",
@@ -151,5 +155,5 @@ pub fn home(
                 }
             }
         }
-    }   
+    }
 }

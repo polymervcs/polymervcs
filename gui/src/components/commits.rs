@@ -293,7 +293,7 @@ fn commit_context_menu(
                             u64::from_str(&commit_id_str).expect("Could not parse CommitId"),
                         );
                         let workspace_dir = on_select_workspace_dir.clone();
-                        let mut config = local_config.read().clone();
+                        let mut config = local_config.cloned();
                         async move {
                             if let Err(err) = switch_to_commit(
                                     &mut config,

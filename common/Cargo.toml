@@ -79,6 +79,7 @@ non-wasm = [
     "dep:notify",
     "dep:path-slash",
     "dep:reqwest",
+    "dioxus/signals",
     "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",

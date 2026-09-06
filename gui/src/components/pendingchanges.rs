@@ -1,9 +1,7 @@
-use std::path::PathBuf;
-
-use common::{client::commit::commit, db::commit::CommitId, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
+use common::{client::commit::commit, db::commit::CommitId, localconfig::localconfig::*, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::{pending::get_pending_files, undo::undo}}};
 use dioxus::prelude::*;
 
-use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, hooks::useworkspaceresource::WorkspaceResource, localconfig::use_local_config};
+use crate::{components::{operationmodal::{operation_modal, operation_modal_error}, pendingitemgroup::pending_item_group}, hooks::useworkspaceresource::WorkspaceResource};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -25,12 +23,26 @@ struct PendingFilesResult {
 #[component]
 pub fn pending_changes(
     workspace_resource: WorkspaceResource,
-    workspace_dir: PathBuf,
+    workspace_view: Store<WorkspaceViewState>,
     mut undo_in_progress: Signal<bool>,
     onclick_create_branch: Callback<Event<MouseData>>,
 ) -> Element {
-    let local_config = use_local_config();
     let mut component_state = use_signal(|| ComponentState::None);
+
+    let workspace_dir = workspace_view.workspace_dir().cloned();
+
+    let on_changed_items_open_change = move |open: bool| {
+        workspace_view.changed_items_expanded().set(open);
+    };
+    let on_added_items_open_change = move |open: bool| {
+        workspace_view.added_items_expanded().set(open);
+    };
+    let on_deleted_items_open_change = move |open: bool| {
+        workspace_view.deleted_items_expanded().set(open);
+    };
+    let on_renamed_items_open_change = move |open: bool| {
+        workspace_view.renamed_items_expanded().set(open);
+    };
 
     let mut pending_comment = use_signal(|| String::new());
 
@@ -145,6 +157,8 @@ pub fn pending_changes(
                 badge_class: "badge-info".to_string(),
                 badge_letter: "C".to_string(),
                 pending_files: pending_changes.changed_files,
+                default_open: workspace_view.changed_items_expanded().cloned(),
+                on_open_change: on_changed_items_open_change,
             },
             pending_item_group {
                 workspace_resource,
@@ -153,6 +167,8 @@ pub fn pending_changes(
                 badge_class: "badge-primary".to_string(),
                 badge_letter: "A".to_string(),
                 pending_files: pending_changes.added_files,
+                default_open: workspace_view.added_items_expanded().cloned(),
+                on_open_change: on_added_items_open_change,
             },
             pending_item_group {
                 workspace_resource,
@@ -161,6 +177,8 @@ pub fn pending_changes(
                 badge_class: "badge-error".to_string(),
                 badge_letter: "D".to_string(),
                 pending_files: pending_changes.deleted_files,
+                default_open: workspace_view.deleted_items_expanded().cloned(),
+                on_open_change: on_deleted_items_open_change,
             },
             pending_item_group {
                 workspace_resource,
@@ -169,6 +187,8 @@ pub fn pending_changes(
                 badge_class: "badge-secondary".to_string(),
                 badge_letter: "R".to_string(),
                 pending_files: pending_changes.renamed_files,
+                default_open: workspace_view.renamed_items_expanded().cloned(),
+                on_open_change: on_renamed_items_open_change,
             }
         }
     }

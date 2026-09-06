@@ -4,7 +4,7 @@ use common::{
     PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::branch::branch, db::{
         branch::Branch,
         commit::Commit,
-    }, localconfig::localconfig::{GuiState, GuiView}, workspace::op::{
+    }, localconfig::localconfig::*, workspace::op::{
         addfile::add_file,
         changefile::change_file,
         deletefile::delete_file,
@@ -30,14 +30,17 @@ pub(crate) enum ComponentState {
 pub fn workspace(
     server_url: ServerUrl,
     login_session: LoginSession,
-    workspace_dir: PathBuf
+    workspace_view: Store<WorkspaceViewState>,
 ) -> Element {
-    let mut local_config = use_local_config();
+    let local_config = use_local_config();
+    let workspace_dir = workspace_view.workspace_dir().cloned();
 
     if !workspace_db_path(&workspace_dir).try_exists().unwrap_or(false) {
-        let mut local_config = local_config.write();
-        local_config.workspaces.remove(&workspace_dir);
-        local_config.gui_state = GuiState::SignedIn(server_url.clone(), GuiView::Home);
+        local_config.workspaces().write().remove(&workspace_dir);
+        *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
+            server_url: server_url.clone(),
+            gui_view: GuiViewState::Home,
+        });
         return rsx! { };
     }
 
@@ -47,7 +50,7 @@ pub fn workspace(
         Ok(workspace) => workspace.clone(),
         Err(err) => {
             error!("Error opening workspace: {:?}", err);
-            return rsx! { }            
+            return rsx! { }
         },
     };
 
@@ -55,8 +58,6 @@ pub fn workspace(
 
     let undo_in_progress = use_signal(|| false);
     let switch_in_progress = use_signal(|| false);
-
-    let workspace_dir = workspace_dir.clone();
 
     let on_create_branch_dir = workspace_dir.clone();
     let on_create_branch = move |e: (ServerUrl, String, Branch, Option<Commit>)| {
@@ -80,19 +81,22 @@ pub fn workspace(
         workspace_dir.clone(),
         workspace_resource,
         switch_in_progress,
-        undo_in_progress,    
+        undo_in_progress,
     );
 
     let onclick_home_url = server_url.clone();
     let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
-        local_config.write().gui_state = GuiState::SignedIn(onclick_home_url.clone(), GuiView::Home);
+        *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
+            server_url: onclick_home_url.clone(),
+            gui_view: GuiViewState::Home,
+        });
     };
 
     let onkeydown_create_branch = move|e: Event<KeyboardData>| {
         if !e.modifiers().ctrl() { return; };
         if e.code() != Code::KeyN { return; };
-        
+
         e.prevent_default();
         component_state.set(ComponentState::CreatingBranch);
     };
@@ -147,7 +151,7 @@ pub fn workspace(
                 div { class: "tab-content p-2",
                     pendingchanges::pending_changes {
                         workspace_resource,
-                        workspace_dir: workspace_dir.clone(),
+                        workspace_view,
                         undo_in_progress,
                         onclick_create_branch,
                     }
@@ -223,7 +227,7 @@ pub fn workspace(
                 }
             }
         }
-    } 
+    }
 }
 
 fn spawn_workspace_watcher(
@@ -233,23 +237,23 @@ fn spawn_workspace_watcher(
     undo_in_progress: Signal<bool>,
 ) {
     let mut workspace_resource = workspace_resource.clone();
-    spawn(async move {       
+    spawn(async move {
         let (tx, mut rx) = channel(16);
 
         let watcher_workspace_dir = workspace_dir.clone();
         let mut watcher = RecommendedWatcher::new(
             move |ev: notify::Result<notify::Event>| {
-                
+
                 let tx = tx.clone();
                 let Ok(ev) = ev else { return; };
-                
+
                 // Ignore any changes in PVCS_ROOT_DIR
-                for path in &ev.paths {                
+                for path in &ev.paths {
                     if workspace_relative_path(&watcher_workspace_dir, path).starts_with(PVCS_ROOT_DIR) {
                         return;
                     }
                 }
-                
+
                 match ev.kind {
                     EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => tx.blocking_send(ev).unwrap(),
                     _ => (),
@@ -257,10 +261,10 @@ fn spawn_workspace_watcher(
             },
             Config::default(),
         ).unwrap();
-        
+
         watcher.watch(&workspace_dir, RecursiveMode::Recursive).unwrap();
         // watcher should stop watching on drop
-        
+
         let in_progress_rename = use_signal(|| None);
         while let Some(ev) = rx.recv().await {
             if *undo_in_progress.peek() { continue; };
@@ -272,7 +276,7 @@ fn spawn_workspace_watcher(
             if ev.paths.len() > 0 {
                 workspace_resource.restart();
             }
-        } 
+        }
     });
 }
 
@@ -292,7 +296,7 @@ async fn handle_file(
             let _ = add_file(workspace_dir, &file_path, relative_path).await;
         },
         EventKind::Modify(modify_kind) => {
-            //debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);            
+            //debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
             match modify_kind {
                 ModifyKind::Any => {
                     let _ = change_file(&workspace_dir, &file_path).await;
@@ -309,7 +313,7 @@ async fn handle_file(
                                 assert!(!in_progress_rename.cloned().is_some());
                                 #[allow(unused_assignments)]
                                 {
-                                    debug!("RenameMode::From: {:?}", relative_path);                             
+                                    debug!("RenameMode::From: {:?}", relative_path);
                                     in_progress_rename.set(Some(relative_path));
                                 }
                             }

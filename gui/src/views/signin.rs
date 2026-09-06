@@ -1,4 +1,4 @@
-use common::{auth::loginsession::LoginSession, localconfig::localconfig::{GuiState, GuiView}};
+use common::{auth::loginsession::LoginSession, localconfig::localconfig::*};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
@@ -13,14 +13,14 @@ enum ComponentState {
 
 #[component]
 pub fn signin() -> Element {
-    let mut local_config = use_local_config();
+    let local_config = use_local_config();
 
     let mut component_state = use_signal(|| ComponentState::None);
 
     let server_url = use_server_url_signal();
     let email = use_email_signal();
     let password = use_password_signal();
-    
+
     let server_url_validation = use_server_url_validation(server_url);
     let email_validation = use_email_validation(email);
     let password_validation = use_password_validation(password);
@@ -49,10 +49,12 @@ pub fn signin() -> Element {
                     return;
                 },
             };
-            
-            let mut local_config = local_config.write();
-            local_config.sessions.insert(server_url.cloned(), login_session.clone());
-            local_config.gui_state = GuiState::SignedIn(server_url.cloned(), GuiView::Home);
+
+            local_config.sessions().write().insert(server_url.cloned(), login_session.clone());
+            *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
+                server_url: server_url.cloned(),
+                gui_view: GuiViewState::Home,
+            });
         }
     };
 
@@ -62,7 +64,7 @@ pub fn signin() -> Element {
         div { class: "bg-base-100",
             div {
                 class: "prose flex flex-col min-w-screen min-h-screen m-auto justify-center",
-                h1 { 
+                h1 {
                     class: "text-center font-title font-bold",
                     "PolymerVCS"
                 },
@@ -104,6 +106,6 @@ pub fn signin() -> Element {
                     }
                 }
             }
-        }        
+        }
     }
 }

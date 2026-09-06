@@ -14,6 +14,10 @@ pub fn pending_item_group(
     badge_class: String, 
     badge_letter: String,
     pending_files: Vec<PendingFile>,
+    #[props(default)]
+    default_open: bool,
+    #[props(default)]
+    on_open_change: Callback<bool>,
 ) -> Element {
     if pending_files.len() <= 0 { return rsx! {} };
 
@@ -34,6 +38,8 @@ pub fn pending_item_group(
     
     rsx! {
         Collapsible {
+            default_open,
+            on_open_change,
             CollapsibleTrigger {
                 div { class: "flex flex-row px-1 gap-2 justify-center items-center",
                     icons::arrowsupdown::arrows_up_down { },

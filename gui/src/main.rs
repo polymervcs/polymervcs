@@ -6,12 +6,12 @@ mod views;
 mod localconfig;
 mod tray;
 
-use common::localconfig::localconfig::{GuiState, GuiView};
+use common::localconfig::localconfig::*;
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 use dioxus::logger::tracing::Level;
 use dioxus::prelude::*;
 
-use crate::localconfig::LocalConfigSignal;
+use crate::localconfig::use_local_config_provider;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
@@ -32,7 +32,7 @@ fn main() {
 #[component]
 fn app() -> Element {
     //crate::tray::init_tray();
-    let local_config = LocalConfigSignal::use_context_provider()?;
+    let local_config = use_local_config_provider()?;
 
     rsx! {
         document::Stylesheet { href: TAILWIND_CSS }
@@ -46,26 +46,26 @@ fn app() -> Element {
                     }
                 },
             },
-            match &(&*local_config.read()).gui_state {
-                GuiState::SignedOut => rsx! { views::signin::signin {} },
-                GuiState::SignedIn(server_url, gui_view) => {
-                    let login_session = match (&*local_config.read()).sessions.get(server_url) {
+            match local_config.gui_state().transpose() {
+                GuiStateStoreTransposed::SignedOut => rsx! { views::signin::signin {} },
+                GuiStateStoreTransposed::SignedIn(signed_in) => {
+                    let server_url = signed_in.server_url().cloned();
+                    let login_session = match local_config.sessions().read().get(&server_url) {
                         Some(login_session) => login_session.clone(),
                         None => return rsx! { views::signin::signin {} },
                     };
-                    let server_url = server_url.clone();
-                    match gui_view {
-                        GuiView::Home => rsx! {
+                    match signed_in.gui_view().transpose() {
+                        GuiViewStateStoreTransposed::Home => rsx! {
                             views::home::home {
                                 server_url,
                                 login_session,
                             }
                         },
-                        GuiView::Workspace(workspace_dir) => rsx! {
+                        GuiViewStateStoreTransposed::Workspace(workspace_view) => rsx! {
                             views::workspace::workspace {
                                 server_url,
                                 login_session,
-                                workspace_dir: workspace_dir.clone(),
+                                workspace_view,
                             }
                         },
                     }
