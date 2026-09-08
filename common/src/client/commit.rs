@@ -4,7 +4,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::refresh::ensure_fresh_session, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -265,13 +265,11 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
     
     
     
-    let local_config = LocalConfig::read(&LocalConfig::path())?;
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    
-    let Some(login_session) = local_config.sessions.get(&workspace.server_url) else {
-        return Err(anyhow::anyhow!("You are not signed in to {}", &workspace.server_url.server_url));
-    };
+
+    let login_session = ensure_fresh_session(&mut local_config, &workspace.server_url).await?;
 
     info!("opening workspace");
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -279,7 +277,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
     let workspace_url = workspace.server_url.clone();
 
     let pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
-    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
+    let bearer_token = login_session.access_token.clone();
     info!("opening db");
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
@@ -395,8 +393,8 @@ pub async fn edit_commit_message(commit_id: CommitId, message: String, workspace
     
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let local_config = LocalConfig::read(&LocalConfig::path())?;
-    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
 
     reqwest::Client::new()
         .patch(workspace.server_url.extend(&["api", "v1", "commit", "message"])?.extended_server_url)

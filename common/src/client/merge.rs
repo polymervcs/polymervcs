@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::{self, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}};
+use crate::{client::refresh::ensure_fresh_session, db::{self, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn merge<'a>(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -8,10 +8,8 @@ pub async fn merge<'a>(from_branch_name: &String, workspace_dir: &PathBuf) -> Re
     if workspace.active_merge.is_some() {
         return Err(anyhow::anyhow!("Merge already in progress"));
     };
-    let local_config = LocalConfig::read(&LocalConfig::path())?;
-    let Some(login_session) = local_config.sessions.get(&workspace.server_url) else {
-        return Err(anyhow::anyhow!("You are not signed in to {}", &workspace.server_url.server_url));
-    };
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let login_session = ensure_fresh_session(&mut local_config, &workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
 
     let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent.0 else {

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use dioxus::prelude::*;
 use tokio::task::JoinSet;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::syncdb::sync_db, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, localconfig::localconfig::LocalConfig, new_workspace, open_db, open_workspace_db, workspace_absolute_path, workspace_db_path, write_file_entry};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::{refresh::ensure_fresh_session, syncdb::sync_db}, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, localconfig::localconfig::LocalConfig, new_workspace, open_db, open_workspace_db, workspace_absolute_path, workspace_db_path, write_file_entry};
 
 pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &PathBuf,) -> Result<(), anyhow::Error> {
     pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) -> Result<(), anyhow::Error> {
@@ -45,11 +45,9 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
         Ok(())
     }
     
-    let local_config = LocalConfig::read(&LocalConfig::path())?;
-    let Some(login_session) = local_config.sessions.get(&server_url) else {
-        return Err(anyhow::anyhow!("You are not signed in to {}", server_url.server_url));
-    };
-    
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let login_session = ensure_fresh_session(&mut local_config, &server_url).await?;
+
     let workspace_dir = root_.join(name);
     if db_path(&workspace_dir).try_exists()? {
         return Err(anyhow::anyhow!("A version control repo already seems to exist at {}", name));

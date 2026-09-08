@@ -70,11 +70,4 @@ impl LocalConfig {
       }
       Ok(())
    }
-
-   pub fn get_session_access_token(&self, server_url: &ServerUrl) -> Result<String, anyhow::Error> {
-      match self.sessions.get(&server_url) {
-        Some(session) => Ok(session.access_token.clone()),
-        None => Err(anyhow::anyhow!("No active session for {}", server_url.server_url)),
-      }
-   }
 }

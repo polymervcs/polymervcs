@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
+use crate::{client::refresh::ensure_fresh_session, db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
 
 pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -11,11 +11,11 @@ pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), any
         pub user_id: UserId,
         pub working_parent: Parent,
     }
-    
+
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let local_config = LocalConfig::read(&LocalConfig::path())?;
-    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
     let _ = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     let extended_server_url = workspace.server_url.extend(&["api", "v1", "branch"])?.extended_server_url;
     
@@ -43,8 +43,8 @@ pub async fn rename_branch(branch_id: BranchId, name: String, workspace_dir: &Pa
     
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let local_config = LocalConfig::read(&LocalConfig::path())?;
-    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
 
     reqwest::Client::new()
         .patch(workspace.server_url.extend(&["api", "v1", "branch", "name"])?.extended_server_url)

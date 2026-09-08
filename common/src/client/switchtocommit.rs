@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::PathBuf};
 
 use tokio::task::JoinSet;
 
-use crate::{blobs_dir, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, client::refresh::ensure_fresh_session, db::{commit::{Commit, CommitId}, committedfile::CommittedFile, diff::find_diffs, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]
@@ -24,7 +24,7 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
         return Err(SwitchHasPendingChangesError.into());
     };
 
-    let bearer_token = local_config.get_session_access_token(&workspace.server_url)?;
+    let bearer_token = ensure_fresh_session(local_config, &workspace.server_url).await?.access_token;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     let Some(to_commit) = Commit::filter_by_commit_id(to_commit_id).first().exec(&mut db).await? else {

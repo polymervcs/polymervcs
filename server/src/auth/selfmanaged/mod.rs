@@ -89,6 +89,18 @@ impl SelfManaged {
     }
 
     fn decode_claims(&self, access_token: &str) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
+        self.decode_claims_with_expiry_check(access_token, true)
+    }
+
+    // The refresh flow is expected to be handed an access token that has *already* expired -
+    // that's the normal case it exists to handle, not an edge case. It still needs the
+    // signature, issuer and audience to check out, and the claims to cross-reference against
+    // the refresh token, so this only relaxes the `exp` check rather than skipping validation.
+    fn decode_claims_allow_expired(&self, access_token: &str) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
+        self.decode_claims_with_expiry_check(access_token, false)
+    }
+
+    fn decode_claims_with_expiry_check(&self, access_token: &str, validate_exp: bool) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
         use common::auth::requiredclaims::RequiredClaims;
         use dioxus::fullstack::HttpError;
         use jsonwebtoken::errors::ErrorKind;
@@ -97,6 +109,7 @@ impl SelfManaged {
         validation.set_issuer(&[TOKEN_ISSUER]);
         validation.set_audience(&[TOKEN_AUDIENCE]);
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
+        validation.validate_exp = validate_exp;
 
         match jsonwebtoken::decode::<RequiredClaims>(access_token, &self.dec, &validation) {
             Ok(decoded) => Ok(decoded.claims),

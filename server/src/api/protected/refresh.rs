@@ -10,5 +10,5 @@ use crate::serverstate::ServerAuth;
 
 #[post("/api/v1/refresh", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn post_refresh(refresh_token: String) -> Result<LoginSession, anyhow::Error> {
-    Ok(auth.refresh(authorization.token(), &refresh_token).await?)
+    Ok(auth.refresh(&refresh_token, authorization.token()).await?)
 }

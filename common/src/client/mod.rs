@@ -6,6 +6,7 @@ pub mod heartbeat;
 pub mod lastupdated;
 pub mod merge;
 pub mod mergeresolve;
+pub mod refresh;
 pub mod signin;
 pub mod signout;
 pub mod switchtocommit;

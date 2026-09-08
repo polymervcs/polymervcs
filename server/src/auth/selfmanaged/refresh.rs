@@ -37,7 +37,7 @@ impl<'a> Refresh<RefreshBearerTokenIsValid<'a>> {
     pub fn check_bearer_token_is_valid(self, bearer_token: &str) -> Result<Refresh<RefreshTokensMatch<'a>>, anyhow::Error> {
         let Self { state: RefreshBearerTokenIsValid { auth, refresh_token } } = self;
 
-        let Ok(claims) = auth.decode_claims(bearer_token) else {
+        let Ok(claims) = auth.decode_claims_allow_expired(bearer_token) else {
             return Err(HttpError{ status: StatusCode::BAD_REQUEST, message: Some("Invalid Bearer Token".into())}.into());
         };
 
@@ -98,11 +98,12 @@ impl<'a> Refresh<RefreshSessionAndUserExist<'a>> {
         let Self { state: RefreshSessionAndUserExist { auth, refresh_token } } = self;
         let mut auth_db = auth.auth_db.clone();
 
-        let (Some(session), Some(user)) = toasty::batch((
-            Session::filter_by_id(&refresh_token.session_id).first(),
-            User::filter_by_id(&refresh_token.user_id).first(),
-        ))
-        .exec(&mut auth_db).await? else {
+        // Not toasty::batch: batching two `.first()` queries across different models here hits
+        // a toasty deserialization bug ("cannot convert List(...) to Session"), so these run
+        // as two plain sequential queries instead.
+        let session = Session::filter_by_id(&refresh_token.session_id).first().exec(&mut auth_db).await?;
+        let user = User::filter_by_id(&refresh_token.user_id).first().exec(&mut auth_db).await?;
+        let (Some(session), Some(user)) = (session, user) else {
             return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Invalid Refresh Token".into())}.into());
         };
 
