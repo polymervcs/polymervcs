@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 #[cfg(feature = "server")]
 use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/refresh", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[post("/api/v1/refresh", Extension(auth): Extension<ServerAuth>, TypedHeader(bearer): TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn post_refresh(refresh_token: String) -> Result<LoginSession, anyhow::Error> {
-    Ok(auth.refresh(&refresh_token, authorization.token()).await?)
+    Ok(auth.refresh(&refresh_token, &bearer).await?)
 }

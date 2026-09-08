@@ -13,7 +13,7 @@ pub(crate) mod users;
 use std::{path::PathBuf, time::Duration};
 
 use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
-use dioxus::prelude::*;
+use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
 use path_slash::PathBufExt;
@@ -88,19 +88,19 @@ impl SelfManaged {
         Ok(tokio::fs::write(auth_secret_path, secret.as_bytes()).await?)
     }
 
-    fn decode_claims(&self, access_token: &str) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
-        self.decode_claims_with_expiry_check(access_token, true)
+    fn decode_claims(&self, bearer: &Authorization<Bearer>) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
+        self.decode_claims_with_expiry_check(bearer, true)
     }
 
     // The refresh flow is expected to be handed an access token that has *already* expired -
     // that's the normal case it exists to handle, not an edge case. It still needs the
     // signature, issuer and audience to check out, and the claims to cross-reference against
     // the refresh token, so this only relaxes the `exp` check rather than skipping validation.
-    fn decode_claims_allow_expired(&self, access_token: &str) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
-        self.decode_claims_with_expiry_check(access_token, false)
+    fn decode_claims_allow_expired(&self, bearer: &Authorization<Bearer>) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
+        self.decode_claims_with_expiry_check(bearer, false)
     }
 
-    fn decode_claims_with_expiry_check(&self, access_token: &str, validate_exp: bool) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
+    fn decode_claims_with_expiry_check(&self, bearer: &Authorization<Bearer>, validate_exp: bool) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
         use common::auth::requiredclaims::RequiredClaims;
         use dioxus::fullstack::HttpError;
         use jsonwebtoken::errors::ErrorKind;
@@ -111,7 +111,7 @@ impl SelfManaged {
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
         validation.validate_exp = validate_exp;
 
-        match jsonwebtoken::decode::<RequiredClaims>(access_token, &self.dec, &validation) {
+        match jsonwebtoken::decode::<RequiredClaims>(bearer.token(), &self.dec, &validation) {
             Ok(decoded) => Ok(decoded.claims),
             // Surface expiry distinctly so clients know to refresh/re-authenticate instead of
             // treating it as an opaque server error.

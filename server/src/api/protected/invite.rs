@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 #[cfg(feature = "server")]
 use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/invite/?user_id", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[post("/api/v1/invite/?user_id", Extension(auth): Extension<ServerAuth>, TypedHeader(bearer): TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn post_resend_invite(user_id: UserId) -> Result<(), anyhow::Error> {
-    Ok(auth.resend_invite(authorization.token(), user_id).await?)
+    Ok(auth.resend_invite(&bearer, user_id).await?)
 }

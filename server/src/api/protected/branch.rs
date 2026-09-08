@@ -11,20 +11,20 @@ use crate::{db::op::branch::{create_branch, delete_branch, rename_branch}, serve
 #[post("/api/v1/branch",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
-    authorization: TypedHeader<Authorization<Bearer>>
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_branch(name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
-    let user = auth.authorize_create_branch(authorization.token()).await?;
+    let user = auth.authorize_create_branch(&bearer).await?;
     create_branch(&mut db, user, name, working_parent).await
 }
 
 #[patch("/api/v1/branch/name",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
-    authorization: TypedHeader<Authorization<Bearer>>
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn patch_branch_name(branch_id: BranchId, name: String) -> Result<(), anyhow::Error> {
-    auth.authorize_rename_branch(authorization.token()).await?;
+    auth.authorize_rename_branch(&bearer).await?;
     rename_branch(&mut db, branch_id, name).await?;
     Ok(())
 }
@@ -32,9 +32,9 @@ pub(crate) async fn patch_branch_name(branch_id: BranchId, name: String) -> Resu
 #[delete("/api/v1/branch/{branch_id}",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
-    authorization: TypedHeader<Authorization<Bearer>>
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn delete_branch_route(branch_id: BranchId) -> Result<(), anyhow::Error> {
-    auth.authorize_delete_branch(authorization.token()).await?;
+    auth.authorize_delete_branch(&bearer).await?;
     delete_branch(&mut db, branch_id).await
 }

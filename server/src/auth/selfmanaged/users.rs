@@ -1,5 +1,5 @@
 use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
-use dioxus::{fullstack::HttpError, prelude::*};
+use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
 
@@ -14,9 +14,9 @@ impl<'a> GetAllUsers<GetAllUsersIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetAllUsersIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetAllUsers<GetAllUsersHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetAllUsers<GetAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetAllUsers { state: GetAllUsersHasPermission { auth, user } })
     }
 }
@@ -49,9 +49,9 @@ impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: CreateUserIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<CreateUser<CreateUserHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<CreateUser<CreateUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateUserIsAuthenticated { auth  } } = self;
-        let (invited_by, _) = auth.authenticate(access_token).await?;
+        let (invited_by, _) = auth.authenticate(bearer).await?;
         Ok(CreateUser { state: CreateUserHasPermission { auth, invited_by } })
     }
 }
@@ -159,9 +159,9 @@ impl<'a> DeleteUser<DeleteUserIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, user_id: UserId) -> Self {
         Self { state: DeleteUserIsAuthenticated { auth, user_id } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<DeleteUser<DeleteUserHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<DeleteUser<DeleteUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteUserIsAuthenticated { auth, user_id } } = self;
-        let (deleted_by, _) = auth.authenticate(access_token).await?;
+        let (deleted_by, _) = auth.authenticate(bearer).await?;
         Ok(DeleteUser { state: DeleteUserHasPermission { auth, user_id, deleted_by } })
     }
 }
@@ -212,16 +212,16 @@ impl<'a> DeleteUser<DeleteUserReady<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn get_all_users(&self, access_token: &str) -> Result<Vec<User>, anyhow::Error> {
+    pub(crate) async fn get_all_users(&self, bearer: &Authorization<Bearer>) -> Result<Vec<User>, anyhow::Error> {
         GetAllUsers::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_all_users().await
     }
 
-    pub(crate) async fn create_user(&self, access_token: &str, email: String, role_id: RoleId) -> Result<User, anyhow::Error> {
+    pub(crate) async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<User, anyhow::Error> {
         CreateUser::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .check_is_email_valid(&email)?
             .check_email_is_available().await?
@@ -229,9 +229,9 @@ impl SelfManaged {
             .create_user().await
     }
 
-    pub(crate) async fn delete_user(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error> {
+    pub(crate) async fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error> {
         DeleteUser::new(self, user_id)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .check_is_not_self().await?
             .check_user_exists().await?

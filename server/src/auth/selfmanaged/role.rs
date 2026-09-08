@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use common::{auth::{permission::{Permission, PermissionType}, role::{ROLE_ADMIN_ID, Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
-use dioxus::prelude::*;
+use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use itertools::Itertools;
 use jiff::Timestamp;
 
@@ -16,9 +16,9 @@ impl<'a> GetAllRoles<GetAllRolesIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetAllRolesIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetAllRoles<GetAllRolesHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetAllRoles<GetAllRolesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllRolesIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetAllRoles { state: GetAllRolesHasPermission { auth, user } })
     }
 }
@@ -50,9 +50,9 @@ impl<'a> GetRolesForAllUsers<GetRolesForAllUsersIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetRolesForAllUsersIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetRolesForAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetRolesForAllUsers { state: GetRolesForAllUsersHasPermission { auth, user } })
     }
 }
@@ -85,9 +85,9 @@ impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesIsAuthenticated<'a
     pub fn new(auth: &'a SelfManaged, permission_types: Vec<PermissionType>) -> Self {
         Self { state: GetRolesForPermissionTypesIsAuthenticated { auth, permission_types } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetRolesForPermissionTypesIsAuthenticated { auth, permission_types } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetRolesForPermissionTypes { state: GetRolesForPermissionTypesHasPermission { auth, permission_types, user } })
     }
 }
@@ -122,9 +122,9 @@ impl<'a> SetRolePermissions<SetRolePermissionsIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, role_id: RoleId, permission_types: HashSet<PermissionType>) -> Self {
         Self { state: SetRolePermissionsIsAuthenticated { auth, role_id, permission_types } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<SetRolePermissions<SetRolePermissionsHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<SetRolePermissions<SetRolePermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsIsAuthenticated { auth, role_id, permission_types } } = self;
-        let (edited_by, _) = auth.authenticate(access_token).await?;
+        let (edited_by, _) = auth.authenticate(bearer).await?;
         Ok(SetRolePermissions { state: SetRolePermissionsHasPermission { auth, role_id, permission_types, edited_by } })
     }
 }
@@ -199,9 +199,9 @@ impl<'a> CreateRole<CreateRoleIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, new_role: &'a str) -> Self {
         Self { state: CreateRoleIsAuthenticated { auth, new_role } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<CreateRole<CreateRoleHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<CreateRole<CreateRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateRoleIsAuthenticated { auth, new_role } } = self;
-        let (created_by, _) = auth.authenticate(access_token).await?;
+        let (created_by, _) = auth.authenticate(bearer).await?;
         Ok(CreateRole { state: CreateRoleHasPermission { auth, new_role, created_by } })
     }
 }
@@ -268,9 +268,9 @@ impl<'a> RenameRole<RenameRoleIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, role_id: RoleId, name: String) -> Self {
         Self { state: RenameRoleIsAuthenticated { auth, role_id, name } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<RenameRole<RenameRoleHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<RenameRole<RenameRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: RenameRoleIsAuthenticated { auth, role_id, name } } = self;
-        let (renamed_by, _) = auth.authenticate(access_token).await?;
+        let (renamed_by, _) = auth.authenticate(bearer).await?;
         Ok(RenameRole { state: RenameRoleHasPermission { auth, role_id, name, renamed_by } })
     }
 }
@@ -361,9 +361,9 @@ impl<'a> DeleteRole<DeleteRoleIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, role_id: RoleId) -> Self {
         Self { state: DeleteRoleIsAuthenticated { auth, role_id } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<DeleteRole<DeleteRoleHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<DeleteRole<DeleteRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleIsAuthenticated { auth, role_id } } = self;
-        let (deleted_by, _) = auth.authenticate(access_token).await?;
+        let (deleted_by, _) = auth.authenticate(bearer).await?;
         Ok(DeleteRole { state: DeleteRoleHasPermission { auth, role_id, deleted_by } })
     }
 }
@@ -433,48 +433,48 @@ impl<'a> DeleteRole<DeleteRoleReady<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn get_all_roles(&self, access_token: &str) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
+    pub(crate) async fn get_all_roles(&self, bearer: &Authorization<Bearer>) -> Result<HashMap<RoleId, Role>, anyhow::Error> {
         GetAllRoles::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_all_roles().await
     }
 
-    pub(crate) async fn get_roles_for_all_users(&self, access_token: &str) -> Result<HashMap<UserId, Role>, anyhow::Error> {
+    pub(crate) async fn get_roles_for_all_users(&self, bearer: &Authorization<Bearer>) -> Result<HashMap<UserId, Role>, anyhow::Error> {
         GetRolesForAllUsers::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_roles_for_all_users().await
     }
 
-    pub(crate) async fn get_roles_for_permission_types(&self, access_token: &str, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error> {
+    pub(crate) async fn get_roles_for_permission_types(&self, bearer: &Authorization<Bearer>, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error> {
         GetRolesForPermissionTypes::new(self, permission_types)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_roles_for_permission_types().await
     }
 
-    pub(crate) async fn set_role_permissions(&self, access_token: &str, role_id: RoleId, permission_types: HashSet<PermissionType>) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
+    pub(crate) async fn set_role_permissions(&self, bearer: &Authorization<Bearer>, role_id: RoleId, permission_types: HashSet<PermissionType>) -> Result<(RoleId, HashSet<PermissionType>), anyhow::Error> {
         SetRolePermissions::new(self, role_id, permission_types)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .check_role_exists().await?
             .check_role_is_not_admin()?
             .set_role_permissions().await
     }
     
-    pub(crate) async fn create_role(&self, access_token: &str, new_role: &str) -> Result<Role, anyhow::Error> {
+    pub(crate) async fn create_role(&self, bearer: &Authorization<Bearer>, new_role: &str) -> Result<Role, anyhow::Error> {
         CreateRole::new(self, new_role)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .check_name_is_valid()?
             .check_name_is_available().await?
             .create_role().await
     }
 
-    pub(crate) async fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> Result<Role, anyhow::Error> {
+    pub(crate) async fn rename_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId, name: String) -> Result<Role, anyhow::Error> {
         RenameRole::new(self, role_id, name)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .check_role_exists().await?
             .check_role_is_not_admin()?
@@ -483,9 +483,9 @@ impl SelfManaged {
             .rename_role().await
     }
 
-    pub(crate) async fn delete_role(&self, access_token: &str, role_id: RoleId) -> Result<(), anyhow::Error> {
+    pub(crate) async fn delete_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId) -> Result<(), anyhow::Error> {
         DeleteRole::new(self, role_id)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .check_role_exists().await?
             .check_role_is_not_admin()?

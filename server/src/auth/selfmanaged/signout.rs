@@ -1,5 +1,5 @@
 use common::auth::{refreshtoken::RefreshToken, requiredclaims::RequiredClaims, session::Session};
-use dioxus::{fullstack::HttpError, prelude::*};
+use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 
 use crate::auth::SelfManaged;
 
@@ -11,10 +11,10 @@ impl<'a> Signout<SignoutBearerTokenIsValid<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: SignoutBearerTokenIsValid { auth } }
     }
-    pub fn check_bearer_token_is_valid(self, access_token: &str) -> Result<Signout<SignoutReady<'a>>, anyhow::Error> {
+    pub fn check_bearer_token_is_valid(self, bearer: &Authorization<Bearer>) -> Result<Signout<SignoutReady<'a>>, anyhow::Error> {
         let Self { state: SignoutBearerTokenIsValid { auth } } = self;
 
-        let Ok(claims) = auth.decode_claims(access_token) else {
+        let Ok(claims) = auth.decode_claims(bearer) else {
             return Err(HttpError{ status: StatusCode::BAD_REQUEST, message: Some("Invalid Bearer Token".into())}.into());
         };
 
@@ -45,9 +45,9 @@ impl<'a> Signout<SignoutReady<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn signout(&self, access_token: &str) -> Result<(), anyhow::Error> {
+    pub(crate) async fn signout(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
         Signout::new(self)
-            .check_bearer_token_is_valid(access_token)?
+            .check_bearer_token_is_valid(bearer)?
             .signout().await
     }
 }

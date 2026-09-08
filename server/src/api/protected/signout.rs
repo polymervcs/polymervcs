@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 #[cfg(feature = "server")]
 use crate::serverstate::ServerAuth;
 
-#[post("/api/v1/signout", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[post("/api/v1/signout", Extension(auth): Extension<ServerAuth>, TypedHeader(bearer): TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn post_signout() -> Result<(), anyhow::Error> {
-    Ok(auth.signout(authorization.token()).await?)
+    Ok(auth.signout(&bearer).await?)
 }

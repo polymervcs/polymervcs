@@ -1,4 +1,5 @@
 use common::auth::{permission::PermissionType, user::User};
+use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
 use crate::auth::SelfManaged;
 
@@ -10,9 +11,9 @@ impl<'a> CreateBranch<CreateBranchIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: CreateBranchIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<CreateBranch<CreateBranchHasPermissionTo<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<CreateBranch<CreateBranchHasPermissionTo<'a>>, anyhow::Error> {
         let Self { state: CreateBranchIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(CreateBranch { state: CreateBranchHasPermissionTo { auth, user } })
     }
 }
@@ -33,9 +34,9 @@ impl<'a> RenameBranch<RenameBranchIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: RenameBranchIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<RenameBranch<RenameBranchHasPermissionTo<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<RenameBranch<RenameBranchHasPermissionTo<'a>>, anyhow::Error> {
         let Self { state: RenameBranchIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(RenameBranch { state: RenameBranchHasPermissionTo { auth, user } })
     }
 }
@@ -56,9 +57,9 @@ impl<'a> DeleteBranch<DeleteBranchIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: DeleteBranchIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<DeleteBranch<DeleteBranchHasPermissionTo<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<DeleteBranch<DeleteBranchHasPermissionTo<'a>>, anyhow::Error> {
         let Self { state: DeleteBranchIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(DeleteBranch { state: DeleteBranchHasPermissionTo { auth, user } })
     }
 }
@@ -72,21 +73,21 @@ impl<'a> DeleteBranch<DeleteBranchHasPermissionTo<'a>> {
 }
 
 impl SelfManaged {
-    pub async fn authorize_create_branch(&self, access_token: &str) -> Result<User, anyhow::Error> {
+    pub async fn authorize_create_branch(&self, bearer: &Authorization<Bearer>) -> Result<User, anyhow::Error> {
         CreateBranch::new(&self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_rename_branch(&self, access_token: &str) -> Result<(), anyhow::Error> {
+    pub async fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
         RenameBranch::new(&self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_delete_branch(&self, access_token: &str) -> Result<(), anyhow::Error> {
+    pub async fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
         DeleteBranch::new(&self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }
 }

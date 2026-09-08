@@ -13,6 +13,7 @@ pub mod userrole;
 
 use std::{collections::{HashMap, HashSet}, future::Future, time::Duration};
 
+use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
@@ -37,32 +38,32 @@ pub fn get_password_strength(password: &str) -> Score {
 }
 
 pub trait IAuth {
-    fn authenticate(&self, bearer_token: &str) -> impl Future<Output = Result<(User, Session), anyhow::Error>> + Send;
-    fn authorize_create_commit(&self, access_token: &str) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_edit_commit_message(&self, access_token: &str) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn authorize_create_branch(&self, access_token: &str) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_rename_branch(&self, access_token: &str) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn authorize_delete_branch(&self, access_token: &str) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authenticate(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(User, Session), anyhow::Error>> + Send;
+    fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authorize_create_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
-    fn resend_invite(&self, access_token: &str, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn signin(&self, email: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
-    fn signout(&self, access_token: &str) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn refresh(&self, refresh_token: &str, bearer_token: &str) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
-    fn get_permissions(&self, access_token: &str, permission_types: Vec<PermissionType>) -> impl Future<Output = Result<HashMap<PermissionType, Permission>, anyhow::Error>> + Send;
-    fn get_all_permissions(&self, access_token: &str) -> impl Future<Output = Result<Vec<Permission>, anyhow::Error>> + Send;
-    fn get_permissions_for_user(&self, access_token: &str, user_id: UserId) -> impl Future<Output = Result<HashSet<PermissionType>, anyhow::Error>> + Send;
-    fn get_permissions_for_all_users(&self, access_token: &str) -> impl Future<Output = Result<HashMap<UserId, Vec<PermissionType>>, anyhow::Error>> + Send;
-    fn get_permissions_for_all_roles(&self, access_token: &str) -> impl Future<Output = Result<HashMap<RoleId, HashSet<PermissionType>>, anyhow::Error>> + Send;
-    fn get_all_roles(&self, access_token: &str) -> impl Future<Output = Result<HashMap<RoleId, Role>, anyhow::Error>> + Send;
-    fn get_roles_for_all_users(&self, access_token: &str) -> impl Future<Output = Result<HashMap<UserId, Role>, anyhow::Error>> + Send;
-    fn get_roles_for_permission_types(&self, access_token: &str, permission_types: Vec<PermissionType>) -> impl Future<Output = Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error>> + Send;
-    fn set_role_permissions(&self, access_token: &str, role_id: RoleId, permission_types: HashSet<PermissionType>) -> impl Future<Output = Result<(RoleId, HashSet<PermissionType>), anyhow::Error>> + Send;
-    fn create_role(&self, access_token: &str, new_role: &str) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
-    fn rename_role(&self, access_token: &str, role_id: RoleId, name: String) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
-    fn delete_role(&self, access_token: &str, role_id: RoleId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn get_all_users(&self, access_token: &str) -> impl Future<Output = Result<Vec<User>, anyhow::Error>> + Send;
-    fn create_user(&self, access_token: &str, email: String, role_id: RoleId) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn delete_user(&self, access_token: &str, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn signout(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
+    fn get_permissions(&self, bearer: &Authorization<Bearer>, permission_types: Vec<PermissionType>) -> impl Future<Output = Result<HashMap<PermissionType, Permission>, anyhow::Error>> + Send;
+    fn get_all_permissions(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<Permission>, anyhow::Error>> + Send;
+    fn get_permissions_for_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<HashSet<PermissionType>, anyhow::Error>> + Send;
+    fn get_permissions_for_all_users(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<HashMap<UserId, Vec<PermissionType>>, anyhow::Error>> + Send;
+    fn get_permissions_for_all_roles(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<HashMap<RoleId, HashSet<PermissionType>>, anyhow::Error>> + Send;
+    fn get_all_roles(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<HashMap<RoleId, Role>, anyhow::Error>> + Send;
+    fn get_roles_for_all_users(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<HashMap<UserId, Role>, anyhow::Error>> + Send;
+    fn get_roles_for_permission_types(&self, bearer: &Authorization<Bearer>, permission_types: Vec<PermissionType>) -> impl Future<Output = Result<HashMap<PermissionType, Vec<Role>>, anyhow::Error>> + Send;
+    fn set_role_permissions(&self, bearer: &Authorization<Bearer>, role_id: RoleId, permission_types: HashSet<PermissionType>) -> impl Future<Output = Result<(RoleId, HashSet<PermissionType>), anyhow::Error>> + Send;
+    fn create_role(&self, bearer: &Authorization<Bearer>, new_role: &str) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
+    fn rename_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId, name: String) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
+    fn delete_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn get_all_users(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<User>, anyhow::Error>> + Send;
+    fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
 }

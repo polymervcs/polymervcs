@@ -18,12 +18,12 @@ use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, edit_commi
     Extension(mut db): Extension<toasty::Db>,
     Extension(blob_storage): Extension<ServerBlobStorage>,
     Extension(current_dir): Extension<PathBuf>,
-    authorization: TypedHeader<Authorization<Bearer>>
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<CommitId, anyhow::Error> {
     info!("check if user is authorized");
 
-    let user = match auth.authorize_create_commit(authorization.token()).await {
+    let user = match auth.authorize_create_commit(&bearer).await {
         Ok(user) => user,
         Err(err) => {
             error!("{err}");
@@ -70,9 +70,9 @@ async fn rollback_blobs(blob_storage: &BlobStorage, current_dir: &PathBuf, blob_
 #[patch("/api/v1/commit/message",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
-    authorization: TypedHeader<Authorization<Bearer>>
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn patch_commit_message(commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
-    auth.authorize_edit_commit_message(authorization.token()).await?;
+    auth.authorize_edit_commit_message(&bearer).await?;
     Ok(edit_commit_message(&mut db, commit_id, message).await?)
 }

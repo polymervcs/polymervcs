@@ -10,17 +10,17 @@ use dioxus::prelude::*;
 #[cfg(feature = "server")]
 use crate::serverstate::ServerAuth;
 
-#[get("/api/v1/permissions/?user_id", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[get("/api/v1/permissions/?user_id", Extension(auth): Extension<ServerAuth>, TypedHeader(bearer): TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn get_permissions_for_user(user_id: UserId,) -> Result<HashSet<PermissionType>, anyhow::Error> {
-    Ok(auth.get_permissions_for_user(authorization.token(), user_id).await?)
+    Ok(auth.get_permissions_for_user(&bearer, user_id).await?)
 }
 
-#[get("/api/v1/permissions/user", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[get("/api/v1/permissions/user", Extension(auth): Extension<ServerAuth>, TypedHeader(bearer): TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn get_permissions_for_all_users() -> Result<HashMap<UserId, Vec<PermissionType>>, anyhow::Error> {
-    Ok(auth.get_permissions_for_all_users(authorization.token()).await?)
+    Ok(auth.get_permissions_for_all_users(&bearer).await?)
 }
 
-#[get("/api/v1/permissions/roles", Extension(auth): Extension<ServerAuth>, authorization: TypedHeader<Authorization<Bearer>>)]
+#[get("/api/v1/permissions/roles", Extension(auth): Extension<ServerAuth>, TypedHeader(bearer): TypedHeader<Authorization<Bearer>>)]
 pub(crate) async fn get_permissions_for_all_roles() -> Result<HashMap<RoleId, HashSet<PermissionType>>, anyhow::Error> {
-    Ok(auth.get_permissions_for_all_roles(authorization.token()).await?)
+    Ok(auth.get_permissions_for_all_roles(&bearer).await?)
 }

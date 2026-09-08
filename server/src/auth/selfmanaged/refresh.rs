@@ -1,5 +1,5 @@
 use common::{auth::{AUTH_TOKEN_TTL, REFRESH_TOKEN_TTL, loginsession::LoginSession, refreshtoken::RefreshToken, requiredclaims::RequiredClaims, session::Session, user::User}, random_alphanumeric};
-use dioxus::{fullstack::HttpError, prelude::*};
+use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, Header};
 
@@ -34,10 +34,10 @@ impl<'a> Refresh<RefreshTokenExists<'a>> {
 }
 
 impl<'a> Refresh<RefreshBearerTokenIsValid<'a>> {
-    pub fn check_bearer_token_is_valid(self, bearer_token: &str) -> Result<Refresh<RefreshTokensMatch<'a>>, anyhow::Error> {
+    pub fn check_bearer_token_is_valid(self, bearer: &Authorization<Bearer>) -> Result<Refresh<RefreshTokensMatch<'a>>, anyhow::Error> {
         let Self { state: RefreshBearerTokenIsValid { auth, refresh_token } } = self;
 
-        let Ok(claims) = auth.decode_claims_allow_expired(bearer_token) else {
+        let Ok(claims) = auth.decode_claims_allow_expired(bearer) else {
             return Err(HttpError{ status: StatusCode::BAD_REQUEST, message: Some("Invalid Bearer Token".into())}.into());
         };
 
@@ -179,10 +179,10 @@ impl<'a> Refresh<RefreshReady<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn refresh(&self, refresh_token: &str, bearer_token: &str) -> Result<LoginSession, anyhow::Error> {
+    pub(crate) async fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> Result<LoginSession, anyhow::Error> {
         Refresh::new(self)
             .check_refresh_token_exists(refresh_token).await?
-            .check_bearer_token_is_valid(bearer_token)?
+            .check_bearer_token_is_valid(bearer)?
             .check_tokens_match()?
             .check_is_not_revoked().await?
             .check_is_not_exired()?

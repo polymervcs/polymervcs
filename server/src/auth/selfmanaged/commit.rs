@@ -1,4 +1,5 @@
 use common::auth::{permission::PermissionType, user::User};
+use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
 use crate::auth::SelfManaged;
 
@@ -10,9 +11,9 @@ impl<'a> CreateCommit<CreateCommitIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: CreateCommitIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<CreateCommit<CreateCommitHasPermissionTo<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<CreateCommit<CreateCommitHasPermissionTo<'a>>, anyhow::Error> {
         let Self { state: CreateCommitIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(CreateCommit { state: CreateCommitHasPermissionTo { auth, user } })
     }
 }
@@ -33,9 +34,9 @@ impl<'a> EditCommitMessage<EditCommitMessageIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: EditCommitMessageIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<EditCommitMessage<EditCommitMessageHasPermissionTo<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<EditCommitMessage<EditCommitMessageHasPermissionTo<'a>>, anyhow::Error> {
         let Self { state: EditCommitMessageIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(EditCommitMessage { state: EditCommitMessageHasPermissionTo { auth, user } })
     }
 }
@@ -49,15 +50,15 @@ impl<'a> EditCommitMessage<EditCommitMessageHasPermissionTo<'a>> {
 }
 
 impl SelfManaged {
-    pub async fn authorize_create_commit(&self, access_token: &str) -> Result<User, anyhow::Error> {
+    pub async fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> Result<User, anyhow::Error> {
         CreateCommit::new(&self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_edit_commit_message(&self, access_token: &str) -> Result<(), anyhow::Error> {
+    pub async fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
         EditCommitMessage::new(&self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }
 }

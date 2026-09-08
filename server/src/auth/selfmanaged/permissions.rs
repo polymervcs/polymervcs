@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use common::{auth::{permission::{Permission, PermissionType}, role::{Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
-use dioxus::prelude::*;
+use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use itertools::Itertools;
 
 use crate::auth::SelfManaged;
@@ -15,9 +15,9 @@ impl<'a> GetPermissions<GetPermissionsIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, permission_types: Vec<PermissionType>) -> Self {
         Self { state: GetPermissionsIsAuthenticated { auth, permission_types } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetPermissions<GetPermissionsHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissions<GetPermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsIsAuthenticated { auth, permission_types } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetPermissions { state: GetPermissionsHasPermission { auth, permission_types, user } })
     }
 }
@@ -51,9 +51,9 @@ impl<'a> GetAllPermissions<GetAllPermissionsIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetAllPermissionsIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetAllPermissions<GetAllPermissionsHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetAllPermissions<GetAllPermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllPermissionsIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetAllPermissions { state: GetAllPermissionsHasPermission { auth, user } })
     }
 }
@@ -83,9 +83,9 @@ impl<'a> GetPermissionsForUser<GetPermissionsForUserIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, user_id: UserId) -> Self {
         Self { state: GetPermissionsForUserIsAuthenticated { auth, user_id } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetPermissionsForUser<GetPermissionsForUserHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissionsForUser<GetPermissionsForUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForUserIsAuthenticated { auth, user_id } } = self;
-        let (checking_user, _) = auth.authenticate(access_token).await?;
+        let (checking_user, _) = auth.authenticate(bearer).await?;
         Ok(GetPermissionsForUser { state: GetPermissionsForUserHasPermission { auth, user_id, checking_user } })
     }
 }
@@ -118,9 +118,9 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersIsAuthenticated<'a>>
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetPermissionsForAllUsersIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetPermissionsForAllUsers<GetPermissionsForAllUsersHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissionsForAllUsers<GetPermissionsForAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetPermissionsForAllUsers { state: GetPermissionsForAllUsersHasPermission { auth, user } })
     }
 }
@@ -160,9 +160,9 @@ impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesIsAuthenticated<'a>>
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: GetPermissionsForAllRolesIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<GetPermissionsForAllRoles<GetPermissionsForAllRolesHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissionsForAllRoles<GetPermissionsForAllRolesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllRolesIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(access_token).await?;
+        let (user, _) = auth.authenticate(bearer).await?;
         Ok(GetPermissionsForAllRoles { state: GetPermissionsForAllRolesHasPermission { auth, user } })
     }
 }
@@ -213,37 +213,37 @@ impl SelfManaged {
         }
     }
 
-    pub(crate) async fn get_permissions(&self, access_token: &str, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Permission>, anyhow::Error> {
+    pub(crate) async fn get_permissions(&self, bearer: &Authorization<Bearer>, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Permission>, anyhow::Error> {
         GetPermissions::new(self, permission_types)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_permissions().await
     }
 
-    pub(crate) async fn get_all_permissions(&self, access_token: &str) -> Result<Vec<Permission>, anyhow::Error> {
+    pub(crate) async fn get_all_permissions(&self, bearer: &Authorization<Bearer>) -> Result<Vec<Permission>, anyhow::Error> {
         GetAllPermissions::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_all_permissions().await
     }
 
-    pub(crate) async fn get_permissions_for_user(&self, access_token: &str, user_id: UserId) -> Result<HashSet<PermissionType>, anyhow::Error> {
+    pub(crate) async fn get_permissions_for_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<HashSet<PermissionType>, anyhow::Error> {
         GetPermissionsForUser::new(self, user_id)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_permissions_for_user().await
     }
 
-    pub(crate) async fn get_permissions_for_all_users(&self, access_token: &str) -> Result<HashMap<UserId, Vec<PermissionType>>, anyhow::Error> {
+    pub(crate) async fn get_permissions_for_all_users(&self, bearer: &Authorization<Bearer>) -> Result<HashMap<UserId, Vec<PermissionType>>, anyhow::Error> {
         GetPermissionsForAllUsers::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_permissions_for_all_users().await
     }
 
-    pub(crate) async fn get_permissions_for_all_roles(&self, access_token: &str) -> Result<HashMap<RoleId, HashSet<PermissionType>>, anyhow::Error> {
+    pub(crate) async fn get_permissions_for_all_roles(&self, bearer: &Authorization<Bearer>) -> Result<HashMap<RoleId, HashSet<PermissionType>>, anyhow::Error> {
         GetPermissionsForAllRoles::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?
             .get_permissions_for_all_roles().await
     }

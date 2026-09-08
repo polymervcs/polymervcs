@@ -1,5 +1,5 @@
 use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId, random_alphanumeric};
-use dioxus::{fullstack::HttpError, prelude::*};
+use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
 
@@ -102,9 +102,9 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
         Self { state: ResendInviteIsAuthenticated { auth } }
     }
-    pub async fn check_is_authenticated(self, access_token: &str) -> Result<ResendInvite<ResendInviteHasPermission<'a>>, anyhow::Error> {
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<ResendInvite<ResendInviteHasPermission<'a>>, anyhow::Error> {
         let Self { state: ResendInviteIsAuthenticated { auth } } = self;
-        let (resender, _) = auth.authenticate(access_token).await?;
+        let (resender, _) = auth.authenticate(bearer).await?;
         Ok(ResendInvite { state: ResendInviteHasPermission { auth, resender } })
     }
 }
@@ -189,9 +189,9 @@ impl SelfManaged {
         self.signin(user.email, password).await
     }
 
-    pub(crate) async fn resend_invite(&self, access_token: &str, user_id: UserId) -> Result<(), anyhow::Error> {
+    pub(crate) async fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error> {
         ResendInvite::new(self)
-            .check_is_authenticated(access_token).await?
+            .check_is_authenticated(bearer).await?
             .check_has_permission().await?
             .check_user_exists(user_id).await?
             .check_has_not_accepted().await?

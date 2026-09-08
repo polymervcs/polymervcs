@@ -1,5 +1,5 @@
 use common::auth::{requiredclaims::RequiredClaims, session::Session, user::User};
-use dioxus::{fullstack::HttpError, prelude::*};
+use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 
 use crate::auth::SelfManaged;
 
@@ -15,9 +15,9 @@ impl<'a> Authenticate<AuthenticateTokenIsValid<'a>> {
         Self { state: AuthenticateTokenIsValid { auth } }
     }
 
-    pub fn check_bearer_token(self, bearer_token: &str) -> Result<Authenticate<AuthenticateSessionExists>, anyhow::Error> {
+    pub fn check_bearer_token(self, bearer: &Authorization<Bearer>) -> Result<Authenticate<AuthenticateSessionExists>, anyhow::Error> {
         let Self { state: AuthenticateTokenIsValid { auth } } = self;
-        let claims = auth.decode_claims(bearer_token)?;
+        let claims = auth.decode_claims(bearer)?;
         let auth_db = auth.auth_db.clone();
         Ok(Authenticate { state: AuthenticateSessionExists { auth_db, claims } })
     }
@@ -48,9 +48,9 @@ impl Authenticate<AuthenticateUserExists> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn authenticate(&self, bearer_token: &str) -> Result<(User, Session), anyhow::Error> {
+    pub(crate) async fn authenticate(&self, bearer: &Authorization<Bearer>) -> Result<(User, Session), anyhow::Error> {
         Ok(Authenticate::new(self)
-            .check_bearer_token(bearer_token)?
+            .check_bearer_token(bearer)?
             .check_session_exists().await?
             .authenticate_user().await?)
     }
