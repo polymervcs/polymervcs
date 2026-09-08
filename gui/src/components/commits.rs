@@ -1,6 +1,6 @@
-use std::{path::PathBuf, str::FromStr};
+use std::{collections::HashMap, path::PathBuf, str::FromStr};
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, commit::edit_commit_message, findcommits::find_commits_and_display_data, switchtocommit::{switch_to_commit, SwitchHasPendingChangesError}}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry}, open_db};
+use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, commit::edit_commit_message, findcommits::find_commits_and_display_data, findusers::find_users, switchtocommit::{switch_to_commit, SwitchHasPendingChangesError}}, db::{commit::{Commit, CommitId}, manytomany::ancestry::Ancestry, user::UserId}, open_db};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -52,6 +52,21 @@ pub fn commits(
 
     let find_commits_and_display_data = commits_display_data_resource.suspend()?.cloned();
     let parent_commit_id = parent_commit.and_then(|p| Some(p.commit_id));
+
+    let users_resource_workspace_dir = workspace_dir.clone();
+    let user_emails_by_id = use_resource(move || {
+        let workspace_dir = users_resource_workspace_dir.clone();
+        async move {
+            match find_users(&workspace_dir).await {
+                Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
+                Err(err) => {
+                    debug!("Error getting users for creator emails: {:?}", err);
+                    HashMap::<UserId, String>::new()
+                }
+            }
+        }
+    });
+    let user_emails_by_id = user_emails_by_id.suspend()?.cloned();
 
     let edit_message_workspace_dir = workspace_dir.clone();
     let onconfirmeditmessage = move |_| {
@@ -127,15 +142,21 @@ pub fn commits(
                     }
                     tbody { class: "text-xs",
                         for commit_display_data in find_commits_and_display_data.commits {
-                            commit_row {
-                                workspace_dir: workspace_dir.clone(),
-                                workspace_resource,
-                                switch_in_progress,
-                                component_state,
-                                commit_modal,
-                                edit_message,
-                                parent_commit_id,
-                                commit_display_data,
+                            {
+                                let creator_email = user_emails_by_id.get(&commit_display_data.user_id).cloned();
+                                rsx! {
+                                    commit_row {
+                                        workspace_dir: workspace_dir.clone(),
+                                        workspace_resource,
+                                        switch_in_progress,
+                                        component_state,
+                                        commit_modal,
+                                        edit_message,
+                                        parent_commit_id,
+                                        commit_display_data,
+                                        creator_email,
+                                    }
+                                }
                             }
                         }
                     }
@@ -179,6 +200,7 @@ fn commit_row(
     edit_message: Signal<String>,
     parent_commit_id: Option<CommitId>,
     commit_display_data: CommitDisplayData,
+    creator_email: Option<String>,
 ) -> Element {
     let commit_id= commit_display_data.commit_id.clone();
     let message = commit_display_data.message.clone();
@@ -213,7 +235,7 @@ fn commit_row(
                     edit_message,
                     commit_id,
                     message: message.clone(),
-                    cell_value: "[PLACEHOLDER]",
+                    cell_value: creator_email.clone().unwrap_or_else(|| commit_display_data.user_id.to_string()),
                 }
             }
             td { class: "min-w-84 p-1",

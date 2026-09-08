@@ -2,6 +2,7 @@ pub mod branch;
 pub mod commit;
 pub mod findbranches;
 pub mod findcommits;
+pub mod findusers;
 pub mod heartbeat;
 pub mod lastupdated;
 pub mod merge;

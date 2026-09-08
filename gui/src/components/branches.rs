@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
-use common::{client::{BranchDisplayData, branch::rename_branch, findbranches::find_branches_and_display_data, switchtocommit::SwitchHasPendingChangesError}, db::branch::{Branch, BranchId}};
+use common::{client::{BranchDisplayData, branch::rename_branch, findbranches::find_branches_and_display_data, findusers::find_users, switchtocommit::SwitchHasPendingChangesError}, db::{branch::{Branch, BranchId}, user::UserId}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -46,6 +46,21 @@ pub fn branches(
     });
 
     let branches_display_data = branches_display_data_resource.suspend()?.cloned();
+
+    let users_resource_workspace_dir = workspace_dir.clone();
+    let user_emails_by_id = use_resource(move || {
+        let workspace_dir = users_resource_workspace_dir.clone();
+        async move {
+            match find_users(&workspace_dir).await {
+                Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
+                Err(err) => {
+                    debug!("Error getting users for creator emails: {:?}", err);
+                    HashMap::<UserId, String>::new()
+                }
+            }
+        }
+    });
+    let user_emails_by_id = user_emails_by_id.suspend()?.cloned();
 
     let rename_workspace_dir = workspace_dir.clone();
     let onconfirmrename = move |_| {
@@ -119,14 +134,20 @@ pub fn branches(
                     }
                     tbody {
                         for branch_display_data in branches_display_data {
-                            branch_row {
-                                workspace_resource,
-                                workspace_dir: workspace_dir.clone(),
-                                component_state,
-                                branch_modal,
-                                rename_name,
-                                parent_branch: parent_branch.clone(),
-                                branch_display_data,
+                            {
+                                let creator_email = user_emails_by_id.get(&branch_display_data.branch.user_id).cloned();
+                                rsx! {
+                                    branch_row {
+                                        workspace_resource,
+                                        workspace_dir: workspace_dir.clone(),
+                                        component_state,
+                                        branch_modal,
+                                        rename_name,
+                                        parent_branch: parent_branch.clone(),
+                                        branch_display_data,
+                                        creator_email,
+                                    }
+                                }
                             }
                         }
                     }
@@ -168,6 +189,7 @@ fn branch_row(
     rename_name: Signal<String>,
     parent_branch: Branch,
     branch_display_data: BranchDisplayData,
+    creator_email: Option<String>,
 ) -> Element {
     let branch_id= branch_display_data.branch.branch_id.clone();
     let branch_name = branch_display_data.branch.name.clone();
@@ -200,7 +222,7 @@ fn branch_row(
                     rename_name,
                     branch_id: branch_id.clone(),
                     branch_name: branch_name.clone(),
-                    cell_value: "[PLACEHOLDER]",
+                    cell_value: creator_email.clone().unwrap_or_else(|| branch_display_data.branch.user_id.to_string()),
                 }
             }
             td { class: "min-w-48 p-0",
