@@ -90,14 +90,25 @@ impl SelfManaged {
 
     fn decode_claims(&self, access_token: &str) -> Result<common::auth::requiredclaims::RequiredClaims, anyhow::Error> {
         use common::auth::requiredclaims::RequiredClaims;
+        use dioxus::fullstack::HttpError;
+        use jsonwebtoken::errors::ErrorKind;
 
         let mut validation = Validation::new(Algorithm::HS256);
         validation.set_issuer(&[TOKEN_ISSUER]);
         validation.set_audience(&[TOKEN_AUDIENCE]);
         validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
 
-        let decord = jsonwebtoken::decode::<RequiredClaims>(access_token, &self.dec, &validation)?;
-        Ok(decord.claims)
+        match jsonwebtoken::decode::<RequiredClaims>(access_token, &self.dec, &validation) {
+            Ok(decoded) => Ok(decoded.claims),
+            // Surface expiry distinctly so clients know to refresh/re-authenticate instead of
+            // treating it as an opaque server error.
+            Err(err) if *err.kind() == ErrorKind::ExpiredSignature => {
+                Err(HttpError { status: StatusCode::UNAUTHORIZED, message: Some("Access token has expired".into()) }.into())
+            }
+            Err(_) => {
+                Err(HttpError { status: StatusCode::UNAUTHORIZED, message: Some("Invalid Bearer Token".into()) }.into())
+            }
+        }
     }
 
     fn invite_url(&self, token: &str) -> Result<Url, anyhow::Error> {
