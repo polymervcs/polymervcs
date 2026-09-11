@@ -25,7 +25,7 @@ pub fn branch_start(
             grid_column_start: Some(grid_column_start),
             grid_row_start: Some(grid_row_start),
             branchname::branch_name { name: branch_name },
-            div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-secondary border-l-1 rounded-l-sm {border_right}"),
+            div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-primary border-l-1 rounded-l-sm {border_right}"),
                 onmounted,
             },
             div { class: "absolute h-8 flex justify-center items-center", },

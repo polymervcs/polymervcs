@@ -20,7 +20,7 @@ pub fn branch(
             grid_column_end: Some(format!("span {col_span}")),
             grid_row_start: Some(grid_row_start),
             div {
-                class: format!("bg-neutral h-1/4 w-full border-y-1 border-secondary {border_right}"),
+                class: format!("bg-neutral h-1/4 w-full border-y-1 border-primary {border_right}"),
             }
             div { class: "absolute h-8 flex justify-center items-center" }
         }

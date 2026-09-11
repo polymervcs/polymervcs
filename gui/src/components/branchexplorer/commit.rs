@@ -31,7 +31,7 @@ pub fn commit(
             if show_as_first {
                 branchname::branch_name { name: branch_name }
             }
-            div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-secondary {border_left} {border_right}") },
+            div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-primary {border_left} {border_right}") },
             div { class: "absolute flex justify-center items-center",
                 onmounted,
                 div { class: "badge badge-xl bg-primary border-none", 
