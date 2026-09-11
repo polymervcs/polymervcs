@@ -16,7 +16,7 @@ pub mod workspace;
 
 use std::collections::HashMap;
 
-use crate::db::{branch::{Branch, BranchId}, commit::CommitId, user::UserId};
+use crate::db::{branch::{Branch, BranchId}, commit::CommitId, onetomany::branchparents::Parent, user::UserId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommitDisplayData {
@@ -37,6 +37,7 @@ pub struct BranchDisplayData {
 pub struct BranchParentDisplayData {
     pub branch: Branch,
     pub parent_branch: Branch,
+    pub parent: Parent,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -44,4 +45,5 @@ pub struct FindCommitsAndDisplayData {
     pub commits: Vec<CommitDisplayData>,
     pub branches: HashMap<BranchId, Branch>,
     pub branch_parents: HashMap<BranchId, BranchParentDisplayData>,
+    pub branch_full_names: HashMap<BranchId, String>,
 }

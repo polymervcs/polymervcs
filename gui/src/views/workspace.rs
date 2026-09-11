@@ -166,6 +166,7 @@ pub fn workspace(
                     branchexplorer::branch_explorer {
                         workspace_resource,
                         workspace_dir: workspace_dir.clone(),
+                        parent_commit: parent_commit.clone(),
                     }
                 }
                 input {

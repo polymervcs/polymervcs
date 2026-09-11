@@ -17,12 +17,20 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
 
     let branches: Vec<Branch> = Branch::all().exec(&mut db).await?;
 
+    let mut branch_full_names = HashMap::new();
     let mut branch_parents = HashMap::new();
     for branch in &branches {
-        let Some(parent_branch) = Branch::get_parent(&mut db, &branch).await? else { continue; };
+        let full_name = branch.branch_id.get_full_branch_name(&mut db).await
+            .unwrap_or_else(|_| branch.name.clone());
+        branch_full_names.insert(branch.branch_id.clone(), full_name);
+
+        let Some(branch_parent) = branch.branch_parent().exec(&mut db).await? else { continue; };
+        let parent = branch_parent.parent.0.clone();
+        let Some(parent_branch) = Branch::get_from_parent(&mut db, &parent).await? else { continue; };
         branch_parents.insert(branch.branch_id.clone(), BranchParentDisplayData{
             branch: branch.clone(),
             parent_branch,
+            parent,
         });
     }
 
@@ -66,6 +74,7 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
     Ok(FindCommitsAndDisplayData {
         commits: commit_display_data,
         branches: branch_lookup,
-        branch_parents
+        branch_parents,
+        branch_full_names,
     })
 }
