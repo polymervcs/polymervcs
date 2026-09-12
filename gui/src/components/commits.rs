@@ -293,7 +293,6 @@ fn commit_context_menu(
 ) -> Element {
     let local_config = use_local_config();
     let on_select_workspace_dir = workspace_dir.clone();
-    let print_ancestries_workspace_dir = workspace_dir.clone();
 
     rsx! {
         ContextMenu {
@@ -304,24 +303,15 @@ fn commit_context_menu(
                 ContextMenuItem {
                     class: "px-4 py-1 hover:bg-primary",
                     index: 0usize,
-                    value: commit_id.0.to_string(),
-                    on_select: move |commit_id_str: String| {
+                    value: "".to_string(),
+                    on_select: move |_: String| {
                         switch_in_progress.set(true);
                         component_state.set(ComponentState::SwitchingCommit);
 
-                        let commit_id = CommitId(
-                            u64::from_str(&commit_id_str).expect("Could not parse CommitId"),
-                        );
                         let workspace_dir = on_select_workspace_dir.clone();
                         let mut config = local_config.cloned();
                         async move {
-                            if let Err(err) = switch_to_commit(
-                                    &mut config,
-                                    &*workspace_dir.read(),
-                                    &commit_id,
-                                )
-                                .await
-                            {
+                            if let Err(err) = switch_to_commit(&mut config,&*workspace_dir.read(),&commit_id,).await {
                                 error!("Could not switch to branch: {:?}", err);
                                 component_state.set(ComponentState::SwitchedCommit(Err(err)));
                                 return;
@@ -332,7 +322,7 @@ fn commit_context_menu(
                         }
                     },
                     "Switch to commit"
-                }
+                },
                 ContextMenuItem {
                     class: "px-4 py-1 hover:bg-primary",
                     index: 1usize,
@@ -342,29 +332,15 @@ fn commit_context_menu(
                         commit_modal.set(CommitModal::EditMessage(commit_id, message.clone()));
                     },
                     "Change Message"
-                }
+                },
                 ContextMenuItem {
                     class: "px-4 py-1 hover:bg-primary",
-                    index: 1usize,
-                    value: commit_id.0.to_string(),
-                    on_select: move |commit_id_str: String| {
-                        let commit_id = CommitId(
-                            u64::from_str(&commit_id_str).expect("Could not parse CommitId"),
-                        );
-                        let workspace_dir = print_ancestries_workspace_dir.clone();
-                        async move {
-                            let mut db = open_db(&*workspace_dir.read()).await.unwrap();
-                            let commit = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().unwrap();
-                            let mut decendents = vec![];
-                            let _ = Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents, true).await;
-                            println!(" ");
-                            println!(" ");
-                            for ancestry in decendents {
-                                println!("{:?}", ancestry)
-                            }
-                        }
+                    index: 2usize,
+                    value: "".to_string(),
+                    on_select: move |_: String| {
+                        
                     },
-                    "Print Ancestries"
+                    "Create new branch from this commit"
                 }
             }
         }
