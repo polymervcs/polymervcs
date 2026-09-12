@@ -24,12 +24,10 @@ enum CommitModal {
 #[component]
 pub fn commits(
     workspace_resource: WorkspaceResource,
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     parent_commit: Option<Commit>,
     switch_in_progress: Signal<bool>,
 ) -> Element {
-
-
     let mut component_state = use_signal(|| ComponentState::None);
     let mut commit_modal = use_signal(|| CommitModal::None);
     let mut edit_message = use_signal(|| String::new());
@@ -38,7 +36,7 @@ pub fn commits(
     let mut commits_display_data_resource = use_resource(move || {
         let workspace_dir = commits_resource_workspace_dir.clone();
         async move {
-            let commits_display_data = match find_commits_and_display_data(&workspace_dir).await {
+            let commits_display_data = match find_commits_and_display_data(&*workspace_dir.read()).await {
                 Ok(c) => c,
                 Err(err) => {
                     debug!("Error getting commits display data: {:?}", err);
@@ -57,7 +55,7 @@ pub fn commits(
     let user_emails_by_id = use_resource(move || {
         let workspace_dir = users_resource_workspace_dir.clone();
         async move {
-            match find_users(&workspace_dir).await {
+            match find_users(&*workspace_dir.read()).await {
                 Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
                 Err(err) => {
                     debug!("Error getting users for creator emails: {:?}", err);
@@ -78,7 +76,7 @@ pub fn commits(
             commit_modal.set(CommitModal::None);
             component_state.set(ComponentState::EditingMessage);
 
-            match edit_commit_message(commit_id, message, &workspace_dir).await {
+            match edit_commit_message(commit_id, message, &*workspace_dir.read()).await {
                 Ok(()) => {
                     component_state.set(ComponentState::None);
                     commits_display_data_resource.restart();
@@ -146,7 +144,7 @@ pub fn commits(
                                 let creator_email = user_emails_by_id.get(&commit_display_data.user_id).cloned();
                                 rsx! {
                                     commit_row {
-                                        workspace_dir: workspace_dir.clone(),
+                                        workspace_dir,
                                         workspace_resource,
                                         switch_in_progress,
                                         component_state,
@@ -192,7 +190,7 @@ pub fn commits(
 
 #[component]
 fn commit_row(
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     workspace_resource: WorkspaceResource,
     switch_in_progress: Signal<bool>,
     component_state: Signal<ComponentState>,
@@ -215,7 +213,7 @@ fn commit_row(
             td { class: "min-w-12 p-1",
                 commit_context_menu {
                     workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
+                    workspace_dir,
                     switch_in_progress,
                     component_state,
                     commit_modal,
@@ -228,7 +226,7 @@ fn commit_row(
             td { class: "min-w-36 p-1",
                 commit_context_menu {
                     workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
+                    workspace_dir,
                     switch_in_progress,
                     component_state,
                     commit_modal,
@@ -241,7 +239,7 @@ fn commit_row(
             td { class: "min-w-84 p-1",
                 commit_context_menu {
                     workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
+                    workspace_dir,
                     switch_in_progress,
                     component_state,
                     commit_modal,
@@ -254,7 +252,7 @@ fn commit_row(
             td { class: "min-w-36 p-1",
                 commit_context_menu {
                     workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
+                    workspace_dir,
                     switch_in_progress,
                     component_state,
                     commit_modal,
@@ -267,7 +265,7 @@ fn commit_row(
             td { class: "min-w-48 p-1",
                 commit_context_menu {
                     workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
+                    workspace_dir,
                     switch_in_progress,
                     component_state,
                     commit_modal,
@@ -284,7 +282,7 @@ fn commit_row(
 #[component]
 fn commit_context_menu(
     workspace_resource: WorkspaceResource,
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     switch_in_progress: Signal<bool>,
     component_state: Signal<ComponentState>,
     mut commit_modal: Signal<CommitModal>,
@@ -319,7 +317,7 @@ fn commit_context_menu(
                         async move {
                             if let Err(err) = switch_to_commit(
                                     &mut config,
-                                    &workspace_dir,
+                                    &*workspace_dir.read(),
                                     &commit_id,
                                 )
                                 .await
@@ -355,7 +353,7 @@ fn commit_context_menu(
                         );
                         let workspace_dir = print_ancestries_workspace_dir.clone();
                         async move {
-                            let mut db = open_db(&workspace_dir).await.unwrap();
+                            let mut db = open_db(&*workspace_dir.read()).await.unwrap();
                             let commit = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().unwrap();
                             let mut decendents = vec![];
                             let _ = Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents, true).await;

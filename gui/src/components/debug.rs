@@ -7,13 +7,13 @@ type DebugData = Result<(Vec<Ancestry>, Vec<FilePath>, Vec<CommittedFile>), anyh
 
 #[component]
 pub fn debug(
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
 ) -> Element {
     let debug_resource_workspace_dir = workspace_dir.clone();
     let debug_resource: Resource<DebugData> = use_resource(move || {
         let workspace_dir = debug_resource_workspace_dir.clone();
         async move {
-            let mut db = open_db(&workspace_dir).await?;
+            let mut db = open_db(&*workspace_dir.read()).await?;
             let ancestries: Vec<Ancestry> = Ancestry::all().exec(&mut db).await?;
             let paths: Vec<FilePath> = FilePath::all().exec(&mut db).await?;
             let committed_files: Vec<CommittedFile> = CommittedFile::all().exec(&mut db).await?;

@@ -10,7 +10,7 @@ pub fn create_branch(
     workspace_state: Signal<workspace::ComponentState>,
     server_url: ServerUrl,
     login_session: LoginSession,
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     parent_branch: Branch,
     parent_commit: Option<Commit>,
     on_create_branch: Callback<(ServerUrl, String, Branch, Option<Commit>)>,

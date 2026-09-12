@@ -33,10 +33,10 @@ pub fn workspace(
     workspace_view: Store<WorkspaceViewState>,
 ) -> Element {
     let local_config = use_local_config();
-    let workspace_dir = workspace_view.workspace_dir().cloned();
+    let workspace_dir = workspace_view.workspace_dir();
 
-    if !workspace_db_path(&workspace_dir).try_exists().unwrap_or(false) {
-        local_config.workspaces().write().remove(&workspace_dir);
+    if !workspace_db_path(&*workspace_dir.read()).try_exists().unwrap_or(false) {
+        local_config.workspaces().write().remove(&*workspace_dir.read());
         *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
             server_url: server_url.clone(),
             gui_view: GuiViewState::Home,
@@ -44,7 +44,7 @@ pub fn workspace(
         return rsx! { };
     }
 
-    let workspace_resource = use_workspace_resource(workspace_dir.clone());
+    let workspace_resource = use_workspace_resource(&*workspace_dir.read());
 
     let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
@@ -59,13 +59,11 @@ pub fn workspace(
     let undo_in_progress = use_signal(|| false);
     let switch_in_progress = use_signal(|| false);
 
-    let on_create_branch_dir = workspace_dir.clone();
     let on_create_branch = move |e: (ServerUrl, String, Branch, Option<Commit>)| {
         debug!("Creating New Branch");
-        let dir = on_create_branch_dir.clone();
         let name = e.1;
         spawn(async move {
-            match branch(name, &dir).await {
+            match branch(name, &*workspace_dir.read()).await {
                 Ok(_) => {
                     component_state.set(ComponentState::None)
                 },
@@ -78,7 +76,7 @@ pub fn workspace(
     };
 
     spawn_workspace_watcher(
-        workspace_dir.clone(),
+        workspace_dir.into(),
         workspace_resource,
         switch_in_progress,
         undo_in_progress,
@@ -165,7 +163,7 @@ pub fn workspace(
                 div { class: "tab-content pt-2",
                     branchexplorer::branch_explorer {
                         workspace_resource,
-                        workspace_dir: workspace_dir.clone(),
+                        workspace_dir,
                         parent_commit: parent_commit.clone(),
                     }
                 }
@@ -178,7 +176,7 @@ pub fn workspace(
                 div { class: "tab-content",
                     branches::branches {
                         workspace_resource,
-                        workspace_dir: workspace_dir.clone(),
+                        workspace_dir,
                         parent_branch: parent_branch.clone(),
                     }
                 }
@@ -191,7 +189,7 @@ pub fn workspace(
                 div { class: "tab-content",
                     commits::commits {
                         workspace_resource,
-                        workspace_dir: workspace_dir.clone(),
+                        workspace_dir,
                         parent_commit: parent_commit.clone(),
                         switch_in_progress,
                     }
@@ -204,7 +202,7 @@ pub fn workspace(
                 }
                 div { class: "tab-content",
                     debug::debug {
-                        workspace_dir: workspace_dir.clone(),
+                        workspace_dir,
                     }
                 }
             }
@@ -232,11 +230,12 @@ pub fn workspace(
 }
 
 fn spawn_workspace_watcher(
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     workspace_resource: WorkspaceResource,
     switch_in_progress: Signal<bool>,
     undo_in_progress: Signal<bool>,
 ) {
+    let workspace_dir = workspace_dir.cloned();
     let mut workspace_resource = workspace_resource.clone();
     spawn(async move {
         let (tx, mut rx) = channel(16);

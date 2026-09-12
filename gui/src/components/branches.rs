@@ -24,7 +24,7 @@ enum BranchModal {
 #[component]
 pub fn branches(
     workspace_resource: WorkspaceResource,
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     parent_branch: Branch,
 ) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
@@ -35,7 +35,7 @@ pub fn branches(
     let mut branches_display_data_resource = use_resource(move || {
         let workspace_dir = branches_resource_workspace_dir.clone();
         async move {
-            match find_branches_and_display_data(&workspace_dir).await {
+            match find_branches_and_display_data(&*workspace_dir.read()).await {
                 Ok(branches_display_data) => branches_display_data,
                 Err(err) => {
                     debug!("Error getting branches display data: {:?}", err);
@@ -51,7 +51,7 @@ pub fn branches(
     let user_emails_by_id = use_resource(move || {
         let workspace_dir = users_resource_workspace_dir.clone();
         async move {
-            match find_users(&workspace_dir).await {
+            match find_users(&*workspace_dir.read()).await {
                 Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
                 Err(err) => {
                     debug!("Error getting users for creator emails: {:?}", err);
@@ -72,7 +72,7 @@ pub fn branches(
             branch_modal.set(BranchModal::None);
             component_state.set(ComponentState::RenamingBranch);
 
-            match rename_branch(branch_id, name, &workspace_dir).await {
+            match rename_branch(branch_id, name, &*workspace_dir.read()).await {
                 Ok(()) => {
                     component_state.set(ComponentState::None);
                     branches_display_data_resource.restart();
@@ -139,7 +139,7 @@ pub fn branches(
                                 rsx! {
                                     branch_row {
                                         workspace_resource,
-                                        workspace_dir: workspace_dir.clone(),
+                                        workspace_dir,
                                         component_state,
                                         branch_modal,
                                         rename_name,
@@ -182,7 +182,7 @@ pub fn branches(
 
 #[component]
 fn branch_row(
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     workspace_resource: WorkspaceResource,
     component_state: Signal<ComponentState>,
     branch_modal: Signal<BranchModal>,
@@ -204,7 +204,7 @@ fn branch_row(
             td { class: "min-w-36 p-0",
                 branch_context_menu {
                     workspace_resource,
-                    workspace_dir: workspace_dir.clone(),
+                    workspace_dir,
                     component_state,
                     branch_modal,
                     rename_name,
@@ -256,7 +256,7 @@ fn branch_row(
 #[component]
 fn branch_context_menu(
     workspace_resource: WorkspaceResource,
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     component_state: Signal<ComponentState>,
     mut branch_modal: Signal<BranchModal>,
     mut rename_name: Signal<String>,
@@ -264,8 +264,6 @@ fn branch_context_menu(
     branch_name: String,
     cell_value: String
 ) -> Element {
-    let on_select_workspace_dir = workspace_dir.clone();
-
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
@@ -286,7 +284,7 @@ fn branch_context_menu(
                         // let workspace_dir = on_select_workspace_dir.clone();
                         // let mut local_config = (*local_config).clone();
                         // async move {
-                        //     if let Err(err) = switch_to_commit(&mut local_config, &workspace_dir, &branch_id).await {
+                        //     if let Err(err) = switch_to_commit(&mut local_config, &*workspace_dir.read(), &branch_id).await {
                         //         error!("Could not switch to branch: {:?}", err);
                         //         component_state.set(ComponentState::SwitchedBranch(Err(err)));
                         //         return;

@@ -58,14 +58,14 @@ enum DisplayCell {
 #[component]
 pub fn branch_explorer(
     workspace_resource: WorkspaceResource,
-    workspace_dir: PathBuf,
+    workspace_dir: ReadStore<PathBuf>,
     parent_commit: Option<Commit>,
 ) -> Element {
     let commits_resource_workspace_dir = workspace_dir.clone();
     let commits_display_data_resource = use_resource(move || {
         let workspace_dir = commits_resource_workspace_dir.clone();
         async move {
-            let commits_display_data = match find_commits_and_display_data(&workspace_dir).await {
+            let commits_display_data = match find_commits_and_display_data(&*workspace_dir.read()).await {
                 Ok(c) => c,
                 Err(err) => {
                     debug!("Error getting commits display data: {:?}", err);

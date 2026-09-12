@@ -5,7 +5,8 @@ use dioxus::prelude::*;
 
 pub(crate) type WorkspaceResource = Resource<Result<(Workspace, (Branch, String), Option<Commit>), anyhow::Error>>;
 
-pub(crate) fn use_workspace_resource(workspace_dir: PathBuf) -> WorkspaceResource {
+pub(crate) fn use_workspace_resource(workspace_dir: &PathBuf) -> WorkspaceResource {
+    let workspace_dir = workspace_dir.clone();
     use_resource(move || {
         let workspace_dir = workspace_dir.clone();
         async move {
