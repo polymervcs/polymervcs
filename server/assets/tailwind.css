@@ -5081,9 +5081,6 @@
   .border-primary {
     border-color: var(--color-primary);
   }
-  .border-secondary {
-    border-color: var(--color-secondary);
-  }
   .bg-base-100 {
     background-color: var(--color-base-100);
   }

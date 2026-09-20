@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{client::refresh::ensure_fresh_session, db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
 
-pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
-    pub struct BranchArgs {
+    pub struct BranchFromCommitArgs {
         pub name: String,
         pub user_id: UserId,
         pub working_parent: Parent,
@@ -22,9 +22,9 @@ pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), any
     reqwest::Client::new()
         .post(extended_server_url)
         .bearer_auth(&bearer_token)
-        .json(&BranchArgs {
+        .json(&BranchFromCommitArgs {
             name: name.clone(),
-            working_parent: workspace.working_parent.0.clone(),
+            working_parent: parent.clone(),
             user_id: workspace.user_id,
         })
         .send().await?
@@ -34,7 +34,7 @@ pub async fn branch<'a>(name: String, workspace_dir: &PathBuf) -> Result<(), any
     Ok(())
 }
 
-pub async fn rename_branch(branch_id: BranchId, name: String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn rename_branch(branch_id: &BranchId, name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct RenameBranchArgs {
         branch_id: BranchId,
@@ -49,7 +49,7 @@ pub async fn rename_branch(branch_id: BranchId, name: String, workspace_dir: &Pa
     reqwest::Client::new()
         .patch(workspace.server_url.extend(&["api", "v1", "branch", "name"])?.extended_server_url)
         .bearer_auth(&bearer_token)
-        .json(&RenameBranchArgs { branch_id, name })
+        .json(&RenameBranchArgs { branch_id: *branch_id, name: name.clone() })
         .send().await?
         .error_for_status()?;
 

@@ -16,16 +16,12 @@ pub mod workspace;
 
 use std::collections::HashMap;
 
-use crate::db::{branch::{Branch, BranchId}, commit::CommitId, onetomany::branchparents::Parent, user::UserId};
+use crate::db::{branch::{Branch, BranchId}, commit::Commit, onetomany::branchparents::Parent, user::UserId};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CommitDisplayData {
-    pub commit_id: CommitId,
-    pub message: String,
-    pub creation_time: jiff::Timestamp,
-    pub branch_name: String,
-    pub branch_id: BranchId,
-    pub user_id: UserId,
+    pub commit: Commit,
+    pub branch: Branch,
 }
 
 #[derive(Debug, Clone, PartialEq)]

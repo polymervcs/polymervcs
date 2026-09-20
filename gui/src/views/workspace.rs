@@ -1,50 +1,83 @@
 use std::path::PathBuf;
 
 use common::{
-    PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::branch::branch, db::{
-        branch::Branch,
-        commit::Commit,
-    }, localconfig::localconfig::*, workspace::op::{
+    PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{branch::{branch, rename_branch}, commit::{commit, edit_commit_message}}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, op::{
         addfile::add_file,
         changefile::change_file,
         deletefile::delete_file,
-    }, workspace_db_path, workspace_relative_path
+    }}, workspace_db_path, workspace_relative_path
 };
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
-use dioxus::prelude::*;
+use dioxus::{CapturedError, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
-use tokio::sync::mpsc::channel;
+use tokio::sync::mpsc;
 
-use crate::{components::{branches, branchexplorer, commits, createbranch, debug, modal, navbar::Navbar, navbarelement::NavbarElement, pendingchanges}, hooks::useworkspaceresource::{WorkspaceResource, use_workspace_resource}, localconfig::use_local_config};
+use crate::{
+    components::{
+        branches, branchexplorer, commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, editcommitmessage::EditCommitMessage, modals::{
+            modal::Modal,
+            operationmodal::{
+                OperationErrorModal,
+                OperationModal
+            },
+        }, navbar::Navbar, navbarelement::NavbarElement, pendingchanges, renamebranch::RenameBranch
+    }, hooks::useworkspaceresource::{
+        WorkspaceResource,
+        use_workspace_resource
+    }, localconfig::use_local_config
+};
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Clone, Store)]
 pub(crate) enum ComponentState {
     None,
-    CreatingBranch,
-    Result(Option<anyhow::Error>),
+    Commit,
+    CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String> },
+    CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String> },
+    EditCommitMessage{ commit: ReadSignal<Commit>, new_message: Signal<String>, },
+    Refresh,
+    RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
+    SwitchToCommit{ commit: ReadSignal<Commit> },
+    Undo,
+    UpdatePendingFileSelection{ pending_file: ReadStore<PendingFile>, new_selection: bool },
+    UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
+    Error{ operation: ReadSignal<String>, err: CapturedError },
+}
+
+#[derive(Debug)]
+pub(crate) enum Message {
+    CreateBranchFromBranch{ branch: ReadSignal<Branch> },
+    CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
+    Commit,
+    EditCommitMessage{ commit: ReadSignal<Commit> },
+    Refresh,
+    RenameBranch { branch: ReadSignal<Branch> },
+    SwitchToCommit{ commit: ReadSignal<Commit> },
+    UpdatePendingFileSelection{ pending_file: ReadStore<PendingFile>, new_selection: bool },
+    UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
+    Undo,
 }
 
 #[component]
 pub fn workspace(
-    server_url: ServerUrl,
+    server_url: ReadStore<ServerUrl>,
     login_session: LoginSession,
     workspace_view: Store<WorkspaceViewState>,
 ) -> Element {
-    let local_config = use_local_config();
+    let mut local_config = use_local_config();
     let workspace_dir = workspace_view.workspace_dir();
 
     if !workspace_db_path(&*workspace_dir.read()).try_exists().unwrap_or(false) {
         local_config.workspaces().write().remove(&*workspace_dir.read());
         *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
-            server_url: server_url.clone(),
+            server_url: server_url.cloned(),
             gui_view: GuiViewState::Home,
         });
         return rsx! { };
     }
 
-    let workspace_resource = use_workspace_resource(&*workspace_dir.read());
+    let mut workspace_resource = use_workspace_resource(&*workspace_dir.read());
 
     let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
         Ok(workspace) => workspace.clone(),
@@ -54,39 +87,57 @@ pub fn workspace(
         },
     };
 
-    let mut component_state = use_signal(|| ComponentState::None);
+    let operation_in_progress = use_signal(|| false);
+    
+    let mut component_state = use_store(|| ComponentState::None);
 
-    let undo_in_progress = use_signal(|| false);
-    let switch_in_progress = use_signal(|| false);
-
-    let on_create_branch = move |e: (ServerUrl, String, Branch, Option<Commit>)| {
-        debug!("Creating New Branch");
-        let name = e.1;
-        spawn(async move {
-            match branch(name, &*workspace_dir.read()).await {
-                Ok(_) => {
-                    component_state.set(ComponentState::None)
-                },
-                Err(err) => {
-                    debug!("Error Creating Branch: {:?}", err);
-                    component_state.set(ComponentState::Result(Some(err)));
-                },
+    let send_workspace_msg = use_action(move |msg: Message| { async move {
+        if &ComponentState::None != &*component_state.read() { 
+            return Ok::<(), CapturedError>(());
+        };
+        
+        match msg {
+            Message::CreateBranchFromBranch { branch } => {
+                component_state.set(ComponentState::CreateBranchFromBranch { branch, name: use_signal(|| String::new()) });
+            },
+            Message::CreateBranchFromCommit { commit, branch } => {
+                component_state.set(ComponentState::CreateBranchFromCommit { commit, branch, name: use_signal(|| String::new()) });
+            },
+            Message::Commit => {
+                component_state.set(ComponentState::Commit);
             }
-        });
-    };
+            Message::EditCommitMessage { commit } => {
+                component_state.set(ComponentState::EditCommitMessage { commit, new_message: use_signal(|| String::new()) });
+            },
+            Message::Refresh => {
+                component_state.set(ComponentState::Refresh)
+            },
+            Message::RenameBranch { branch } => {
+                component_state.set(ComponentState::RenameBranch { branch, new_name: use_signal(|| String::new()) });
+            },
+            Message::SwitchToCommit { commit } => {
+                component_state.set(ComponentState::SwitchToCommit { commit });
+            },
+            Message::UpdatePendingFileSelection { pending_file, new_selection } => {
+                component_state.set(ComponentState::UpdatePendingFileSelection { pending_file, new_selection });
+            },
+            Message::UpdatePendingFileSelections { pending_files, new_selection } => {
+                component_state.set(ComponentState::UpdatePendingFileSelections { pending_files, new_selection });
+            },
+            Message::Undo => {
+                component_state.set(ComponentState::Undo);
+            },
+        };
 
-    spawn_workspace_watcher(
-        workspace_dir.into(),
-        workspace_resource,
-        switch_in_progress,
-        undo_in_progress,
-    );
+        Ok::<(), CapturedError>(())
+    }});
 
-    let onclick_home_url = server_url.clone();
+    spawn_workspace_watcher(workspace_dir.into(), workspace_resource, operation_in_progress);
+
     let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
         *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
-            server_url: onclick_home_url.clone(),
+            server_url: server_url.cloned(),
             gui_view: GuiViewState::Home,
         });
     };
@@ -96,13 +147,89 @@ pub fn workspace(
         if e.code() != Code::KeyN { return; };
 
         e.prevent_default();
-        component_state.set(ComponentState::CreatingBranch);
+        //worspace_op_tx.send(Message::CreateBranchFromCommit { name: () })
     };
 
-    let onclick_create_branch = use_callback(move|e: MouseEvent| {
-        e.prevent_default();
-        component_state.set(ComponentState::CreatingBranch);
+    let on_commit = use_action(move |operation, message: Signal<String>| async move {
+        match commit(&*message.read(), &*workspace_dir.read()).await {
+            Ok(_) => {
+                component_state.set(ComponentState::None);
+                workspace_resource.restart();
+            },
+            Err(err) => {
+                debug!("Error Editing Commit Message: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation, err: err.into() });
+            },
+        };
+        Ok::<(), CapturedError>(())
     });
+
+    let on_edit_commit_message = use_action(move |operation, commit: ReadSignal<Commit>, message: Signal<String>| async move {
+        match edit_commit_message(&((&*commit.read())).commit_id, &*message.read(), &*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+                workspace_resource.restart();
+            },
+            Err(err) => {
+                debug!("Error Editing Commit Message: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation, err: err.into() });
+            },
+        };
+        Ok::<(), CapturedError>(())
+    });
+
+    let on_create_branch_from_branch = use_action(move |operation, parent_branch: ReadSignal<Branch>, new_name: Signal<String>| async move {
+        match branch(&Parent::Branch((&*parent_branch.read()).branch_id), &*new_name.read(), &*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+                workspace_resource.restart();
+            },
+            Err(err) => {
+                debug!("Error Renaming Branch {:?}", &err);
+                component_state.set(ComponentState::Error{ operation, err: err.into() });
+            },
+        }
+        
+        Ok::<(), CapturedError>(())
+    });
+
+    let on_create_branch_from_commit = use_action(move |operation, commit: ReadSignal<Commit>, new_name: Signal<String>| async move {
+        match branch(&Parent::Commit((&*commit.read()).commit_id), &*new_name.read(), &*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+                workspace_resource.restart();
+            },
+            Err(err) => {
+                debug!("Error Renaming Branch {:?}", &err);
+                component_state.set(ComponentState::Error{ operation, err: err.into() });
+            },
+        }
+        
+        Ok::<(), CapturedError>(())
+    });
+
+    let on_rename_branch = use_action(move |operation, branch: ReadSignal<Branch>, new_name: Signal<String>| async move {
+        match rename_branch(&(&*branch.read()).branch_id, &*new_name.read(), &*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+                workspace_resource.restart();
+            },
+            Err(err) => {
+                debug!("Error Renaming Branch {:?}", &err);
+                component_state.set(ComponentState::Error{ operation, err: err.into() });
+            },
+        };
+        Ok::<(), CapturedError>(())
+    });
+
+    let modal = get_modal(
+        server_url,
+        component_state,
+        on_edit_commit_message,
+        on_create_branch_from_branch,
+        on_create_branch_from_commit,
+        on_rename_branch,
+    );
 
     rsx! {
         SuspenseBoundary {
@@ -134,7 +261,7 @@ pub fn workspace(
                 NavbarElement {
                     {format!("{} @ {}", &parent_branch.name, &workspace.server_url.server_url)}
                 }
-            }
+            },
             div {
                 class: "tabs tabs-border h-full focus:outline-none",
                 tabindex: "-1",
@@ -148,10 +275,8 @@ pub fn workspace(
                 }
                 div { class: "tab-content p-2",
                     pendingchanges::pending_changes {
-                        workspace_resource,
+                        send_workspace_msg,
                         workspace_view,
-                        undo_in_progress,
-                        onclick_create_branch,
                     }
                 }
                 input {
@@ -175,6 +300,7 @@ pub fn workspace(
                 }
                 div { class: "tab-content",
                     branches::branches {
+                        send_workspace_msg,
                         workspace_resource,
                         workspace_dir,
                         parent_branch: parent_branch.clone(),
@@ -188,10 +314,10 @@ pub fn workspace(
                 }
                 div { class: "tab-content",
                     commits::commits {
+                        send_workspace_msg,
                         workspace_resource,
                         workspace_dir,
                         parent_commit: parent_commit.clone(),
-                        switch_in_progress,
                     }
                 }
                 input {
@@ -201,30 +327,12 @@ pub fn workspace(
                     aria_label: "Debug",
                 }
                 div { class: "tab-content",
-                    debug::debug {
+                    Debug {
                         workspace_dir,
                     }
-                }
-            }
-            if let ComponentState::CreatingBranch = &*component_state.read() {
-                modal::modal {
-                    onclose: move || {
-                        component_state.set(ComponentState::None);
-                    },
-                    header: rsx! { "Create Branch" },
-                    body: rsx! {
-                        createbranch::create_branch {
-                            workspace_state: component_state,
-                            server_url,
-                            login_session,
-                            workspace_dir,
-                            parent_branch: parent_branch.clone(),
-                            parent_commit: parent_commit.clone(),
-                            on_create_branch,
-                        }
-                    },
-                }
-            }
+                },
+                { modal },
+            },            
         }
     }
 }
@@ -232,13 +340,78 @@ pub fn workspace(
 fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
     workspace_resource: WorkspaceResource,
-    switch_in_progress: Signal<bool>,
-    undo_in_progress: Signal<bool>,
+    operation_in_progress: Signal<bool>,
 ) {
     let workspace_dir = workspace_dir.cloned();
     let mut workspace_resource = workspace_resource.clone();
     spawn(async move {
-        let (tx, mut rx) = channel(16);
+        #[inline(always)]
+        async fn handle_file(
+            workspace_dir: &PathBuf,
+            file_path: &PathBuf,
+            kind: &EventKind,
+            mut in_progress_rename: Signal<Option<String>>,
+        ) {
+            //debug!("path: {:?} | kind: {:?}", file_path, kind);
+            let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
+            match kind {
+                EventKind::Any => { },
+                EventKind::Access(_) => { },
+                EventKind::Create(_) => {
+                    let _ = add_file(workspace_dir, &file_path, relative_path).await;
+                },
+                EventKind::Modify(modify_kind) => {
+                    //debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
+                    match modify_kind {
+                        ModifyKind::Any => {
+                            let _ = change_file(&workspace_dir, &file_path).await;
+                        },
+                        ModifyKind::Name(rename_mode) => {
+                            match rename_mode {
+                                RenameMode::From => {
+                                    #[cfg(unix)]
+                                    {
+                                        let _ = delete_file(&workspace_dir, &file_path).await;
+                                    }
+                                    #[cfg(not(unix))]
+                                    {
+                                        assert!(!in_progress_rename.cloned().is_some());
+                                        #[allow(unused_assignments)]
+                                        {
+                                            debug!("RenameMode::From: {:?}", relative_path);
+                                            in_progress_rename.set(Some(relative_path));
+                                        }
+                                    }
+                                },
+                                RenameMode::To => {
+                                    #[cfg(unix)]
+                                    {
+                                        let _ = add_file(&workspace_dir, &file_path, relative_path).await;
+                                    }
+                                    #[cfg(not(unix))]
+                                    {
+                                        let from_path = in_progress_rename.peek().clone().expect("in_progress_rename has no value!");
+                                        let _ = rename_file(&workspace_dir, &from_path, relative_path).await;
+                                        #[allow(unused_assignments)]
+                                        {
+                                            in_progress_rename.set(None);
+                                        }
+                                    }
+                                },
+                                _ => (),
+                            }
+                        },
+                        _ => { },
+                    }
+                },
+                EventKind::Remove(_) => {
+                    let _ = delete_file(&workspace_dir, &file_path).await;
+                },
+                EventKind::Other => { },
+            };
+        }
+        
+        let (tx, mut rx) = mpsc::channel(16);
 
         let watcher_workspace_dir = workspace_dir.clone();
         let mut watcher = RecommendedWatcher::new(
@@ -267,8 +440,7 @@ fn spawn_workspace_watcher(
 
         let in_progress_rename = use_signal(|| None);
         while let Some(ev) = rx.recv().await {
-            if *undo_in_progress.peek() { continue; };
-            if *switch_in_progress.peek() { continue; };
+            if *operation_in_progress.peek() { continue; };
 
             for file_path in &ev.paths {
                 handle_file(&workspace_dir, file_path, &ev.kind, in_progress_rename).await;
@@ -280,68 +452,107 @@ fn spawn_workspace_watcher(
     });
 }
 
-#[inline(always)]
-async fn handle_file(
-    workspace_dir: &PathBuf,
-    file_path: &PathBuf,
-    kind: &EventKind,
-    mut in_progress_rename: Signal<Option<String>>,
-) {
-    //debug!("path: {:?} | kind: {:?}", file_path, kind);
-    let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
-    match kind {
-        EventKind::Any => { },
-        EventKind::Access(_) => { },
-        EventKind::Create(_) => {
-            let _ = add_file(workspace_dir, &file_path, relative_path).await;
-        },
-        EventKind::Modify(modify_kind) => {
-            //debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
-            match modify_kind {
-                ModifyKind::Any => {
-                    let _ = change_file(&workspace_dir, &file_path).await;
-                },
-                ModifyKind::Name(rename_mode) => {
-                    match rename_mode {
-                        RenameMode::From => {
-                            #[cfg(unix)]
-                            {
-                                let _ = delete_file(&workspace_dir, &file_path).await;
-                            }
-                            #[cfg(not(unix))]
-                            {
-                                assert!(!in_progress_rename.cloned().is_some());
-                                #[allow(unused_assignments)]
-                                {
-                                    debug!("RenameMode::From: {:?}", relative_path);
-                                    in_progress_rename.set(Some(relative_path));
-                                }
-                            }
-                        },
-                        RenameMode::To => {
-                            #[cfg(unix)]
-                            {
-                                let _ = add_file(&workspace_dir, &file_path, relative_path).await;
-                            }
-                            #[cfg(not(unix))]
-                            {
-                                let from_path = in_progress_rename.peek().clone().expect("in_progress_rename has no value!");
-                                let _ = rename_file(&workspace_dir, &from_path, relative_path).await;
-                                #[allow(unused_assignments)]
-                                {
-                                    in_progress_rename.set(None);
-                                }
-                            }
-                        },
-                        _ => (),
+fn get_modal(
+    server_url: ReadStore<ServerUrl>,
+    mut component_state: Store<ComponentState>,
+    on_edit_commit_message: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
+    on_create_branch_from_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>), ()>,
+    on_create_branch_from_commit: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
+    on_rename_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>), ()>,
+) -> Element {
+    match &*component_state.read() {
+        ComponentState::None => rsx! {},
+        ComponentState::CreateBranchFromBranch { branch, name } => rsx! {
+            Modal {
+                onclose: move || component_state.set(ComponentState::None),
+                header: rsx! { "Create Branch from Branch" },
+                body: rsx! {
+                    CreateBranchFromBranch {
+                        server_url,
+                        operation: use_signal(|| "Creating Branch from Branch...".to_string()),
+                        branch: *branch,
+                        name: *name,
+                        on_confirm: on_create_branch_from_branch,
                     }
                 },
-                _ => { },
             }
         },
-        EventKind::Remove(_) => {
-            let _ = delete_file(&workspace_dir, &file_path).await;
+        ComponentState::CreateBranchFromCommit { commit, branch, name } => rsx! {
+            Modal {
+                onclose: move || component_state.set(ComponentState::None),
+                header: rsx! { "Create Branch From Commit" },
+                body: rsx! {
+                    CreateBranchFromCommit {
+                        server_url,
+                        operation: use_signal(|| "Creating Branch from Commit...".to_string()),
+                        branch: *branch,
+                        commit: *commit,
+                        name: *name,
+                        on_confirm: on_create_branch_from_commit,
+                    }
+                },
+            }
         },
-        EventKind::Other => { },
-    };
+        ComponentState::EditCommitMessage { commit, new_message } => rsx! {
+            Modal {
+                onclose: move || component_state.set(ComponentState::None),
+                header: rsx! { "Edit Commit Message" },
+                body: rsx! {
+                    EditCommitMessage {
+                        operation: use_signal(|| "Editing Commit Message...".to_string()),
+                        commit: *commit,
+                        new_message: *new_message,
+                        on_confirm: on_edit_commit_message,
+                    }
+                },
+            }
+        },
+        ComponentState::Refresh => rsx! {
+            OperationModal {
+                operation: "Refreshing".to_string(),
+            },
+        },
+        ComponentState::RenameBranch{ branch, new_name } => rsx! {
+            Modal {
+                onclose: move || component_state.set(ComponentState::None),
+                header: rsx! { "Rename Branch" },
+                body: rsx! {
+                    RenameBranch {
+                        operation: use_signal(|| "Renaming Branch...".to_string()),
+                        branch: *branch,
+                        on_confirm: on_rename_branch,
+                        new_name: *new_name,
+                    }
+                },
+            }
+        },
+        ComponentState::SwitchToCommit { commit: _ } => rsx! {
+            OperationModal {
+                operation: "Switching".to_string(),
+            },
+        },
+        ComponentState::Undo => rsx! {
+            OperationModal {
+                operation: "Undoing".to_string(),
+            },
+        },
+        ComponentState::UpdatePendingFileSelection { pending_file: _, new_selection: _ } => rsx! {
+            OperationModal {
+                operation: "Updating Pending Files".to_string(),
+            },
+        },
+        ComponentState::UpdatePendingFileSelections { pending_files: _, new_selection: _ } => rsx! {
+            OperationModal {
+                operation: "Updating Pending Files".to_string(),
+            },
+        },
+        ComponentState::Error{ operation, err} => rsx! {
+            OperationErrorModal {
+                operation: *operation,
+                err: err.clone(),
+                onclose: move |_| component_state.set(ComponentState::None)
+            }
+        },
+        _ => rsx! {},
+    }
 }

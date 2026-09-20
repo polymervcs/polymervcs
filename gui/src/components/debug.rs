@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 type DebugData = Result<(Vec<Ancestry>, Vec<FilePath>, Vec<CommittedFile>), anyhow::Error>;
 
 #[component]
-pub fn debug(
+pub fn Debug(
     workspace_dir: ReadStore<PathBuf>,
 ) -> Element {
     let debug_resource_workspace_dir = workspace_dir.clone();

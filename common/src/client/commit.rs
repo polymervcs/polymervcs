@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::refresh::ensure_fresh_session, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
+pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
         workspace_dir: &PathBuf,
         blob_size: &BlobSize,
@@ -262,9 +262,6 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
             })
     }
     
-    
-    
-    
     let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
@@ -384,7 +381,7 @@ pub async fn commit<'a>(message: String, workspace_dir: &PathBuf) -> Result<Comm
     Ok(commit_id)
 }
 
-pub async fn edit_commit_message(commit_id: CommitId, message: String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn edit_commit_message(commit_id: &CommitId, message: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct EditCommitMessageArgs {
         commit_id: CommitId,
@@ -399,7 +396,7 @@ pub async fn edit_commit_message(commit_id: CommitId, message: String, workspace
     reqwest::Client::new()
         .patch(workspace.server_url.extend(&["api", "v1", "commit", "message"])?.extended_server_url)
         .bearer_auth(&bearer_token)
-        .json(&EditCommitMessageArgs { commit_id, message })
+        .json(&EditCommitMessageArgs { commit_id: *commit_id, message: message.clone() })
         .send().await?
         .error_for_status()?;
 

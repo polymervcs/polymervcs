@@ -4,7 +4,7 @@ use rand::Rng;
 use rand::distr::Alphanumeric;
 
 #[component]
-pub fn modal(onclose: Callback, header: Element, body: Element) -> Element {
+pub fn Modal(onclose: Callback, header: Element, body: Element) -> Element {
     let id: String = rand::rng().sample_iter(Alphanumeric)
         .take(7)
         .map(char::from)

@@ -174,10 +174,10 @@ pub fn branch_explorer(
                             }
                         },
                         DisplayCell::Commit { cdd, col, row, show_as_first, show_as_last } => {
-                            let date = get_date(&cdd.creation_time);
+                            let date = get_date(&cdd.commit.creation_time);
                             let bg_class = bg_class_lookup.get(&date).unwrap();
-                            let is_working_parent = Some(cdd.commit_id) == parent_commit_id;
-                            let branch_name = get_branch_label(&branch_full_names, &cdd.branch_id, &cdd.branch_name);
+                            let is_working_parent = Some(cdd.commit.commit_id) == parent_commit_id;
+                            let branch_name = get_branch_label(&branch_full_names, &cdd.branch.branch_id, &cdd.branch.name);
                             rsx! {
                                 commit::commit {
                                     bg_class,
@@ -215,7 +215,7 @@ pub fn branch_explorer(
 
 fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &HashMap<BranchId, Branch>) -> Vec<Timestamp> {
     let commit_dates = commits.iter()
-        .map(|c| get_date(&c.creation_time));
+        .map(|cdd| get_date(&cdd.commit.creation_time));
 
     let branch_creation_dates = branches.iter()
         .map(|(_, b)| get_date(&b.creation_time));
@@ -228,10 +228,10 @@ fn get_all_unique_sorted_dates(commits: &Vec<CommitDisplayData>, branches: &Hash
 
 fn get_branch_id_to_date_sorted_commits(commits: &Vec<CommitDisplayData>) -> HashMap<BranchId, Vec<&CommitDisplayData>> {
     let mut branch_to_commits_lookup = { commits.iter()
-        .into_group_map_by(|cdd| cdd.branch_id.clone())
+        .into_group_map_by(|cdd| cdd.branch.branch_id.clone())
     };
     for (_, commits) in &mut branch_to_commits_lookup {
-        commits.sort_by(|a, b| a.creation_time.cmp(&b.creation_time));
+        commits.sort_by(|a, b| a.commit.creation_time.cmp(&b.commit.creation_time));
     }
     branch_to_commits_lookup
 }
@@ -245,7 +245,7 @@ fn get_date_widths(
         .collect::<HashMap<_, _>>();
 
     let per_branch_date_counts = commits.iter()
-        .counts_by(|commit| (commit.branch_id.clone(), get_date(&commit.creation_time)));
+        .counts_by(|cdd| (cdd.branch.branch_id.clone(), get_date(&cdd.commit.creation_time)));
 
     for ((_, date), count) in per_branch_date_counts {
         let width = widths.entry(date).or_insert(1);
@@ -296,9 +296,9 @@ fn get_display_cells(
         let branch_creation_date = get_date(&branch.creation_time);
         let bdd = BranchDisplayData { branch: branch.clone() };
 
-        let commits = branchid_to_commits_lookup.get(&branch.branch_id).cloned().unwrap_or_default();
+        let cdds = branchid_to_commits_lookup.get(&branch.branch_id).cloned().unwrap_or_default();
 
-        if commits.is_empty() {
+        if cdds.is_empty() {
             cells.push(DisplayCell::BranchStart {
                 bdd,
                 col: *date_col_starts.get(&branch_creation_date).expect("date column not found"),
@@ -308,8 +308,8 @@ fn get_display_cells(
             continue;
         }
 
-        let first_commit_date = get_date(&commits.first().expect("checked non-empty above").creation_time);
-        let last_commit_date = get_date(&commits.last().expect("checked non-empty above").creation_time);
+        let first_commit_date = get_date(&cdds.first().expect("checked non-empty above").commit.creation_time);
+        let last_commit_date = get_date(&cdds.last().expect("checked non-empty above").commit.creation_time);
         let has_separate_branch_start = first_commit_date != branch_creation_date;
 
         if has_separate_branch_start {
@@ -322,8 +322,8 @@ fn get_display_cells(
         }
 
         let mut commits_by_date: HashMap<Timestamp, Vec<&CommitDisplayData>> = HashMap::new();
-        for commit in &commits {
-            commits_by_date.entry(get_date(&commit.creation_time)).or_default().push(commit);
+        for cdd in &cdds {
+            commits_by_date.entry(get_date(&cdd.commit.creation_time)).or_default().push(cdd);
         }
 
         for date in all_unique_sorted_dates {
@@ -383,7 +383,7 @@ fn get_commit_parents(
 
     for commits in branchid_to_commits_lookup.values() {
         for (parent, child) in commits.iter().tuple_windows() {
-            parents.insert(child.commit_id, parent.commit_id);
+            parents.insert(child.commit.commit_id, parent.commit.commit_id);
         }
     }
 
@@ -400,7 +400,7 @@ fn get_fork_parents(
         let Parent::Commit(parent_commit_id) = branch_parent.parent else { continue; };
         let first_commit = branchid_to_commits_lookup.get(branch_id).and_then(|commits| commits.first());
         let child = match first_commit {
-            Some(first_commit) => ArrowAnchor::Commit(first_commit.commit_id),
+            Some(first_commit) => ArrowAnchor::Commit(first_commit.commit.commit_id),
             None => ArrowAnchor::BranchStart(*branch_id),
         };
         parents.insert(child, parent_commit_id);

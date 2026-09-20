@@ -1,8 +1,8 @@
-use dioxus::prelude::*;
+use dioxus::{CapturedError, prelude::*};
 use rand::{Rng, distr::Alphanumeric};
 
 #[component]
-pub fn operation_modal(
+pub fn OperationModal(
     operation: String
 ) -> Element {
     let id: String = rand::rng().sample_iter(Alphanumeric)
@@ -24,9 +24,9 @@ pub fn operation_modal(
 }
 
 #[component]
-pub fn operation_modal_error(
-    operation: String,
-    error: String,
+pub fn OperationErrorModal(
+    operation: ReadSignal<String>,
+    err: CapturedError,
     onclose: Callback
 ) -> Element {
     let id: String = rand::rng().sample_iter(Alphanumeric)
@@ -46,7 +46,7 @@ pub fn operation_modal_error(
                 }
                 hr { class: "h-px my-6 border-0 bg-error" }
                 div { class: "text-sm",
-                    { error }
+                    { err.to_string() }
                 }
             }
         }

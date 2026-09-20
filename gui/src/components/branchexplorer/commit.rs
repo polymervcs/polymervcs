@@ -19,7 +19,7 @@ pub fn commit(
     let border_left = if show_as_first { "border-l-1 rounded-l-sm" } else { "" };
     let border_right = if show_as_last { "border-r-1 rounded-r-sm" } else { "" };
 
-    let commit_id = commit_display_data.commit_id;
+    let commit_id = commit_display_data.commit.commit_id;
     let onmounted = move |e: Event<MountedData>| {
         anchor_mounted_data.write().insert(ArrowAnchor::Commit(commit_id), e.data());
     };

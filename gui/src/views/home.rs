@@ -4,7 +4,7 @@ use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 
-use crate::{components::{createworkspace, modal, navbar::Navbar, navbarelement::NavbarElement}, localconfig::use_local_config};
+use crate::{components::{createworkspace, modals::modal, navbar::Navbar, navbarelement::NavbarElement}, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -17,17 +17,15 @@ enum ComponentState {
 
 #[component]
 pub fn home(
-    server_url: ServerUrl,
+    server_url: ReadStore<ServerUrl>,
     login_session: LoginSession,
 ) -> Element {
     let local_config = use_local_config();
 
     let mut component_state = use_signal(|| ComponentState::None);
 
-    let open_workspace_server_url = server_url.clone();
     let open_workspace = move |e: Event<FormData>| {
         e.stop_propagation();
-        let server_url = open_workspace_server_url.clone();
         spawn(async move {
             component_state.set(ComponentState::Opening);
 
@@ -42,25 +40,22 @@ pub fn home(
 
             local_config.workspaces().write().insert(workspace_dir.clone());
             *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
-                server_url,
+                server_url: server_url.cloned(),
                 gui_view: GuiViewState::Workspace(WorkspaceViewState { workspace_dir, ..Default::default() }),
             });
             component_state.set(ComponentState::Result(None));
         });
     };
 
-    let onclick_create_workspace_server_url = server_url.clone();
     let onclick_create_workspace = move |e: Event<MouseData>| {
         e.stop_propagation();
-        component_state.set(ComponentState::Creating(onclick_create_workspace_server_url.clone()));
+        component_state.set(ComponentState::Creating(server_url.cloned()));
     };
 
-    let onclick_sign_out_server_url = server_url.clone();
     let onclick_sign_out = move |e: Event<MouseData>| {
         e.stop_propagation();
-        let server_url = onclick_sign_out_server_url.clone();
         async move {
-            let _ = signout(&server_url);
+            let _ = signout(&server_url.cloned(),);
         }
     };
 
@@ -114,7 +109,7 @@ pub fn home(
                     "{login_session.user.email}"
                 }
                 NavbarElement {
-                    {server_url.server_url}
+                    { (&*server_url.read()).server_url.to_string() }
                 },
             }
 
@@ -142,7 +137,7 @@ pub fn home(
             }
 
             if let ComponentState::Creating(selected) = &*component_state.read() {
-                modal::modal {
+                modal::Modal {
                     onclose: move || { component_state.set(ComponentState::None); },
                     header: rsx ! { "Create Workspace" },
                     body: rsx! {
