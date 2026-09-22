@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch_from_working_parent, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
 use find::FindCommands;
 use validator::Validate;
 
@@ -27,11 +27,10 @@ async fn main() -> Result<(), anyhow::Error> {
 async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyhow::Error> {
     match command {
         Command::Branch { name } => { 
-            branch(name.clone(), &current_dir).await
+            branch_from_working_parent(&name, &current_dir).await
         },
         Command::Commit { message } => {
-            commit(message.clone(), &current_dir).await
-                .map(|_| ())
+            commit(&message, &current_dir).await.map(|_| ())
         },
         Command::CreateWorkspace { server_url, name } => {
             let server_url = ServerUrl { server_url };
