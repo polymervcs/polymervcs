@@ -390,6 +390,8 @@ fn spawn_workspace_watcher(
                                     }
                                     #[cfg(not(unix))]
                                     {
+                                        use common::workspace::op::renamefile::rename_file;
+
                                         let from_path = in_progress_rename.peek().clone().expect("in_progress_rename has no value!");
                                         let _ = rename_file(&workspace_dir, &from_path, relative_path).await;
                                         #[allow(unused_assignments)]

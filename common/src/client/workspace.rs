@@ -61,7 +61,7 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
     #[cfg(not(unix))]
     {
         info!("Hiding Workspace");
-        hf::hide(root_dir(&workspace_dir))?;
+        hf::hide(crate::root_dir(&workspace_dir))?;
     }
 
     info!("Syncing Db");

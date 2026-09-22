@@ -76,6 +76,7 @@ non-wasm = [
     "dep:fastcdc",
     "dep:filetime",
     "dep:futures-util",
+    "dep:hf",
     "dep:notify",
     "dep:path-slash",
     "dep:reqwest",

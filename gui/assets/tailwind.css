@@ -3872,9 +3872,6 @@
       --modal-br: var(--radius-box);
     }
   }
-  .col-start-6 {
-    grid-column-start: 6;
-  }
   .col-start-11 {
     grid-column-start: 11;
   }
