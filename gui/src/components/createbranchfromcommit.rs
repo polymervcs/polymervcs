@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn CreateBranchFromCommit(
-    server_url: ReadStore<ServerUrl>,
+    server_url: ReadSignal<ServerUrl>,
     operation: ReadSignal<String>,
     branch: ReadSignal<Branch>,
     commit: ReadSignal<Commit>,

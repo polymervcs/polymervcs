@@ -4,14 +4,13 @@ use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findcommits:
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{hooks::useworkspaceresource::WorkspaceResource, views::workspace::Message};
+use crate::views::workspace::Message;
 
 #[component]
-pub fn commits(
+pub fn Commits(
     send_workspace_msg: Action<(Message,), ()>,
-    workspace_resource: WorkspaceResource,
-    workspace_dir: ReadStore<PathBuf>,
-    parent_commit: Option<Commit>,
+    workspace_dir: ReadSignal<PathBuf>,
+    parent_commit: ReadSignal<Option<Commit>>,
 ) -> Element {
     let commits_display_data_resource = use_resource(move || {
         async move {
@@ -28,7 +27,7 @@ pub fn commits(
     });
 
     let find_commits_and_display_data = commits_display_data_resource.suspend()?.cloned();
-    let parent_commit_id = parent_commit.and_then(|p| Some(p.commit_id));
+    let parent_commit_id = (&*parent_commit.read()).as_ref().and_then(|p| Some(p.commit_id));
 
     let user_emails_by_id = use_resource(move || {
         async move {
@@ -63,8 +62,6 @@ pub fn commits(
                                 rsx! {
                                     commit_row {
                                         send_workspace_msg,
-                                        workspace_dir,
-                                        workspace_resource,
                                         parent_commit_id,
                                         commit_display_data,
                                         creator_email,
@@ -82,8 +79,6 @@ pub fn commits(
 #[component]
 fn commit_row(
     send_workspace_msg: Action<(Message,), ()>,
-    workspace_dir: ReadStore<PathBuf>,
-    workspace_resource: WorkspaceResource,
     parent_commit_id: Option<CommitId>,
     commit_display_data: CommitDisplayData,
     creator_email: Option<String>,

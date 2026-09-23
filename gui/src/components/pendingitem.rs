@@ -4,9 +4,9 @@ use dioxus::prelude::*;
 use crate::views::workspace::Message;
 
 #[component]
-pub fn pending_item(
+pub fn PendingItem(
     send_workspace_msg: Action<(Message,), ()>,
-    pending_item: ReadStore<PendingFile>
+    pending_item: ReadSignal<PendingFile>
 ) -> Element {    
     rsx! {
         div { class: "flex flex-row gap-2",

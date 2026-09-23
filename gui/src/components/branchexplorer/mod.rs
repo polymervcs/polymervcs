@@ -12,7 +12,7 @@ use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, prelude::*};
 use itertools::Itertools;
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::hooks::useworkspaceresource::WorkspaceResource;
+use crate::views::workspace::SendWorkspaceMsg;
 
 pub(crate) type AnchorMountedDataMap = HashMap<ArrowAnchor, Rc<MountedData>>;
 pub(crate) type AnchorRectMap = HashMap<ArrowAnchor, PixelsRect>;
@@ -56,10 +56,10 @@ enum DisplayCell {
 }
 
 #[component]
-pub fn branch_explorer(
-    workspace_resource: WorkspaceResource,
-    workspace_dir: ReadStore<PathBuf>,
-    parent_commit: Option<Commit>,
+pub fn BranchExplorer(
+    send_workspace_msg: SendWorkspaceMsg,
+    workspace_dir: ReadSignal<PathBuf>,
+    parent_commit: ReadStore<Option<Commit>>,
 ) -> Element {
     let commits_resource_workspace_dir = workspace_dir.clone();
     let commits_display_data_resource = use_resource(move || {
@@ -97,13 +97,6 @@ pub fn branch_explorer(
     });
 
     let selection = use_signal(|| BranchExplorerSelection::None);
-
-    let onclick_refresh = move |e: Event<MouseData>| {
-        e.prevent_default();
-        workspace_resource.restart();
-    };
-
-    let parent_commit_id = parent_commit.map(|c| c.commit_id);
 
     let branchid_to_commits_lookup = get_branch_id_to_date_sorted_commits(&display_data.commits);
     let date_widths = get_date_widths(&display_data.commits, &display_data.branches);
@@ -174,9 +167,13 @@ pub fn branch_explorer(
                             }
                         },
                         DisplayCell::Commit { cdd, col, row, show_as_first, show_as_last } => {
-                            let date = get_date(&cdd.commit.creation_time);
+                            let commit = &cdd.commit;
+                            let date = get_date(&commit.creation_time);
                             let bg_class = bg_class_lookup.get(&date).unwrap();
-                            let is_working_parent = Some(cdd.commit.commit_id) == parent_commit_id;
+                            let is_working_parent = match parent_commit.transpose() {
+                                Some(parent_commit) => parent_commit.read().commit_id == cdd.commit.commit_id,
+                                None => false,
+                            };
                             let branch_name = get_branch_label(&branch_full_names, &cdd.branch.branch_id, &cdd.branch.name);
                             rsx! {
                                 commit::commit {

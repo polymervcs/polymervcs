@@ -1,12 +1,6 @@
 use std::path::PathBuf;
 
-use common::{
-    PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{branch::{branch, rename_branch}, commit::{commit, edit_commit_message}}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, op::{
-        addfile::add_file,
-        changefile::change_file,
-        deletefile::delete_file,
-    }}, workspace_db_path, workspace_relative_path
-};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, refresh::refresh}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, prelude::*};
 
@@ -16,16 +10,13 @@ use tokio::sync::mpsc;
 
 use crate::{
     components::{
-        branches, branchexplorer, commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, editcommitmessage::EditCommitMessage, modals::{
+        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, editcommitmessage::EditCommitMessage, modals::{
             modal::Modal,
             operationmodal::{
                 OperationErrorModal,
                 OperationModal
             },
-        }, navbar::Navbar, navbarelement::NavbarElement, pendingchanges, renamebranch::RenameBranch
-    }, hooks::useworkspaceresource::{
-        WorkspaceResource,
-        use_workspace_resource
+        }, navbar::Navbar, navbarelement::NavbarElement, pendingchanges::{PendingChanges, PendingFilesResult}, renamebranch::RenameBranch
     }, localconfig::use_local_config
 };
 
@@ -40,7 +31,7 @@ pub(crate) enum ComponentState {
     RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     Undo,
-    UpdatePendingFileSelection{ pending_file: ReadStore<PendingFile>, new_selection: bool },
+    UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
     UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
     Error{ operation: ReadSignal<String>, err: CapturedError },
 }
@@ -54,14 +45,27 @@ pub(crate) enum Message {
     Refresh,
     RenameBranch { branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
-    UpdatePendingFileSelection{ pending_file: ReadStore<PendingFile>, new_selection: bool },
+    UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
     UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
     Undo,
 }
 
+pub(crate) type SendWorkspaceMsg = Action<(Message,), ()>;
+
+pub(crate) type WorkspaceResource = Resource<Result<WorkspaceResult, anyhow::Error>>;
+
+#[derive(Debug, Clone, Store)]
+pub(crate) struct WorkspaceResult {
+    pub workspace: Workspace,
+    pub parent_branch: Branch,
+    pub parent_branch_full_name: String,
+    pub parent_commit: Option<Commit>,
+    pub pending_files_result: PendingFilesResult,
+}
+
 #[component]
 pub fn workspace(
-    server_url: ReadStore<ServerUrl>,
+    server_url: ReadSignal<ServerUrl>,
     login_session: LoginSession,
     workspace_view: Store<WorkspaceViewState>,
 ) -> Element {
@@ -77,15 +81,51 @@ pub fn workspace(
         return rsx! { };
     }
 
-    let mut workspace_resource = use_workspace_resource(&*workspace_dir.read());
+    let mut workspace_resource = use_resource(move || async move {
+        info!("Running workspace_resource");
+        let mut db = open_db(&*workspace_dir.read()).await?;
 
-    let (workspace, (parent_branch, _), parent_commit) = match workspace_resource.suspend()?.read().as_ref() {
-        Ok(workspace) => workspace.clone(),
+        let mut workspace_db = open_workspace_db(&*workspace_dir.read()).await?;
+        let workspace = get_workspace(&mut workspace_db).await?;
+
+        let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
+
+        let all_pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+
+        let mut pending_files_result = PendingFilesResult::default();
+        for pending_file in all_pending_files {
+            match pending_file.pending_file_type {
+                PendingFileType::Add        => pending_files_result.added_files.push(pending_file.clone()),
+                PendingFileType::Delete { .. }  => pending_files_result.deleted_files.push(pending_file.clone()),
+                PendingFileType::Changed { .. } => pending_files_result.changed_files.push(pending_file.clone()),
+                PendingFileType::Renamed { .. } => pending_files_result.renamed_files.push(pending_file.clone()),
+                PendingFileType::RenamedAndChanged { .. } => {},
+            }
+            pending_files_result.all_files.push(pending_file);
+        }
+
+        info!("pending_files_result.added_files {:?}", &pending_files_result.added_files.len());
+
+        Ok(WorkspaceResult {
+            workspace,
+            parent_branch,
+            parent_branch_full_name,
+            parent_commit,
+            pending_files_result,
+        })
+    });
+
+    let workspace_store = match &*workspace_resource.suspend()?.read() {
+        Ok(workspace_store) => workspace_store.clone(),
         Err(err) => {
             error!("Error opening workspace: {:?}", err);
             return rsx! { }
-        },
+        }
     };
+    let workspace_store = use_store(|| {
+        info!("Setting workspace_store");
+        workspace_store
+    });
 
     let operation_in_progress = use_signal(|| false);
     
@@ -110,7 +150,7 @@ pub fn workspace(
                 component_state.set(ComponentState::EditCommitMessage { commit, new_message: use_signal(|| String::new()) });
             },
             Message::Refresh => {
-                component_state.set(ComponentState::Refresh)
+                component_state.set(ComponentState::Refresh);
             },
             Message::RenameBranch { branch } => {
                 component_state.set(ComponentState::RenameBranch { branch, new_name: use_signal(|| String::new()) });
@@ -259,7 +299,7 @@ pub fn workspace(
                     "{login_session.user.email}"
                 }
                 NavbarElement {
-                    {format!("{} @ {}", &parent_branch.name, &workspace.server_url.server_url)}
+                    {format!("{} @ {}", (&*workspace_store.parent_branch().read()).name, (&*server_url.read()).server_url)}
                 }
             },
             div {
@@ -272,64 +312,64 @@ pub fn workspace(
                     class: "tab",
                     aria_label: "Pending Changes",
                     checked: true,
-                }
+                },
                 div { class: "tab-content p-2",
-                    pendingchanges::pending_changes {
+                    PendingChanges {
                         send_workspace_msg,
+                        pending_changes: workspace_store.pending_files_result(),
                         workspace_view,
                     }
-                }
+                },
                 input {
                     r#type: "radio",
                     name: "workspace",
                     class: "tab",
                     aria_label: "Branch Explorer",
-                }
+                },
                 div { class: "tab-content pt-2",
-                    branchexplorer::branch_explorer {
-                        workspace_resource,
+                    BranchExplorer {
+                        send_workspace_msg,
                         workspace_dir,
-                        parent_commit: parent_commit.clone(),
+                        parent_commit: workspace_store.parent_commit(),
                     }
-                }
+                },
                 input {
                     r#type: "radio",
                     name: "workspace",
                     class: "tab",
                     aria_label: "Branches",
-                }
+                },
                 div { class: "tab-content",
-                    branches::branches {
+                    Branches {
                         send_workspace_msg,
-                        workspace_resource,
                         workspace_dir,
-                        parent_branch: parent_branch.clone(),
+                        parent_branch: workspace_store.parent_branch(),
                     }
-                }
+                },
                 input {
                     r#type: "radio",
                     name: "workspace",
                     class: "tab",
                     aria_label: "Commits",
-                }
+                },
                 div { class: "tab-content",
-                    commits::commits {
+                    Commits {
                         send_workspace_msg,
-                        workspace_resource,
                         workspace_dir,
-                        parent_commit: parent_commit.clone(),
+                        parent_commit: workspace_store.parent_commit(),
                     }
-                }
+                },
                 input {
                     r#type: "radio",
                     name: "workspace",
                     class: "tab",
                     aria_label: "Debug",
-                }
-                div { class: "tab-content",
+                },
+                div {
+                    class: "tab-content",
                     Debug {
                         workspace_dir,
-                    }
+                    },
                 },
                 { modal },
             },            
@@ -339,20 +379,17 @@ pub fn workspace(
 
 fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
-    workspace_resource: WorkspaceResource,
+    mut workspace_resource: Resource<Result<WorkspaceResult, anyhow::Error>>,
     operation_in_progress: Signal<bool>,
 ) {
-    let workspace_dir = workspace_dir.cloned();
-    let mut workspace_resource = workspace_resource.clone();
     spawn(async move {
         #[inline(always)]
         async fn handle_file(
             workspace_dir: &PathBuf,
             file_path: &PathBuf,
             kind: &EventKind,
-            mut in_progress_rename: Signal<Option<String>>,
         ) {
-            //debug!("path: {:?} | kind: {:?}", file_path, kind);
+            info!("path: {:?} | kind: {:?}", file_path, kind);
             let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
             match kind {
                 EventKind::Any => { },
@@ -415,7 +452,7 @@ fn spawn_workspace_watcher(
         
         let (tx, mut rx) = mpsc::channel(16);
 
-        let watcher_workspace_dir = workspace_dir.clone();
+        let watcher_workspace_dir = workspace_dir.cloned();
         let mut watcher = RecommendedWatcher::new(
             move |ev: notify::Result<notify::Event>| {
 
@@ -437,17 +474,18 @@ fn spawn_workspace_watcher(
             Config::default(),
         ).unwrap();
 
-        watcher.watch(&workspace_dir, RecursiveMode::Recursive).unwrap();
+        let watcher_workspace_dir = workspace_dir.cloned();
+        watcher.watch(&watcher_workspace_dir.clone(), RecursiveMode::Recursive).unwrap();
         // watcher should stop watching on drop
 
-        let in_progress_rename = use_signal(|| None);
         while let Some(ev) = rx.recv().await {
             if *operation_in_progress.peek() { continue; };
 
             for file_path in &ev.paths {
-                handle_file(&workspace_dir, file_path, &ev.kind, in_progress_rename).await;
+                handle_file(&watcher_workspace_dir, file_path, &ev.kind).await;
             }
             if ev.paths.len() > 0 {
+                info!("Post-handing-file: Restarting workspace");
                 workspace_resource.restart();
             }
         }
@@ -455,7 +493,7 @@ fn spawn_workspace_watcher(
 }
 
 fn get_modal(
-    server_url: ReadStore<ServerUrl>,
+    server_url: ReadSignal<ServerUrl>,
     mut component_state: Store<ComponentState>,
     on_edit_commit_message: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
     on_create_branch_from_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>), ()>,

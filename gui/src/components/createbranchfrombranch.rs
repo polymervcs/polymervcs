@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn CreateBranchFromBranch(
-    server_url: ReadStore<ServerUrl>,
+    server_url: ReadSignal<ServerUrl>,
     operation: ReadSignal<String>,
     branch: ReadSignal<Branch>,
     mut name: Signal<String>,

@@ -1,6 +1,5 @@
 #![windows_subsystem = "windows"] //https://github.com/DioxusLabs/dioxus/issues/4878#issuecomment-3476417954
 mod components;
-mod hooks;
 mod views;
 
 mod localconfig;

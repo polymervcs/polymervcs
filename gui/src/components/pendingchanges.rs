@@ -1,50 +1,28 @@
-use common::{localconfig::localconfig::*, workspace::{manytomany::pendingfile::{PendingFileType, PendingFile}, op::pending::get_pending_files}};
+use common::{localconfig::localconfig::*, workspace::manytomany::pendingfile::PendingFile};
 use dioxus::prelude::*;
 
-use crate::{components::pendingitemgroup::pending_item_group, views::workspace::Message};
+use crate::{components::pendingitemgroup::pending_item_group, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[derive(Debug, Clone, Store, Default)]
-struct PendingFilesResult {
-    all_files: Vec<PendingFile>,
-    added_files: Vec<PendingFile>,
-    deleted_files: Vec<PendingFile>,
-    changed_files: Vec<PendingFile>,
-    renamed_files: Vec<PendingFile>,
+pub(crate) struct PendingFilesResult {
+    pub all_files: Vec<PendingFile>,
+    pub added_files: Vec<PendingFile>,
+    pub deleted_files: Vec<PendingFile>,
+    pub changed_files: Vec<PendingFile>,
+    pub renamed_files: Vec<PendingFile>,
 }
 
 #[component]
-pub fn pending_changes(
-    send_workspace_msg: Action<(Message,), ()>,
+pub fn PendingChanges(
+    send_workspace_msg: SendWorkspaceMsg,
+    // WriteStore (not ReadStore) so the field projections below can convert into ReadStore<Vec<PendingFile>>;
+    // dioxus-stores only implements that conversion for writable lenses.
+    pending_changes: WriteStore<PendingFilesResult>,
     workspace_view: Store<WorkspaceViewState>,
 ) -> Element {
     let mut pending_comment = use_signal(|| String::new());
 
-    let pending_changes = use_resource(move || {
-        async move {
-            let pending_files = match get_pending_files(&*workspace_view.workspace_dir().read()).await {
-                Ok(pending) => pending,
-                Err(err) => {
-                    debug!("Error getting pending files: {:?}", err);
-                    vec![]
-                }
-            };
-
-            let mut result = PendingFilesResult::default();
-            for pending_file in pending_files {
-                match pending_file.pending_file_type {
-                    PendingFileType::Add        => result.added_files.push(pending_file.clone()),
-                    PendingFileType::Delete { .. }  => result.deleted_files.push(pending_file.clone()),
-                    PendingFileType::Changed { .. } => result.changed_files.push(pending_file.clone()),
-                    PendingFileType::Renamed { .. } => result.renamed_files.push(pending_file.clone()),
-                    PendingFileType::RenamedAndChanged { .. } => {},
-                }
-                result.all_files.push(pending_file);
-            }
-
-            result
-        }
-    }).suspend()?;
-    let pending_changes = use_store(|| pending_changes.cloned());
+    info!("pending_changes.added_files().len() {:?}", pending_changes.added_files().read().len());
 
     rsx! {
         div { class: "grid grid-cols-1 gap-2",

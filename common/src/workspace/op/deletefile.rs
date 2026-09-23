@@ -11,7 +11,6 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
 
     let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
 
-    debug!("delete_file() working_parent: {:?}", working_parent);
     let commit = match working_parent {
         Parent::Branch(branch_id) => branch_id.get_parent_commit(&mut db).await?,
         Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await?,
@@ -34,7 +33,6 @@ async fn add_pending_delete(workspace_db: &mut Db, db: &mut Db, commit: &Commit,
     let ancestry = Ancestry::get_at_path(db, &prev_root_from_commit, &path).await?.unwrap();
     let committed_file = ancestry.committed_file().exec(db).await?;
 
-    debug!("delete_file() PendingFile delete");
     toasty::create!(PendingFile {
         file_path: path.clone(),
         pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },

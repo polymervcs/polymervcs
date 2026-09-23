@@ -1,22 +1,21 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{client::{BranchDisplayData, branch::rename_branch, findbranches::find_branches_and_display_data, findusers::find_users, switchtocommit::SwitchHasPendingChangesError}, db::{branch::{Branch, BranchId}, user::UserId}};
+use common::{client::{BranchDisplayData, findbranches::find_branches_and_display_data, findusers::find_users}, db::{branch::{Branch, BranchId}, user::UserId}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::modals::{modal, operationmodal::{OperationErrorModal, OperationModal}}, hooks::useworkspaceresource::WorkspaceResource, views::workspace::Message};
+use crate::views::workspace::Message;
 
 #[component]
-pub fn branches(
+pub fn Branches(
     send_workspace_msg: Action<(Message,), ()>,
-    workspace_resource: WorkspaceResource,
-    workspace_dir: ReadStore<PathBuf>,
-    parent_branch: Branch,
+    workspace_dir: ReadSignal<PathBuf>,
+    parent_branch: ReadSignal<Branch>,
 ) -> Element {
     let mut rename_name = use_signal(|| String::new());
 
     let branches_resource_workspace_dir = workspace_dir.clone();
-    let mut branches_display_data_resource = use_resource(move || {
+    let branches_display_data_resource = use_resource(move || {
         let workspace_dir = branches_resource_workspace_dir.clone();
         async move {
             match find_branches_and_display_data(&*workspace_dir.read()).await {
@@ -68,10 +67,9 @@ pub fn branches(
                                 rsx! {
                                     branch_row {
                                         send_workspace_msg,
-                                        workspace_resource,
                                         workspace_dir,
                                         rename_name,
-                                        parent_branch: parent_branch.clone(),
+                                        parent_branch,
                                         branch_display_data,
                                         creator_email,
                                     }
@@ -89,16 +87,15 @@ pub fn branches(
 
 fn branch_row(
     send_workspace_msg: Action<(Message,), ()>,
-    workspace_dir: ReadStore<PathBuf>,
-    workspace_resource: WorkspaceResource,
+    workspace_dir: ReadSignal<PathBuf>,
     rename_name: Signal<String>,
-    parent_branch: Branch,
+    parent_branch: ReadSignal<Branch>,
     branch_display_data: BranchDisplayData,
     creator_email: Option<String>,
 ) -> Element {
     let branch_id= branch_display_data.branch.branch_id.clone();
     let branch_name = branch_display_data.branch.name.clone();
-    let tr_text_class = if parent_branch.branch_id == branch_display_data.branch.branch_id {
+    let tr_text_class = if (&*parent_branch.read()).branch_id == branch_display_data.branch.branch_id {
         "font-bold".to_string()
     } else {
         String::new()
@@ -109,7 +106,6 @@ fn branch_row(
             td { class: "min-w-36 p-0",
                 branch_context_menu {
                     send_workspace_msg,
-                    workspace_resource,
                     workspace_dir,
                     branch_id: branch_id.clone(),
                     branch_name: branch_name.clone(),
@@ -119,7 +115,6 @@ fn branch_row(
             td { class: "min-w-36 p-0",
                 branch_context_menu {
                     send_workspace_msg,
-                    workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     branch_id: branch_id.clone(),
                     branch_name: branch_name.clone(),
@@ -129,7 +124,6 @@ fn branch_row(
             td { class: "min-w-48 p-0",
                 branch_context_menu {
                     send_workspace_msg,
-                    workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     branch_id: branch_id.clone(),
                     branch_name: branch_name.clone(),
@@ -139,7 +133,6 @@ fn branch_row(
             td { class: "min-w-12 p-0",
                 branch_context_menu {
                     send_workspace_msg,
-                    workspace_resource,
                     workspace_dir: workspace_dir.clone(),
                     branch_id: branch_id.clone(),
                     branch_name: branch_name.clone(),
@@ -153,8 +146,7 @@ fn branch_row(
 #[component]
 fn branch_context_menu(
     send_workspace_msg: Action<(Message,), ()>,
-    workspace_resource: WorkspaceResource,
-    workspace_dir: ReadStore<PathBuf>,
+    workspace_dir: ReadSignal<PathBuf>,
     branch_id: BranchId,
     branch_name: String,
     cell_value: String

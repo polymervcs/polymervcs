@@ -7,11 +7,6 @@ use crate::{db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::bran
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file};
 
-pub async fn get_pending_files(workspace_dir: &PathBuf) -> Result<Vec<PendingFile>, anyhow::Error> {
-    let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    Ok(get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?)
-}
-
 pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     PendingFile::update_by_file_path(path).selected(selected).exec(&mut workspace_db).await?;

@@ -1,8 +1,12 @@
 use std::{future::Future, path::PathBuf, pin::Pin};
 
+use dioxus::prelude::*;
+
 use crate::{open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_relative_path};
 
 pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), anyhow::Error> {
+    info!("add_file() {:?}", file_path);
+    
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let mut tx = workspace_db.transaction().await?;
     add_file_inner(&mut tx, workspace_dir, file_path.clone(), relative_path).await?;

@@ -2,7 +2,7 @@ use common::workspace::manytomany::pendingfile::PendingFile;
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
-use crate::{components::{icons, pendingitem}, views::workspace::Message};
+use crate::{components::{icons, pendingitem::PendingItem}, views::workspace::Message};
 
 #[component]
 pub fn pending_item_group(
@@ -18,7 +18,7 @@ pub fn pending_item_group(
 ) -> Element {
     if pending_items.len() <= 0 { return rsx! {} };
 
-    let all_selected = pending_items.iter().all(|p| (&*p.read()).selected);
+    let all_selected = pending_items.iter().all(|p| p.read().selected);
     
     rsx! {
         Collapsible {
@@ -48,7 +48,7 @@ pub fn pending_item_group(
                         for pending_item in pending_items.iter() {
                             li {
                                 class: "list-row py-0.5 pl-13",
-                                pendingitem::pending_item {
+                                PendingItem {
                                     send_workspace_msg,
                                     pending_item,
                                 },
