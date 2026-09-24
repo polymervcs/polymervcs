@@ -62,7 +62,3 @@ async fn apply_reloads(hotswap: HotswapConfig<LocalConfig>, mut store: Store<Loc
         }
     }
 }
-
-
-    Ok(())
-}

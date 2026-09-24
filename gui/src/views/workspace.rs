@@ -115,10 +115,8 @@ pub fn workspace(
         })
     })?;
 
-    let workspace_store = use_store(|| {
-        info!("Setting workspace_store");
-        workspace_resource.cloned()
-    });
+    let mut workspace_store = use_store(|| workspace_resource.cloned());
+    use_effect(move || workspace_store.set(workspace_resource.cloned()));
 
     let operation_in_progress = use_signal(|| false);
     
@@ -165,7 +163,8 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     }});
 
-    spawn_workspace_watcher(workspace_dir.into(), workspace_resource, operation_in_progress);
+    // Only spawn once; spawning on every render would stack up another watcher per render.
+    use_hook(|| spawn_workspace_watcher(workspace_dir.into(), workspace_resource, operation_in_progress));
 
     let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
@@ -472,7 +471,7 @@ fn spawn_workspace_watcher(
         watcher.watch(&watcher_workspace_dir.clone(), RecursiveMode::Recursive).unwrap();
         // watcher should stop watching on drop
         
-        let in_progress_rename = use_signal(|| None);
+        let in_progress_rename = Signal::new(None);
         while let Some(ev) = rx.recv().await {
             if *operation_in_progress.peek() { continue; };
 
