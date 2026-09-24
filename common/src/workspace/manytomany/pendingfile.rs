@@ -1,8 +1,9 @@
 use ignorable::PartialEq;
+use serde::{Deserialize, Serialize};
 
 use crate::{db::file::FileId, get_workspace, workspace::workspace::{Workspace, WorkspaceId}};
 
-#[derive(Debug, Clone, PartialEq, toasty::Model)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Model)]
 pub struct PendingFile {
     #[key]
     pub file_path: String,
@@ -16,7 +17,7 @@ pub struct PendingFile {
     pub workspace: toasty::Deferred<Workspace>,
 }
 
-#[derive(Debug, Clone, PartialEq, toasty::Embed)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Embed)]
 pub enum PendingFileType {
     Add,
     Changed { changed_file_id: FileId },

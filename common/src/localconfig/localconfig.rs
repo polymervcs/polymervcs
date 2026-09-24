@@ -1,8 +1,8 @@
 use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
+use anyhow::Context;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json_any_key::*;
 
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, localconfig::root_dir};
 
@@ -22,6 +22,7 @@ pub struct SignedInState {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Store)]
+#[serde(default)]
 pub struct WorkspaceViewState {
    pub workspace_dir: PathBuf,
    pub changed_items_expanded: bool,
@@ -30,6 +31,7 @@ pub struct WorkspaceViewState {
    pub renamed_items_expanded: bool,
 }
 
+// Lowercase for the same reason as `GuiState`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Store)]
 pub enum GuiViewState {
    #[default]
@@ -38,12 +40,18 @@ pub enum GuiViewState {
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Store)]
+#[serde(default)]
 pub struct LocalConfig {
-   #[serde(with = "any_key_map")]
+   // hotswap-config lowercases these keys, which is fine since `ServerUrl`s compare
+   // case-insensitively.
+   #[serde(default)]
    pub sessions: HashMap<ServerUrl, LoginSession>,
+   #[serde(default)]
    pub workspaces: HashSet<PathBuf>,
 
+   #[serde(default)]
    pub gui_state: GuiState,
+   #[serde(default)]
    pub merge_tool: Option<MergeTool>,
 }
 
@@ -54,13 +62,30 @@ impl LocalConfig {
 
    pub fn read(config_path: &PathBuf) -> Result<Self, anyhow::Error> {
       Self::ensure_exists(config_path)?;
-      let config_str = fs::read_to_string(config_path)?;
-      Ok(serde_json::from_str::<Self>(&config_str)?)
+      let config_str = fs::read_to_string(config_path).with_context(|| format!("Failed to read local config {}", config_path.display()))?;
+      serde_json::from_str::<Self>(&config_str).with_context(|| format!("Failed to parse local config {}", config_path.display()))
+   }
+
+   pub fn read_or_recover(config_path: &PathBuf) -> Self {
+      match Self::read(config_path) {
+         Ok(config) => config,
+         Err(err) => {
+            error!("{err:#}");
+            let backup_path = config_path.with_extension("json.bak");
+            match fs::rename(config_path, &backup_path) {
+               Ok(()) => warn!("Moved unreadable local config to {}", backup_path.display()),
+               Err(err) => error!("Failed to back up unreadable local config: {err}"),
+            }
+            Self::default()
+         }
+      }
    }
 
    pub fn write(&self, config_path: &PathBuf) -> Result<(), anyhow::Error> {
-      fs::create_dir_all(config_path.parent().unwrap())?;
-      let config_str = serde_json::to_string_pretty(self).unwrap();
+      if let Some(parent) = config_path.parent() {
+         fs::create_dir_all(parent)?;
+      }
+      let config_str = serde_json::to_string_pretty(self)?;
       Ok(fs::write(config_path, config_str)?)
    }
 

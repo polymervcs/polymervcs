@@ -1,11 +1,12 @@
 use ignorable::PartialEq;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{auth::validation::serverurl::ServerUrl, db::{onetomany::branchparents::Parent, user::UserId}};
 
 use super::{activemerge::ActiveMerge, manytomany::pendingfile::PendingFile};
 
-#[derive(Debug, PartialEq, Clone, toasty::Embed)]
+#[derive(Debug, PartialEq, Serialize, Deserialize, Clone, toasty::Embed)]
 pub struct WorkspaceId(pub Uuid);
 
 impl WorkspaceId {
@@ -14,7 +15,7 @@ impl WorkspaceId {
     }
 }
 
-#[derive(Debug, PartialEq, Clone, toasty::Model)]
+#[derive(Debug, PartialEq, Serialize, Deserialize, Clone, toasty::Model)]
 pub struct Workspace {
     #[key]
     pub workspace_id: WorkspaceId,

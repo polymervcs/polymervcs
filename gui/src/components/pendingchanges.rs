@@ -1,9 +1,10 @@
 use common::{localconfig::localconfig::*, workspace::manytomany::pendingfile::PendingFile};
 use dioxus::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::{components::pendingitemgroup::pending_item_group, views::workspace::{Message, SendWorkspaceMsg}};
 
-#[derive(Debug, Clone, Store, Default)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store, Default)]
 pub(crate) struct PendingFilesResult {
     pub all_files: Vec<PendingFile>,
     pub added_files: Vec<PendingFile>,

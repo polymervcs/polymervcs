@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, refresh::refresh}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
-use dioxus::{CapturedError, prelude::*};
+use dioxus::{CapturedError, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
@@ -54,7 +54,7 @@ pub(crate) type SendWorkspaceMsg = Action<(Message,), ()>;
 
 pub(crate) type WorkspaceResource = Resource<Result<WorkspaceResult, anyhow::Error>>;
 
-#[derive(Debug, Clone, Store)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store)]
 pub(crate) struct WorkspaceResult {
     pub workspace: Workspace,
     pub parent_branch: Branch,
@@ -81,7 +81,7 @@ pub fn workspace(
         return rsx! { };
     }
 
-    let mut workspace_resource = use_resource(move || async move {
+    let mut workspace_resource = use_loader(move || async move {
         info!("Running workspace_resource");
         let mut db = open_db(&*workspace_dir.read()).await?;
 
@@ -106,25 +106,18 @@ pub fn workspace(
 
         info!("pending_files_result.added_files {:?}", &pending_files_result.added_files.len());
 
-        Ok(WorkspaceResult {
+        Ok::<WorkspaceResult, CapturedError>(WorkspaceResult {
             workspace,
             parent_branch,
             parent_branch_full_name,
             parent_commit,
             pending_files_result,
         })
-    });
+    })?;
 
-    let workspace_store = match &*workspace_resource.suspend()?.read() {
-        Ok(workspace_store) => workspace_store.clone(),
-        Err(err) => {
-            error!("Error opening workspace: {:?}", err);
-            return rsx! { }
-        }
-    };
     let workspace_store = use_store(|| {
         info!("Setting workspace_store");
-        workspace_store
+        workspace_resource.cloned()
     });
 
     let operation_in_progress = use_signal(|| false);
@@ -379,7 +372,7 @@ pub fn workspace(
 
 fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
-    mut workspace_resource: Resource<Result<WorkspaceResult, anyhow::Error>>,
+    mut workspace_resource: Loader<WorkspaceResult>,
     operation_in_progress: Signal<bool>,
 ) {
     spawn(async move {
@@ -388,6 +381,7 @@ fn spawn_workspace_watcher(
             workspace_dir: &PathBuf,
             file_path: &PathBuf,
             kind: &EventKind,
+            mut in_progress_rename: Signal<Option<String>>,
         ) {
             info!("path: {:?} | kind: {:?}", file_path, kind);
             let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
@@ -477,12 +471,13 @@ fn spawn_workspace_watcher(
         let watcher_workspace_dir = workspace_dir.cloned();
         watcher.watch(&watcher_workspace_dir.clone(), RecursiveMode::Recursive).unwrap();
         // watcher should stop watching on drop
-
+        
+        let in_progress_rename = use_signal(|| None);
         while let Some(ev) = rx.recv().await {
             if *operation_in_progress.peek() { continue; };
 
             for file_path in &ev.paths {
-                handle_file(&watcher_workspace_dir, file_path, &ev.kind).await;
+                handle_file(&watcher_workspace_dir, file_path, &ev.kind, in_progress_rename).await;
             }
             if ev.paths.len() > 0 {
                 info!("Post-handing-file: Restarting workspace");
