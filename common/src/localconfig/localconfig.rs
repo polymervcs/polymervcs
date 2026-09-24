@@ -3,6 +3,7 @@ use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 use anyhow::Context;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
+use serde_json_any_key::*;
 
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, localconfig::root_dir};
 
@@ -44,7 +45,7 @@ pub enum GuiViewState {
 pub struct LocalConfig {
    // hotswap-config lowercases these keys, which is fine since `ServerUrl`s compare
    // case-insensitively.
-   #[serde(default)]
+   #[serde(default, with = "any_key_map")]
    pub sessions: HashMap<ServerUrl, LoginSession>,
    #[serde(default)]
    pub workspaces: HashSet<PathBuf>,
