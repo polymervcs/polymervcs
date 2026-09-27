@@ -153,25 +153,10 @@ impl Branch {
     }
 
     pub async fn get_latest_working_parent(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Parent, anyhow::Error> {
-        let branch_commits = BranchCommits::filter_by_branch_id(branch_id).exec(db).await?;
-
-        let mut commits: Vec<Commit> = vec![];
-        for branch_commit in branch_commits {
-            if let Ok(commit) = branch_commit.commit().exec(db).await {
-                commits.push(commit);
-            }
-        }
-
-        // Get latest commit on branch
-        commits.sort_by(|a, b| a.creation_time.cmp(&b.creation_time));
-
-        let parent = if let Some(commit) = commits.get(0) {
-            Parent::Commit(commit.commit_id)
-        } else {
-            Parent::Branch(branch_id.clone())
-        };
-
-        Ok(parent)
+        Ok(match branch_id.get_latest_commit(db).await? {
+            Some(commit) => Parent::Commit(commit.commit_id),
+            None => Parent::Branch(branch_id.clone()),
+        })
     }
 }
 

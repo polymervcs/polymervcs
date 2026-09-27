@@ -1,0 +1,92 @@
+use std::path::PathBuf;
+
+use tokio::task::JoinSet;
+
+use crate::{blobs_dir, client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+
+// Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
+#[derive(Debug)]
+pub struct SwitchHasPendingChangesError;
+
+impl std::fmt::Display for SwitchHasPendingChangesError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Cannot switch while the workspace has pending changes")
+    }
+}
+
+impl std::error::Error for SwitchHasPendingChangesError {}
+
+pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+
+    if PendingFile::has_any(&mut workspace_db).await? {
+        return Err(SwitchHasPendingChangesError.into());
+    };
+
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+
+    let to = match to {
+        Parent::Branch(branch_id) => {
+            if Branch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.is_none() {
+                return Err(anyhow::anyhow!("Branch {} not found", branch_id));
+            }
+            Branch::get_latest_working_parent(&mut db, branch_id).await?
+        },
+        Parent::Commit(commit_id) => Parent::Commit(*commit_id),
+    };
+
+    let from_commit = get_working_commit(&mut db, &workspace.working_parent).await?;
+    let to_commit = get_working_commit(&mut db, &to).await?;
+
+    let mut delete = vec![];
+    let mut write = vec![];
+    find_diffs(
+        &mut db,
+        &mut delete,
+        &mut write,
+        from_commit.map(|commit| commit.root_file_id),
+        to_commit.map(|commit| commit.root_file_id),
+    ).await?;
+
+    // Delete everything first, since some deleted paths get rewritten as a different kind of entry
+    {
+        let mut join_set = JoinSet::new();
+        for path in delete {
+            let absolute_path = workspace_absolute_path(workspace_dir, &path);
+            // Already gone, which is where it needs to end up anyway
+            if !absolute_path.try_exists()? { continue; }
+            join_set.spawn(delete_file_entry(absolute_path));
+        }
+        join_set.join_all().await.into_iter().collect::<Result<(), _>>()?;
+    }
+
+    {
+        let mut join_set = JoinSet::new();
+        for (path, entry) in write {
+            join_set.spawn(write_file_entry(workspace_absolute_path(workspace_dir, &path), blobs_dir(workspace_dir), entry));
+        }
+        join_set.join_all().await.into_iter().collect::<Result<(), _>>()?;
+    }
+
+    Workspace::update_by_workspace_id(WorkspaceId::default())
+        .working_parent(to)
+        .exec(&mut workspace_db)
+        .await?;
+
+    Ok(())
+}
+
+async fn get_working_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Commit>, anyhow::Error> {
+    Ok(match working_parent {
+        Parent::Branch(branch_id) => branch_id.get_parent_commit(db).await?,
+        Parent::Commit(commit_id) => {
+            let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
+                return Err(anyhow::anyhow!("Commit {:?} not found", commit_id));
+            };
+            Some(commit)
+        },
+    })
+}

@@ -10,7 +10,7 @@ pub mod mergeresolve;
 pub mod refresh;
 pub mod signin;
 pub mod signout;
-pub mod switchtocommit;
+pub mod switch;
 pub mod syncdb;
 pub mod workspace;
 

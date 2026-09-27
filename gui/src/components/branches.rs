@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{client::BranchDisplayData, db::{branch::{Branch, BranchId}, user::UserId}};
+use common::{client::BranchDisplayData, db::{branch::Branch, user::UserId}};
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -78,8 +78,7 @@ fn branch_row(
                 branch_context_menu {
                     send_workspace_msg,
                     workspace_dir,
-                    branch_id: branch_id.clone(),
-                    branch_name: branch_name.clone(),
+                    branch: branch_display_data.branch.clone(),
                     cell_value: branch_name.clone(),
                 }
             }
@@ -87,8 +86,7 @@ fn branch_row(
                 branch_context_menu {
                     send_workspace_msg,
                     workspace_dir: workspace_dir.clone(),
-                    branch_id: branch_id.clone(),
-                    branch_name: branch_name.clone(),
+                    branch: branch_display_data.branch.clone(),
                     cell_value: creator_email.clone().unwrap_or_else(|| branch_display_data.branch.user_id.to_string()),
                 }
             }
@@ -96,8 +94,7 @@ fn branch_row(
                 branch_context_menu {
                     send_workspace_msg,
                     workspace_dir: workspace_dir.clone(),
-                    branch_id: branch_id.clone(),
-                    branch_name: branch_name.clone(),
+                    branch: branch_display_data.branch.clone(),
                     cell_value: branch_display_data.branch.creation_time.to_string(),
                 }
             }
@@ -105,8 +102,7 @@ fn branch_row(
                 branch_context_menu {
                     send_workspace_msg,
                     workspace_dir: workspace_dir.clone(),
-                    branch_id: branch_id.clone(),
-                    branch_name: branch_name.clone(),
+                    branch: branch_display_data.branch.clone(),
                     cell_value: branch_id.0.to_string(),
                 }
             }
@@ -118,8 +114,7 @@ fn branch_row(
 fn branch_context_menu(
     send_workspace_msg: Action<(Message,), ()>,
     workspace_dir: ReadSignal<PathBuf>,
-    branch_id: BranchId,
-    branch_name: String,
+    branch: ReadSignal<Branch>,
     cell_value: String
 ) -> Element {
     rsx! {
@@ -134,24 +129,8 @@ fn branch_context_menu(
                 ContextMenuItem {
                     class: "px-4 py-1 hover:bg-primary",
                     index: 0usize,
-                    value: branch_id.0.to_string(),
-                    on_select: move |branch_id_str: String| {
-                        // component_state.set(ComponentState::SwitchingBranch);
-
-                        // let branch_id = BranchId(Uuid::parse_str(&branch_id_str).expect("Could not parse BranchId"));
-                        // let workspace_dir = on_select_workspace_dir.clone();
-                        // let mut local_config = (*local_config).clone();
-                        // async move {
-                        //     if let Err(err) = switch_to_commit(&mut local_config, &*workspace_dir.read(), &branch_id).await {
-                        //         error!("Could not switch to branch: {:?}", err);
-                        //         component_state.set(ComponentState::SwitchedBranch(Err(err)));
-                        //         return;
-                        //     };
-
-                        //     component_state.set(ComponentState::SwitchedBranch(Ok(())));
-                        //     workspace_resource.restart();
-                        // }
-                    },
+                    value: "".to_string(),
+                    on_select: move |_| send_workspace_msg.call(Message::SwitchToBranch { branch }),
                     "Switch to branch"
                 }
                 ContextMenuItem {

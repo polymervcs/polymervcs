@@ -1,8 +1,8 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, refresh::refresh}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, refresh::refresh, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
-use dioxus::{CapturedError, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
+use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use path_slash::PathBufExt;
@@ -29,6 +29,7 @@ pub(crate) enum ComponentState {
     EditCommitMessage{ commit: ReadSignal<Commit>, new_message: Signal<String>, },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
+    SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     Undo,
     UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
@@ -44,6 +45,7 @@ pub(crate) enum Message {
     EditCommitMessage{ commit: ReadSignal<Commit> },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch> },
+    SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
     UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
@@ -136,8 +138,9 @@ pub fn workspace(
     let mut workspace_store = use_store(|| workspace_resource.cloned());
     use_effect(move || workspace_store.set(workspace_resource.cloned()));
 
-    let operation_in_progress = use_signal(|| false);
-    
+    // Only spawn once; spawning on every render would stack up another watcher per render.
+    let mut watcher_task = use_signal(|| Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+
     let mut component_state = use_store(|| ComponentState::None);
 
     let commit_operation = use_signal(|| "Committing".to_string());
@@ -155,6 +158,30 @@ pub fn workspace(
                 component_state.set(ComponentState::Error{ operation: commit_operation.into(), err: err.into() });
             },
         };
+        Ok::<(), CapturedError>(())
+    });
+
+    let switch_operation = use_signal(|| "Switching".to_string());
+    let mut on_switch = use_action(move |to: Parent| async move {
+        // Stop watching while the switch rewrites the workspace files, otherwise every rewritten file would become a pending change.
+        // The watcher is dropped rather than paused so that events it already queued get dropped too.
+        if let Some(task) = watcher_task.write().take() {
+            task.cancel();
+        }
+        
+        match switch(&to, &*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Switching: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: switch_operation.into(), err: err.into() });                
+            },
+        };
+        
+        workspace_resource.restart();
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        
         Ok::<(), CapturedError>(())
     });
 
@@ -183,8 +210,13 @@ pub fn workspace(
             Message::RenameBranch { branch } => {
                 component_state.set(ComponentState::RenameBranch { branch, new_name: use_signal(|| String::new()) });
             },
+            Message::SwitchToBranch { branch } => {
+                component_state.set(ComponentState::SwitchToBranch { branch });
+                on_switch.call(Parent::Branch((&*branch.read()).branch_id));
+            },
             Message::SwitchToCommit { commit } => {
                 component_state.set(ComponentState::SwitchToCommit { commit });
+                on_switch.call(Parent::Commit((&*commit.read()).commit_id));
             },
             Message::UpdatePendingFileSelection { pending_file, new_selection } => {
                 component_state.set(ComponentState::UpdatePendingFileSelection { pending_file, new_selection });
@@ -199,9 +231,6 @@ pub fn workspace(
 
         Ok::<(), CapturedError>(())
     }});
-
-    // Only spawn once; spawning on every render would stack up another watcher per render.
-    use_hook(|| spawn_workspace_watcher(workspace_dir.into(), workspace_resource, operation_in_progress));
 
     let onclick_home = move |e: Event<MouseData>| {
         e.prevent_default();
@@ -395,11 +424,11 @@ pub fn workspace(
     }
 }
 
+// Cancelling the returned task drops the watcher and stops watching.
 fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
     mut workspace_resource: Loader<WorkspaceResult>,
-    operation_in_progress: Signal<bool>,
-) {
+) -> Task {
     spawn(async move {
         #[inline(always)]
         async fn handle_file(
@@ -486,7 +515,8 @@ fn spawn_workspace_watcher(
                 }
 
                 match ev.kind {
-                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => tx.blocking_send(ev).unwrap(),
+                    // Fails once the watcher task has been cancelled, while the watcher is still shutting down.
+                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => { let _ = tx.blocking_send(ev); },
                     _ => (),
                 }
             },
@@ -499,8 +529,6 @@ fn spawn_workspace_watcher(
         
         let in_progress_rename = Signal::new(None);
         while let Some(ev) = rx.recv().await {
-            if *operation_in_progress.peek() { continue; };
-
             for file_path in &ev.paths {
                 handle_file(&watcher_workspace_dir, file_path, &ev.kind, in_progress_rename).await;
             }
@@ -509,7 +537,7 @@ fn spawn_workspace_watcher(
                 workspace_resource.restart();
             }
         }
-    });
+    })
 }
 
 fn get_modal(
@@ -590,6 +618,11 @@ fn get_modal(
                     }
                 },
             }
+        },
+        ComponentState::SwitchToBranch { branch: _ } => rsx! {
+            OperationModal {
+                operation: "Switching".to_string(),
+            },
         },
         ComponentState::SwitchToCommit { commit: _ } => rsx! {
             OperationModal {
