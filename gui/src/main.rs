@@ -49,18 +49,16 @@ fn app() -> Element {
                 GuiStateStoreTransposed::SignedOut => rsx! { views::signin::signin {} },
                 GuiStateStoreTransposed::SignedIn(signed_in) => {
                     let server_url = signed_in.server_url();
-                    let login_session = match local_config.sessions().read().get(&*server_url.read()) {
-                        Some(login_session) => login_session.clone(),
-                        None => return rsx! { views::signin::signin {} },
-                    };
-                    match signed_in.gui_view().transpose() {
-                        GuiViewStateStoreTransposed::Home => rsx! {
+                    let login_session = local_config.sessions().read().get(&*server_url.read()).cloned();
+                    match (login_session, signed_in.gui_view().transpose()) {
+                        (None, _) => rsx! { views::signin::signin {} },
+                        (Some(login_session), GuiViewStateStoreTransposed::Home) => rsx! {
                             views::home::home {
                                 server_url,
                                 login_session,
                             }
                         },
-                        GuiViewStateStoreTransposed::Workspace(workspace_view) => rsx! {
+                        (Some(login_session), GuiViewStateStoreTransposed::Workspace(workspace_view)) => rsx! {
                             views::workspace::workspace {
                                 server_url,
                                 login_session,
