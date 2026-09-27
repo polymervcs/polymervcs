@@ -40,7 +40,7 @@ pub(crate) enum ComponentState {
 pub(crate) enum Message {
     CreateBranchFromBranch{ branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
-    Commit,
+    Commit{ message: Signal<String> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch> },
@@ -122,6 +122,24 @@ pub fn workspace(
     
     let mut component_state = use_store(|| ComponentState::None);
 
+    let commit_operation = use_signal(|| "Committing".to_string());
+    let mut on_commit = use_action(move |mut message: Signal<String>| async move {
+        let message_text = message.cloned();
+        let dir = workspace_dir.cloned();
+        match commit(&message_text, &dir).await {
+            Ok(_) => {
+                message.set(String::new());
+                component_state.set(ComponentState::None);
+                workspace_resource.restart();
+            },
+            Err(err) => {
+                debug!("Error Committing: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: commit_operation.into(), err: err.into() });
+            },
+        };
+        Ok::<(), CapturedError>(())
+    });
+
     let send_workspace_msg = use_action(move |msg: Message| { async move {
         if &ComponentState::None != &*component_state.read() { 
             return Ok::<(), CapturedError>(());
@@ -134,9 +152,10 @@ pub fn workspace(
             Message::CreateBranchFromCommit { commit, branch } => {
                 component_state.set(ComponentState::CreateBranchFromCommit { commit, branch, name: use_signal(|| String::new()) });
             },
-            Message::Commit => {
+            Message::Commit { message } => {
                 component_state.set(ComponentState::Commit);
-            }
+                on_commit.call(message);
+            },
             Message::EditCommitMessage { commit } => {
                 component_state.set(ComponentState::EditCommitMessage { commit, new_message: use_signal(|| String::new()) });
             },
@@ -181,20 +200,6 @@ pub fn workspace(
         e.prevent_default();
         //worspace_op_tx.send(Message::CreateBranchFromCommit { name: () })
     };
-
-    let on_commit = use_action(move |operation, message: Signal<String>| async move {
-        match commit(&*message.read(), &*workspace_dir.read()).await {
-            Ok(_) => {
-                component_state.set(ComponentState::None);
-                workspace_resource.restart();
-            },
-            Err(err) => {
-                debug!("Error Editing Commit Message: {:?}", &err);
-                component_state.set(ComponentState::Error{ operation, err: err.into() });
-            },
-        };
-        Ok::<(), CapturedError>(())
-    });
 
     let on_edit_commit_message = use_action(move |operation, commit: ReadSignal<Commit>, message: Signal<String>| async move {
         match edit_commit_message(&((&*commit.read())).commit_id, &*message.read(), &*workspace_dir.read()).await {
@@ -496,6 +501,11 @@ fn get_modal(
 ) -> Element {
     match &*component_state.read() {
         ComponentState::None => rsx! {},
+        ComponentState::Commit => rsx! {
+            OperationModal {
+                operation: "Committing".to_string(),
+            },
+        },
         ComponentState::CreateBranchFromBranch { branch, name } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
@@ -587,6 +597,5 @@ fn get_modal(
                 onclose: move |_| component_state.set(ComponentState::None)
             }
         },
-        _ => rsx! {},
     }
 }

@@ -35,7 +35,7 @@ pub fn PendingChanges(
                 },
                 button {
                     class: "btn btn-primary col-span-2", 
-                    onclick: move |_| { send_workspace_msg.call(Message::Commit) },
+                    onclick: move |_| { send_workspace_msg.call(Message::Commit { message: pending_comment }) },
                     "Commit"
                 },
                 button {
@@ -47,6 +47,7 @@ pub fn PendingChanges(
             textarea {
                 class: "textarea textarea-info w-full border-primary border-2 rounded-lg",
                 placeholder: "Comment",
+                value: "{pending_comment}",
                 oninput: move |e| { pending_comment.set(e.value()) },
             },
             pending_item_group {
