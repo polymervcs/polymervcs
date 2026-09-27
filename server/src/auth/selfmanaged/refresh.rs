@@ -99,8 +99,8 @@ impl<'a> Refresh<RefreshSessionAndUserExist<'a>> {
         let mut auth_db = auth.auth_db.clone();
 
         // Not toasty::batch: batching two `.first()` queries across different models here hits
-        // a toasty deserialization bug ("cannot convert List(...) to Session"), so these run
-        // as two plain sequential queries instead.
+        // a toasty deserialization bug ("cannot convert List(...) to Session", still present in
+        // toasty 0.11), so these run as two plain sequential queries instead.
         let session = Session::filter_by_id(&refresh_token.session_id).first().exec(&mut auth_db).await?;
         let user = User::filter_by_id(&refresh_token.user_id).first().exec(&mut auth_db).await?;
         let (Some(session), Some(user)) = (session, user) else {

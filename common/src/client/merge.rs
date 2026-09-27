@@ -12,7 +12,7 @@ pub async fn merge<'a>(from_branch_name: &String, workspace_dir: &PathBuf) -> Re
     let login_session = ensure_fresh_session(&mut local_config, &workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
 
-    let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent.0 else {
+    let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent else {
         return Err(anyhow::anyhow!("Branch does not exist"));
     };
     let latest_workspace_commit_id = *latest_workspace_commit_id;

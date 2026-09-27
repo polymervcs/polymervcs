@@ -4,28 +4,28 @@ use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, o
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
-    let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
+    let working_parent = get_workspace(&mut workspace_db).await?.working_parent;
     let mut db = open_db(&workspace_dir).await?;
 
-    if let Some(mut pending_file) = PendingFile::filter_by_file_path(from_path).first().exec(&mut workspace_db).await? {
+    if let Some(mut pending_file) = PendingFile::filter_by_path(from_path).first().exec(&mut workspace_db).await? {
         match pending_file.pending_file_type.clone() {
             PendingFileType::Add => {
-                pending_file.update().file_path(to_path).exec(&mut workspace_db).await?;
+                pending_file.update().path(to_path).exec(&mut workspace_db).await?;
             },
             PendingFileType::Changed { changed_file_id } => {
                 pending_file.update()
-                    .file_path(to_path)
+                    .path(to_path)
                     .pending_file_type(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: changed_file_id })
                     .exec(&mut workspace_db).await?;
             },
             PendingFileType::Renamed { renamed_file_id } => {
                 pending_file.update()
-                    .file_path(to_path)
+                    .path(to_path)
                     .pending_file_type(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id })
                     .exec(&mut workspace_db).await?;
             },
             PendingFileType::RenamedAndChanged { .. } => {
-                pending_file.update().file_path(to_path).exec(&mut workspace_db).await?;
+                pending_file.update().path(to_path).exec(&mut workspace_db).await?;
             },
             PendingFileType::Delete { .. } => {},
         }
@@ -39,7 +39,7 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
                     };
                     let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &from_path).await?.unwrap();
                     toasty::create!(PendingFile {
-                        file_path: to_path.clone(),
+                        path: to_path.clone(),
                         pending_file_type: PendingFileType::Renamed { renamed_file_id: ancestry.child_file_id },
                         is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
                         selected: true,

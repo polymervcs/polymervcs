@@ -1,4 +1,3 @@
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -23,11 +22,9 @@ pub struct Workspace {
     pub user_id: UserId,
     
     pub server_url: ServerUrl,
-    #[column(type = text)]
-    pub working_parent: toasty::Json<Parent>,
+    pub working_parent: Parent,
     #[column(type = text)]
     pub active_merge: toasty::Json<Option<ActiveMerge>>,
     #[has_many]
-    #[ignored(PartialEq)]
     pub pending_files: toasty::Deferred<Vec<PendingFile>>,
 }

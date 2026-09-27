@@ -4,7 +4,7 @@ use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, o
 
 pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
+    let working_parent = get_workspace(&mut workspace_db).await?.working_parent;
     let mut db = open_db(workspace_dir).await?;
 
     let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
@@ -34,9 +34,9 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
 
 async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, file_path: &PathBuf, root: &Ancestry, path: String) -> Result<(), anyhow::Error> {
     if let Some(ancestry) = Ancestry::get_at_path(db, root, &path).await? {
-        if PendingFile::filter_by_file_path(&path).first().exec(workspace_db).await?.is_none() {
+        if PendingFile::filter_by_path(&path).first().exec(workspace_db).await?.is_none() {
             toasty::create!(PendingFile {
-                file_path: path,
+                path,
                 pending_file_type: PendingFileType::Changed { changed_file_id: ancestry.child_file_id },
                 is_dir: file_path.is_dir(),
                 selected: true,

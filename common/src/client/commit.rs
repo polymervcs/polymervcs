@@ -19,16 +19,16 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         new_blob_ids: &mut HashSet<BlobId>,
         written_blob_ids: &mut HashSet<BlobId>,
     ) -> Result<FileId, anyhow::Error> {
-        add_parent_path_to_new_file_ids(creation_time, new_file_ids, &pending_file.file_path)?;
+        add_parent_path_to_new_file_ids(creation_time, new_file_ids, &pending_file.path)?;
 
         let file_id = FileId::new(creation_time);
-        new_file_ids.insert(pending_file.file_path.clone(), file_id);
-        new_leaf_paths.insert(pending_file.file_path.clone());
+        new_file_ids.insert(pending_file.path.clone(), file_id);
+        new_leaf_paths.insert(pending_file.path.clone());
 
         new_committed_files.push(CommittedFile {
             file_id,
             creation_time: *creation_time,
-            entry: toasty::Json(create_file_entry(&full_path(workspace_dir, &pending_file.file_path), blob_size, blobs_dir, new_blob_ids, written_blob_ids)?),
+            entry: toasty::Json(create_file_entry(&full_path(workspace_dir, &pending_file.path), blob_size, blobs_dir, new_blob_ids, written_blob_ids)?),
         });
 
         Ok(file_id)
@@ -50,7 +50,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         written_blob_ids: &mut HashSet<BlobId>,
         subtree_pull_forwards: &mut Vec<(FileId, FileId)>,
     ) -> Result<(), anyhow::Error> {
-        let old_path = FilePath::get_or_err(db, &old_file_id).await?.file_path;
+        let old_path = FilePath::get_or_err(db, &old_file_id).await?.path;
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &old_path)?;
         new_excluded_paths.insert(old_path);
 
@@ -87,7 +87,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             new_paths.insert(path.clone(), FilePath {
                 creation_time: *creation_time,
                 file_id: *file_id,
-                file_path: path.clone(),
+                path: path.clone(),
             });
         }
 
@@ -153,8 +153,8 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         let children = Ancestry::filter_by_parent_file_id(prev_file_id).exec(db).await?;
         for ancestry in children {
             let path = ancestry.file_path().exec(db).await?;
-            if excluded_paths.contains(&path.file_path) { continue; }
-            new_ancestries.entry(path.file_path).or_insert(Ancestry {
+            if excluded_paths.contains(&path.path) { continue; }
+            new_ancestries.entry(path.path).or_insert(Ancestry {
                 creation_time: *creation_time,
                 parent_file_id: *new_file_id,
                 child_file_id: ancestry.child_file_id,
@@ -310,8 +310,8 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
                     build_renamed_content(&mut db, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_and_changed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
                 },
                 PendingFileType::Delete { .. } => {
-                    add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.file_path)?;
-                    new_excluded_paths.insert(pending_file.file_path.clone());
+                    add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.path)?;
+                    new_excluded_paths.insert(pending_file.path.clone());
                 },
             }
         }

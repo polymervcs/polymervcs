@@ -54,7 +54,7 @@ pub async fn branch_from_working_parent(name: &String, workspace_dir: &PathBuf) 
         .bearer_auth(&bearer_token)
         .json(&BranchFromCommitArgs {
             name: name.clone(),
-            working_parent: workspace.working_parent.as_ref().clone(),
+            working_parent: workspace.working_parent.clone(),
             user_id: workspace.user_id,
         })
         .send().await?

@@ -1,4 +1,3 @@
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -38,22 +37,18 @@ pub struct Role {
     pub name: String,
 
     #[has_many]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     role_permissions: toasty::Deferred<Vec<RolePermission>>,
 
     #[has_many(via = role_permissions.permission)]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     permissions: toasty::Deferred<Vec<Permission>>,
 
     #[has_many]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     user_roles: toasty::Deferred<Vec<UserRole>>,
 
     #[has_many(via = user_roles.user)]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     users: toasty::Deferred<Vec<User>>,
 }

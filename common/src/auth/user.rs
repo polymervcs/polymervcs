@@ -1,4 +1,3 @@
-use ignorable::PartialEq;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -19,12 +18,10 @@ pub struct User {
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
-    #[ignored(PartialEq)]
     #[serde(skip)]
     #[has_one]
     pub user_role: toasty::Deferred<UserRole>,
 
-    #[ignored(PartialEq)]
     #[serde(skip)]
     #[has_one(via = user_role.role)]
     pub role: toasty::Deferred<Role>,

@@ -60,7 +60,7 @@ pub fn Debug(
                 for path in paths {
                     tr {
                         td { { format!("{:?}", path.file_id)} }
-                        td { { format!("{:?}", path.file_path)} }
+                        td { { format!("{:?}", path.path)} }
                     }
                 }
             }

@@ -39,8 +39,8 @@ reqwest = { version = "0.13.2", default-features = false, features = ["json", "m
 serde = { version = "1.0.228", features = ["derive"]}
 serde_json = { version = "1.0.149" }
 spire_enum = "1.2.0"
-toasty = { version = "0.10.0", features = ["serde", "jiff"] }
-toasty-driver-turso = { version = "0.10.0", features = ["jiff"], optional = true }
+toasty = { version = "0.11.0", features = ["serde", "jiff"] }
+toasty-driver-turso = { version = "0.11.0", features = ["jiff"], optional = true }
 tokio = { version = "1.49.0", features = ["full"], optional = true }
 tokio-util = { version = "0.7.18", features = ["io", "codec"], optional = true }
 tower-http = { version = "0.6.8", features = ["compression-zstd"], optional = true }

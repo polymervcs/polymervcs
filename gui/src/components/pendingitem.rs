@@ -17,7 +17,7 @@ pub fn PendingItem(
                 class: "checkbox checkbox-sm",
                 checked: (&*pending_item.read()).selected,
             },
-            { (&*pending_item.read()).file_path.to_string() }
+            { (&*pending_item.read()).path.to_string() }
         }
     }
 }

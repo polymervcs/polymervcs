@@ -1,6 +1,5 @@
 use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::Pin};
 
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use crate::{db::{committedfile::CommittedFile, file::FileId, filepath::FilePath}};
@@ -13,11 +12,9 @@ pub struct Ancestry {
     pub parent_file_id: FileId,
     pub child_file_id: FileId,
     #[belongs_to(key = child_file_id, references = file_id)]
-    #[ignored(PartialEq)]
     #[serde(skip_serializing, default)]
     pub committed_file: toasty::Deferred<CommittedFile>,
     #[belongs_to(key = child_file_id, references = file_id)]
-    #[ignored(PartialEq)]
     #[serde(skip_serializing, default)]
     pub file_path: toasty::Deferred<FilePath>,
 }
@@ -66,7 +63,7 @@ fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Ve
             let mut found = None;
             for child in Ancestry::filter_by_parent_file_id(&ancestry.child_file_id).exec(db).await? {
                 let path = child.file_path().exec(db).await?;
-                if path.file_path != last.to_str().unwrap() { continue; }
+                if path.path != last.to_str().unwrap() { continue; }
                 found = get_at_path_inner(db, hierarchy, &child).await?;
                 break;
             }

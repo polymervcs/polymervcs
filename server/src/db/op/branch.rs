@@ -27,7 +27,7 @@ pub async fn create_branch(db: &mut toasty::Db, user: User, name: String, workin
         toasty::create!(BranchParents {
             branch_id,
             creation_time,
-            parent: toasty::Json(working_parent),
+            parent: working_parent,
         }).exec(&mut tx).await?;
 
         touch_last_updated(&mut tx).await?;
@@ -46,11 +46,11 @@ pub async fn delete_branch(db: &mut dyn toasty::Executor, branch_id: BranchId) -
         return Err(HttpError::new(StatusCode::CONFLICT, "This branch has commits and cannot be deleted").into());
     }
 
-    // BranchParents.parent is an opaque JSON blob, so it can't be filtered on directly (see
-    // Branch::get_child for the same workaround) - scan for any branch whose parent points here.
-    let has_children = BranchParents::all().exec(db).await?
-        .into_iter()
-        .any(|branch_parent| branch_parent.parent.0 == Parent::Branch(branch_id));
+    // It has no commits (checked above), so any child must branch off the branch itself.
+    let has_children = BranchParents::filter(BranchParents::fields().parent().branch().matches(|parent| parent.inner().eq(&branch_id)))
+        .first()
+        .exec(db).await?
+        .is_some();
     if has_children {
         return Err(HttpError::new(StatusCode::CONFLICT, "This branch has child branches and cannot be deleted").into());
     }
@@ -93,4 +93,53 @@ pub async fn rename_branch(db: &mut dyn toasty::Executor, branch_id: BranchId, n
     tx.commit().await?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use common::{db::{blobsize::BlobSize, commit::{Commit, CommitId}, file::FileId, repository::{Repository, RepositoryId}, user::UserId}, db_models};
+    use toasty_driver_turso::Turso;
+
+    use super::*;
+
+    async fn create_branch(db: &mut toasty::Db, name: &str, parent: Option<Parent>) -> BranchId {
+        let creation_time = jiff::Timestamp::now();
+        let branch_id = BranchId::new(&creation_time);
+        toasty::create!(Branch { branch_id, name, creation_time, user_id: UserId::default() }).exec(db).await.unwrap();
+        if let Some(parent) = parent {
+            toasty::create!(BranchParents { branch_id, creation_time, parent }).exec(db).await.unwrap();
+        }
+        branch_id
+    }
+
+    fn status(result: Result<(), anyhow::Error>) -> Option<StatusCode> {
+        result.err().map(|err| err.downcast_ref::<HttpError>().expect("expected an HttpError").status)
+    }
+
+    #[tokio::test]
+    async fn delete_branch_refuses_branches_with_children() {
+        let mut db = toasty::Db::builder().models(db_models()).build(Turso::in_memory()).await.unwrap();
+        db.push_schema().await.unwrap();
+        let now = jiff::Timestamp::now();
+        toasty::create!(Repository {
+            repository_id: RepositoryId::default(),
+            name: "Repository",
+            commit_count: 0,
+            blob_size: BlobSize { min: 1, average: 2, max: 3 },
+            last_updated_time: now,
+        }).exec(&mut db).await.unwrap();
+
+        let main = create_branch(&mut db, "main", None).await;
+        let parent = create_branch(&mut db, "parent", Some(Parent::Branch(main))).await;
+        let child = create_branch(&mut db, "child", Some(Parent::Branch(parent))).await;
+        // Branched off a commit, so it must not count as a child of any branch without commits.
+        toasty::create!(Commit { commit_id: CommitId(1), creation_time: now, message: "", root_file_id: FileId::default(), user_id: UserId::default() }).exec(&mut db).await.unwrap();
+        toasty::create!(BranchCommits { branch_id: main, commit_id: CommitId(1), creation_time: now }).exec(&mut db).await.unwrap();
+        create_branch(&mut db, "from-commit", Some(Parent::Commit(CommitId(1)))).await;
+
+        assert_eq!(status(delete_branch(&mut db, parent).await), Some(StatusCode::CONFLICT));
+        assert_eq!(status(delete_branch(&mut db, child).await), None);
+        assert_eq!(status(delete_branch(&mut db, parent).await), None);
+        assert!(Branch::filter_by_branch_id(&parent).first().exec(&mut db).await.unwrap().is_none());
+    }
 }

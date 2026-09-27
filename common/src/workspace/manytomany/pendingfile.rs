@@ -1,4 +1,3 @@
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use crate::{db::file::FileId, get_workspace, workspace::workspace::{Workspace, WorkspaceId}};
@@ -6,14 +5,13 @@ use crate::{db::file::FileId, get_workspace, workspace::workspace::{Workspace, W
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Model)]
 pub struct PendingFile {
     #[key]
-    pub file_path: String,
+    pub path: String,
     pub pending_file_type: PendingFileType,
     pub is_dir: bool,
     pub selected: bool,
     #[index]
     pub workspace_id: WorkspaceId,
     #[belongs_to(references = workspace_id)]
-    #[ignored(PartialEq)]
     pub workspace: toasty::Deferred<Workspace>,
 }
 
@@ -32,7 +30,7 @@ impl PendingFile {
             .pending_files()
             .exec(db).await?
             .into_iter()
-            .filter(|pending_file| pending_file.file_path != file_path && pending_file.file_path.starts_with(file_path)) //Remove the path itself
+            .filter(|pending_file| pending_file.path != file_path && pending_file.path.starts_with(file_path)) //Remove the path itself
             .collect::<Vec<_>>())
     }
 

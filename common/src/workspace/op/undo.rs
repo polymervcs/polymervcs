@@ -13,7 +13,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
         if !pending_file.selected { continue; }
 
         let workspace_dir = workspace_dir.clone();
-        let pending_file_path = pending_file.file_path.clone();
+        let pending_file_path = pending_file.path.clone();
 
         match (&pending_file.pending_file_type, &pending_file.is_dir) {
             (PendingFileType::Add, true) => tokio::fs::remove_dir_all(workspace_absolute_path(&workspace_dir, &pending_file_path)).await?,
@@ -21,10 +21,10 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             (PendingFileType::Changed { changed_file_id: prev_file_id }, true) => {
                 for prev_desc in PendingFile::get_descendants(&mut tx, &pending_file_path).await? {
                     match prev_desc.is_dir {
-                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.file_path)).await?,
+                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.path)).await?,
                         false => {
                             let committed_file = CommittedFile::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find CommittedFile with FileId {:?}", prev_file_id));
-                            write_file_entry(workspace_absolute_path(&workspace_dir, &prev_desc.file_path), blobs_dir.clone(), committed_file.entry.0).await?
+                            write_file_entry(workspace_absolute_path(&workspace_dir, &prev_desc.path), blobs_dir.clone(), committed_file.entry.0).await?
                         },
                     }
                 }
@@ -37,10 +37,10 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
                 let prev_decendants = PendingFile::get_descendants(&mut tx, &pending_file_path).await?;
                 for prev_desc in prev_decendants {
                     match prev_desc.is_dir {
-                        true => tokio::fs::create_dir_all(workspace_absolute_path(&workspace_dir, &prev_desc.file_path)).await?,
+                        true => tokio::fs::create_dir_all(workspace_absolute_path(&workspace_dir, &prev_desc.path)).await?,
                         false => {
                             let committed_file = CommittedFile::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find CommittedFile with {:?}", prev_file_id));
-                            write_file_entry(workspace_absolute_path(&workspace_dir, &prev_desc.file_path), blobs_dir.clone(), committed_file.entry.0).await?
+                            write_file_entry(workspace_absolute_path(&workspace_dir, &prev_desc.path), blobs_dir.clone(), committed_file.entry.0).await?
                         },
                     }
                 }
@@ -51,14 +51,14 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             },
             (PendingFileType::Renamed { renamed_file_id: prev_file_id }, true) => {
                 let path = FilePath::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find Path with {:?}", prev_file_id));
-                let prev_path = workspace_absolute_path(&workspace_dir, &path.file_path);
+                let prev_path = workspace_absolute_path(&workspace_dir, &path.path);
                 tokio::fs::create_dir_all(prev_path.parent().unwrap()).await?;
                 let current_path = workspace_absolute_path(&workspace_dir, &pending_file_path);
                 tokio::fs::rename(current_path, prev_path).await?;
             },
             (PendingFileType::Renamed { renamed_file_id: prev_file_id }, false) => {
                 let path = FilePath::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find Path with {:?}", prev_file_id));
-                let prev_path = workspace_absolute_path(&workspace_dir, &path.file_path);
+                let prev_path = workspace_absolute_path(&workspace_dir, &path.path);
                 tokio::fs::create_dir_all(prev_path.parent().unwrap()).await?;
                 let current_path = workspace_absolute_path(&workspace_dir, &pending_file_path);
                 tokio::fs::rename(current_path, prev_path).await?;
@@ -66,7 +66,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             (PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: prev_file_id }, true) => {
                 let path = FilePath::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find Path with {:?}", prev_file_id));
                 {
-                    let prev_path = workspace_absolute_path(&workspace_dir, &path.file_path);
+                    let prev_path = workspace_absolute_path(&workspace_dir, &path.path);
                     tokio::fs::create_dir_all(prev_path.parent().unwrap()).await?;
                     let current_path = workspace_absolute_path(&workspace_dir, &pending_file_path);
                     tokio::fs::rename(current_path, prev_path).await?;
@@ -74,10 +74,10 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
                 for prev_desc in PendingFile::get_descendants(&mut tx, &pending_file_path).await? {
                     match prev_desc.is_dir {
-                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.file_path)).await?,
+                        true => tokio::fs::create_dir_all(workspace_dir.join(&prev_desc.path)).await?,
                         false => {
                             let committed_file = CommittedFile::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find CommittedFile with FileId {:?}", prev_file_id));
-                            write_file_entry(workspace_absolute_path(&workspace_dir, &prev_desc.file_path), blobs_dir.clone(), committed_file.entry.0).await?
+                            write_file_entry(workspace_absolute_path(&workspace_dir, &prev_desc.path), blobs_dir.clone(), committed_file.entry.0).await?
                         },
                     }
                 }
@@ -85,14 +85,14 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             (PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: prev_file_id }, false) => {
                 let path = FilePath::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find Path with {:?}", prev_file_id));
                 {
-                    let prev_path = workspace_absolute_path(&workspace_dir, &path.file_path);
+                    let prev_path = workspace_absolute_path(&workspace_dir, &path.path);
                     tokio::fs::create_dir_all(prev_path.parent().unwrap()).await?;
                     let current_path = workspace_absolute_path(&workspace_dir, &pending_file_path);
                     tokio::fs::rename(current_path, prev_path).await?;
                 }
 
                 let committed_file = CommittedFile::filter_by_file_id(prev_file_id).first().exec(&mut db).await?.expect(&format!("Could not find CommittedFile with FileId {:?}", prev_file_id));
-                write_file_entry(workspace_absolute_path(&workspace_dir, &path.file_path), blobs_dir.clone(), committed_file.entry.0).await?;
+                write_file_entry(workspace_absolute_path(&workspace_dir, &path.path), blobs_dir.clone(), committed_file.entry.0).await?;
             },
         }
 

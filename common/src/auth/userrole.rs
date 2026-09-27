@@ -1,4 +1,3 @@
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use crate::{auth::{role::{Role, RoleId}, user::User}, db::user::UserId};
@@ -15,12 +14,10 @@ pub struct UserRole {
     pub role_id: RoleId,
 
     #[belongs_to(key = role_id, references = id)]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     role: toasty::Deferred<Role>,
 
     #[belongs_to(key = user_id, references = id)]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     user: toasty::Deferred<User>,
 }

@@ -1,14 +1,14 @@
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{branch::{Branch, BranchId}, commit::CommitId};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Embed)]
 pub enum Parent {
+    // Both tuple fields would otherwise map to the same `{field}_inner` column.
     #[column(variant = "branch")]
-    Branch(BranchId),
+    Branch(#[column("branch_id")] BranchId),
     #[column(variant = "commit")]
-    Commit(CommitId),
+    Commit(#[column("commit_id")] CommitId),
 }
 
 impl Default for Parent {
@@ -23,10 +23,8 @@ pub struct BranchParents {
     pub branch_id: BranchId,
     #[index]
     pub creation_time: jiff::Timestamp,
-    #[column(type = text)]
-    pub parent: toasty::Json<Parent>,
+    pub parent: Parent,
     #[belongs_to(references = branch_id)]
-    #[ignored(PartialEq)]
     #[serde(skip_serializing, default)]
     pub branch: toasty::Deferred<Branch>,
 }

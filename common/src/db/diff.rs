@@ -51,7 +51,7 @@ pub async fn find_diffs(
         },
         _ => {
             let from_file_ancestry_path = from_file_ancestry.file_path().exec(db).await?;
-            change.push((from_commited_file, from_file_ancestry_path.file_path));
+            change.push((from_commited_file, from_file_ancestry_path.path));
         }
     }
 
@@ -62,7 +62,7 @@ async fn get_path_lookup<'a>(db: &mut dyn toasty::Executor, ancestries: &'a Vec<
     let mut lookup = HashMap::new();
     for ancestry in ancestries {
         let path = ancestry.file_path().exec(db).await?;
-        lookup.insert(path.file_path, ancestry);
+        lookup.insert(path.path, ancestry);
     }
     Ok(lookup)
 }

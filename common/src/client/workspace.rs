@@ -34,7 +34,7 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
             let path = ancestry.file_path().exec(db).await?;
             join_set.spawn(
                 write_file_entry(
-                    workspace_absolute_path(&workspace_dir.clone(), &path.file_path),
+                    workspace_absolute_path(&workspace_dir.clone(), &path.path),
                     blobs_dir(&workspace_dir),
                     committed_file.entry.0
                 )
@@ -74,7 +74,7 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
 
     info!("Building Workspace");
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
-    let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
+    let working_parent = get_workspace(&mut workspace_db).await?.working_parent;
     build_workspace(workspace_dir, &working_parent).await?;
     debug!("Building Workspace Complete");
 

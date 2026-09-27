@@ -95,7 +95,7 @@ async fn populate_ancestries(db: &mut dyn toasty::Executor, file_id: &FileId) ->
     Ancestry::get_decendents(db, &file_id, &mut ancestries, true).await?;
     for ancestry in ancestries {
         let path = ancestry.file_path().exec(db).await?;
-        lookup.insert(path.file_path, ancestry);
+        lookup.insert(path.path, ancestry);
     }
     Ok(lookup)
 }

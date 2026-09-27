@@ -35,7 +35,7 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
     };
     let to_path = to_ancestry.file_path().exec(&mut db).await?;
 
-    let (from_commit, from_ancestry, from_path) = match workspace.working_parent.0 {
+    let (from_commit, from_ancestry, from_path) = match workspace.working_parent {
         Parent::Branch(_branch_id) => todo!(),
         Parent::Commit(from_commit_id) => {
             let Some(from_commit) = Commit::filter_by_commit_id(&from_commit_id).first().exec(&mut db).await? else {
@@ -55,8 +55,8 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
     println!(" ");
     println!("from_commit_id: {}", &from_commit.commit_id.0);
     println!("to_commit_id: {}", &to_commit.commit_id.0);
-    println!("from_path: {}", &from_path.file_path);
-    println!("to_path: {}", &to_path.file_path);
+    println!("from_path: {}", &from_path.path);
+    println!("to_path: {}", &to_path.path);
 
     let mut create = vec![];
     let mut delete = vec![];
@@ -106,7 +106,7 @@ pub async fn switch_to_commit(local_config: &mut LocalConfig, workspace_dir: &Pa
             for ancestry in ancestries {
                 let committed_file = ancestry.committed_file().exec(&mut db).await?;
                 let path = ancestry.file_path().exec(&mut db).await?;
-                file_entries.insert(path.file_path, committed_file);
+                file_entries.insert(path.path, committed_file);
             }
         }
 

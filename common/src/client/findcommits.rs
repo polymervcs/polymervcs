@@ -25,7 +25,7 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
         branch_full_names.insert(branch.branch_id.clone(), full_name);
 
         let Some(branch_parent) = branch.branch_parent().exec(&mut db).await? else { continue; };
-        let parent = branch_parent.parent.0.clone();
+        let parent = branch_parent.parent;
         let Some(parent_branch) = Branch::get_from_parent(&mut db, &parent).await? else { continue; };
         branch_parents.insert(branch.branch_id.clone(), BranchParentDisplayData{
             branch: branch.clone(),

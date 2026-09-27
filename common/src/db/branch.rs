@@ -1,7 +1,6 @@
 use std::future::Future;
 use std::pin::Pin;
 
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
@@ -33,7 +32,7 @@ impl BranchId {
             return Ok(None);
         };
 
-        Ok(match branch_parent.parent.0 {
+        Ok(match branch_parent.parent {
             Parent::Branch(_) => None,
             Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(db).await?
         })
@@ -49,7 +48,7 @@ impl BranchId {
                 return Ok(branch.name.to_owned())
             };
 
-            let parent_name = match branch_parent.parent.0 {
+            let parent_name = match branch_parent.parent {
                 Parent::Branch(branch_id) => branch_id.get_full_branch_name(db).await?,
                 Parent::Commit(commit_id) => {
                     let Some(branch) = Branch::get_from_commit_id(db, &commit_id).await? else {
@@ -88,11 +87,9 @@ pub struct Branch {
     #[index]
     pub user_id: UserId,
     #[has_many]
-    #[ignored(PartialEq)]
     #[serde(skip_serializing, default)]
     pub branch_commits: toasty::Deferred<Vec<BranchCommits>>,
     #[has_one]
-    #[ignored(PartialEq)]
     #[serde(skip_serializing, default)]
     pub branch_parent: toasty::Deferred<Option<BranchParents>>,
 }
@@ -130,21 +127,29 @@ impl Branch {
             return Ok(None);
         };
 
-        Branch::get_from_parent(db, &branch_parent.parent.0).await
+        Branch::get_from_parent(db, &branch_parent.parent).await
     }
 
     pub async fn get_child(db: &mut dyn toasty::Executor, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, anyhow::Error> {
-        for branch_parent in BranchParents::all().exec(db).await? {
-            let Some(candidate_parent) = Branch::get_from_parent(db, &branch_parent.parent.0).await? else { continue; };
-            if candidate_parent.branch_id != parent_branch.branch_id { continue; }
+        // A child branches off either the parent branch itself (before it had commits) or one of its commits.
+        let parent_commit_ids: Vec<u64> = BranchCommits::filter_by_branch_id(&parent_branch.branch_id).exec(db).await?
+            .into_iter()
+            .map(|branch_commit| branch_commit.commit_id.0)
+            .collect();
 
-            let Ok(child_branch) = branch_parent.branch().exec(db).await else { continue; };
-            if child_branch.name == child_branch_name {
-                return Ok(Some(child_branch));
-            }
-        }
+        // Newtype paths only support `in_list` on their wrapped column, hence `.inner()` to reach it.
+        let child_branch_ids: Vec<Uuid> = BranchParents::filter(
+            BranchParents::fields().parent().branch().matches(|branch| branch.inner().eq(&parent_branch.branch_id))
+                .or(BranchParents::fields().parent().commit().matches(|commit| commit.inner().inner().in_list(parent_commit_ids)))
+        ).exec(db).await?
+            .into_iter()
+            .map(|branch_parent| branch_parent.branch_id.0)
+            .collect();
 
-        Ok(None)
+        Ok(Branch::filter(
+            Branch::fields().name().eq(child_branch_name)
+                .and(Branch::fields().branch_id().inner().in_list(child_branch_ids))
+        ).first().exec(db).await?)
     }
 
     pub async fn get_latest_working_parent(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Parent, anyhow::Error> {
@@ -184,4 +189,57 @@ pub struct DeletedBranch {
     pub branch_id: BranchId,
     #[index]
     pub time: jiff::Timestamp,
+}
+
+#[cfg(all(test, feature = "non-wasm"))]
+mod tests {
+    use toasty_driver_turso::Turso;
+
+    use crate::{db::file::FileId, db_models};
+
+    use super::*;
+
+    async fn create_branch(db: &mut toasty::Db, name: &str, parent: Option<Parent>) -> Branch {
+        let creation_time = jiff::Timestamp::now();
+        let branch_id = BranchId::new(&creation_time);
+        let branch = toasty::create!(Branch { branch_id, name, creation_time, user_id: UserId::default() }).exec(db).await.unwrap();
+        if let Some(parent) = parent {
+            toasty::create!(BranchParents { branch_id, creation_time, parent }).exec(db).await.unwrap();
+        }
+        branch
+    }
+
+    async fn create_commit(db: &mut toasty::Db, branch: &Branch, commit_id: CommitId) {
+        let creation_time = jiff::Timestamp::now();
+        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default() }).exec(db).await.unwrap();
+        toasty::create!(BranchCommits { branch_id: branch.branch_id, commit_id, creation_time }).exec(db).await.unwrap();
+    }
+
+    async fn child_id(db: &mut toasty::Db, parent: &Branch, name: &str) -> Option<BranchId> {
+        Branch::get_child(db, parent, name).await.unwrap().map(|branch| branch.branch_id)
+    }
+
+    #[tokio::test]
+    async fn get_child_matches_both_parent_variants() {
+        let mut db = toasty::Db::builder().models(db_models()).build(Turso::in_memory()).await.unwrap();
+        db.push_schema().await.unwrap();
+
+        let main = create_branch(&mut db, "main", None).await;
+        create_commit(&mut db, &main, CommitId(1)).await;
+        let from_branch = create_branch(&mut db, "from-branch", Some(Parent::Branch(main.branch_id))).await;
+        let from_commit = create_branch(&mut db, "from-commit", Some(Parent::Commit(CommitId(1)))).await;
+        // Same name as main's child, but under a different parent.
+        let nested = create_branch(&mut db, "from-commit", Some(Parent::Branch(from_branch.branch_id))).await;
+        let other = create_branch(&mut db, "other", None).await;
+        create_commit(&mut db, &other, CommitId(2)).await;
+        let unrelated = create_branch(&mut db, "unrelated", Some(Parent::Commit(CommitId(2)))).await;
+
+        assert_eq!(child_id(&mut db, &main, "from-branch").await, Some(from_branch.branch_id));
+        assert_eq!(child_id(&mut db, &main, "from-commit").await, Some(from_commit.branch_id));
+        assert_eq!(child_id(&mut db, &from_branch, "from-commit").await, Some(nested.branch_id));
+        assert_eq!(child_id(&mut db, &main, "unrelated").await, None);
+        assert_eq!(child_id(&mut db, &other, "unrelated").await, Some(unrelated.branch_id));
+        // No commits and no children.
+        assert_eq!(child_id(&mut db, &nested, "from-commit").await, None);
+    }
 }

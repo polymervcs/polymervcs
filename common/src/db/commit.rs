@@ -1,4 +1,3 @@
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::UserId};
@@ -32,7 +31,6 @@ pub struct Commit {
     #[index]
     pub user_id: UserId,
     #[has_one]
-    #[ignored(PartialEq)]
     #[serde(skip_serializing, default)]
     pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
 }
@@ -43,7 +41,7 @@ impl Commit {
             return Ok(None);
         };
 
-        Ok(match parent.parent.0 {
+        Ok(match parent.parent {
             Parent::Branch(_) => None,
             Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(db).await?
         })

@@ -8,7 +8,7 @@ pub struct FilePath {
     pub file_id: FileId,
     #[index]
     pub creation_time: jiff::Timestamp,
-    pub file_path: String,
+    pub path: String,
 }
 
 impl FilePath {

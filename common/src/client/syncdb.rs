@@ -166,7 +166,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         for file_path in response.file_paths {
             FilePath::upsert_by_file_id(file_path.file_id)
                 .creation_time(file_path.creation_time)
-                .file_path(file_path.file_path)
+                .path(file_path.path)
             .exec(&mut tx).await?;
         }
     

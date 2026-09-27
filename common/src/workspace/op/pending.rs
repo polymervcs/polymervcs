@@ -9,7 +9,7 @@ use super::{addfile::add_file, changefile::change_file, deletefile::delete_file}
 
 pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    PendingFile::update_by_file_path(path).selected(selected).exec(&mut workspace_db).await?;
+    PendingFile::update_by_path(path).selected(selected).exec(&mut workspace_db).await?;
 
     Ok(())
 }
@@ -18,7 +18,7 @@ pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: b
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let mut tx = workspace_db.transaction().await?;
     for path in paths {
-        PendingFile::update_by_file_path(path).selected(selected).exec(&mut tx).await?;
+        PendingFile::update_by_path(path).selected(selected).exec(&mut tx).await?;
     }
     tx.commit().await?;
 
@@ -33,7 +33,7 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
     let mut disk_paths = HashSet::new();
     collect_all_children(&mut disk_paths, workspace_dir, workspace_dir)?;
 
-    let working_commit = match workspace.working_parent.0 {
+    let working_commit = match workspace.working_parent {
         Parent::Branch(branch_id) => branch_id.get_parent_commit(&mut db).await?,
         Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await?,
     };
@@ -44,7 +44,7 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
         Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents, true).await?;
         for ancestry in decendents {
             let path = ancestry.file_path().exec(&mut db).await?;
-            committed_paths.insert(PathBuf::from(path.file_path));
+            committed_paths.insert(PathBuf::from(path.path));
         }
     }
 

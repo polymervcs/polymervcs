@@ -22,7 +22,7 @@ fn add_file_inner<'a>(
     relative_path: String,
 ) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
     Box::pin(async move {
-        PendingFile::upsert_by_file_path(relative_path.clone())
+        PendingFile::upsert_by_path(relative_path.clone())
             .pending_file_type(PendingFileType::Add)
             .is_dir(file_path.is_dir())
             .selected(true)

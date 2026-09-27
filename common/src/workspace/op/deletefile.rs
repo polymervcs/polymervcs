@@ -6,7 +6,7 @@ use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, o
 
 pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    let working_parent = get_workspace(&mut workspace_db).await?.working_parent.0;
+    let working_parent = get_workspace(&mut workspace_db).await?.working_parent;
     let mut db = open_db(&workspace_dir).await?;
 
     let path = workspace_relative_path(&workspace_dir, file_path).to_str().unwrap().to_string();
@@ -19,7 +19,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
     if let Some(commit) = commit {
         add_pending_delete(&mut workspace_db, &mut db, &commit, &path).await?
     } else {
-        PendingFile::delete_by_file_path(&mut workspace_db, &path).await?;
+        PendingFile::delete_by_path(&mut workspace_db, &path).await?;
     }
 
     Ok(())
@@ -34,7 +34,7 @@ async fn add_pending_delete(workspace_db: &mut Db, db: &mut Db, commit: &Commit,
     let committed_file = ancestry.committed_file().exec(db).await?;
 
     toasty::create!(PendingFile {
-        file_path: path.clone(),
+        path: path.clone(),
         pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },
         is_dir: committed_file.entry.0.is_dir(),
         selected: true,

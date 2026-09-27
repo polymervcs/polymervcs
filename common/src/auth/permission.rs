@@ -1,6 +1,5 @@
 use enum_display::EnumDisplay;
 use enum_iterator::Sequence;
-use ignorable::PartialEq;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::{role::Role, rolepermission::RolePermission};
@@ -29,12 +28,10 @@ pub struct Permission {
     pub permission_type: PermissionType,
 
     #[has_many]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     role_permissions: toasty::Deferred<Vec<RolePermission>>,
 
     #[has_many(via = role_permissions.role)]
-    #[ignored(PartialEq)]
     #[serde(skip)]
     roles: toasty::Deferred<Vec<Role>>,
 }
