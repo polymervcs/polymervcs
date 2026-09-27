@@ -1,7 +1,7 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{client::{BranchDisplayData, findusers::find_users}, db::{branch::{Branch, BranchId}, user::UserId}};
-use dioxus::{CapturedError, prelude::*};
+use common::{client::BranchDisplayData, db::{branch::{Branch, BranchId}, user::UserId}};
+use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
 use crate::views::workspace::Message;
@@ -12,23 +12,9 @@ pub fn Branches(
     workspace_dir: ReadSignal<PathBuf>,
     parent_branch: ReadSignal<Branch>,
     branches_display_data: ReadSignal<Vec<BranchDisplayData>>,
+    user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let mut rename_name = use_signal(|| String::new());
-
-    let users_resource_workspace_dir = workspace_dir.clone();
-    let user_emails_by_id = use_loader(move || {
-        let workspace_dir = users_resource_workspace_dir.clone();
-        async move {
-            let user_emails_by_id = match find_users(&*workspace_dir.read()).await {
-                Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
-                Err(err) => {
-                    debug!("Error getting users for creator emails: {:?}", err);
-                    HashMap::<UserId, String>::new()
-                }
-            };
-            Ok::<_, CapturedError>(user_emails_by_id)
-        }
-    })?.cloned();
 
     let rename_workspace_dir = workspace_dir.clone();
     
@@ -48,7 +34,7 @@ pub fn Branches(
                     tbody {
                         for branch_display_data in branches_display_data.read().iter().cloned() {
                             {
-                                let creator_email = user_emails_by_id.get(&branch_display_data.branch.user_id).cloned();
+                                let creator_email = user_emails_by_id.read().get(&branch_display_data.branch.user_id).cloned();
                                 rsx! {
                                     branch_row {
                                         send_workspace_msg,

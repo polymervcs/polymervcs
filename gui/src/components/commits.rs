@@ -1,7 +1,7 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData, findusers::find_users}, db::{branch::Branch, commit::{Commit, CommitId}, user::UserId}};
-use dioxus::{CapturedError, prelude::*};
+use common::{client::{CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::Branch, commit::{Commit, CommitId}, user::UserId}};
+use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
 use crate::views::workspace::Message;
@@ -9,24 +9,11 @@ use crate::views::workspace::Message;
 #[component]
 pub fn Commits(
     send_workspace_msg: Action<(Message,), ()>,
-    workspace_dir: ReadSignal<PathBuf>,
     parent_commit: ReadSignal<Option<Commit>>,
     find_commits_and_display_data: ReadSignal<FindCommitsAndDisplayData>,
+    user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let parent_commit_id = (&*parent_commit.read()).as_ref().and_then(|p| Some(p.commit_id));
-
-    let user_emails_by_id = use_loader(move || {
-        async move {
-            let user_emails_by_id = match find_users(&*workspace_dir.read()).await {
-                Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
-                Err(err) => {
-                    debug!("Error getting users for creator emails: {:?}", err);
-                    HashMap::<UserId, String>::new()
-                }
-            };
-            Ok::<_, CapturedError>(user_emails_by_id)
-        }
-    })?.cloned();
 
     rsx! {
         div { class: "overflow-x-hidden",
@@ -44,7 +31,7 @@ pub fn Commits(
                     tbody { class: "text-xs",
                         for commit_display_data in find_commits_and_display_data.read().commits.iter().cloned() {
                             {
-                                let creator_email = user_emails_by_id.get(&commit_display_data.commit.user_id).cloned();
+                                let creator_email = user_emails_by_id.read().get(&commit_display_data.commit.user_id).cloned();
                                 rsx! {
                                     commit_row {
                                         send_workspace_msg,

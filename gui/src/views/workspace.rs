@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, refresh::refresh}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, refresh::refresh}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -120,6 +120,17 @@ pub fn workspace(
             find_commits_and_display_data,
             branches_display_data,
         })
+    })?;
+
+    let user_emails_by_id = use_loader(move || async move {
+        let user_emails_by_id = match find_users(&*workspace_dir.read()).await {
+            Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
+            Err(err) => {
+                debug!("Error getting users for creator emails: {:?}", err);
+                HashMap::<UserId, String>::new()
+            }
+        };
+        Ok::<_, CapturedError>(user_emails_by_id)
     })?;
 
     let mut workspace_store = use_store(|| workspace_resource.cloned());
@@ -349,6 +360,7 @@ pub fn workspace(
                         workspace_dir,
                         parent_branch: workspace_store.parent_branch(),
                         branches_display_data: workspace_store.branches_display_data(),
+                        user_emails_by_id,
                     }
                 },
                 input {
@@ -360,9 +372,9 @@ pub fn workspace(
                 div { class: "tab-content",
                     Commits {
                         send_workspace_msg,
-                        workspace_dir,
                         parent_commit: workspace_store.parent_commit(),
                         find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
+                        user_emails_by_id,
                     }
                 },
                 input {
