@@ -23,5 +23,10 @@ inherits = "dev"
 # frame whose bytes straddle two reads gets corrupted instead of reassembled. See
 # server/src/db/op/commit.rs's chunked_byte_stream_tests for a reproduction. Remove this patch
 # once upstream fixes byte_stream_to_client_stream (dioxus-fullstack src/payloads/stream.rs).
+#
+# Also makes server functions that fail with an `anyhow::Error` (or `CapturedError`) respond with
+# the status code they put in their JSON error payload - e.g. the 401 from a wrapped `HttpError` -
+# instead of always responding 500 (dioxus-fullstack src/magic.rs, `MakeAxumError`). See
+# server/src/api/mod.rs's error_status_tests.
 [patch.crates-io]
 dioxus-fullstack = { path = "vendor/dioxus-fullstack-0.7.10" }

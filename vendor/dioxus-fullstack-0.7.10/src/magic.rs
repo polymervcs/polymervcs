@@ -744,7 +744,8 @@ mod resp {
                         http::header::CONTENT_TYPE,
                         HeaderValue::from_static("application/json"),
                     );
-                    *resp.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+                    *resp.status_mut() = StatusCode::from_u16(payload.code)
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
                     resp
                 }
             }
@@ -795,7 +796,8 @@ mod resp {
                         http::header::CONTENT_TYPE,
                         HeaderValue::from_static("application/json"),
                     );
-                    *resp.status_mut() = StatusCode::INTERNAL_SERVER_ERROR;
+                    *resp.status_mut() = StatusCode::from_u16(payload.code)
+                        .unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
                     resp
                 }
             }
