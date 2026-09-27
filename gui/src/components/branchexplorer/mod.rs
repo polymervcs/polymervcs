@@ -5,9 +5,9 @@ pub mod branchstart;
 pub mod commit;
 pub mod datecolumntitle;
 
-use std::{collections::HashMap, path::PathBuf, rc::Rc};
+use std::{collections::HashMap, rc::Rc};
 
-use common::{client::{findcommits::find_commits_and_display_data, BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent}};
+use common::{client::{BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent}};
 use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, prelude::*};
 use itertools::Itertools;
 use jiff::{Timestamp, tz::TimeZone};
@@ -58,25 +58,10 @@ enum DisplayCell {
 #[component]
 pub fn BranchExplorer(
     send_workspace_msg: SendWorkspaceMsg,
-    workspace_dir: ReadSignal<PathBuf>,
     parent_commit: ReadStore<Option<Commit>>,
+    find_commits_and_display_data: ReadStore<FindCommitsAndDisplayData>,
 ) -> Element {
-    let commits_resource_workspace_dir = workspace_dir.clone();
-    let commits_display_data_resource = use_resource(move || {
-        let workspace_dir = commits_resource_workspace_dir.clone();
-        async move {
-            let commits_display_data = match find_commits_and_display_data(&*workspace_dir.read()).await {
-                Ok(c) => c,
-                Err(err) => {
-                    debug!("Error getting commits display data: {:?}", err);
-                    FindCommitsAndDisplayData::default()
-                }
-            };
-
-            commits_display_data
-        }
-    });
-    let display_data = commits_display_data_resource.suspend()?.cloned();
+    let display_data = find_commits_and_display_data.cloned();
 
     let anchor_mounted_data = use_signal(|| AnchorMountedDataMap::new());
     let mut arrow_overlay_mounted = use_signal(|| None::<Rc<MountedData>>);

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, refresh::refresh}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, refresh::refresh}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -61,6 +61,8 @@ pub(crate) struct WorkspaceResult {
     pub parent_branch_full_name: String,
     pub parent_commit: Option<Commit>,
     pub pending_files_result: PendingFilesResult,
+    pub find_commits_and_display_data: FindCommitsAndDisplayData,
+    pub branches_display_data: Vec<BranchDisplayData>,
 }
 
 #[component]
@@ -106,12 +108,17 @@ pub fn workspace(
 
         info!("pending_files_result.added_files {:?}", &pending_files_result.added_files.len());
 
+        let find_commits_and_display_data = find_commits_and_display_data(&*workspace_dir.read()).await?;
+        let branches_display_data = find_branches_and_display_data(&*workspace_dir.read()).await?;
+
         Ok::<WorkspaceResult, CapturedError>(WorkspaceResult {
             workspace,
             parent_branch,
             parent_branch_full_name,
             parent_commit,
             pending_files_result,
+            find_commits_and_display_data,
+            branches_display_data,
         })
     })?;
 
@@ -326,8 +333,8 @@ pub fn workspace(
                 div { class: "tab-content pt-2",
                     BranchExplorer {
                         send_workspace_msg,
-                        workspace_dir,
                         parent_commit: workspace_store.parent_commit(),
+                        find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
                     }
                 },
                 input {
@@ -341,6 +348,7 @@ pub fn workspace(
                         send_workspace_msg,
                         workspace_dir,
                         parent_branch: workspace_store.parent_branch(),
+                        branches_display_data: workspace_store.branches_display_data(),
                     }
                 },
                 input {
@@ -354,6 +362,7 @@ pub fn workspace(
                         send_workspace_msg,
                         workspace_dir,
                         parent_commit: workspace_store.parent_commit(),
+                        find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
                     }
                 },
                 input {

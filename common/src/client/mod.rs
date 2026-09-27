@@ -16,27 +16,29 @@ pub mod workspace;
 
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
+
 use crate::db::{branch::{Branch, BranchId}, commit::Commit, onetomany::branchparents::Parent, user::UserId};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CommitDisplayData {
     pub commit: Commit,
     pub branch: Branch,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BranchDisplayData {
     pub branch: Branch,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BranchParentDisplayData {
     pub branch: Branch,
     pub parent_branch: Branch,
     pub parent: Parent,
 }
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FindCommitsAndDisplayData {
     pub commits: Vec<CommitDisplayData>,
     pub branches: HashMap<BranchId, Branch>,
