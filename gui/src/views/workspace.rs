@@ -16,7 +16,7 @@ use crate::{
                 OperationErrorModal,
                 OperationModal
             },
-        }, navbar::Navbar, navbarelement::NavbarElement, pendingchanges::{PendingChanges, PendingFilesResult}, renamebranch::RenameBranch
+        }, navbar::Navbar, navbarelement::NavbarElement, pendingchanges::{PendingChanges, PendingFilesResult, PendingFilesResultStoreExt}, renamebranch::RenameBranch
     }, localconfig::use_local_config
 };
 
@@ -371,7 +371,9 @@ pub fn workspace(
                 div { class: "tab-content pt-2",
                     BranchExplorer {
                         send_workspace_msg,
+                        parent_branch: workspace_store.parent_branch(),
                         parent_commit: workspace_store.parent_commit(),
+                        pending_files: workspace_store.pending_files_result().all_files(),
                         find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
                     }
                 },

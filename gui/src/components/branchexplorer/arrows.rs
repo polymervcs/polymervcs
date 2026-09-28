@@ -32,7 +32,7 @@ pub fn arrows(
         let Some(child_rect) = rects.get(child) else { continue; };
         let Some(parent_rect) = rects.get(&ArrowAnchor::Commit(*parent)) else { continue; };
         let start = match child {
-            ArrowAnchor::Commit(_) => (child_rect.center().x, child_rect.min_y()),
+            ArrowAnchor::Commit(_) | ArrowAnchor::WorkingCommit => (child_rect.center().x, child_rect.min_y()),
             ArrowAnchor::BranchStart(_) => (child_rect.min_x(), child_rect.min_y()),
         };
         let end = (parent_rect.center().x, parent_rect.max_y());
