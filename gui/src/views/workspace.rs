@@ -384,7 +384,6 @@ pub fn workspace(
                 div { class: "tab-content",
                     Branches {
                         send_workspace_msg,
-                        workspace_dir,
                         parent_branch: workspace_store.parent_branch(),
                         branches_display_data: workspace_store.branches_display_data(),
                         user_emails_by_id,

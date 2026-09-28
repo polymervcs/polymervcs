@@ -16,6 +16,7 @@ pub mod workspace;
 
 use std::collections::HashMap;
 
+use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::db::{branch::{Branch, BranchId}, commit::Commit, onetomany::branchparents::Parent, user::UserId};
@@ -26,7 +27,7 @@ pub struct CommitDisplayData {
     pub branch: Branch,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Store)]
 pub struct BranchDisplayData {
     pub branch: Branch,
 }

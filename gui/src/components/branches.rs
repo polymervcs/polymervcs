@@ -1,24 +1,18 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::collections::HashMap;
 
-use common::{client::BranchDisplayData, db::{branch::Branch, user::UserId}};
+use common::{client::{BranchDisplayData, BranchDisplayDataStoreExt}, db::{branch::Branch, user::UserId}};
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::views::workspace::Message;
+use crate::views::workspace::{Message, SendWorkspaceMsg};
 
 #[component]
 pub fn Branches(
-    send_workspace_msg: Action<(Message,), ()>,
-    workspace_dir: ReadSignal<PathBuf>,
+    send_workspace_msg: SendWorkspaceMsg,
     parent_branch: ReadSignal<Branch>,
-    branches_display_data: ReadSignal<Vec<BranchDisplayData>>,
+    branches_display_data: ReadStore<Vec<BranchDisplayData>>,
     user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
-    let mut rename_name = use_signal(|| String::new());
-
-    let rename_workspace_dir = workspace_dir.clone();
-    
-
     rsx! {
         div { class: "overflow-x-hidden",
             div { class: "overflow-x-auto",
@@ -32,19 +26,12 @@ pub fn Branches(
                         }
                     }
                     tbody {
-                        for branch_display_data in branches_display_data.read().iter().cloned() {
-                            {
-                                let creator_email = user_emails_by_id.read().get(&branch_display_data.branch.user_id).cloned();
-                                rsx! {
-                                    branch_row {
-                                        send_workspace_msg,
-                                        workspace_dir,
-                                        rename_name,
-                                        parent_branch,
-                                        branch_display_data,
-                                        creator_email,
-                                    }
-                                }
+                        for branch_display_data in branches_display_data.iter() {
+                            branch_row {
+                                send_workspace_msg,
+                                parent_branch,
+                                branch: branch_display_data.branch(),
+                                user_emails_by_id,
                             }
                         }
                     }
@@ -55,55 +42,43 @@ pub fn Branches(
 }
 
 #[component]
-
 fn branch_row(
-    send_workspace_msg: Action<(Message,), ()>,
-    workspace_dir: ReadSignal<PathBuf>,
-    rename_name: Signal<String>,
+    send_workspace_msg: SendWorkspaceMsg,
     parent_branch: ReadSignal<Branch>,
-    branch_display_data: BranchDisplayData,
-    creator_email: Option<String>,
+    branch: ReadSignal<Branch>,
+    user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
-    let branch_id= branch_display_data.branch.branch_id.clone();
-    let branch_name = branch_display_data.branch.name.clone();
-    let tr_text_class = if (&*parent_branch.read()).branch_id == branch_display_data.branch.branch_id {
-        "font-bold".to_string()
+    let user_id = (&*branch.read()).user_id;
+    let tr_text_class = if (&*parent_branch.read()).branch_id == (&*branch.read()).branch_id {
+        "font-bold"
     } else {
-        String::new()
+        ""
     };
 
     rsx! {
         tr { class: tr_text_class,
             td { class: "min-w-36 p-0",
-                branch_context_menu {
-                    send_workspace_msg,
-                    workspace_dir,
-                    branch: branch_display_data.branch.clone(),
-                    cell_value: branch_name.clone(),
+                branch_context_menu { send_workspace_msg, branch,
+                    "{(&*branch.read()).name}"
                 }
             }
             td { class: "min-w-36 p-0",
-                branch_context_menu {
-                    send_workspace_msg,
-                    workspace_dir: workspace_dir.clone(),
-                    branch: branch_display_data.branch.clone(),
-                    cell_value: creator_email.clone().unwrap_or_else(|| branch_display_data.branch.user_id.to_string()),
+                branch_context_menu { send_workspace_msg, branch,
+                    if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
+                        "{creator_email}"
+                    } else {
+                        "{user_id}"
+                    }
                 }
             }
             td { class: "min-w-48 p-0",
-                branch_context_menu {
-                    send_workspace_msg,
-                    workspace_dir: workspace_dir.clone(),
-                    branch: branch_display_data.branch.clone(),
-                    cell_value: branch_display_data.branch.creation_time.to_string(),
+                branch_context_menu { send_workspace_msg, branch,
+                    "{(&*branch.read()).creation_time}"
                 }
             }
             td { class: "min-w-12 p-0",
-                branch_context_menu {
-                    send_workspace_msg,
-                    workspace_dir: workspace_dir.clone(),
-                    branch: branch_display_data.branch.clone(),
-                    cell_value: branch_id.0.to_string(),
+                branch_context_menu { send_workspace_msg, branch,
+                    "{(&*branch.read()).branch_id}"
                 }
             }
         }
@@ -112,16 +87,15 @@ fn branch_row(
 
 #[component]
 fn branch_context_menu(
-    send_workspace_msg: Action<(Message,), ()>,
-    workspace_dir: ReadSignal<PathBuf>,
+    send_workspace_msg: SendWorkspaceMsg,
     branch: ReadSignal<Branch>,
-    cell_value: String
+    children: Element,
 ) -> Element {
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
                 div { class: "p-0.5",
-                    { cell_value }
+                    { children }
                 }
             }
             ContextMenuContent {
