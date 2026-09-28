@@ -67,4 +67,4 @@ async fn move_back(db: &mut dyn toasty::Executor, workspace_dir: &PathBuf, curre
     }
     tokio::fs::rename(current_path, &prev_path).await?;
     Ok(prev_path)
-}}
+}
