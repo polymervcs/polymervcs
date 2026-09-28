@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{branch::{Branch, BranchId}, commit::Commit, onetomany::branchparents::Parent, user::UserId};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Store)]
 pub struct CommitDisplayData {
     pub commit: Commit,
     pub branch: Branch,
@@ -39,7 +39,7 @@ pub struct BranchParentDisplayData {
     pub parent: Parent,
 }
 
-#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize, Store)]
 pub struct FindCommitsAndDisplayData {
     pub commits: Vec<CommitDisplayData>,
     pub branches: HashMap<BranchId, Branch>,

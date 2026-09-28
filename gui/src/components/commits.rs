@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 
-use common::{client::{CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::Branch, commit::{Commit, CommitId}, user::UserId}};
+use common::{client::{CommitDisplayDataStoreExt, FindCommitsAndDisplayData, FindCommitsAndDisplayDataStoreExt}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, user::UserId}};
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::views::workspace::Message;
+use crate::views::workspace::{Message, SendWorkspaceMsg};
 
 #[component]
 pub fn Commits(
-    send_workspace_msg: Action<(Message,), ()>,
+    send_workspace_msg: SendWorkspaceMsg,
     parent_commit: ReadSignal<Option<Commit>>,
-    find_commits_and_display_data: ReadSignal<FindCommitsAndDisplayData>,
+    find_commits_and_display_data: ReadStore<FindCommitsAndDisplayData>,
     user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let parent_commit_id = (&*parent_commit.read()).as_ref().and_then(|p| Some(p.commit_id));
@@ -29,22 +29,14 @@ pub fn Commits(
                         }
                     }
                     tbody { class: "text-xs",
-                        for commit_display_data in find_commits_and_display_data.read().commits.iter().cloned() {
-                            {
-                                let creator_email = user_emails_by_id.read().get(&commit_display_data.commit.user_id).cloned();
-                                let branch_full_name = find_commits_and_display_data.read().branch_full_names
-                                    .get(&commit_display_data.branch.branch_id)
-                                    .cloned()
-                                    .unwrap_or_else(|| commit_display_data.branch.name.clone());
-                                rsx! {
-                                    commit_row {
-                                        send_workspace_msg,
-                                        parent_commit_id,
-                                        commit_display_data,
-                                        branch_full_name,
-                                        creator_email,
-                                    }
-                                }
+                        for commit_display_data in find_commits_and_display_data.commits().iter() {
+                            commit_row {
+                                send_workspace_msg,
+                                parent_commit_id,
+                                commit: commit_display_data.commit(),
+                                branch: commit_display_data.branch(),
+                                branch_full_names: find_commits_and_display_data.branch_full_names(),
+                                user_emails_by_id,
                             }
                         }
                     }
@@ -56,60 +48,55 @@ pub fn Commits(
 
 #[component]
 fn commit_row(
-    send_workspace_msg: Action<(Message,), ()>,
+    send_workspace_msg: SendWorkspaceMsg,
     parent_commit_id: Option<CommitId>,
-    commit_display_data: CommitDisplayData,
-    branch_full_name: String,
-    creator_email: Option<String>,
+    commit: ReadSignal<Commit>,
+    branch: ReadSignal<Branch>,
+    branch_full_names: ReadSignal<HashMap<BranchId, String>>,
+    user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
-    let commit = commit_display_data.commit;
-    let branch = commit_display_data.branch;
-    let tr_text_class = if let Some(parent_commit_id) = parent_commit_id && parent_commit_id == commit.commit_id {
-        "font-bold".to_string()
+    let commit_id = (&*commit.read()).commit_id;
+    let user_id = (&*commit.read()).user_id;
+    let branch_id = (&*branch.read()).branch_id;
+    let tr_text_class = if parent_commit_id == Some(commit_id) {
+        "font-bold"
     } else {
-        String::new()
+        ""
     };
 
     rsx! {
         tr { class: tr_text_class,
             td { class: "min-w-12 p-1",
-                commit_context_menu {
-                    send_workspace_msg,
-                    commit: commit.clone(),
-                    branch: branch.clone(),
-                    cell_value: commit.commit_id.0.to_string(),
+                commit_context_menu { send_workspace_msg, commit, branch,
+                    "{commit_id.0}"
                 }
             },
             td { class: "min-w-36 p-1",
-                commit_context_menu {
-                    send_workspace_msg,
-                    commit: commit.clone(),
-                    branch: branch.clone(),
-                    cell_value: creator_email.clone().unwrap_or_else(|| commit.user_id.to_string()),
+                commit_context_menu { send_workspace_msg, commit, branch,
+                    if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
+                        "{creator_email}"
+                    } else {
+                        "{user_id}"
+                    }
                 }
             },
             td { class: "min-w-84 p-1",
-                commit_context_menu {
-                    send_workspace_msg,
-                    commit: commit.clone(),
-                    branch: branch.clone(),
-                    cell_value: commit.message.clone(),
+                commit_context_menu { send_workspace_msg, commit, branch,
+                    "{(&*commit.read()).message}"
                 }
             },
             td { class: "min-w-36 p-1",
-                commit_context_menu {
-                    send_workspace_msg,
-                    commit: commit.clone(),
-                    branch: branch.clone(),
-                    cell_value: branch_full_name,
+                commit_context_menu { send_workspace_msg, commit, branch,
+                    if let Some(branch_full_name) = branch_full_names.read().get(&branch_id) {
+                        "{branch_full_name}"
+                    } else {
+                        "{(&*branch.read()).name}"
+                    }
                 }
             },
             td { class: "min-w-48 p-1",
-                commit_context_menu {
-                    send_workspace_msg,
-                    commit: commit.clone(),
-                    branch: branch.clone(),
-                    cell_value: commit.creation_time.to_string(),
+                commit_context_menu { send_workspace_msg, commit, branch,
+                    "{(&*commit.read()).creation_time}"
                 }
             },
         },
@@ -118,15 +105,15 @@ fn commit_row(
 
 #[component]
 fn commit_context_menu(
-    send_workspace_msg: Action<(Message,), ()>,
+    send_workspace_msg: SendWorkspaceMsg,
     commit: ReadSignal<Commit>,
     branch: ReadSignal<Branch>,
-    cell_value: ReadSignal<String>,
+    children: Element,
 ) -> Element {
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
-                div { class: "p-0.5", {cell_value} }
+                div { class: "p-0.5", {children} }
             }
             ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
                 ContextMenuItem {
