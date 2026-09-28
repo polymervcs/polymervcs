@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::file::FileId, get_workspace, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::{file::FileId, filepath::FilePath}, get_workspace, workspace::workspace::{Workspace, WorkspaceId}};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Model)]
 pub struct PendingFile {
@@ -44,6 +44,37 @@ impl PendingFile {
     // The folders `path` is in, innermost first, not including the workspace root
     pub fn parent_paths(path: &str) -> impl Iterator<Item = &str> {
         std::iter::successors(Some(path), |path| path.rfind(['/', '\\']).map(|i| &path[..i])).skip(1)
+    }
+
+    pub async fn renamed_from(db: &mut dyn toasty::Executor, path: &str, renamed_file_id: &FileId) -> Result<String, anyhow::Error> {
+        let name_start = |path: &str| path.rfind(['/', '\\']).map_or(0, |i| i + 1);
+        let old_path = FilePath::get_or_err(db, renamed_file_id).await?.path;
+        Ok(format!("{}{}", &path[..name_start(path)], &old_path[name_start(&old_path)..]))
+    }
+
+    pub fn renames<'a>(pending_files: impl IntoIterator<Item = &'a PendingFile>) -> HashMap<String, FileId> {
+        pending_files.into_iter().filter_map(|pending_file| match pending_file.pending_file_type {
+            PendingFileType::Renamed { renamed_file_id } | PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id } => Some((pending_file.path.clone(), renamed_file_id)),
+            _ => None,
+        }).collect()
+    }
+
+    pub async fn unrename(db: &mut dyn toasty::Executor, path: &str, renames: &HashMap<String, FileId>) -> Result<String, anyhow::Error> {
+        let mut unrenamed_path = path.to_string();
+        // Innermost first, so the part of the path before each one is still unchanged
+        for renamed_path in std::iter::once(path).chain(Self::parent_paths(path)) {
+            let Some(renamed_file_id) = renames.get(renamed_path) else { continue; };
+            unrenamed_path = format!("{}{}", Self::renamed_from(db, renamed_path, renamed_file_id).await?, &unrenamed_path[renamed_path.len()..]);
+        }
+        Ok(unrenamed_path)
+    }
+
+    pub async fn committed_path(workspace_db: &mut dyn toasty::Executor, db: &mut dyn toasty::Executor, path: &str) -> Result<String, anyhow::Error> {
+        let mut parents = vec![];
+        for parent_path in Self::parent_paths(path) {
+            parents.extend(PendingFile::filter_by_path(parent_path).first().exec(workspace_db).await?);
+        }
+        Self::unrename(db, path, &Self::renames(&parents)).await
     }
 
     // The pending files a commit takes, starting from the selected ones:

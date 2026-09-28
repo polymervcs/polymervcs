@@ -100,8 +100,7 @@ pub fn workspace(
                 PendingFileType::Add        => pending_files_result.added_files.push(pending_file.clone()),
                 PendingFileType::Delete { .. }  => pending_files_result.deleted_files.push(pending_file.clone()),
                 PendingFileType::Changed { .. } => pending_files_result.changed_files.push(pending_file.clone()),
-                PendingFileType::Renamed { .. } => pending_files_result.renamed_files.push(pending_file.clone()),
-                PendingFileType::RenamedAndChanged { .. } => {},
+                PendingFileType::Renamed { .. } | PendingFileType::RenamedAndChanged { .. } => pending_files_result.renamed_files.push(pending_file.clone()),
             }
             pending_files_result.all_files.push(pending_file);
         }

@@ -1,54 +1,65 @@
 use std::path::PathBuf;
 
-use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_absolute_path};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_absolute_path};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
     let working_parent = get_workspace(&mut workspace_db).await?.working_parent;
     let mut db = open_db(&workspace_dir).await?;
 
-    if let Some(mut pending_file) = PendingFile::filter_by_path(from_path).first().exec(&mut workspace_db).await? {
+    let mut tx = workspace_db.transaction().await?;
+
+    if let Some(mut pending_file) = PendingFile::filter_by_path(from_path).first().exec(&mut tx).await? {
         match pending_file.pending_file_type.clone() {
             PendingFileType::Add => {
-                pending_file.update().path(to_path).exec(&mut workspace_db).await?;
+                pending_file.update().path(to_path.clone()).exec(&mut tx).await?;
             },
             PendingFileType::Changed { changed_file_id } => {
                 pending_file.update()
-                    .path(to_path)
+                    .path(to_path.clone())
                     .pending_file_type(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: changed_file_id })
-                    .exec(&mut workspace_db).await?;
+                    .exec(&mut tx).await?;
             },
             PendingFileType::Renamed { renamed_file_id } => {
-                pending_file.update()
-                    .path(to_path)
-                    .pending_file_type(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id })
-                    .exec(&mut workspace_db).await?;
+                if PendingFile::renamed_from(&mut db, &to_path, &renamed_file_id).await? == to_path {
+                    pending_file.delete().exec(&mut tx).await?;
+                } else {
+                    pending_file.update().path(to_path.clone()).exec(&mut tx).await?;
+                }
             },
-            PendingFileType::RenamedAndChanged { .. } => {
-                pending_file.update().path(to_path).exec(&mut workspace_db).await?;
+            PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
+                if PendingFile::renamed_from(&mut db, &to_path, &renamed_and_changed_file_id).await? == to_path {
+                    pending_file.update()
+                        .path(to_path.clone())
+                        .pending_file_type(PendingFileType::Changed { changed_file_id: renamed_and_changed_file_id })
+                        .exec(&mut tx).await?;
+                } else {
+                    pending_file.update().path(to_path.clone()).exec(&mut tx).await?;
+                }
             },
             PendingFileType::Delete { .. } => {},
         }
     } else {
-        match working_parent {
-            Parent::Branch(_branch_id) => todo!(),
-            Parent::Commit(commit_id) => {
-                if let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await? {
-                    let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(&mut db).await? else {
-                        return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
-                    };
-                    let ancestry = Ancestry::get_at_path(&mut db, &prev_root_from_commit, &from_path).await?.unwrap();
-                    toasty::create!(PendingFile {
-                        path: to_path.clone(),
-                        pending_file_type: PendingFileType::Renamed { renamed_file_id: ancestry.child_file_id },
-                        is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
-                        selected: true,
-                        workspace_id: WorkspaceId::default(),
-                    }).exec(&mut workspace_db).await?;
-                }
-            },
-        }
+        let not_found = || anyhow::anyhow!("{:?} is neither pending nor in the working commit", from_path);
+        let working_root = Ancestry::get_working_root(&mut db, &working_parent).await?.ok_or_else(not_found)?;
+        let committed_path = PendingFile::committed_path(&mut tx, &mut db, from_path).await?;
+        let ancestry = Ancestry::get_at_path(&mut db, &working_root, &committed_path).await?.ok_or_else(not_found)?;
+        toasty::create!(PendingFile {
+            path: to_path.clone(),
+            pending_file_type: PendingFileType::Renamed { renamed_file_id: ancestry.child_file_id },
+            is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
+            selected: true,
+            workspace_id: WorkspaceId::default(),
+        }).exec(&mut tx).await?;
     }
+
+    for mut descendant in PendingFile::get_descendants(&mut tx, from_path).await? {
+        let path = format!("{to_path}{}", &descendant.path[from_path.len()..]);
+        descendant.update().path(path).exec(&mut tx).await?;
+    }
+
+    tx.commit().await?;
 
     Ok(())
 }
+

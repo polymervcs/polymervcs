@@ -36,6 +36,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
     async fn build_renamed_content(
         db: &mut dyn toasty::Executor,
+        workspace_db: &mut dyn toasty::Executor,
         prev_root: &Option<Ancestry>,
         workspace_dir: &PathBuf,
         blob_size: &BlobSize,
@@ -51,7 +52,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         written_blob_ids: &mut HashSet<BlobId>,
         subtree_pull_forwards: &mut Vec<(FileId, String, String)>,
     ) -> Result<(), anyhow::Error> {
-        let old_path = FilePath::get_or_err(db, &old_file_id).await?.path;
+        let old_path = PendingFile::renamed_from(db, &pending_file.path, &old_file_id).await?;
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &old_path)?;
         new_excluded_paths.insert(old_path.clone());
 
@@ -61,7 +62,10 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             // An earlier commit of only some pending files may have committed something under the old path
             // since the rename, giving the folder there a new file_id, so pull forward what's there now.
             let old_file_id = match prev_root {
-                Some(prev_root) => Ancestry::get_at_path(db, prev_root, &old_path).await?.map_or(old_file_id, |ancestry| ancestry.child_file_id),
+                Some(prev_root) => {
+                    let committed_path = PendingFile::committed_path(workspace_db, db, &old_path).await?;
+                    Ancestry::get_at_path(db, prev_root, &committed_path).await?.map_or(old_file_id, |ancestry| ancestry.child_file_id)
+                },
                 None => old_file_id,
             };
             subtree_pull_forwards.push((old_file_id, old_path, pending_file.path.clone()));
@@ -351,10 +355,10 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
                     build_new_content(workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids)?;
                 },
                 PendingFileType::Renamed { renamed_file_id } => {
-                    build_renamed_content(&mut db, &prev_root, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
+                    build_renamed_content(&mut db, &mut workspace_db, &prev_root, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
                 },
                 PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
-                    build_renamed_content(&mut db, &prev_root, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_and_changed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
+                    build_renamed_content(&mut db, &mut workspace_db, &prev_root, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_and_changed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
                 },
                 PendingFileType::Delete { .. } => {
                     new_excluded_paths.insert(pending_file.path.clone());

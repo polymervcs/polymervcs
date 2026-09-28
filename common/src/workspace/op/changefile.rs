@@ -33,16 +33,24 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
 }
 
 async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, file_path: &PathBuf, root: &Ancestry, path: String) -> Result<(), anyhow::Error> {
-    if let Some(ancestry) = Ancestry::get_at_path(db, root, &path).await? {
-        if PendingFile::filter_by_path(&path).first().exec(workspace_db).await?.is_none() {
-            toasty::create!(PendingFile {
-                path,
-                pending_file_type: PendingFileType::Changed { changed_file_id: ancestry.child_file_id },
-                is_dir: file_path.is_dir(),
-                selected: true,
-                workspace_id: WorkspaceId::default(),
-            }).exec(workspace_db).await?;
+    if let Some(mut pending_file) = PendingFile::filter_by_path(&path).first().exec(workspace_db).await? {
+        if let PendingFileType::Renamed { renamed_file_id } = pending_file.pending_file_type && !pending_file.is_dir {
+            pending_file.update()
+                .pending_file_type(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id })
+                .exec(workspace_db).await?;
         }
+        return Ok(());
+    }
+
+    let committed_path = PendingFile::committed_path(workspace_db, db, &path).await?;
+    if let Some(ancestry) = Ancestry::get_at_path(db, root, &committed_path).await? {
+        toasty::create!(PendingFile {
+            path,
+            pending_file_type: PendingFileType::Changed { changed_file_id: ancestry.child_file_id },
+            is_dir: file_path.is_dir(),
+            selected: true,
+            workspace_id: WorkspaceId::default(),
+        }).exec(workspace_db).await?;
     }
 
     Ok(())
