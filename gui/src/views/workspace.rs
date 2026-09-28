@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::refresh_pending, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -220,6 +220,24 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    // Selection is only stored in the workspace db, so like refresh the watcher can keep running.
+    let update_selection_operation = use_signal(|| "Updating Pending Files".to_string());
+    let mut on_update_pending_file_selections = use_action(move |paths: Vec<String>, new_selection: bool| async move {
+        match update_pending_file_selections(&*workspace_dir.read(), new_selection, paths).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Updating Pending File Selections: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: update_selection_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+
+        Ok::<(), CapturedError>(())
+    });
+
     let send_workspace_msg = use_action(move |msg: Message| { async move {
         if &ComponentState::None != &*component_state.read() { 
             return Ok::<(), CapturedError>(());
@@ -256,9 +274,12 @@ pub fn workspace(
             },
             Message::UpdatePendingFileSelection { pending_file, new_selection } => {
                 component_state.set(ComponentState::UpdatePendingFileSelection { pending_file, new_selection });
+                // Read the paths now; the store items are index-based and may point elsewhere once the watcher reloads the list.
+                on_update_pending_file_selections.call(vec![(&*pending_file.read()).path.clone()], new_selection);
             },
             Message::UpdatePendingFileSelections { pending_files, new_selection } => {
                 component_state.set(ComponentState::UpdatePendingFileSelections { pending_files, new_selection });
+                on_update_pending_file_selections.call(pending_files.iter().map(|p| (&*p.read()).path.clone()).collect(), new_selection);
             },
             Message::Undo => {
                 component_state.set(ComponentState::Undo);

@@ -11,9 +11,14 @@ pub fn PendingItem(
     rsx! {
         div { class: "flex flex-row gap-2",
             input {
-                r#type: "checkbox", 
-                oninput: move |_| { send_workspace_msg.call(Message::UpdatePendingFileSelection { pending_file: pending_item, new_selection: !(&*pending_item.read()).selected }) }, 
-                onclick: move |e| { e.stop_propagation() }, 
+                r#type: "checkbox",
+                // Don't let the browser toggle the box; `checked` follows the store once the selection is saved,
+                // so a failed update can't leave the box out of sync.
+                onclick: move |e| {
+                    e.stop_propagation();
+                    e.prevent_default();
+                    send_workspace_msg.call(Message::UpdatePendingFileSelection { pending_file: pending_item, new_selection: !(&*pending_item.read()).selected });
+                },
                 class: "checkbox checkbox-sm",
                 checked: (&*pending_item.read()).selected,
             },

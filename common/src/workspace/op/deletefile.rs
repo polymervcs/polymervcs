@@ -30,16 +30,23 @@ async fn add_pending_delete(workspace_db: &mut Db, db: &mut Db, commit: &Commit,
         return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
     };
 
-    let ancestry = Ancestry::get_at_path(db, &prev_root_from_commit, &path).await?.unwrap();
+    let Some(ancestry) = Ancestry::get_at_path(db, &prev_root_from_commit, &path).await? else {
+        // Never committed, so it was only a pending add
+        PendingFile::delete_by_path(workspace_db, path).await?;
+        return Ok(());
+    };
     let committed_file = ancestry.committed_file().exec(db).await?;
 
-    toasty::create!(PendingFile {
-        path: path.clone(),
-        pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },
-        is_dir: committed_file.entry.0.is_dir(),
-        selected: true,
-        workspace_id: WorkspaceId::default(),
-    }).exec(workspace_db).await?;
+    // Keep the selection of files that are already pending, e.g. when refreshing
+    let selected = PendingFile::filter_by_path(path).first().exec(workspace_db).await?.map_or(true, |pending_file| pending_file.selected);
+
+    PendingFile::upsert_by_path(path.clone())
+        .pending_file_type(PendingFileType::Delete { delete_file_id: ancestry.child_file_id })
+        .is_dir(committed_file.entry.0.is_dir())
+        .selected(selected)
+        .workspace_id(WorkspaceId::default())
+        .exec(workspace_db)
+        .await?;
 
     Ok(())
 }

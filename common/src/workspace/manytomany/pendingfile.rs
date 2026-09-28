@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::{db::file::FileId, get_workspace, workspace::workspace::{Workspace, WorkspaceId}};
@@ -37,5 +39,58 @@ impl PendingFile {
 
     pub async fn has_any(db: &mut dyn toasty::Executor) -> Result<bool, anyhow::Error> {
         Ok(get_workspace(db).await?.pending_files().first().exec(db).await?.is_some())
+    }
+
+    // The folders `path` is in, innermost first, not including the workspace root
+    pub fn parent_paths(path: &str) -> impl Iterator<Item = &str> {
+        std::iter::successors(Some(path), |path| path.rfind(['/', '\\']).map(|i| &path[..i])).skip(1)
+    }
+
+    // The pending files a commit takes, starting from the selected ones:
+    // - A selected item's pending added/renamed folders go in too, since its path can't exist in the commit without them.
+    // - A selected folder delete stays out while anything under it is unselected, since committing it would delete those too.
+    pub fn select_for_commit(pending_files: &[PendingFile]) -> Vec<PendingFile> {
+        let by_path = pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file)).collect::<HashMap<_, _>>();
+
+        let mut included = HashSet::new();
+        for pending_file in pending_files.iter().filter(|pending_file| pending_file.selected) {
+            included.insert(pending_file.path.as_str());
+            for parent_path in Self::parent_paths(&pending_file.path) {
+                if by_path.get(parent_path).is_some_and(|parent| matches!(parent.pending_file_type, PendingFileType::Add | PendingFileType::Renamed { .. } | PendingFileType::RenamedAndChanged { .. })) {
+                    included.insert(parent_path);
+                }
+            }
+        }
+
+        let has_excluded_under = pending_files.iter()
+            .filter(|pending_file| !included.contains(pending_file.path.as_str()))
+            .flat_map(|pending_file| Self::parent_paths(&pending_file.path))
+            .collect::<HashSet<_>>();
+
+        pending_files.iter()
+            .filter(|pending_file| included.contains(pending_file.path.as_str()))
+            .filter(|pending_file| !(matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }) && has_excluded_under.contains(pending_file.path.as_str())))
+            .cloned()
+            .collect()
+    }
+
+    // Splits the pending files into the ones an undo takes and the paths it must leave alone, starting from the selected ones.
+    // A selected item's pending deleted folders go in too, since it can't be restored without them.
+    pub fn select_for_undo(pending_files: Vec<PendingFile>) -> (Vec<PendingFile>, HashSet<String>) {
+        let mut included = HashSet::new();
+        {
+            let by_path = pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file)).collect::<HashMap<_, _>>();
+            for pending_file in pending_files.iter().filter(|pending_file| pending_file.selected) {
+                included.insert(pending_file.path.clone());
+                for parent_path in Self::parent_paths(&pending_file.path) {
+                    if by_path.get(parent_path).is_some_and(|parent| matches!(parent.pending_file_type, PendingFileType::Delete { .. })) {
+                        included.insert(parent_path.to_string());
+                    }
+                }
+            }
+        }
+
+        let (to_undo, kept): (Vec<_>, Vec<_>) = pending_files.into_iter().partition(|pending_file| included.contains(&pending_file.path));
+        (to_undo, kept.into_iter().map(|pending_file| pending_file.path).collect())
     }
 }

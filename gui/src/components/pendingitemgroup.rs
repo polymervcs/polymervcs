@@ -30,8 +30,12 @@ pub fn pending_item_group(
                     icons::arrowsupdown::arrows_up_down { },
                     input {
                         class: "checkbox checkbox-xs",
-                        oninput: move |_| { send_workspace_msg.call(Message::UpdatePendingFileSelections{ pending_files: pending_items, new_selection: !all_selected }) },
-                        onclick: move |e| { e.stop_propagation(); },
+                        // See PendingItem: `checked` follows the store rather than the browser's toggle.
+                        onclick: move |e| {
+                            e.stop_propagation();
+                            e.prevent_default();
+                            send_workspace_msg.call(Message::UpdatePendingFileSelections{ pending_files: pending_items, new_selection: !all_selected });
+                        },
                         r#type: "checkbox",
                         checked: all_selected
                     },

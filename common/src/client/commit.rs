@@ -1,10 +1,10 @@
-use std::{collections::{HashMap, HashSet}, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::Pin};
 
 use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::refresh::ensure_fresh_session, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::{Commit, CommitId}, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::refresh::ensure_fresh_session, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -36,6 +36,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
     async fn build_renamed_content(
         db: &mut dyn toasty::Executor,
+        prev_root: &Option<Ancestry>,
         workspace_dir: &PathBuf,
         blob_size: &BlobSize,
         blobs_dir: &PathBuf,
@@ -48,16 +49,22 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         new_committed_files: &mut Vec<CommittedFile>,
         new_blob_ids: &mut HashSet<BlobId>,
         written_blob_ids: &mut HashSet<BlobId>,
-        subtree_pull_forwards: &mut Vec<(FileId, FileId)>,
+        subtree_pull_forwards: &mut Vec<(FileId, String, String)>,
     ) -> Result<(), anyhow::Error> {
         let old_path = FilePath::get_or_err(db, &old_file_id).await?.path;
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &old_path)?;
-        new_excluded_paths.insert(old_path);
+        new_excluded_paths.insert(old_path.clone());
 
-        let new_file_id = build_new_content(workspace_dir, blob_size, blobs_dir, creation_time, pending_file, new_file_ids, new_leaf_paths, new_committed_files, new_blob_ids, written_blob_ids)?;
+        build_new_content(workspace_dir, blob_size, blobs_dir, creation_time, pending_file, new_file_ids, new_leaf_paths, new_committed_files, new_blob_ids, written_blob_ids)?;
 
         if pending_file.is_dir {
-            subtree_pull_forwards.push((old_file_id, new_file_id));
+            // An earlier commit of only some pending files may have committed something under the old path
+            // since the rename, giving the folder there a new file_id, so pull forward what's there now.
+            let old_file_id = match prev_root {
+                Some(prev_root) => Ancestry::get_at_path(db, prev_root, &old_path).await?.map_or(old_file_id, |ancestry| ancestry.child_file_id),
+                None => old_file_id,
+            };
+            subtree_pull_forwards.push((old_file_id, old_path, pending_file.path.clone()));
         }
 
         Ok(())
@@ -92,35 +99,6 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         }
 
         (new_ancestries, new_paths)
-    }
-
-    async fn init_prev_root(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Ancestry>, anyhow::Error> {
-        let prev_root = match working_parent {
-            Parent::Branch(branch_id) => {
-                if let Some(parent_commit) = branch_id.get_parent_commit(db).await? {
-                    //prev_parents.insert(String::new(), (parent_commit.root_file_id.clone(), new_root_file_id.clone()));
-                    let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &parent_commit.root_file_id).first().exec(db).await? else {
-                        return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &parent_commit.root_file_id));
-                    };
-                    Some(prev_root_from_branch)
-                } else {
-                    None
-                }
-            },
-            Parent::Commit(commit_id) => {
-                info!("adding previous children from last commit");
-                let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
-                    return Err(anyhow::anyhow!("Commit {:?} does not exist", &commit_id));
-                };
-                //prev_parents.insert(String::new(), (commit.root_file_id.clone(), new_root_file_id.clone()));
-                let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(db).await? else {
-                    return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
-                };
-                Some(prev_root_from_commit)
-            },
-        };
-
-        Ok(prev_root)
     }
 
     fn get_parent_path(child_path: &String) -> Option<String>{
@@ -163,6 +141,67 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             });
         }
         Ok(())
+    }
+
+    // Copies a renamed folder's previous-commit contents to its new path. Each copy gets a new
+    // file_id, since a FilePath belongs to a file_id and the old ones still name the old path.
+    // Paths staged this commit take precedence, and removed ones (`excluded_paths`) are skipped.
+    fn pull_forward_renamed<'a>(
+        db: &'a mut dyn toasty::Executor,
+        creation_time: &'a jiff::Timestamp,
+        old_dir_id: FileId,
+        old_dir_path: PathBuf,
+        new_dir_path: PathBuf,
+        excluded_paths: &'a HashSet<String>,
+        new_leaf_paths: &'a HashSet<String>,
+        new_file_ids: &'a mut HashMap<String, FileId>,
+        new_ancestries: &'a mut HashMap<String, Ancestry>,
+        new_paths: &'a mut HashMap<String, FilePath>,
+        new_committed_files: &'a mut Vec<CommittedFile>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
+        Box::pin(async move {
+            let new_dir_id = new_file_ids[new_dir_path.to_string_lossy().as_ref()];
+
+            for ancestry in Ancestry::filter_by_parent_file_id(&old_dir_id).exec(db).await? {
+                // Only the name comes from the old FilePath, in case it names an out-of-date folder
+                let Some(name) = PathBuf::from(ancestry.file_path().exec(db).await?.path).file_name().map(|name| name.to_owned()) else { continue; };
+                let old_path = old_dir_path.join(&name);
+                let new_path = new_dir_path.join(&name);
+                let new_path_str = String::from(new_path.to_string_lossy());
+
+                if excluded_paths.contains(old_path.to_string_lossy().as_ref()) || excluded_paths.contains(&new_path_str) { continue; }
+                if new_leaf_paths.contains(&new_path_str) { continue; }
+
+                let committed_file = ancestry.committed_file().exec(db).await?;
+                let is_dir = committed_file.entry.0.is_dir();
+
+                // A folder already staged here (as the parent of something new under it) keeps its file_id
+                // and just gets the rest of its old contents.
+                if !new_file_ids.contains_key(&new_path_str) {
+                    let file_id = FileId::new(creation_time);
+                    new_file_ids.insert(new_path_str.clone(), file_id);
+                    new_ancestries.insert(new_path_str.clone(), Ancestry {
+                        creation_time: *creation_time,
+                        parent_file_id: new_dir_id,
+                        child_file_id: file_id,
+                        committed_file: Default::default(),
+                        file_path: Default::default(),
+                    });
+                    new_paths.insert(new_path_str.clone(), FilePath {
+                        creation_time: *creation_time,
+                        file_id,
+                        path: new_path_str.clone(),
+                    });
+                    new_committed_files.push(CommittedFile { file_id, creation_time: *creation_time, entry: committed_file.entry });
+                }
+
+                if is_dir {
+                    pull_forward_renamed(db, creation_time, ancestry.child_file_id, old_path, new_path, excluded_paths, new_leaf_paths, new_file_ids, new_ancestries, new_paths, new_committed_files).await?;
+                }
+            }
+
+            Ok(())
+        })
     }
 
     fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, blobs_dir: &PathBuf, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<FileEntry, anyhow::Error> {
@@ -273,7 +312,15 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     let workspace = get_workspace(&mut workspace_db).await?;
     let workspace_url = workspace.server_url.clone();
 
-    let pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
+    let all_pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
+    let pending_files = PendingFile::select_for_commit(&all_pending_files);
+    if pending_files.is_empty() && !all_pending_files.is_empty() {
+        return Err(anyhow::anyhow!("None of the pending changes are selected"));
+    }
+    // A merge commit has to contain the whole merge result
+    if workspace.active_merge.is_some() && pending_files.len() != all_pending_files.len() {
+        return Err(anyhow::anyhow!("All pending changes must be selected to commit a merge"));
+    }
     let bearer_token = login_session.access_token.clone();
     info!("opening db");
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
@@ -284,7 +331,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     let creation_time = jiff::Timestamp::now();
 
     let new_root_file_id = FileId::new(&creation_time);
-    let prev_root = init_prev_root(&mut db, &workspace.working_parent).await?;
+    let prev_root = Ancestry::get_working_root(&mut db, &workspace.working_parent).await?;
 
     let mut new_file_ids = HashMap::new();
     new_file_ids.insert(String::new(), new_root_file_id);
@@ -304,19 +351,27 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
                     build_new_content(workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids)?;
                 },
                 PendingFileType::Renamed { renamed_file_id } => {
-                    build_renamed_content(&mut db, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
+                    build_renamed_content(&mut db, &prev_root, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
                 },
                 PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
-                    build_renamed_content(&mut db, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_and_changed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
+                    build_renamed_content(&mut db, &prev_root, workspace_dir, &repository.blob_size, &blobs_dir, &creation_time, renamed_and_changed_file_id, pending_file, &mut new_file_ids, &mut new_leaf_paths, &mut new_excluded_paths, &mut new_committed_files, &mut new_blob_ids, &mut written_blob_ids, &mut subtree_pull_forwards).await?;
                 },
                 PendingFileType::Delete { .. } => {
-                    add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.path)?;
                     new_excluded_paths.insert(pending_file.path.clone());
                 },
             }
         }
 
-        let (mut new_ancestries, new_paths) = build_new_ancestries_and_paths(&new_file_ids, &creation_time);
+        // Deletes rebuild their parent folders without them. A folder that's being renamed away isn't rebuilt,
+        // since that would bring it back; its deleted contents are left out when the rest is pulled forward.
+        let renamed_away = subtree_pull_forwards.iter().map(|(_, old_dir_path, _)| old_dir_path.as_str()).collect::<HashSet<_>>();
+        for pending_file in &pending_files {
+            if !matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }) { continue; }
+            if PendingFile::parent_paths(&pending_file.path).any(|parent_path| renamed_away.contains(parent_path)) { continue; }
+            add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.path)?;
+        }
+
+        let (mut new_ancestries, mut new_paths) = build_new_ancestries_and_paths(&new_file_ids, &creation_time);
 
         for (path, file_id) in &new_file_ids {
             if new_leaf_paths.contains(path) { continue; }
@@ -332,8 +387,8 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             }
         }
 
-        for (old_dir_id, new_dir_id) in &subtree_pull_forwards {
-            add_old_children(&mut db, &mut new_ancestries, &creation_time, old_dir_id, new_dir_id, &new_excluded_paths).await?;
+        for (old_dir_id, old_dir_path, new_dir_path) in &subtree_pull_forwards {
+            pull_forward_renamed(&mut db, &creation_time, *old_dir_id, PathBuf::from(old_dir_path), PathBuf::from(new_dir_path), &new_excluded_paths, &new_leaf_paths, &mut new_file_ids, &mut new_ancestries, &mut new_paths, &mut new_committed_files).await?;
         }
 
         // Send new commit

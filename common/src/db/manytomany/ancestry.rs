@@ -2,7 +2,7 @@ use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::P
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{committedfile::CommittedFile, file::FileId, filepath::FilePath}};
+use crate::db::{commit::Commit, committedfile::CommittedFile, file::FileId, filepath::FilePath, onetomany::branchparents::Parent};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 #[key(parent_file_id, child_file_id)]
@@ -43,6 +43,25 @@ impl Ancestry {
             hierarchy.pop(); // don't include the empty root
         }
         get_at_path_inner(db, &mut hierarchy, root).await
+    }
+
+    // The root of the commit a workspace is working from, or None if its branch has no commits yet
+    pub async fn get_working_root(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Ancestry>, anyhow::Error> {
+        let commit = match working_parent {
+            Parent::Branch(branch_id) => branch_id.get_parent_commit(db).await?,
+            Parent::Commit(commit_id) => {
+                let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
+                    return Err(anyhow::anyhow!("Commit {:?} does not exist", &commit_id));
+                };
+                Some(commit)
+            },
+        };
+        let Some(commit) = commit else { return Ok(None) };
+
+        let Some(root) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(db).await? else {
+            return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
+        };
+        Ok(Some(root))
     }
 
     // given a list of paths, populate the hierarchy up to the give root file_id
