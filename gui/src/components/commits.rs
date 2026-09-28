@@ -32,11 +32,16 @@ pub fn Commits(
                         for commit_display_data in find_commits_and_display_data.read().commits.iter().cloned() {
                             {
                                 let creator_email = user_emails_by_id.read().get(&commit_display_data.commit.user_id).cloned();
+                                let branch_full_name = find_commits_and_display_data.read().branch_full_names
+                                    .get(&commit_display_data.branch.branch_id)
+                                    .cloned()
+                                    .unwrap_or_else(|| commit_display_data.branch.name.clone());
                                 rsx! {
                                     commit_row {
                                         send_workspace_msg,
                                         parent_commit_id,
                                         commit_display_data,
+                                        branch_full_name,
                                         creator_email,
                                     }
                                 }
@@ -54,10 +59,12 @@ fn commit_row(
     send_workspace_msg: Action<(Message,), ()>,
     parent_commit_id: Option<CommitId>,
     commit_display_data: CommitDisplayData,
+    branch_full_name: String,
     creator_email: Option<String>,
 ) -> Element {
-    let message = use_signal(|| commit_display_data.commit.message.clone());
-    let tr_text_class = if let Some(parent_commit_id) = parent_commit_id && parent_commit_id == commit_display_data.commit.commit_id {
+    let commit = commit_display_data.commit;
+    let branch = commit_display_data.branch;
+    let tr_text_class = if let Some(parent_commit_id) = parent_commit_id && parent_commit_id == commit.commit_id {
         "font-bold".to_string()
     } else {
         String::new()
@@ -68,43 +75,43 @@ fn commit_row(
             td { class: "min-w-12 p-1",
                 commit_context_menu {
                     send_workspace_msg,
-                    cell_value: (&commit_display_data.commit.commit_id.0).to_string(),
-                    commit: commit_display_data.commit,
-                    branch: commit_display_data.branch,
+                    commit: commit.clone(),
+                    branch: branch.clone(),
+                    cell_value: commit.commit_id.0.to_string(),
                 }
             },
-            // td { class: "min-w-36 p-1",
-            //     commit_context_menu {
-            //         send_workspace_msg,
-            //         commit_id,
-            //         message,
-            //         cell_value: creator_email.clone().unwrap_or_else(|| commit_display_data.user_id.to_string()),
-            //     }
-            // },
-            // td { class: "min-w-84 p-1",
-            //     commit_context_menu {
-            //         send_workspace_msg,
-            //         commit_id,
-            //         message,
-            //         cell_value: commit_display_data.message,
-            //     }
-            // },
-            // td { class: "min-w-36 p-1",
-            //     commit_context_menu {
-            //         send_workspace_msg,
-            //         commit_id,
-            //         message,
-            //         cell_value: commit_display_data.branch_name,
-            //     }
-            // },
-            // td { class: "min-w-48 p-1",
-            //     commit_context_menu {
-            //         send_workspace_msg,
-            //         commit_id,
-            //         message: message.clone(),
-            //         cell_value: commit_display_data.creation_time.to_string(),
-            //     }
-            // },
+            td { class: "min-w-36 p-1",
+                commit_context_menu {
+                    send_workspace_msg,
+                    commit: commit.clone(),
+                    branch: branch.clone(),
+                    cell_value: creator_email.clone().unwrap_or_else(|| commit.user_id.to_string()),
+                }
+            },
+            td { class: "min-w-84 p-1",
+                commit_context_menu {
+                    send_workspace_msg,
+                    commit: commit.clone(),
+                    branch: branch.clone(),
+                    cell_value: commit.message.clone(),
+                }
+            },
+            td { class: "min-w-36 p-1",
+                commit_context_menu {
+                    send_workspace_msg,
+                    commit: commit.clone(),
+                    branch: branch.clone(),
+                    cell_value: branch_full_name,
+                }
+            },
+            td { class: "min-w-48 p-1",
+                commit_context_menu {
+                    send_workspace_msg,
+                    commit: commit.clone(),
+                    branch: branch.clone(),
+                    cell_value: commit.creation_time.to_string(),
+                }
+            },
         },
     }
 }
