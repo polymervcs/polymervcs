@@ -54,8 +54,6 @@ pub(crate) enum Message {
 
 pub(crate) type SendWorkspaceMsg = Action<(Message,), ()>;
 
-pub(crate) type WorkspaceResource = Resource<Result<WorkspaceResult, anyhow::Error>>;
-
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store)]
 pub(crate) struct WorkspaceResult {
     pub workspace: Workspace,

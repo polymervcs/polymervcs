@@ -14,6 +14,9 @@ use crate::localconfig::use_local_config_provider;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
+// TODO: Support light & dark themes
+const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
+
 fn main() {
     dioxus::logger::init(Level::INFO).expect("failed to init logger");
     dioxus::LaunchBuilder::desktop()
@@ -22,7 +25,10 @@ fn main() {
                 .with_resizable(true)
                 .with_min_inner_size(LogicalSize{ width: 1024, height: 768 })
                 .with_title("PolymerVCS")
+                .with_background_color(BACKGROUND_COLOR)
             )
+            .with_background_color(BACKGROUND_COLOR)
+            .with_custom_head(format!(r#"<link rel="stylesheet" href="{TAILWIND_CSS}">"#))
             .with_menu(None)
         )
         .launch(app)
@@ -34,8 +40,6 @@ fn app() -> Element {
     let local_config = use_local_config_provider()?;
 
     rsx! {
-        document::Stylesheet { href: TAILWIND_CSS }
-
         SuspenseBoundary {
             fallback: |_| rsx! {
                 div { class: "flex h-screen w-screen",
