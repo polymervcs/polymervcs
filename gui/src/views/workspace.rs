@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, refresh::refresh, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, }, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, refresh::refresh, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -161,8 +161,6 @@ pub fn workspace(
 
     let switch_operation = use_signal(|| "Switching".to_string());
     let mut on_switch = use_action(move |to: Parent| async move {
-        // Stop watching while the switch rewrites the workspace files, otherwise every rewritten file would become a pending change.
-        // The watcher is dropped rather than paused so that events it already queued get dropped too.
         if let Some(task) = watcher_task.write().take() {
             task.cancel();
         }
@@ -180,6 +178,28 @@ pub fn workspace(
         workspace_resource.restart();
         watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
         
+        Ok::<(), CapturedError>(())
+    });
+
+    let undo_operation = use_signal(|| "Undoing".to_string());
+    let mut on_undo = use_action(move || async move {
+        if let Some(task) = watcher_task.write().take() {
+            task.cancel();
+        }
+
+        match undo(workspace_dir.cloned()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Undoing: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: undo_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+
         Ok::<(), CapturedError>(())
     });
 
@@ -224,6 +244,7 @@ pub fn workspace(
             },
             Message::Undo => {
                 component_state.set(ComponentState::Undo);
+                on_undo.call();
             },
         };
 

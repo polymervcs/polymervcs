@@ -30,7 +30,8 @@ impl PendingFile {
             .pending_files()
             .exec(db).await?
             .into_iter()
-            .filter(|pending_file| pending_file.path != file_path && pending_file.path.starts_with(file_path)) //Remove the path itself
+            // Only paths under file_path, not file_path itself or a sibling like "{file_path}2"
+            .filter(|pending_file| pending_file.path.strip_prefix(file_path).is_some_and(|rest| rest.starts_with(['/', '\\'])))
             .collect::<Vec<_>>())
     }
 

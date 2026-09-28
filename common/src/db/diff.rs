@@ -29,7 +29,7 @@ pub fn find_diffs<'a>(
             // if not in "from" but in "to", file was created
             let Some(from_ancestry) = from_children.get(&path) else {
                 let to_entry = to_ancestry.committed_file().exec(db).await?.entry.0;
-                add_writes(db, write, path, &to_ancestry, to_entry).await?;
+                add_writes(db, write, path, &to_ancestry.child_file_id, to_entry).await?;
                 continue;
             };
 
@@ -44,7 +44,7 @@ pub fn find_diffs<'a>(
                 // Changed between a file and a directory
                 _ => {
                     delete.push(path.clone());
-                    add_writes(db, write, path, &to_ancestry, to_entry).await?;
+                    add_writes(db, write, path, &to_ancestry.child_file_id, to_entry).await?;
                 },
             }
         }
@@ -65,13 +65,13 @@ async fn get_children_by_path(db: &mut dyn toasty::Executor, dir_id: Option<File
 }
 
 // Adds the entry and, if it's a directory, everything under it
-async fn add_writes(db: &mut dyn toasty::Executor, write: &mut Vec<(String, FileEntry)>, path: String, ancestry: &Ancestry, entry: FileEntry) -> Result<(), anyhow::Error> {
+pub(crate) async fn add_writes(db: &mut dyn toasty::Executor, write: &mut Vec<(String, FileEntry)>, path: String, file_id: &FileId, entry: FileEntry) -> Result<(), anyhow::Error> {
     let is_dir = entry.is_dir();
     write.push((path, entry));
     if !is_dir { return Ok(()) };
 
     let mut decendents = vec![];
-    Ancestry::get_decendents(db, &ancestry.child_file_id, &mut decendents, true).await?;
+    Ancestry::get_decendents(db, file_id, &mut decendents, true).await?;
     for decendent in decendents {
         let path = decendent.file_path().exec(db).await?.path;
         let entry = decendent.committed_file().exec(db).await?.entry.0;
