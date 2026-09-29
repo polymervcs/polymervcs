@@ -1,11 +1,14 @@
-use common::client::CommitDisplayData;
+use common::db::{branch::Branch, commit::Commit};
 use dioxus::prelude::*;
+use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::components::{branchexplorer::{branchname, AnchorMountedDataMap, ArrowAnchor}, icons};
+use crate::{components::{branchexplorer::{branchname, AnchorMountedDataMap, ArrowAnchor}, icons}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[component]
 pub fn commit(
-    commit_display_data: CommitDisplayData,
+    send_workspace_msg: SendWorkspaceMsg,
+    commit: ReadSignal<Commit>,
+    branch: ReadSignal<Branch>,
     branch_name: String,
     show_as_first: bool,
     show_as_last: bool,
@@ -19,7 +22,7 @@ pub fn commit(
     let border_left = if show_as_first { "border-l-1 rounded-l-sm" } else { "" };
     let border_right = if show_as_last { "border-r-1 rounded-r-sm" } else { "" };
 
-    let commit_id = commit_display_data.commit.commit_id;
+    let commit_id = commit.read().commit_id;
     let onmounted = move |e: Event<MountedData>| {
         anchor_mounted_data.write().insert(ArrowAnchor::Commit(commit_id), e.data());
     };
@@ -34,11 +37,38 @@ pub fn commit(
             div { class: format!("bg-neutral h-1/4 w-full border-y-1 border-primary {border_left} {border_right}") },
             div { class: "absolute flex justify-center items-center",
                 onmounted,
-                div { class: "badge badge-xl bg-primary border-none", 
-                    if is_working_parent {
-                        icons::home::home { class: "absolute text-primary-content" }
+                ContextMenu { class: "flex",
+                    ContextMenuTrigger { class: "flex",
+                        div { class: "badge badge-xl bg-primary border-none",
+                            if is_working_parent {
+                                icons::home::home { class: "absolute text-primary-content" }
+                            }
+                        },
                     }
-                },
+                    ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal text-xs", z_index: "10",
+                        ContextMenuItem {
+                            class: "px-4 py-1 hover:bg-primary",
+                            index: 0usize,
+                            value: "".to_string(),
+                            on_select: move |_| send_workspace_msg.call(Message::SwitchToCommit { commit }),
+                            "Switch to commit"
+                        },
+                        ContextMenuItem {
+                            class: "px-4 py-1 hover:bg-primary",
+                            index: 1usize,
+                            value: "".to_string(),
+                            on_select: move |_| send_workspace_msg.call(Message::EditCommitMessage { commit }),
+                            "Change Message"
+                        },
+                        ContextMenuItem {
+                            class: "px-4 py-1 hover:bg-primary",
+                            index: 2usize,
+                            value: "".to_string(),
+                            on_select: move |_| send_workspace_msg.call(Message::CreateBranchFromCommit { commit, branch }),
+                            "Create branch from this commit"
+                        }
+                    }
+                }
             },
         }
     }

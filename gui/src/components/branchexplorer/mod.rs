@@ -8,7 +8,7 @@ pub mod workingcommit;
 
 use std::{collections::HashMap, iter, rc::Rc};
 
-use common::{client::{BranchDisplayData, BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, workspace::manytomany::pendingfile::PendingFile};
+use common::{client::{BranchDisplayData, BranchParentDisplayData, CommitDisplayData, CommitDisplayDataStoreExt, FindCommitsAndDisplayData, FindCommitsAndDisplayDataStoreExt}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, workspace::manytomany::pendingfile::PendingFile};
 use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, prelude::*};
 use itertools::Itertools;
 use jiff::{Timestamp, tz::TimeZone};
@@ -132,6 +132,14 @@ pub fn BranchExplorer(
     let commit_parents = get_commit_parents(&branchid_to_items_lookup);
     let fork_parents = get_fork_parents(&branchid_to_items_lookup, &display_data.branch_parents);
 
+    let commit_stores = find_commits_and_display_data.commits().iter()
+        .map(|cdd| {
+            let commit = cdd.commit();
+            let commit_id = commit.read().commit_id;
+            (commit_id, (commit, cdd.branch()))
+        })
+        .collect::<HashMap<_, _>>();
+
     let width: usize = date_widths.values().sum();
     let height = display_data.branches.len();
 
@@ -199,11 +207,14 @@ pub fn BranchExplorer(
                                 None => false,
                             };
                             let branch_name = get_branch_label(&branch_full_names, &cdd.branch.branch_id, &cdd.branch.name);
+                            let (commit, branch) = *commit_stores.get(&cdd.commit.commit_id).expect("commit store not found");
                             rsx! {
                                 commit::commit {
+                                    send_workspace_msg,
                                     bg_class,
                                     branch_name,
-                                    commit_display_data: cdd,
+                                    commit,
+                                    branch,
                                     show_as_first,
                                     show_as_last,
                                     anchor_mounted_data,
