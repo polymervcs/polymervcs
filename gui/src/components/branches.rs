@@ -99,7 +99,7 @@ fn branch_context_menu(
                 }
             }
             ContextMenuContent {
-                class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
+                class: "py-1 bg-base-200 rounded-sm border-1 font-normal text-xs",
                 ContextMenuItem {
                     class: "px-4 py-1 hover:bg-primary",
                     index: 0usize,
