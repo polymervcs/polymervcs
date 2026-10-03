@@ -136,6 +136,13 @@ fn commit_context_menu(
                     value: "".to_string(),
                     on_select: move |_| send_workspace_msg.call(Message::CreateBranchFromCommit { commit, branch }),
                     "Create branch from this commit"
+                },
+                ContextMenuItem {
+                    class: "px-4 py-1 hover:bg-primary",
+                    index: 3usize,
+                    value: "".to_string(),
+                    on_select: move |_| send_workspace_msg.call(Message::MergeFromCommit { commit }),
+                    "Merge from this commit"
                 }
             }
         }

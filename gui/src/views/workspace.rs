@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     components::{
-        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, editcommitmessage::EditCommitMessage, modals::{
+        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, editcommitmessage::EditCommitMessage, merge::Merge, modals::{
             modal::Modal,
             operationmodal::{
                 OperationErrorModal,
@@ -43,6 +43,7 @@ pub(crate) enum Message {
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
     Commit{ message: Signal<String> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
+    MergeFromCommit{ commit: ReadSignal<Commit> },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch> },
     SwitchToBranch{ branch: ReadSignal<Branch> },
@@ -256,6 +257,9 @@ pub fn workspace(
             Message::EditCommitMessage { commit } => {
                 component_state.set(ComponentState::EditCommitMessage { commit, new_message: use_signal(|| String::new()) });
             },
+            Message::MergeFromCommit { commit: _ } => {
+                // Not implemented yet.
+            },
             Message::Refresh => {
                 component_state.set(ComponentState::Refresh);
                 on_refresh.call();
@@ -372,6 +376,8 @@ pub fn workspace(
         on_rename_branch,
     );
 
+    let has_active_merge = (&*workspace_store.workspace().read()).active_merge.is_some();
+
     rsx! {
         SuspenseBoundary {
             fallback: |_| rsx! {
@@ -464,6 +470,20 @@ pub fn workspace(
                         user_emails_by_id,
                     }
                 },
+                if has_active_merge {
+                    input {
+                        r#type: "radio",
+                        name: "workspace",
+                        class: "tab",
+                        aria_label: "Merge",
+                    },
+                    div { class: "tab-content",
+                        Merge {
+                            send_workspace_msg,
+                            workspace: workspace_store.workspace(),
+                        }
+                    },
+                }
                 input {
                     r#type: "radio",
                     name: "workspace",

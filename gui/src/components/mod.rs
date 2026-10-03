@@ -9,6 +9,7 @@ pub mod createbranchfromcommit;
 pub mod debug;
 pub mod editcommitmessage;
 pub mod icons;
+pub mod merge;
 pub mod navbar;
 pub mod navbarelement;
 pub mod pendingchanges;
