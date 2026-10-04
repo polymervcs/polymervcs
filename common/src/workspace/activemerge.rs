@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::{commit::CommitId, op::merge::MergeConflict};
+use crate::db::{branch::BranchId, commit::CommitId, op::merge::MergeConflict};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
 pub struct ActiveMerge {

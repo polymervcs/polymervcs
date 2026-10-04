@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::cancel_merge, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -23,6 +23,7 @@ use crate::{
 #[derive(Debug, PartialEq, Clone, Store)]
 pub(crate) enum ComponentState {
     None,
+    CancelMerge,
     Commit,
     CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String> },
@@ -39,6 +40,7 @@ pub(crate) enum ComponentState {
 
 #[derive(Debug)]
 pub(crate) enum Message {
+    CancelMerge,
     CreateBranchFromBranch{ branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
     Commit{ message: Signal<String> },
@@ -55,12 +57,23 @@ pub(crate) enum Message {
 
 pub(crate) type SendWorkspaceMsg = Action<(Message,), ()>;
 
+#[derive(Debug, PartialEq, Clone, Copy)]
+enum WorkspaceTab {
+    PendingChanges,
+    BranchExplorer,
+    Branches,
+    Commits,
+    Merge,
+    Debug,
+}
+
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store)]
 pub(crate) struct WorkspaceResult {
     pub workspace: Workspace,
     pub parent_branch: Branch,
     pub parent_branch_full_name: String,
     pub parent_commit: Option<Commit>,
+    pub merge_from_branch_full_name: Option<String>,
     pub pending_files_result: PendingFilesResult,
     pub find_commits_and_display_data: FindCommitsAndDisplayData,
     pub branches_display_data: Vec<BranchDisplayData>,
@@ -93,6 +106,11 @@ pub fn workspace(
 
         let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
 
+        let merge_from_branch_full_name = match &*workspace.active_merge {
+            Some(active_merge) => Some(active_merge.from_branch_id.get_full_branch_name(&mut db).await?),
+            None => None,
+        };
+
         let all_pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
 
         let mut pending_files_result = PendingFilesResult::default();
@@ -116,6 +134,7 @@ pub fn workspace(
             parent_branch,
             parent_branch_full_name,
             parent_commit,
+            merge_from_branch_full_name,
             pending_files_result,
             find_commits_and_display_data,
             branches_display_data,
@@ -140,6 +159,9 @@ pub fn workspace(
     let mut watcher_task = use_signal(|| Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
 
     let mut component_state = use_store(|| ComponentState::None);
+
+    // The tab radios' `checked` follows this rather than the browser, so the selected tab can be changed from code.
+    let mut selected_tab = use_signal(|| WorkspaceTab::PendingChanges);
 
     let commit_operation = use_signal(|| "Committing".to_string());
     let mut on_commit = use_action(move |mut message: Signal<String>| async move {
@@ -220,6 +242,26 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    // The active merge is only stored in the workspace db, so like refresh the watcher can keep running.
+    let cancel_merge_operation = use_signal(|| "Cancelling Merge".to_string());
+    let mut on_cancel_merge = use_action(move || async move {
+        match cancel_merge(&*workspace_dir.read()).await {
+            Ok(()) => {
+                // The Merge tab goes away with the merge, so don't leave it selected.
+                selected_tab.set(WorkspaceTab::PendingChanges);
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Cancelling Merge: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: cancel_merge_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+
+        Ok::<(), CapturedError>(())
+    });
+
     // Selection is only stored in the workspace db, so like refresh the watcher can keep running.
     let update_selection_operation = use_signal(|| "Updating Pending Files".to_string());
     let mut on_update_pending_file_selections = use_action(move |paths: Vec<String>, new_selection: bool| async move {
@@ -244,6 +286,10 @@ pub fn workspace(
         };
         
         match msg {
+            Message::CancelMerge => {
+                component_state.set(ComponentState::CancelMerge);
+                on_cancel_merge.call();
+            },
             Message::CreateBranchFromBranch { branch } => {
                 component_state.set(ComponentState::CreateBranchFromBranch { branch, name: use_signal(|| String::new()) });
             },
@@ -418,7 +464,8 @@ pub fn workspace(
                     name: "workspace",
                     class: "tab",
                     aria_label: "Pending Changes",
-                    checked: true,
+                    checked: selected_tab() == WorkspaceTab::PendingChanges,
+                    onchange: move |_| selected_tab.set(WorkspaceTab::PendingChanges),
                 },
                 div { class: "tab-content p-2",
                     PendingChanges {
@@ -432,6 +479,8 @@ pub fn workspace(
                     name: "workspace",
                     class: "tab",
                     aria_label: "Branch Explorer",
+                    checked: selected_tab() == WorkspaceTab::BranchExplorer,
+                    onchange: move |_| selected_tab.set(WorkspaceTab::BranchExplorer),
                 },
                 div { class: "tab-content pt-2",
                     BranchExplorer {
@@ -447,6 +496,8 @@ pub fn workspace(
                     name: "workspace",
                     class: "tab",
                     aria_label: "Branches",
+                    checked: selected_tab() == WorkspaceTab::Branches,
+                    onchange: move |_| selected_tab.set(WorkspaceTab::Branches),
                 },
                 div { class: "tab-content",
                     Branches {
@@ -461,6 +512,8 @@ pub fn workspace(
                     name: "workspace",
                     class: "tab",
                     aria_label: "Commits",
+                    checked: selected_tab() == WorkspaceTab::Commits,
+                    onchange: move |_| selected_tab.set(WorkspaceTab::Commits),
                 },
                 div { class: "tab-content",
                     Commits {
@@ -476,11 +529,14 @@ pub fn workspace(
                         name: "workspace",
                         class: "tab",
                         aria_label: "Merge",
+                        checked: selected_tab() == WorkspaceTab::Merge,
+                        onchange: move |_| selected_tab.set(WorkspaceTab::Merge),
                     },
                     div { class: "tab-content",
                         Merge {
                             send_workspace_msg,
                             workspace: workspace_store.workspace(),
+                            from_branch_full_name: workspace_store.merge_from_branch_full_name(),
                         }
                     },
                 }
@@ -489,6 +545,8 @@ pub fn workspace(
                     name: "workspace",
                     class: "tab",
                     aria_label: "Debug",
+                    checked: selected_tab() == WorkspaceTab::Debug,
+                    onchange: move |_| selected_tab.set(WorkspaceTab::Debug),
                 },
                 div {
                     class: "tab-content",
@@ -628,6 +686,11 @@ fn get_modal(
 ) -> Element {
     match &*component_state.read() {
         ComponentState::None => rsx! {},
+        ComponentState::CancelMerge => rsx! {
+            OperationModal {
+                operation: "Cancelling Merge".to_string(),
+            },
+        },
         ComponentState::Commit => rsx! {
             OperationModal {
                 operation: "Committing".to_string(),

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::Branch, commit::{Commit, CommitId}, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}};
+use crate::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
@@ -17,7 +17,7 @@ pub struct MergeConflict {
     pub to: FileId,
 }
 
-pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_branch_name: &String) -> Result<Vec<MergeConflict>, anyhow::Error> {
+pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_branch_name: &String) -> Result<(BranchId, Vec<MergeConflict>), anyhow::Error> {
     let Some(to_commit) = Commit::filter_by_commit_id(to_commit_id).first().exec(db).await? else {
         return Err(anyhow::anyhow!("Commit {} not found", to_commit_id.0.to_string()));
     };
@@ -46,7 +46,7 @@ pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_
     let to = from_branch_latest_commit.root_file_id;
 
     let conflicts = find_conflics(db, &from, &ancestor, &to).await?;
-    Ok(conflicts)
+    Ok((from_branch.branch_id, conflicts))
 }
 
 async fn find_conflics(db: &mut dyn toasty::Executor, from: &FileId, ancestor: &FileId, to: &FileId) -> Result<Vec<MergeConflict>, anyhow::Error> {

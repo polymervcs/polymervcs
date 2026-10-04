@@ -18,13 +18,29 @@ pub async fn merge<'a>(from_branch_name: &String, workspace_dir: &PathBuf) -> Re
     let latest_workspace_commit_id = *latest_workspace_commit_id;
 
     // TODO: support merging from arbitrary commits
-    let conflicts = db::op::merge::merge(&mut db, &latest_workspace_commit_id, &from_branch_name).await?;
+    let (from_branch_id, conflicts) = db::op::merge::merge(&mut db, &latest_workspace_commit_id, &from_branch_name).await?;
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(toasty::Json(Some(ActiveMerge {
             commit_id: latest_workspace_commit_id,
+            from_branch_id,
             conflicts: toasty::Json(conflicts),
         })))
+        .exec(&mut workspace_db)
+        .await?;
+
+    Ok(())
+}
+
+pub async fn cancel_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    if workspace.active_merge.is_none() {
+        return Err(anyhow::anyhow!("No active merge"));
+    };
+
+    Workspace::update_by_workspace_id(WorkspaceId::default())
+        .active_merge(Option::None)
         .exec(&mut workspace_db)
         .await?;
 
