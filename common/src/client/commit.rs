@@ -219,7 +219,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     fn to_blobs(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &PathBuf, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<Vec<BlobId>, anyhow::Error> {
         let source = std::fs::File::open(path).unwrap();
         let mut file_hashes = vec![];
-        for result in StreamCDC::new(source, blob_size.min, blob_size.average, blob_size.max) {
+        for result in StreamCDC::new(source, blob_size.min.try_into().unwrap(), blob_size.average.try_into().unwrap(), blob_size.max.try_into().unwrap()) {
             let chunk = result.unwrap().data;
             let blob_id = BlobId::new(&chunk);
             file_hashes.push(blob_id);

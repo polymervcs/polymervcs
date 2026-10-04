@@ -1,5 +1,5 @@
 use dioxus::{CapturedError, prelude::*};
-use rand::{Rng, distr::Alphanumeric};
+use rand::{RngExt, distr::Alphanumeric};
 
 #[component]
 pub fn OperationModal(
