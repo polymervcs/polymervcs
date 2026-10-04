@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch_from_working_parent, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch_from_working_parent, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge_from_branch, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
 use find::FindCommands;
 use validator::Validate;
 
@@ -62,8 +62,8 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
         Command::Signout => {
             signout_from_workspace(&current_dir).await
         },
-        Command::Merge { branch_name } => {
-            merge(&branch_name, &current_dir).await
+        Command::MergeFromBranch { branch_name } => {
+            merge_from_branch(&branch_name, &current_dir).await
         },
         Command::MergeResolve => {
             merge_resolve(&current_dir).await

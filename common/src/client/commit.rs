@@ -254,7 +254,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             message: message.clone(),
             creation_time: *creation_time,
             parent: working_parent.clone(),
-            merge: active_merge.as_ref().map(|active_merge| active_merge.commit_id),
+            merge: active_merge.as_ref().map(|active_merge| active_merge.from_commit_id),
             root_file_id: *new_root_file_id,
         }));
         frames.extend(new_ancestries.values().cloned().map(CommitFrame::Ancestry));

@@ -1,8 +1,22 @@
 use std::path::PathBuf;
 
-use crate::{client::refresh::ensure_fresh_session, db::{self, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}};
+use crate::{client::refresh::ensure_fresh_session, db::{self, branch::Branch, commit::CommitId, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn merge<'a>(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
+
+    let Some(from_branch) = Branch::get_from_full_branch_name(&mut db, from_branch_name).await? else {
+        return Err(anyhow::anyhow!("Branch named {} not found", from_branch_name));
+    };
+
+    let Some(from_branch_latest_commit) = from_branch.branch_id.get_latest_commit(&mut db).await? else {
+        return Err(anyhow::anyhow!("Branch named {} has no commits", from_branch_name));
+    };
+
+    start_merge(&mut workspace_db, &mut db, &to_commit_id, &from_branch_latest_commit.commit_id).await
+}
+
+async fn open_for_merge(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::Db, CommitId), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     if workspace.active_merge.is_some() {
@@ -10,23 +24,24 @@ pub async fn merge<'a>(from_branch_name: &String, workspace_dir: &PathBuf) -> Re
     };
     let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let login_session = ensure_fresh_session(&mut local_config, &workspace.server_url).await?;
-    let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    let db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
 
     let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent else {
         return Err(anyhow::anyhow!("Branch does not exist"));
     };
-    let latest_workspace_commit_id = *latest_workspace_commit_id;
 
-    // TODO: support merging from arbitrary commits
-    let (from_branch_id, conflicts) = db::op::merge::merge(&mut db, &latest_workspace_commit_id, &from_branch_name).await?;
+    Ok((workspace_db, db, *latest_workspace_commit_id))
+}
+
+async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_commit_id: &CommitId, from_commit_id: &CommitId) -> Result<(), anyhow::Error> {
+    let conflicts = db::op::merge::merge(db, to_commit_id, from_commit_id).await?;
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(toasty::Json(Some(ActiveMerge {
-            commit_id: latest_workspace_commit_id,
-            from_branch_id,
+            from_commit_id: *from_commit_id,
             conflicts: toasty::Json(conflicts),
         })))
-        .exec(&mut workspace_db)
+        .exec(workspace_db)
         .await?;
 
     Ok(())

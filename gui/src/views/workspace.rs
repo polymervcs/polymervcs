@@ -107,7 +107,10 @@ pub fn workspace(
         let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
 
         let merge_from_branch_full_name = match &*workspace.active_merge {
-            Some(active_merge) => Some(active_merge.from_branch_id.get_full_branch_name(&mut db).await?),
+            Some(active_merge) => match Branch::get_from_commit_id(&mut db, &active_merge.from_commit_id).await? {
+                Some(from_branch) => Some(from_branch.branch_id.get_full_branch_name(&mut db).await?),
+                None => None,
+            },
             None => None,
         };
 
