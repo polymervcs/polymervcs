@@ -1,15 +1,17 @@
 use std::{io::BufRead, path::PathBuf};
 
-use crate::{get_workspace, open_workspace_db};
+use crate::{get_workspace, open_workspace_db, workspace::activemerge::ActiveMerge};
 
 pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let Some(active_merge) = workspace.active_merge.as_ref() else {
-        return Err(anyhow::anyhow!("No active merge"));
+    let conflicts = match workspace.active_merge.as_ref() {
+        Some(ActiveMerge::ResolvingMerge { conflicts, .. }) => conflicts,
+        Some(ActiveMerge::MergeReady { .. }) => return Err(anyhow::anyhow!("Merge has already been applied")),
+        None => return Err(anyhow::anyhow!("No active merge")),
     };
 
-    let Some(_conflict) = active_merge.conflicts.last() else {
+    let Some(_conflict) = conflicts.last() else {
         println!("No conflicts in active merge");
         return Ok(());
     };

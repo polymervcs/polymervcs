@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -110,7 +110,7 @@ pub fn workspace(
         let ((parent_branch, parent_branch_full_name), parent_commit) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
 
         let merge_from_branch_full_name = match &*workspace.active_merge {
-            Some(active_merge) => match Branch::get_from_commit_id(&mut db, &active_merge.from_commit_id).await? {
+            Some(active_merge) => match Branch::get_from_commit_id(&mut db, active_merge.from_commit_id()).await? {
                 Some(from_branch) => Some(from_branch.branch_id.get_full_branch_name(&mut db).await?),
                 None => None,
             },
@@ -256,6 +256,8 @@ pub fn workspace(
 
         match apply_merge(&*workspace_dir.read()).await {
             Ok(()) => {
+                // The Merge tab is only shown while resolving, so don't leave it selected.
+                selected_tab.set(WorkspaceTab::PendingChanges);
                 component_state.set(ComponentState::None);
             },
             Err(err) => {
@@ -472,7 +474,8 @@ pub fn workspace(
         on_rename_branch,
     );
 
-    let has_active_merge = (&*workspace_store.workspace().read()).active_merge.is_some();
+    let is_resolving_merge = matches!(&*workspace_store.workspace().read().active_merge, Some(ActiveMerge::ResolvingMerge { .. }));
+    let is_merge_ready = matches!(&*workspace_store.workspace().read().active_merge, Some(ActiveMerge::MergeReady { .. }));
 
     rsx! {
         SuspenseBoundary {
@@ -522,6 +525,8 @@ pub fn workspace(
                         send_workspace_msg,
                         pending_changes: workspace_store.pending_files_result(),
                         workspace_view,
+                        is_merge_ready,
+                        merge_from_branch_full_name: workspace_store.merge_from_branch_full_name(),
                     }
                 },
                 input {
@@ -573,7 +578,7 @@ pub fn workspace(
                         user_emails_by_id,
                     }
                 },
-                if has_active_merge {
+                if is_resolving_merge {
                     input {
                         r#type: "radio",
                         name: "workspace",

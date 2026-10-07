@@ -254,7 +254,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             message: message.clone(),
             creation_time: *creation_time,
             parent: working_parent.clone(),
-            merge: active_merge.as_ref().map(|active_merge| active_merge.from_commit_id),
+            merge: active_merge.as_ref().map(|active_merge| *active_merge.from_commit_id()),
             root_file_id: *new_root_file_id,
         }));
         frames.extend(new_ancestries.values().cloned().map(CommitFrame::Ancestry));
@@ -320,6 +320,9 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     let pending_files = PendingFile::select_for_commit(&all_pending_files);
     if pending_files.is_empty() && !all_pending_files.is_empty() {
         return Err(anyhow::anyhow!("None of the pending changes are selected"));
+    }
+    if let Some(ActiveMerge::ResolvingMerge { .. }) = &*workspace.active_merge {
+        return Err(anyhow::anyhow!("The merge must be resolved before it can be committed"));
     }
     // A merge commit has to contain the whole merge result
     if workspace.active_merge.is_some() && pending_files.len() != all_pending_files.len() {

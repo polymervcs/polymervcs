@@ -1,6 +1,6 @@
 use std::{collections::HashSet, path::PathBuf};
 
-use crate::{blobs_dir, db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, delete_file_entry, get_workspace, open_db, open_workspace_db, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, delete_file_entry, get_workspace, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
@@ -11,6 +11,11 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let working_root = Ancestry::get_working_root(&mut db, &workspace.working_parent).await?;
 
     let (mut pending_files, kept_paths) = PendingFile::select_for_undo(workspace.pending_files().exec(&mut workspace_db).await?);
+    // A ready merge is undone as a whole
+    let is_merge_ready = matches!(&*workspace.active_merge, Some(ActiveMerge::MergeReady { .. }));
+    if is_merge_ready && !kept_paths.is_empty() {
+        return Err(anyhow::anyhow!("All pending changes must be selected to undo a merge"));
+    }
     let folders_with_kept = kept_paths.iter().flat_map(|path| PendingFile::parent_paths(path)).collect::<HashSet<_>>();
 
     pending_files.sort_by(|a, b| b.path.cmp(&a.path));
@@ -62,6 +67,13 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
         }
 
         pending_file.delete().exec(&mut workspace_db).await?;
+    }
+
+    if is_merge_ready {
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(Option::None)
+            .exec(&mut workspace_db)
+            .await?;
     }
 
     Ok(())

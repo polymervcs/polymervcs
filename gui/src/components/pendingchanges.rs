@@ -2,7 +2,7 @@ use common::{localconfig::localconfig::*, workspace::manytomany::pendingfile::Pe
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{components::pendingitemgroup::pending_item_group, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{merge::MergeTitleRow, pendingitemgroup::pending_item_group}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store, Default)]
 pub(crate) struct PendingFilesResult {
@@ -20,6 +20,8 @@ pub fn PendingChanges(
     // dioxus-stores only implements that conversion for writable lenses.
     pending_changes: WriteStore<PendingFilesResult>,
     workspace_view: Store<WorkspaceViewState>,
+    is_merge_ready: bool,
+    merge_from_branch_full_name: ReadSignal<Option<String>>,
 ) -> Element {
     let mut pending_comment = use_signal(|| String::new());
 
@@ -44,6 +46,10 @@ pub fn PendingChanges(
                     "Undo"
                 },
             },
+            if is_merge_ready {
+                // Undo resets a ready merge, so there's no cancel button here
+                MergeTitleRow { send_workspace_msg, from_branch_full_name: merge_from_branch_full_name, show_cancel: false }
+            }
             textarea {
                 class: "textarea textarea-info w-full border-primary border-2 rounded-lg",
                 placeholder: "Comment",

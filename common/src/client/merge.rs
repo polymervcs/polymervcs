@@ -43,7 +43,7 @@ async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_comm
     let conflicts = db::op::merge::merge(db, to_commit_id, from_commit_id).await?;
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
-        .active_merge(toasty::Json(Some(ActiveMerge {
+        .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id: *from_commit_id,
             conflicts: toasty::Json(conflicts),
         })))
@@ -56,15 +56,24 @@ async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_comm
 pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let Some(active_merge) = &*workspace.active_merge else {
-        return Err(anyhow::anyhow!("No active merge"));
+    let (from_commit_id, conflicts) = match &*workspace.active_merge {
+        Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts }) => (from_commit_id, conflicts),
+        Some(ActiveMerge::MergeReady { .. }) => return Err(anyhow::anyhow!("Merge has already been applied")),
+        None => return Err(anyhow::anyhow!("No active merge")),
     };
 
-    if active_merge.conflicts.iter().any(|conflict| !conflict.resolved) {
+    if conflicts.iter().any(|conflict| !conflict.resolved) {
         return Err(anyhow::anyhow!("All conflicts must be resolved before applying a merge"));
     }
 
-    Err(anyhow::anyhow!("Applying a merge is not implemented yet"))
+    Workspace::update_by_workspace_id(WorkspaceId::default())
+        .active_merge(toasty::Json(Some(ActiveMerge::MergeReady {
+            from_commit_id: *from_commit_id,
+        })))
+        .exec(&mut workspace_db)
+        .await?;
+
+    Ok(())
 }
 
 pub async fn cancel_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
