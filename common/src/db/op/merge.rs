@@ -15,6 +15,7 @@ pub struct MergeConflict {
     pub from: FileId,
     pub ancestor: FileId,
     pub to: FileId,
+    pub resolved: bool,
 }
 
 pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_commit_id: &CommitId) -> Result<Vec<MergeConflict>, anyhow::Error> {
@@ -115,6 +116,7 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from: &FileId, ancestor: &
                     from: from_file.file_id,
                     ancestor: ancestor_file.file_id,
                     to: to_file.file_id,
+                    resolved: false,
                 });
             }
         // merge entry doesn't exist in LCA, so just check if it's different from base
@@ -123,6 +125,7 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from: &FileId, ancestor: &
                 from: from_file.file_id,
                 ancestor: to_file.file_id,
                 to: to_file.file_id,
+                resolved: false,
             });
         }
     }
