@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{cancel_merge, merge_from_commit}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -23,6 +23,7 @@ use crate::{
 #[derive(Debug, PartialEq, Clone, Store)]
 pub(crate) enum ComponentState {
     None,
+    ApplyMerge,
     CancelMerge,
     Commit,
     CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String> },
@@ -247,6 +248,28 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let apply_merge_operation = use_signal(|| "Applying Merge".to_string());
+    let mut on_apply_merge = use_action(move || async move {
+        if let Some(task) = watcher_task.write().take() {
+            task.cancel();
+        }
+
+        match apply_merge(&*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Applying Merge: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: apply_merge_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+
+        Ok::<(), CapturedError>(())
+    });
+
     // The active merge is only stored in the workspace db, so like refresh the watcher can keep running.
     let cancel_merge_operation = use_signal(|| "Cancelling Merge".to_string());
     let mut on_cancel_merge = use_action(move || async move {
@@ -310,7 +333,8 @@ pub fn workspace(
         
         match msg {
             Message::ApplyMerge => {
-                todo!();
+                component_state.set(ComponentState::ApplyMerge);
+                on_apply_merge.call();
             },
             Message::CancelMerge => {
                 component_state.set(ComponentState::CancelMerge);
@@ -712,6 +736,11 @@ fn get_modal(
 ) -> Element {
     match &*component_state.read() {
         ComponentState::None => rsx! {},
+        ComponentState::ApplyMerge => rsx! {
+            OperationModal {
+                operation: "Applying Merge".to_string(),
+            },
+        },
         ComponentState::CancelMerge => rsx! {
             OperationModal {
                 operation: "Cancelling Merge".to_string(),

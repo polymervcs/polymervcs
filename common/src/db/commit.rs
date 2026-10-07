@@ -30,6 +30,8 @@ pub struct Commit {
     pub creation_time: jiff::Timestamp,
     #[index]
     pub user_id: UserId,
+    #[index]
+    pub merge_from_commit_id: Option<CommitId>,
     #[has_one]
     #[serde(skip_serializing, default)]
     pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
