@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{branch::{Branch, BranchId}, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, user::UserId};
+use super::{branch::Branch, file::FileId, onetomany::branchcommits::BranchCommits, user::UserId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash, toasty::Embed)]
 pub struct CommitId(pub u64);
@@ -33,19 +33,6 @@ pub struct Commit {
     #[has_one]
     #[serde(skip_serializing, default)]
     pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
-}
-
-impl Commit {
-    pub async fn get_parent_from_branch_id(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<Commit>, anyhow::Error> {
-        let Some(parent) = BranchParents::filter_by_branch_id(branch_id).first().exec(db).await? else {
-            return Ok(None);
-        };
-
-        Ok(match parent.parent {
-            Parent::Branch(_) => None,
-            Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(db).await?
-        })
-    }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]

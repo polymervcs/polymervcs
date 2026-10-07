@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::cancel_merge, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{cancel_merge, merge_from_commit}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -28,6 +28,7 @@ pub(crate) enum ComponentState {
     CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String> },
     EditCommitMessage{ commit: ReadSignal<Commit>, new_message: Signal<String>, },
+    MergeFromCommit{ commit: ReadSignal<Commit> },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
     SwitchToBranch{ branch: ReadSignal<Branch> },
@@ -265,6 +266,24 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let merge_from_commit_operation = use_signal(|| "Merging".to_string());
+    let mut on_merge_from_commit = use_action(move |from_commit_id: CommitId| async move {
+        match merge_from_commit(&from_commit_id, &*workspace_dir.read()).await {
+            Ok(()) => {
+                selected_tab.set(WorkspaceTab::Merge);
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Merging: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: merge_from_commit_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+
+        Ok::<(), CapturedError>(())
+    });
+
     // Selection is only stored in the workspace db, so like refresh the watcher can keep running.
     let update_selection_operation = use_signal(|| "Updating Pending Files".to_string());
     let mut on_update_pending_file_selections = use_action(move |paths: Vec<String>, new_selection: bool| async move {
@@ -306,8 +325,9 @@ pub fn workspace(
             Message::EditCommitMessage { commit } => {
                 component_state.set(ComponentState::EditCommitMessage { commit, new_message: use_signal(|| String::new()) });
             },
-            Message::MergeFromCommit { commit: _ } => {
-                // Not implemented yet.
+            Message::MergeFromCommit { commit } => {
+                component_state.set(ComponentState::MergeFromCommit { commit });
+                on_merge_from_commit.call((&*commit.read()).commit_id);
             },
             Message::Refresh => {
                 component_state.set(ComponentState::Refresh);
@@ -743,6 +763,11 @@ fn get_modal(
                     }
                 },
             }
+        },
+        ComponentState::MergeFromCommit { commit: _ } => rsx! {
+            OperationModal {
+                operation: "Merging".to_string(),
+            },
         },
         ComponentState::Refresh => rsx! {
             OperationModal {

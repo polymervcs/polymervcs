@@ -58,7 +58,8 @@ fn commit_row(
     let commit_id = (&*commit.read()).commit_id;
     let user_id = (&*commit.read()).user_id;
     let branch_id = (&*branch.read()).branch_id;
-    let tr_text_class = if parent_commit_id == Some(commit_id) {
+    let is_working_parent = parent_commit_id == Some(commit_id);
+    let tr_text_class = if is_working_parent {
         "font-bold"
     } else {
         ""
@@ -67,12 +68,12 @@ fn commit_row(
     rsx! {
         tr { class: tr_text_class,
             td { class: "min-w-12 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
                     "{commit_id.0}"
                 }
             },
             td { class: "min-w-36 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
                     if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
                         "{creator_email}"
                     } else {
@@ -81,12 +82,12 @@ fn commit_row(
                 }
             },
             td { class: "min-w-84 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
                     "{(&*commit.read()).message}"
                 }
             },
             td { class: "min-w-36 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
                     if let Some(branch_full_name) = branch_full_names.read().get(&branch_id) {
                         "{branch_full_name}"
                     } else {
@@ -95,7 +96,7 @@ fn commit_row(
                 }
             },
             td { class: "min-w-48 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
                     "{(&*commit.read()).creation_time}"
                 }
             },
@@ -108,8 +109,15 @@ fn commit_context_menu(
     send_workspace_msg: SendWorkspaceMsg,
     commit: ReadSignal<Commit>,
     branch: ReadSignal<Branch>,
+    is_working_parent: bool,
     children: Element,
 ) -> Element {
+    let merge_from_this_commit_class = if is_working_parent {
+        "px-4 py-1 opacity-50 cursor-not-allowed"
+    } else {
+        "px-4 py-1 hover:bg-primary"
+    };
+
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
@@ -138,9 +146,10 @@ fn commit_context_menu(
                     "Create branch from this commit"
                 },
                 ContextMenuItem {
-                    class: "px-4 py-1 hover:bg-primary",
+                    class: merge_from_this_commit_class,
                     index: 3usize,
                     value: "".to_string(),
+                    disabled: is_working_parent,
                     on_select: move |_| send_workspace_msg.call(Message::MergeFromCommit { commit }),
                     "Merge from this commit"
                 }

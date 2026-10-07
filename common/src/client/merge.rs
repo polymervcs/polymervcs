@@ -16,6 +16,12 @@ pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBu
     start_merge(&mut workspace_db, &mut db, &to_commit_id, &from_branch_latest_commit.commit_id).await
 }
 
+pub async fn merge_from_commit(from_commit_id: &CommitId, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
+
+    start_merge(&mut workspace_db, &mut db, &to_commit_id, from_commit_id).await
+}
+
 async fn open_for_merge(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::Db, CommitId), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;

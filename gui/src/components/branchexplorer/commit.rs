@@ -21,6 +21,11 @@ pub fn commit(
     
     let border_left = if show_as_first { "border-l-1 rounded-l-sm" } else { "" };
     let border_right = if show_as_last { "border-r-1 rounded-r-sm" } else { "" };
+    let merge_from_this_commit_class = if is_working_parent {
+        "px-4 py-1 opacity-50 cursor-not-allowed"
+    } else {
+        "px-4 py-1 hover:bg-primary"
+    };
 
     let commit_id = commit.read().commit_id;
     let onmounted = move |e: Event<MountedData>| {
@@ -68,9 +73,10 @@ pub fn commit(
                             "Create branch from this commit"
                         },
                         ContextMenuItem {
-                            class: "px-4 py-1 hover:bg-primary",
+                            class: merge_from_this_commit_class,
                             index: 3usize,
                             value: "".to_string(),
+                            disabled: is_working_parent,
                             on_select: move |_| send_workspace_msg.call(Message::MergeFromCommit { commit }),
                             "Merge from this commit"
                         }
