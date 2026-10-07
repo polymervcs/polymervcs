@@ -16,7 +16,8 @@ pub fn Merge(
         ),
         None => (0, 0),
     };
-    let conflicts_resolved_class = if resolved_conflicts == total_conflicts { "text-success" } else { "" };
+    let all_conflicts_resolved = resolved_conflicts == total_conflicts;
+    let conflicts_resolved_class = if all_conflicts_resolved { "text-success" } else { "" };
 
     rsx! {
         div { class: "flex w-full items-center justify-between p-2 bg-base-200",
@@ -34,9 +35,19 @@ pub fn Merge(
                 "x"
             }
         }
-        div { class: "p-2",
-            span { class: conflicts_resolved_class, "{resolved_conflicts}/{total_conflicts}" }
-            " conflicts resolved"
+        div { class: "flex w-full items-center gap-2 p-2",
+            if all_conflicts_resolved {
+                button {
+                    class: "btn btn-sm btn-primary",
+                    r#type: "button",
+                    onclick: move |_| send_workspace_msg.call(Message::ApplyMerge),
+                    "Apply Merge"
+                }
+            }
+            span {
+                span { class: conflicts_resolved_class, "{resolved_conflicts}/{total_conflicts}" }
+                " conflicts resolved"
+            }
         }
     }
 }

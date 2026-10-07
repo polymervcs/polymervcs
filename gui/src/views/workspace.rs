@@ -41,6 +41,7 @@ pub(crate) enum ComponentState {
 
 #[derive(Debug)]
 pub(crate) enum Message {
+    ApplyMerge,
     CancelMerge,
     CreateBranchFromBranch{ branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
@@ -308,6 +309,9 @@ pub fn workspace(
         };
         
         match msg {
+            Message::ApplyMerge => {
+                todo!();
+            },
             Message::CancelMerge => {
                 component_state.set(ComponentState::CancelMerge);
                 on_cancel_merge.call();
@@ -346,7 +350,6 @@ pub fn workspace(
             },
             Message::UpdatePendingFileSelection { pending_file, new_selection } => {
                 component_state.set(ComponentState::UpdatePendingFileSelection { pending_file, new_selection });
-                // Read the paths now; the store items are index-based and may point elsewhere once the watcher reloads the list.
                 on_update_pending_file_selections.call(vec![(&*pending_file.read()).path.clone()], new_selection);
             },
             Message::UpdatePendingFileSelections { pending_files, new_selection } => {
