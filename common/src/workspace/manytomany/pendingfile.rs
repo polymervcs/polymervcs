@@ -43,7 +43,7 @@ impl PendingFile {
 
     // The folders `path` is in, innermost first, not including the workspace root
     pub fn parent_paths(path: &str) -> impl Iterator<Item = &str> {
-        std::iter::successors(Some(path), |path| path.rfind(['/', '\\']).map(|i| &path[..i])).skip(1)
+        FilePath::parent_paths(path)
     }
 
     pub async fn renamed_from(db: &mut dyn toasty::Executor, path: &str, renamed_file_id: &FileId) -> Result<String, anyhow::Error> {

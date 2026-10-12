@@ -17,6 +17,7 @@ pub async fn signin(server_url: &ServerUrl, email: &Email, password: &Password) 
         .post(signin_url.extended_server_url)
         .json(&Signin { email: email.email.clone(), password: password.password.clone() })
         .send().await?
+        .error_for_status()?
         .json::<LoginSession>().await?;
 
     info!("Signed into {} as {}", &server_url.server_url, email.email);

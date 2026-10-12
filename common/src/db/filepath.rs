@@ -19,4 +19,9 @@ impl FilePath {
 
         Ok(path)
     }
+
+    // The folders `path` is in, innermost first, not including the root
+    pub fn parent_paths(path: &str) -> impl Iterator<Item = &str> {
+        std::iter::successors(Some(path), |path| path.rfind(['/', '\\']).map(|i| &path[..i])).skip(1)
+    }
 }

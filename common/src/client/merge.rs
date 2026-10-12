@@ -40,12 +40,13 @@ async fn open_for_merge(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::
 }
 
 async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_commit_id: &CommitId, from_commit_id: &CommitId) -> Result<(), anyhow::Error> {
-    let conflicts = db::op::merge::merge(db, to_commit_id, from_commit_id).await?;
+    let (conflicts, clean_files) = db::op::merge::merge(db, to_commit_id, from_commit_id).await?;
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id: *from_commit_id,
             conflicts: toasty::Json(conflicts),
+            clean_files: toasty::Json(clean_files),
         })))
         .exec(workspace_db)
         .await?;
@@ -57,7 +58,7 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let (from_commit_id, conflicts) = match &*workspace.active_merge {
-        Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts }) => (from_commit_id, conflicts),
+        Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts, .. }) => (from_commit_id, conflicts),
         Some(ActiveMerge::MergeReady { .. }) => return Err(anyhow::anyhow!("Merge has already been applied")),
         None => return Err(anyhow::anyhow!("No active merge")),
     };

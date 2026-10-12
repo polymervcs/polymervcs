@@ -10,6 +10,7 @@ pub mod debug;
 pub mod editcommitmessage;
 pub mod icons;
 pub mod merge;
+pub mod mergeitemgroup;
 pub mod navbar;
 pub mod navbarelement;
 pub mod pendingchanges;

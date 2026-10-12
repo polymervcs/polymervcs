@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::{commit::CommitId, op::merge::MergeConflict};
+use crate::db::{commit::CommitId, op::merge::{MergeConflict, MergeFile}};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
 pub enum ActiveMerge {
@@ -10,6 +10,10 @@ pub enum ActiveMerge {
 
         #[column(type = jsonb)]
         conflicts: toasty::Json<Vec<MergeConflict>>,
+
+        #[serde(default)]
+        #[column(type = jsonb)]
+        clean_files: toasty::Json<Vec<MergeFile>>,
     },
     MergeReady {
         #[shared(from_commit_id)]
