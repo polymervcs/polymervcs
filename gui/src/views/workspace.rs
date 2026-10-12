@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -32,6 +32,7 @@ pub(crate) enum ComponentState {
     MergeFromCommit{ commit: ReadSignal<Commit> },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
+    ResolveConflict,
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     Undo,
@@ -51,6 +52,7 @@ pub(crate) enum Message {
     MergeFromCommit{ commit: ReadSignal<Commit> },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch> },
+    ResolveConflict { path: String, resolution: ConflictResolution },
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
@@ -292,6 +294,29 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let resolve_conflict_operation = use_signal(|| "Resolving Conflict".to_string());
+    let mut on_resolve_conflict = use_action(move |path: String, resolution: ConflictResolution| async move {
+        // Resolving writes the file and its pending change itself, so the watcher mustn't pick up the write.
+        if let Some(task) = watcher_task.write().take() {
+            task.cancel();
+        }
+
+        match resolve_conflict(&*workspace_dir.read(), &path, resolution).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Resolving Conflict: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: resolve_conflict_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+
+        Ok::<(), CapturedError>(())
+    });
+
     let merge_from_commit_operation = use_signal(|| "Merging".to_string());
     let mut on_merge_from_commit = use_action(move |from_commit_id: CommitId| async move {
         match merge_from_commit(&from_commit_id, &*workspace_dir.read()).await {
@@ -365,6 +390,10 @@ pub fn workspace(
             },
             Message::RenameBranch { branch } => {
                 component_state.set(ComponentState::RenameBranch { branch, new_name: use_signal(|| String::new()) });
+            },
+            Message::ResolveConflict { path, resolution } => {
+                component_state.set(ComponentState::ResolveConflict);
+                on_resolve_conflict.call(path, resolution);
             },
             Message::SwitchToBranch { branch } => {
                 component_state.set(ComponentState::SwitchToBranch { branch });
@@ -592,6 +621,7 @@ pub fn workspace(
                             send_workspace_msg,
                             workspace: workspace_store.workspace(),
                             from_branch_full_name: workspace_store.merge_from_branch_full_name(),
+                            workspace_branch_full_name: workspace_store.parent_branch_full_name(),
                         }
                     },
                 }
@@ -824,6 +854,11 @@ fn get_modal(
                     }
                 },
             }
+        },
+        ComponentState::ResolveConflict => rsx! {
+            OperationModal {
+                operation: "Resolving Conflict".to_string(),
+            },
         },
         ComponentState::SwitchToBranch { branch: _ } => rsx! {
             OperationModal {

@@ -12,10 +12,19 @@ pub struct MergeArgs {
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
 pub struct MergeConflict {
+    #[serde(default)]
+    pub path: String,
     pub from: FileId,
     pub ancestor: FileId,
     pub to: FileId,
-    pub resolved: bool,
+    // Which side of the merge to keep, once the user has picked one
+    pub resolution: Option<ConflictResolution>,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy, toasty::Embed)]
+pub enum ConflictResolution {
+    KeepIncoming,
+    KeepWorkspace,
 }
 
 // A change from the commit being merged that doesn't conflict, so the merge can take it as is
@@ -131,23 +140,26 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
             // If all three are different, mark as conflict
             if from_blobs != ancestor_blobs && ancestor_blobs != to_blobs && to_blobs != from_blobs {
                 conflicts.push(MergeConflict {
+                    path: from_path.clone(),
                     from: from_file.file_id,
                     ancestor: ancestor_file.file_id,
                     to: to_file.file_id,
-                    resolved: false,
+                    resolution: None,
                 });
             }
         // merge entry doesn't exist in LCA, so just check if it's different from base
         } else if to_blobs != from_blobs {
             conflicts.push(MergeConflict {
+                path: from_path.clone(),
                 from: from_file.file_id,
                 ancestor: to_file.file_id,
                 to: to_file.file_id,
-                resolved: false,
+                resolution: None,
             });
         }
     }
 
+    conflicts.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(conflicts)
 }
 

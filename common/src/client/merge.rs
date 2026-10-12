@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
-use crate::{client::refresh::ensure_fresh_session, db::{self, branch::Branch, commit::CommitId, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::{refresh::ensure_fresh_session, syncdb::download_blobs}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictResolution, MergeFile, MergeFileType}}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
@@ -57,22 +57,239 @@ async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_comm
 pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let (from_commit_id, conflicts) = match &*workspace.active_merge {
-        Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts, .. }) => (from_commit_id, conflicts),
+    let (from_commit_id, conflicts, clean_files) = match &*workspace.active_merge {
+        Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts, clean_files }) => (from_commit_id, conflicts, clean_files),
         Some(ActiveMerge::MergeReady { .. }) => return Err(anyhow::anyhow!("Merge has already been applied")),
         None => return Err(anyhow::anyhow!("No active merge")),
     };
 
-    if conflicts.iter().any(|conflict| !conflict.resolved) {
+    if conflicts.iter().any(|conflict| conflict.resolution.is_none()) {
         return Err(anyhow::anyhow!("All conflicts must be resolved before applying a merge"));
+    }
+
+    let mut db = open_db(workspace_dir).await?;
+    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    if let Some(path) = find_clean_file_over_pending(&mut db, clean_files, &pending_files).await? {
+        return Err(anyhow::anyhow!("Applying the merge would overwrite the pending changes at {}, so undo them first", path));
+    }
+
+    let Some(working_root) = Ancestry::get_working_root(&mut db, &workspace.working_parent).await? else {
+        return Err(anyhow::anyhow!("Workspace has no commit to merge into"));
+    };
+
+    // Each clean file is made pending the way it would be had the change been made by hand, so the merge commit and undo both take it.
+    // Everything is looked up before the disk is touched, so a missing file can't leave the merge half written.
+    let deleted_paths = clean_files.iter()
+        .filter(|clean_file| matches!(clean_file.merge_file_type, MergeFileType::Delete { .. }))
+        .map(|clean_file| clean_file.path.as_str())
+        .collect::<HashSet<_>>();
+    let mut new_pending_files = vec![];
+    let mut writes = vec![];
+    for clean_file in clean_files.iter() {
+        let pending_file_type = match clean_file.merge_file_type {
+            MergeFileType::Add { added_file_id } => {
+                writes.push((clean_file.path.clone(), get_committed_entry(&mut db, &added_file_id).await?));
+                PendingFileType::Add
+            },
+            MergeFileType::Changed { changed_file_id } => {
+                writes.push((clean_file.path.clone(), get_committed_entry(&mut db, &changed_file_id).await?));
+                let Some(workspace_ancestry) = Ancestry::get_at_path(&mut db, &working_root, &clean_file.path).await? else {
+                    return Err(anyhow::anyhow!("{} not found in the workspace's commit", clean_file.path));
+                };
+                PendingFileType::Changed { changed_file_id: workspace_ancestry.child_file_id }
+            },
+            MergeFileType::Delete { delete_file_id } => {
+                // Like a folder deleted by hand, only the folder itself is pending and deleted, taking its contents with it
+                if PendingFile::parent_paths(&clean_file.path).any(|parent_path| deleted_paths.contains(parent_path)) { continue; }
+                PendingFileType::Delete { delete_file_id }
+            },
+        };
+        new_pending_files.push((clean_file.path.clone(), pending_file_type, clean_file.is_dir));
+    }
+
+    download_missing_blobs(&workspace.server_url, workspace_dir, writes.iter().map(|(_, entry)| entry)).await?;
+
+    // Delete first, since a path changed to a different kind of entry is deleted before it's rewritten
+    for (path, pending_file_type, _) in &new_pending_files {
+        if !matches!(pending_file_type, PendingFileType::Delete { .. }) { continue; }
+        let absolute_path = workspace_absolute_path(workspace_dir, path);
+        // Already gone, which is where it needs to end up anyway
+        if !absolute_path.try_exists()? { continue; }
+        delete_file_entry(absolute_path).await?;
+    }
+
+    let blobs_dir = blobs_dir(workspace_dir);
+    // In path order, so a folder that was a file is replaced before anything is written under it
+    for (path, entry) in writes {
+        let absolute_path = workspace_absolute_path(workspace_dir, &path);
+        if absolute_path.try_exists()? && absolute_path.is_dir() != entry.is_dir() {
+            delete_file_entry(absolute_path.clone()).await?;
+        }
+        write_file_entry(absolute_path, blobs_dir.clone(), entry).await?;
+    }
+
+    let mut tx = workspace_db.transaction().await?;
+
+    // Only folders' own pending changes can be left at or under the clean files (see find_clean_file_over_pending), and the merge replaces them
+    let replaced_paths = new_pending_files.iter().map(|(path, ..)| path.as_str()).collect::<HashSet<_>>();
+    for pending_file in pending_files {
+        if replaced_paths.contains(pending_file.path.as_str()) || PendingFile::parent_paths(&pending_file.path).any(|parent_path| deleted_paths.contains(parent_path)) {
+            pending_file.delete().exec(&mut tx).await?;
+        }
+    }
+
+    for (path, pending_file_type, is_dir) in new_pending_files {
+        toasty::create!(PendingFile {
+            path,
+            pending_file_type,
+            is_dir,
+            selected: true,
+            workspace_id: WorkspaceId::default(),
+        }).exec(&mut tx).await?;
     }
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(toasty::Json(Some(ActiveMerge::MergeReady {
             from_commit_id: *from_commit_id,
         })))
-        .exec(&mut workspace_db)
+        .exec(&mut tx)
         .await?;
+
+    tx.commit().await?;
+
+    Ok(())
+}
+
+// Applying a clean file over a local change would lose it, so the clean file's path, anything under a clean delete,
+// and folders deleted or renamed away locally all have to be free of pending changes.
+// A folder's own pending change has nothing in it to lose, so it doesn't count.
+async fn find_clean_file_over_pending<'a>(db: &mut dyn toasty::Executor, clean_files: &'a [MergeFile], pending_files: &[PendingFile]) -> Result<Option<&'a str>, anyhow::Error> {
+    let pending_paths = pending_files.iter()
+        .filter(|pending_file| !(pending_file.is_dir && matches!(pending_file.pending_file_type, PendingFileType::Changed { .. })))
+        .map(|pending_file| pending_file.path.as_str())
+        .collect::<HashSet<_>>();
+
+    let moved_away_paths = find_moved_away_paths(db, pending_files).await?;
+
+    Ok(clean_files.iter().find(|clean_file| {
+        let path = clean_file.path.as_str();
+        pending_paths.contains(path)
+            || PendingFile::parent_paths(path).any(|parent_path| moved_away_paths.contains(parent_path))
+            || (matches!(clean_file.merge_file_type, MergeFileType::Delete { .. }) && pending_paths.iter().any(|pending_path| PendingFile::parent_paths(pending_path).any(|parent_path| parent_path == path)))
+    }).map(|clean_file| clean_file.path.as_str()))
+}
+
+// Paths deleted or renamed away locally. The merge writes to committed paths, so writing under one of these would bring it back.
+async fn find_moved_away_paths(db: &mut dyn toasty::Executor, pending_files: &[PendingFile]) -> Result<HashSet<String>, anyhow::Error> {
+    let mut moved_away_paths = HashSet::new();
+    for pending_file in pending_files {
+        match pending_file.pending_file_type {
+            PendingFileType::Delete { .. } => { moved_away_paths.insert(pending_file.path.clone()); },
+            PendingFileType::Renamed { renamed_file_id } | PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id } => {
+                moved_away_paths.insert(PendingFile::renamed_from(db, &pending_file.path, &renamed_file_id).await?);
+            },
+            PendingFileType::Add | PendingFileType::Changed { .. } => (),
+        }
+    }
+    Ok(moved_away_paths)
+}
+
+// Blobs normally arrive with the db sync, but any the local cache is missing are downloaded before the merge writes files from them.
+// The server is only contacted when something's missing, so a merge with everything cached still works offline.
+async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir: &PathBuf, entries: impl IntoIterator<Item = &FileEntry>) -> Result<(), anyhow::Error> {
+    let blobs_dir = blobs_dir(workspace_dir);
+    let mut missing_blob_ids = HashSet::<BlobId>::new();
+    for entry in entries {
+        let FileEntry::File(blob_ids) = entry else { continue; };
+        for blob_id in blob_ids {
+            if !blobs_dir.join(blob_id.path()).try_exists()? {
+                missing_blob_ids.insert(*blob_id);
+            }
+        }
+    }
+    if missing_blob_ids.is_empty() { return Ok(()); }
+
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let login_session = ensure_fresh_session(&mut local_config, server_url).await?;
+    download_blobs(server_url, &login_session.access_token, workspace_dir, missing_blob_ids).await
+}
+
+async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
+    let Some(committed_file) = CommittedFile::filter_by_file_id(file_id).first().exec(db).await? else {
+        return Err(anyhow::anyhow!("CommittedFile with {:?} not found", file_id));
+    };
+    Ok(committed_file.entry.0)
+}
+
+pub async fn resolve_conflict(workspace_dir: &PathBuf, path: &str, resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    let (from_commit_id, mut conflicts, clean_files) = match workspace.active_merge.0 {
+        Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts, clean_files }) => (from_commit_id, conflicts, clean_files),
+        Some(ActiveMerge::MergeReady { .. }) => return Err(anyhow::anyhow!("Merge has already been applied")),
+        None => return Err(anyhow::anyhow!("No active merge")),
+    };
+
+    let Some(conflict) = conflicts.iter_mut().find(|conflict| conflict.path == path) else {
+        return Err(anyhow::anyhow!("No conflict found for {}", path));
+    };
+    conflict.resolution = Some(resolution);
+    // `from` is the workspace's version and `to` the incoming one, see db::op::merge::merge
+    let workspace_file_id = conflict.from;
+
+    let mut db = open_db(workspace_dir).await?;
+    let moved_away_paths = find_moved_away_paths(&mut db, &pending_files).await?;
+    if let Some(parent_path) = PendingFile::parent_paths(path).find(|parent_path| moved_away_paths.contains(*parent_path)) {
+        return Err(anyhow::anyhow!("{} has been deleted or renamed, so undo that before resolving {}", parent_path, path));
+    }
+
+    let pending_file = pending_files.into_iter().find(|pending_file| pending_file.path == path);
+
+    // Local edits or a local delete are workspace changes too, so keeping the workspace's version leaves them on disk
+    let keep_file_id = match resolution {
+        ConflictResolution::KeepIncoming => Some(conflict.to),
+        ConflictResolution::KeepWorkspace if pending_file.is_none() => Some(workspace_file_id),
+        ConflictResolution::KeepWorkspace => None,
+    };
+    if let Some(keep_file_id) = keep_file_id {
+        let entry = get_committed_entry(&mut db, &keep_file_id).await?;
+        download_missing_blobs(&workspace.server_url, workspace_dir, [&entry]).await?;
+        write_file_entry(workspace_absolute_path(workspace_dir, &path.to_string()), blobs_dir(workspace_dir), entry).await?;
+    }
+
+    let mut tx = workspace_db.transaction().await?;
+
+    // The merge commit takes the resolved file even when it's the same as the workspace's version, so it has to be pending
+    match pending_file {
+        None => {
+            toasty::create!(PendingFile {
+                path: path.to_string(),
+                pending_file_type: PendingFileType::Changed { changed_file_id: workspace_file_id },
+                is_dir: false,
+                selected: true,
+                workspace_id: WorkspaceId::default(),
+            }).exec(&mut tx).await?;
+        },
+        // Written back over a local delete
+        Some(mut pending_file) if keep_file_id.is_some() && matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }) => {
+            pending_file.update()
+                .pending_file_type(PendingFileType::Changed { changed_file_id: workspace_file_id })
+                .exec(&mut tx).await?;
+        },
+        Some(_) => (),
+    }
+
+    Workspace::update_by_workspace_id(WorkspaceId::default())
+        .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
+            from_commit_id,
+            conflicts,
+            clean_files,
+        })))
+        .exec(&mut tx)
+        .await?;
+
+    tx.commit().await?;
 
     Ok(())
 }

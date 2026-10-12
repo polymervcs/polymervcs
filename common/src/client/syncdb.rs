@@ -39,7 +39,7 @@ pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: 
     Ok(())
 }
 
-async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf, blob_ids: HashSet<BlobId>) -> Result<(), anyhow::Error> {
+pub(crate) async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf, blob_ids: HashSet<BlobId>) -> Result<(), anyhow::Error> {
     let blobs_dir = blobs_dir(workspace_dir);
     tokio::fs::create_dir_all(&blobs_dir).await?;
 

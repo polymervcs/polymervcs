@@ -1,4 +1,3 @@
-use common::db::op::merge::MergeFile;
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
@@ -9,9 +8,12 @@ pub fn MergeItemGroup(
     group_name: String,
     badge_class: String,
     badge_letter: String,
-    merge_items: Vec<MergeFile>,
+    paths: Vec<String>,
+    // Renders an item from its path, e.g. to give it a context menu; otherwise the path is shown as is
+    #[props(default)]
+    render_item: Option<Callback<String, Element>>,
 ) -> Element {
-    if merge_items.is_empty() { return rsx! {} };
+    if paths.is_empty() { return rsx! {} };
 
     rsx! {
         Collapsible {
@@ -29,10 +31,13 @@ pub fn MergeItemGroup(
             },
             CollapsibleContent {
                 ul { class: "list",
-                    for merge_item in merge_items {
+                    for path in paths {
                         li {
                             class: "list-row py-0.5 pl-13",
-                            { merge_item.path }
+                            match render_item {
+                                Some(render_item) => render_item.call(path),
+                                None => rsx! { { path } },
+                            }
                         },
                     }
                 }

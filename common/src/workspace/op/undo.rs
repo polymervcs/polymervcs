@@ -20,6 +20,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
     pending_files.sort_by(|a, b| b.path.cmp(&a.path));
 
+    let mut undone_paths = HashSet::new();
     for pending_file in pending_files {
         let current_path = workspace_absolute_path(&workspace_dir, &pending_file.path);
 
@@ -66,6 +67,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             },
         }
 
+        undone_paths.insert(pending_file.path.clone());
         pending_file.delete().exec(&mut workspace_db).await?;
     }
 
@@ -74,6 +76,28 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             .active_merge(Option::None)
             .exec(&mut workspace_db)
             .await?;
+    }
+
+    // A resolved conflict's pending change is what the merge commit takes, so undoing it puts the conflict back to be resolved again
+    if let Some(ActiveMerge::ResolvingMerge { from_commit_id, mut conflicts, clean_files }) = workspace.active_merge.0 {
+        let mut unresolved_any = false;
+        for conflict in conflicts.iter_mut() {
+            if conflict.resolution.is_some() && undone_paths.contains(&conflict.path) {
+                conflict.resolution = None;
+                unresolved_any = true;
+            }
+        }
+
+        if unresolved_any {
+            Workspace::update_by_workspace_id(WorkspaceId::default())
+                .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
+                    from_commit_id,
+                    conflicts,
+                    clean_files,
+                })))
+                .exec(&mut workspace_db)
+                .await?;
+        }
     }
 
     Ok(())
