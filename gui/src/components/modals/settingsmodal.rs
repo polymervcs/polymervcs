@@ -1,6 +1,7 @@
+use common::localconfig::{localconfig::LocalConfigStoreExt, mergetool::MergeTool};
 use dioxus::prelude::*;
 
-use crate::components::modals::modal::Modal;
+use crate::{components::modals::modal::Modal, localconfig::use_local_config};
 
 #[component]
 pub fn SettingsModal(onclose: Callback) -> Element {
@@ -8,7 +9,60 @@ pub fn SettingsModal(onclose: Callback) -> Element {
         Modal {
             onclose,
             header: rsx! { "Settings" },
-            body: rsx! {},
+            body: rsx! {
+                MergeToolSetting {}
+            },
+        }
+    }
+}
+
+#[component]
+fn MergeToolSetting() -> Element {
+    let mut merge_tool = use_local_config().merge_tool();
+    // Kept apart from the config so switching to another tool and back doesn't lose it
+    let mut custom_exec = use_signal(|| match &*merge_tool.peek() {
+        Some(MergeTool::Custom { exec }) => exec.clone(),
+        _ => String::new(),
+    });
+
+    let selected = match &*merge_tool.read() {
+        None => "none",
+        Some(MergeTool::BeyondCompare) => "beyond_compare",
+        Some(MergeTool::Custom { .. }) => "custom",
+    };
+
+    rsx! {
+        fieldset { class: "fieldset",
+            div { class: "flex items-center gap-4",
+                label { class: "font-semibold shrink-0", r#for: "merge-tool", "Merge tool" }
+                select {
+                    id: "merge-tool",
+                    class: "select flex-1",
+                    onchange: move |e| merge_tool.set(match e.value().as_str() {
+                        "beyond_compare" => Some(MergeTool::BeyondCompare),
+                        "custom" => Some(MergeTool::Custom { exec: custom_exec.cloned() }),
+                        _ => None,
+                    }),
+                    option { value: "none", selected: selected == "none", "None" }
+                    option { value: "beyond_compare", selected: selected == "beyond_compare", "Beyond Compare" }
+                    option { value: "custom", selected: selected == "custom", "Custom" }
+                }
+            }
+            if selected == "custom" {
+                input {
+                    class: "input w-full font-mono",
+                    r#type: "text",
+                    aria_label: "Merge tool command",
+                    placeholder: r#"meld "$WORKSPACE" "$ANCESTOR" "$INCOMING" --output "$MERGED""#,
+                    value: "{custom_exec}",
+                    oninput: move |e| custom_exec.set(e.value()),
+                    // Saved once the command's done rather than on every key, since each save rewrites the config file
+                    onchange: move |_| merge_tool.set(Some(MergeTool::Custom { exec: custom_exec.cloned() })),
+                }
+                p { class: "label whitespace-normal",
+                    "Split into arguments like a shell command, with $WORKSPACE, $ANCESTOR, $INCOMING and $MERGED replaced by the paths of the files to merge. The merge counts once $MERGED is saved."
+                }
+            }
         }
     }
 }

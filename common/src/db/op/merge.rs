@@ -25,6 +25,7 @@ pub struct MergeConflict {
 pub enum ConflictResolution {
     KeepIncoming,
     KeepWorkspace,
+    Merged,
 }
 
 // A change from the commit being merged that doesn't conflict, so the merge can take it as is

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict, resolve_conflict_with_merge_tool_output, run_merge_tool}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -30,6 +30,7 @@ pub(crate) enum ComponentState {
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String> },
     EditCommitMessage{ commit: ReadSignal<Commit>, new_message: Signal<String>, },
     MergeFromCommit{ commit: ReadSignal<Commit> },
+    MergeInExternalTool,
     Refresh,
     RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
     ResolveConflict,
@@ -50,6 +51,7 @@ pub(crate) enum Message {
     Commit{ message: Signal<String> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
     MergeFromCommit{ commit: ReadSignal<Commit> },
+    MergeInExternalTool { path: String },
     Refresh,
     RenameBranch { branch: ReadSignal<Branch> },
     ResolveConflict { path: String, resolution: ConflictResolution },
@@ -317,6 +319,38 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let merge_in_external_tool_operation = use_signal(|| "Merging in External Tool".to_string());
+    let mut on_merge_in_external_tool = use_action(move |path: String| async move {
+        let dir = workspace_dir.cloned();
+        // The merge tool only writes temp files, so the watcher keeps picking up other changes while it's open
+        let result = match run_merge_tool(&dir, &path).await {
+            Ok(merge_tool_output) => {
+                // Resolving writes the file and its pending change itself, so the watcher mustn't pick up the write.
+                if let Some(task) = watcher_task.write().take() {
+                    task.cancel();
+                }
+                let result = resolve_conflict_with_merge_tool_output(&dir, &merge_tool_output).await;
+                watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+                result
+            },
+            Err(err) => Err(err),
+        };
+
+        match result {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Merging in External Tool: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: merge_in_external_tool_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+
+        Ok::<(), CapturedError>(())
+    });
+
     let merge_from_commit_operation = use_signal(|| "Merging".to_string());
     let mut on_merge_from_commit = use_action(move |from_commit_id: CommitId| async move {
         match merge_from_commit(&from_commit_id, &*workspace_dir.read()).await {
@@ -383,6 +417,10 @@ pub fn workspace(
             Message::MergeFromCommit { commit } => {
                 component_state.set(ComponentState::MergeFromCommit { commit });
                 on_merge_from_commit.call((&*commit.read()).commit_id);
+            },
+            Message::MergeInExternalTool { path } => {
+                component_state.set(ComponentState::MergeInExternalTool);
+                on_merge_in_external_tool.call(path);
             },
             Message::Refresh => {
                 component_state.set(ComponentState::Refresh);
@@ -834,6 +872,11 @@ fn get_modal(
         ComponentState::MergeFromCommit { commit: _ } => rsx! {
             OperationModal {
                 operation: "Merging".to_string(),
+            },
+        },
+        ComponentState::MergeInExternalTool => rsx! {
+            OperationModal {
+                operation: "Merging in External Tool".to_string(),
             },
         },
         ComponentState::Refresh => rsx! {

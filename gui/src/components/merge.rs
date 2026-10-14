@@ -123,6 +123,13 @@ fn ConflictContextMenu(
                     on_select: resolve(ConflictResolution::KeepWorkspace),
                     { keep_workspace_label }
                 },
+                ContextMenuItem {
+                    class: "px-4 py-1 hover:bg-primary",
+                    index: 2usize,
+                    value: "".to_string(),
+                    on_select: move |_| send_workspace_msg.call(Message::MergeInExternalTool { path: path.clone() }),
+                    "Merge in external tool"
+                },
             }
         }
     }
