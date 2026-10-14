@@ -19,6 +19,7 @@ pub(crate) type AnchorMountedDataMap = HashMap<ArrowAnchor, Rc<MountedData>>;
 pub(crate) type AnchorRectMap = HashMap<ArrowAnchor, PixelsRect>;
 pub(crate) type CommitParentMap = HashMap<ArrowAnchor, CommitId>;
 pub(crate) type ForkParentMap = HashMap<ArrowAnchor, CommitId>;
+pub(crate) type MergeParentMap = HashMap<ArrowAnchor, CommitId>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ArrowAnchor {
@@ -132,6 +133,7 @@ pub fn BranchExplorer(
     let branch_full_names = &display_data.branch_full_names;
     let commit_parents = get_commit_parents(&branchid_to_items_lookup, working_parent_commit_id);
     let fork_parents = get_fork_parents(&branchid_to_items_lookup, &display_data.branch_parents);
+    let merge_parents = get_merge_parents(&display_data.commits);
 
     let commit_stores = find_commits_and_display_data.commits().iter()
         .map(|cdd| {
@@ -266,6 +268,7 @@ pub fn BranchExplorer(
                         anchor_rects,
                         commit_parents,
                         fork_parents,
+                        merge_parents,
                         merge_from_commit_id,
                     }
                 },
@@ -466,6 +469,15 @@ fn get_commit_parents(
     }
 
     parents
+}
+
+fn get_merge_parents(commits: &[CommitDisplayData]) -> MergeParentMap {
+    commits.iter()
+        .filter_map(|cdd| {
+            let merge_from_commit_id = cdd.commit.merge_from_commit_id?;
+            Some((ArrowAnchor::Commit(cdd.commit.commit_id), merge_from_commit_id))
+        })
+        .collect()
 }
 
 fn get_fork_parents(

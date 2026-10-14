@@ -1,7 +1,7 @@
 use common::db::commit::CommitId;
 use dioxus::{html::geometry::PixelsRect, prelude::*};
 
-use crate::components::branchexplorer::{AnchorRectMap, ArrowAnchor, CommitParentMap, ForkParentMap};
+use crate::components::branchexplorer::{AnchorRectMap, ArrowAnchor, CommitParentMap, ForkParentMap, MergeParentMap};
 
 /// The arrowhead marker's length and width. Marker units are stroke widths, and the stroke
 /// is 1px, so this is in px.
@@ -12,14 +12,28 @@ const ARROWHEAD_SIZE: f64 = 9.0;
 /// would still be bending where it meets the arrowhead's base, entering it at an angle.
 const FORK_LEAD_IN: f64 = 2.0 * ARROWHEAD_SIZE;
 
-/// How far a merge arrow between two commits on the same branch arches above them.
-const MERGE_ARCH_HEIGHT: f64 = 2.0 * ARROWHEAD_SIZE;
+/// How far above the child a merge arrow between two commits on the same branch pulls its
+/// arch. The arch itself peaks at a little under half of this.
+const MERGE_ARCH_HEIGHT: f64 = 4.0 * ARROWHEAD_SIZE;
+
+/// How far a merge arrowhead sits above where a commit parent arrowhead would, so the two
+/// stay apart on a commit that is both.
+const MERGE_ARROWHEAD_OFFSET: f64 = 1.5 * ARROWHEAD_SIZE;
+
+/// The largest radius of the U-turn a merge arrow makes back into its lead-in, when the
+/// commit it was merged from is no further left than the child and it has to cross over.
+const MERGE_TURN_RADIUS: f64 = 4.0 * ARROWHEAD_SIZE;
+
+/// How far along its tangents a cubic Bezier's control points sit, as a fraction of the
+/// radius, to approximate a quarter circle (or of each semi-axis, a quarter ellipse).
+const QUARTER_CIRCLE_KAPPA: f64 = 0.5523;
 
 #[component]
 pub fn arrows(
     anchor_rects: Resource<AnchorRectMap>,
     commit_parents: CommitParentMap,
     fork_parents: ForkParentMap,
+    merge_parents: MergeParentMap,
     merge_from_commit_id: Option<CommitId>,
 ) -> Element {
 
@@ -44,7 +58,14 @@ pub fn arrows(
         fork_arrows.push((start, end));
     }
 
-    let merge_arrow = merge_from_commit_id.and_then(|merge_from_commit_id| {
+    let mut merge_arrows = vec![];
+    for (child, merge_from_commit_id) in &merge_parents {
+        let Some(child_rect) = rects.get(child) else { continue; };
+        let Some(merge_from_rect) = rects.get(&ArrowAnchor::Commit(*merge_from_commit_id)) else { continue; };
+        merge_arrows.push(get_merge_arrow_path(child_rect, merge_from_rect));
+    }
+
+    let pending_merge_arrow = merge_from_commit_id.and_then(|merge_from_commit_id| {
         let working_rect = rects.get(&ArrowAnchor::WorkingCommit)?;
         let merge_from_rect = rects.get(&ArrowAnchor::Commit(merge_from_commit_id))?;
         Some(get_merge_arrow_path(working_rect, merge_from_rect))
@@ -113,7 +134,15 @@ pub fn arrows(
                     }
                 }
             },
-            if let Some(d) = merge_arrow {
+            for d in merge_arrows {
+                path {
+                    class: "stroke-(--color-success)",
+                    d: Some(d),
+                    fill: Some("none"),
+                    marker_end: Some("url(#merge-arrow)"),
+                }
+            },
+            if let Some(d) = pending_merge_arrow {
                 path {
                     class: "stroke-(--color-success)",
                     d: Some(d),
@@ -128,26 +157,40 @@ pub fn arrows(
     }
 }
 
-fn get_merge_arrow_path(working_rect: &PixelsRect, merge_from_rect: &PixelsRect) -> String {
-    let x1 = working_rect.center().x;
-    let x2 = merge_from_rect.center().x;
+fn get_merge_arrow_path(child_rect: &PixelsRect, merge_from_rect: &PixelsRect) -> String {
+    let x1 = child_rect.center().x;
+    // The arrowhead goes where a commit parent arrowhead would, on the right pointing left, only raised
+    let x2 = merge_from_rect.max_x();
+    let y2 = merge_from_rect.center().y - MERGE_ARROWHEAD_OFFSET;
+    let lead_in_x = x2 + FORK_LEAD_IN;
 
-    let (y1, y2, lead_in_y, control_y) = if merge_from_rect.max_y() <= working_rect.min_y() {
-        // Merging from a branch above: leave the top, enter the bottom
-        let (y1, y2) = (working_rect.min_y(), merge_from_rect.max_y());
-        let lead_in_y = y2 + FORK_LEAD_IN;
-        (y1, y2, lead_in_y, (y1 + lead_in_y) / 2.0)
-    } else if merge_from_rect.min_y() >= working_rect.max_y() {
-        // Merging from a branch below: leave the bottom, enter the top
-        let (y1, y2) = (working_rect.max_y(), merge_from_rect.min_y());
-        let lead_in_y = y2 - FORK_LEAD_IN;
-        (y1, y2, lead_in_y, (y1 + lead_in_y) / 2.0)
+    let is_above = merge_from_rect.max_y() <= child_rect.min_y();
+    let is_below = merge_from_rect.min_y() >= child_rect.max_y();
+    // Leave the bottom heading down for a branch below, otherwise the top heading up
+    let (y1, direction) = if is_below { (child_rect.max_y(), 1.0) } else { (child_rect.min_y(), -1.0) };
+    // Pulls the curve round to arrive heading left, from the side the child is on
+    let end_control_x = lead_in_x + (x1 - lead_in_x) * QUARTER_CIRCLE_KAPPA;
+
+    let curve = if !is_above && !is_below {
+        // Merging from further back on the same branch: arch over the commits in between
+        format!("C {x1} {}, {end_control_x} {y2}, {lead_in_x} {y2}", y1 - MERGE_ARCH_HEIGHT)
+    } else if x1 > lead_in_x {
+        // Merging from a branch above or below: one quarter ellipse round into the lead-in
+        let start_control_y = y1 + (y2 - y1) * QUARTER_CIRCLE_KAPPA;
+        format!("C {x1} {start_control_y}, {end_control_x} {y2}, {lead_in_x} {y2}")
     } else {
-        // Merging from the same branch: arch over the commits in between
-        let (y1, y2) = (working_rect.min_y(), merge_from_rect.min_y());
-        let lead_in_y = y2 - FORK_LEAD_IN;
-        (y1, y2, lead_in_y, y1.min(lead_in_y) - MERGE_ARCH_HEIGHT)
+        // Merging from a branch above or below, from a commit no further left than the child:
+        // cross over to the right of the lead-in, then U-turn back into it
+        let radius = ((y2 - y1).abs() / 2.0).min(MERGE_TURN_RADIUS);
+        let (turn_x, turn_y) = (lead_in_x + radius, y2 - direction * radius);
+        let cross_y = (y1 + turn_y) / 2.0;
+        let turn_control_y = turn_y + direction * radius * QUARTER_CIRCLE_KAPPA;
+        let turn_control_x = lead_in_x + radius * QUARTER_CIRCLE_KAPPA;
+        format!(
+            "C {x1} {cross_y}, {turn_x} {cross_y}, {turn_x} {turn_y} \
+             C {turn_x} {turn_control_y}, {turn_control_x} {y2}, {lead_in_x} {y2}"
+        )
     };
 
-    format!("M {x1} {y1} C {x1} {control_y}, {x2} {control_y}, {x2} {lead_in_y} L {x2} {y2}")
+    format!("M {x1} {y1} {curve} L {x2} {y2}")
 }
