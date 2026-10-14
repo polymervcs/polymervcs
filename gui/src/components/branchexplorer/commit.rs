@@ -17,6 +17,7 @@ pub fn commit(
     grid_column_start: usize,
     grid_row_start: usize,
     is_working_parent: bool,
+    has_pending_changes: bool,
 ) -> Element {
     
     let border_left = if show_as_first { "border-l-1 rounded-l-sm" } else { "" };
@@ -26,6 +27,8 @@ pub fn commit(
     } else {
         "px-4 py-1 hover:bg-primary"
     };
+    // Pending work moves the home badge onto the working commit that follows this one
+    let show_home = is_working_parent && !has_pending_changes;
 
     let commit_id = commit.read().commit_id;
     let onmounted = move |e: Event<MountedData>| {
@@ -45,7 +48,7 @@ pub fn commit(
                 ContextMenu { class: "flex",
                     ContextMenuTrigger { class: "flex",
                         div { class: "badge badge-xl bg-primary border-none",
-                            if is_working_parent {
+                            if show_home {
                                 icons::home::home { class: "absolute text-primary-content" }
                             }
                         },

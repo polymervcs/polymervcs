@@ -543,6 +543,7 @@ pub fn workspace(
 
     let is_resolving_merge = matches!(&*workspace_store.workspace().read().active_merge, Some(ActiveMerge::ResolvingMerge { .. }));
     let is_merge_ready = matches!(&*workspace_store.workspace().read().active_merge, Some(ActiveMerge::MergeReady { .. }));
+    let merge_from_commit_id = (*workspace_store.workspace().read().active_merge).as_ref().map(|active_merge| *active_merge.from_commit_id());
 
     rsx! {
         SuspenseBoundary {
@@ -610,6 +611,7 @@ pub fn workspace(
                         parent_branch: workspace_store.parent_branch(),
                         parent_commit: workspace_store.parent_commit(),
                         pending_files: workspace_store.pending_files_result().all_files(),
+                        merge_from_commit_id,
                         find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
                     }
                 },

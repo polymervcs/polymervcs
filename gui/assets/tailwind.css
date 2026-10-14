@@ -4274,8 +4274,14 @@
   .fill-\(--color-info\) {
     fill: var(--color-info);
   }
+  .fill-\(--color-success\) {
+    fill: var(--color-success);
+  }
   .stroke-\(--color-info\) {
     stroke: var(--color-info);
+  }
+  .stroke-\(--color-success\) {
+    stroke: var(--color-success);
   }
   @layer daisyui.l1.l2 {
     .checkbox-sm {

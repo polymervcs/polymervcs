@@ -17,7 +17,7 @@ use crate::views::workspace::SendWorkspaceMsg;
 
 pub(crate) type AnchorMountedDataMap = HashMap<ArrowAnchor, Rc<MountedData>>;
 pub(crate) type AnchorRectMap = HashMap<ArrowAnchor, PixelsRect>;
-pub(crate) type CommitParentMap = HashMap<CommitId, CommitId>;
+pub(crate) type CommitParentMap = HashMap<ArrowAnchor, CommitId>;
 pub(crate) type ForkParentMap = HashMap<ArrowAnchor, CommitId>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -93,6 +93,7 @@ pub fn BranchExplorer(
     parent_branch: ReadSignal<Branch>,
     parent_commit: ReadStore<Option<Commit>>,
     pending_files: ReadStore<Vec<PendingFile>>,
+    merge_from_commit_id: Option<CommitId>,
     find_commits_and_display_data: ReadStore<FindCommitsAndDisplayData>,
 ) -> Element {
     let display_data = find_commits_and_display_data.cloned();
@@ -118,9 +119,9 @@ pub fn BranchExplorer(
     let selection = use_signal(|| BranchExplorerSelection::None);
 
     let now = Timestamp::now();
-    // Working on a branch without commits leaves the branch itself as the working parent
-    let working_commit = parent_commit.read().is_none().then(|| (parent_branch.read().branch_id, now));
-    let has_pending_changes = !pending_files.read().is_empty();
+    let has_pending_changes = merge_from_commit_id.is_some() || !pending_files.read().is_empty();
+    let working_parent_commit_id = parent_commit.read().as_ref().map(|commit| commit.commit_id);
+    let working_commit = (working_parent_commit_id.is_none() || has_pending_changes).then(|| (parent_branch.read().branch_id, now));
 
     let branchid_to_items_lookup = get_branch_id_to_time_sorted_items(&display_data.commits, working_commit);
     let all_unique_sorted_dates = get_all_unique_sorted_dates(&display_data.commits, &display_data.branches, get_date(&now));
@@ -129,7 +130,7 @@ pub fn BranchExplorer(
     let branch_rows = get_branch_rows(&display_data.branches);
     let bg_class_lookup = get_bg_class_lookup(&all_unique_sorted_dates);
     let branch_full_names = &display_data.branch_full_names;
-    let commit_parents = get_commit_parents(&branchid_to_items_lookup);
+    let commit_parents = get_commit_parents(&branchid_to_items_lookup, working_parent_commit_id);
     let fork_parents = get_fork_parents(&branchid_to_items_lookup, &display_data.branch_parents);
 
     let commit_stores = find_commits_and_display_data.commits().iter()
@@ -168,13 +169,17 @@ pub fn BranchExplorer(
                         bg_class: bg_class_lookup.get(date).unwrap(),
                     },
                 }
-                for cell in cells {
+                // Keyed, so cells keep their own elements (and the arrow anchors registered on mount)
+                // when the working commit comes and goes and shifts every cell after it
+                {cells.into_iter().map(|cell| {
                     match cell {
                         DisplayCell::BranchStart { bdd, col, row, show_as_last } => {
                             let bg_class = bg_class_lookup.get(&get_date(&bdd.branch.creation_time)).unwrap();
                             let branch_name = get_branch_label(&branch_full_names, &bdd.branch.branch_id, &bdd.branch.name);
+                            let key = format!("branch-start-{}", bdd.branch.branch_id);
                             rsx! {
                                 branchstart::branch_start {
+                                    key: "{key}",
                                     bg_class,
                                     branch_name,
                                     branch_display_data: bdd,
@@ -187,8 +192,10 @@ pub fn BranchExplorer(
                         },
                         DisplayCell::BranchEmpty { bdd, col, col_span, row, date, show_as_last } => {
                             let bg_class = bg_class_lookup.get(&date).unwrap();
+                            let key = format!("branch-empty-{}-{}", bdd.branch.branch_id, date.as_second());
                             rsx! {
                                 branch::branch {
+                                    key: "{key}",
                                     bg_class,
                                     branch_display_data: bdd,
                                     grid_column_start: col,
@@ -208,8 +215,10 @@ pub fn BranchExplorer(
                             };
                             let branch_name = get_branch_label(&branch_full_names, &cdd.branch.branch_id, &cdd.branch.name);
                             let (commit, branch) = *commit_stores.get(&cdd.commit.commit_id).expect("commit store not found");
+                            let key = format!("commit-{}", cdd.commit.commit_id.0);
                             rsx! {
                                 commit::commit {
+                                    key: "{key}",
                                     send_workspace_msg,
                                     bg_class,
                                     branch_name,
@@ -221,14 +230,17 @@ pub fn BranchExplorer(
                                     grid_column_start: col,
                                     grid_row_start: row,
                                     is_working_parent,
+                                    has_pending_changes,
                                 }
                             }
                         },
                         DisplayCell::WorkingCommit { bdd, col, row, date, show_as_first, show_as_last } => {
                             let bg_class = bg_class_lookup.get(&date).unwrap();
                             let branch_name = get_branch_label(&branch_full_names, &bdd.branch.branch_id, &bdd.branch.name);
+                            let key = format!("working-commit-{}", bdd.branch.branch_id);
                             rsx! {
                                 workingcommit::working_commit {
+                                    key: "{key}",
                                     bg_class,
                                     branch_name,
                                     show_as_first,
@@ -241,7 +253,7 @@ pub fn BranchExplorer(
                             }
                         },
                     }
-                },
+                })},
                 div {
                     class: "absolute inset-0 size-full",
                     pointer_events: "none",
@@ -254,6 +266,7 @@ pub fn BranchExplorer(
                         anchor_rects,
                         commit_parents,
                         fork_parents,
+                        merge_from_commit_id,
                     }
                 },
             },
@@ -282,11 +295,14 @@ fn get_branch_id_to_time_sorted_items(
     let mut branch_to_items_lookup = commits.iter()
         .map(|cdd| (cdd.branch.branch_id, BranchItem::Commit(cdd)))
         .into_group_map();
-    if let Some((branch_id, time)) = working_commit {
-        branch_to_items_lookup.entry(branch_id).or_default().push(BranchItem::WorkingCommit { time });
-    }
     for items in branch_to_items_lookup.values_mut() {
         items.sort_by_key(|item| item.time());
+    }
+    if let Some((branch_id, time)) = working_commit {
+        let items = branch_to_items_lookup.entry(branch_id).or_default();
+        // Commit times come from the server, so a local clock running behind mustn't sort the working commit before them
+        let time = items.last().map_or(time, |last_item| last_item.time().max(time));
+        items.push(BranchItem::WorkingCommit { time });
     }
     branch_to_items_lookup
 }
@@ -429,6 +445,7 @@ fn get_display_cells(
 
 fn get_commit_parents(
     branchid_to_items_lookup: &HashMap<BranchId, Vec<BranchItem>>,
+    working_parent_commit_id: Option<CommitId>,
 ) -> CommitParentMap {
     let mut parents = HashMap::new();
 
@@ -438,7 +455,13 @@ fn get_commit_parents(
             BranchItem::WorkingCommit { .. } => None,
         });
         for (parent, child) in commits.tuple_windows() {
-            parents.insert(child.commit.commit_id, parent.commit.commit_id);
+            parents.insert(ArrowAnchor::Commit(child.commit.commit_id), parent.commit.commit_id);
+        }
+
+        // The working commit builds on the working parent, which needn't be the latest commit on the branch
+        let has_working_commit = items.iter().any(|item| matches!(item, BranchItem::WorkingCommit { .. }));
+        if let (true, Some(working_parent_commit_id)) = (has_working_commit, working_parent_commit_id) {
+            parents.insert(ArrowAnchor::WorkingCommit, working_parent_commit_id);
         }
     }
 
