@@ -28,6 +28,7 @@ fn MergeToolSetting() -> Element {
     let selected = match &*merge_tool.read() {
         None => "none",
         Some(MergeTool::BeyondCompare) => "beyond_compare",
+        Some(MergeTool::Meld) => "meld",
         Some(MergeTool::Custom { .. }) => "custom",
     };
 
@@ -40,11 +41,13 @@ fn MergeToolSetting() -> Element {
                     class: "select flex-1",
                     onchange: move |e| merge_tool.set(match e.value().as_str() {
                         "beyond_compare" => Some(MergeTool::BeyondCompare),
+                        "meld" => Some(MergeTool::Meld),
                         "custom" => Some(MergeTool::Custom { exec: custom_exec.cloned() }),
                         _ => None,
                     }),
                     option { value: "none", selected: selected == "none", "None" }
                     option { value: "beyond_compare", selected: selected == "beyond_compare", "Beyond Compare" }
+                    option { value: "meld", selected: selected == "meld", "Meld" }
                     option { value: "custom", selected: selected == "custom", "Custom" }
                 }
             }

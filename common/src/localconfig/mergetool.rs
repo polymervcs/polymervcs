@@ -7,6 +7,7 @@ use tokio::process::Command;
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum MergeTool {
     BeyondCompare,
+    Meld,
     Custom {
         exec: String,
     },
@@ -55,6 +56,8 @@ impl MergeTool {
                     status => status.context("Couldn't run Beyond Compare (bcomp)"),
                 }
             },
+            // Meld waits for the merge's tab to be closed, even when it hands the merge to an already open window
+            MergeTool::Meld => Command::new("meld").args(meld_args(files)).status().await.context("Couldn't run Meld (meld)"),
             MergeTool::Custom { exec } => {
                 let Some(args) = shlex::split(exec) else {
                     return Err(anyhow::anyhow!("Couldn't parse the merge tool command {}", exec));
@@ -83,6 +86,23 @@ fn beyond_compare_args(files: &MergeToolFiles) -> [OsString; 7] {
         OsString::from(files.workspace),
         OsString::from(files.ancestor),
         OsString::from(files.merged),
+    ]
+}
+
+fn meld_args(files: &MergeToolFiles) -> [OsString; 12] {
+    [
+        OsString::from("--auto-merge"),
+        OsString::from("--label"),
+        OsString::from(files.workspace_title),
+        OsString::from("--label"),
+        OsString::from(files.ancestor_title),
+        OsString::from("--label"),
+        OsString::from(files.incoming_title),
+        OsString::from("--output"),
+        OsString::from(files.merged),
+        OsString::from(files.workspace),
+        OsString::from(files.ancestor),
+        OsString::from(files.incoming),
     ]
 }
 
@@ -206,11 +226,50 @@ mod tests {
         ]);
     }
 
+    #[test]
+    fn meld_args_follow_git() {
+        let args = meld_args(&MergeToolFiles {
+            workspace: Path::new("/tmp/workspace/a.txt"),
+            workspace_title: "a.txt (workspace, main)",
+            ancestor: Path::new("/tmp/ancestor/a.txt"),
+            ancestor_title: "a.txt (ancestor)",
+            incoming: Path::new("/tmp/incoming/a.txt"),
+            incoming_title: "a.txt (incoming, main/testing)",
+            merged: Path::new("/tmp/merged/a.txt"),
+        });
+
+        assert_eq!(args, [
+            "--auto-merge",
+            "--label",
+            "a.txt (workspace, main)",
+            "--label",
+            "a.txt (ancestor)",
+            "--label",
+            "a.txt (incoming, main/testing)",
+            "--output",
+            "/tmp/merged/a.txt",
+            "/tmp/workspace/a.txt",
+            "/tmp/ancestor/a.txt",
+            "/tmp/incoming/a.txt",
+        ]);
+    }
+
     // Opens Beyond Compare on a conflict in PVCS_BC_TEST_DIR and prints whether the merge counted once it's closed
     #[tokio::test]
     #[ignore = "opens Beyond Compare, which has to be closed by hand"]
     async fn beyond_compare_by_hand() {
-        let dir = PathBuf::from(std::env::var("PVCS_BC_TEST_DIR").expect("PVCS_BC_TEST_DIR not set"));
+        merge_by_hand(MergeTool::BeyondCompare, "PVCS_BC_TEST_DIR").await;
+    }
+
+    // Opens Meld on a conflict in PVCS_MELD_TEST_DIR and prints whether the merge counted once it's closed
+    #[tokio::test]
+    #[ignore = "opens Meld, which has to be closed by hand"]
+    async fn meld_by_hand() {
+        merge_by_hand(MergeTool::Meld, "PVCS_MELD_TEST_DIR").await;
+    }
+
+    async fn merge_by_hand(merge_tool: MergeTool, dir_var: &str) {
+        let dir = PathBuf::from(std::env::var(dir_var).unwrap_or_else(|_| panic!("{dir_var} not set")));
         let sides = Sides::write(
             &dir,
             "greet.rs",
@@ -219,7 +278,7 @@ mod tests {
             "// Incoming only\n\nfn greet() {\n    println!(\"Hello from incoming\");\n}\n\nfn main() {\n    greet();\n}\n",
         );
 
-        let result = MergeTool::BeyondCompare.merge(&sides.files()).await;
+        let result = merge_tool.merge(&sides.files()).await;
 
         println!("RESULT: {:?}", result.map_err(|err| format!("{err:#}")));
         println!("MERGED:\n{}", std::fs::read_to_string(&sides.merged).unwrap());
