@@ -19,7 +19,6 @@ itertools = "0.15.0"
 jiff = { version = "0.2.37", features = ["serde"] }
 notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue", "serde"] }
 path-slash = { version = "0.2.1" }
-rand = { version = "0.10" }
 reqwest = { version = "0.13.5", features = ["json"] }
 serde = { version = "1.0.229", features = ["derive"] }
 tokio = { version = "1.53.2", features = ["full"] }

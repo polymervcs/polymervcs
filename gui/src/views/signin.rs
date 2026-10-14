@@ -2,7 +2,7 @@ use common::{auth::loginsession::LoginSession, localconfig::localconfig::*};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
-use crate::localconfig::use_local_config;
+use crate::{components::settingsbutton::SettingsButton, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -62,6 +62,9 @@ pub fn signin() -> Element {
 
     rsx! {
         div { class: "bg-base-100",
+            SettingsButton {
+                class: "absolute top-0 right-0",
+            }
             div {
                 class: "prose flex flex-col min-w-screen min-h-screen m-auto justify-center",
                 h1 {
