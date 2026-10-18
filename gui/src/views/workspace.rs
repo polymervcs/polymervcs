@@ -26,8 +26,8 @@ pub(crate) enum ComponentState {
     ApplyMerge,
     CancelMerge,
     Commit,
-    CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String> },
-    CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String> },
+    CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String>, switch_to_branch: Signal<bool> },
+    CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String>, switch_to_branch: Signal<bool> },
     EditCommitMessage{ commit: ReadSignal<Commit>, new_message: Signal<String>, },
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool,
@@ -36,6 +36,7 @@ pub(crate) enum ComponentState {
     ResolveConflict,
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
+    SwitchToNewBranch,
     Undo,
     UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
     UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
@@ -402,10 +403,10 @@ pub fn workspace(
                 on_cancel_merge.call();
             },
             Message::CreateBranchFromBranch { branch } => {
-                component_state.set(ComponentState::CreateBranchFromBranch { branch, name: use_signal(|| String::new()) });
+                component_state.set(ComponentState::CreateBranchFromBranch { branch, name: use_signal(|| String::new()), switch_to_branch: use_signal(|| true) });
             },
             Message::CreateBranchFromCommit { commit, branch } => {
-                component_state.set(ComponentState::CreateBranchFromCommit { commit, branch, name: use_signal(|| String::new()) });
+                component_state.set(ComponentState::CreateBranchFromCommit { commit, branch, name: use_signal(|| String::new()), switch_to_branch: use_signal(|| true) });
             },
             Message::Commit { message } => {
                 component_state.set(ComponentState::Commit);
@@ -488,11 +489,17 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
-    let on_create_branch_from_branch = use_action(move |operation, parent_branch: ReadSignal<Branch>, new_name: Signal<String>| async move {
+    let on_create_branch_from_branch = use_action(move |operation, parent_branch: ReadSignal<Branch>, new_name: Signal<String>, switch_to_branch: bool| async move {
         match branch(&Parent::Branch((&*parent_branch.read()).branch_id), &*new_name.read(), &*workspace_dir.read()).await {
-            Ok(()) => {
-                component_state.set(ComponentState::None);
-                workspace_resource.restart();
+            Ok(branch_id) => {
+                if switch_to_branch {
+                    // on_switch clears the state and restarts the workspace resource once it's done.
+                    component_state.set(ComponentState::SwitchToNewBranch);
+                    on_switch.call(Parent::Branch(branch_id));
+                } else {
+                    component_state.set(ComponentState::None);
+                    workspace_resource.restart();
+                }
             },
             Err(err) => {
                 debug!("Error Renaming Branch {:?}", &err);
@@ -503,11 +510,17 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
-    let on_create_branch_from_commit = use_action(move |operation, commit: ReadSignal<Commit>, new_name: Signal<String>| async move {
+    let on_create_branch_from_commit = use_action(move |operation, commit: ReadSignal<Commit>, new_name: Signal<String>, switch_to_branch: bool| async move {
         match branch(&Parent::Commit((&*commit.read()).commit_id), &*new_name.read(), &*workspace_dir.read()).await {
-            Ok(()) => {
-                component_state.set(ComponentState::None);
-                workspace_resource.restart();
+            Ok(branch_id) => {
+                if switch_to_branch {
+                    // on_switch clears the state and restarts the workspace resource once it's done.
+                    component_state.set(ComponentState::SwitchToNewBranch);
+                    on_switch.call(Parent::Branch(branch_id));
+                } else {
+                    component_state.set(ComponentState::None);
+                    workspace_resource.restart();
+                }
             },
             Err(err) => {
                 debug!("Error Renaming Branch {:?}", &err);
@@ -532,9 +545,12 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let has_pending_changes = !workspace_store.pending_files_result().all_files().read().is_empty();
+
     let modal = get_modal(
         server_url,
         component_state,
+        has_pending_changes,
         on_edit_commit_message,
         on_create_branch_from_branch,
         on_create_branch_from_commit,
@@ -804,9 +820,10 @@ fn spawn_workspace_watcher(
 fn get_modal(
     server_url: ReadSignal<ServerUrl>,
     mut component_state: Store<ComponentState>,
+    has_pending_changes: bool,
     on_edit_commit_message: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
-    on_create_branch_from_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>), ()>,
-    on_create_branch_from_commit: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
+    on_create_branch_from_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>, bool), ()>,
+    on_create_branch_from_commit: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>, bool), ()>,
     on_rename_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>), ()>,
 ) -> Element {
     match &*component_state.read() {
@@ -826,7 +843,7 @@ fn get_modal(
                 operation: "Committing".to_string(),
             },
         },
-        ComponentState::CreateBranchFromBranch { branch, name } => rsx! {
+        ComponentState::CreateBranchFromBranch { branch, name, switch_to_branch } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
                 header: rsx! { "Create Branch from Branch" },
@@ -836,12 +853,14 @@ fn get_modal(
                         operation: use_signal(|| "Creating Branch from Branch...".to_string()),
                         branch: *branch,
                         name: *name,
+                        switch_to_branch: *switch_to_branch,
+                        has_pending_changes,
                         on_confirm: on_create_branch_from_branch,
                     }
                 },
             }
         },
-        ComponentState::CreateBranchFromCommit { commit, branch, name } => rsx! {
+        ComponentState::CreateBranchFromCommit { commit, branch, name, switch_to_branch } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
                 header: rsx! { "Create Branch From Commit" },
@@ -852,6 +871,8 @@ fn get_modal(
                         branch: *branch,
                         commit: *commit,
                         name: *name,
+                        switch_to_branch: *switch_to_branch,
+                        has_pending_changes,
                         on_confirm: on_create_branch_from_commit,
                     }
                 },
@@ -911,6 +932,11 @@ fn get_modal(
             },
         },
         ComponentState::SwitchToCommit { commit: _ } => rsx! {
+            OperationModal {
+                operation: "Switching".to_string(),
+            },
+        },
+        ComponentState::SwitchToNewBranch => rsx! {
             OperationModal {
                 operation: "Switching".to_string(),
             },

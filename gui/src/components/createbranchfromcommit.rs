@@ -8,11 +8,13 @@ pub fn CreateBranchFromCommit(
     branch: ReadSignal<Branch>,
     commit: ReadSignal<Commit>,
     mut name: Signal<String>,
-    on_confirm: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
+    mut switch_to_branch: Signal<bool>,
+    has_pending_changes: bool,
+    on_confirm: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>, bool), ()>,
 ) -> Element {    
     rsx! {
         form { 
-            onsubmit: move |_| on_confirm.call(operation, commit, name),
+            onsubmit: move |_| on_confirm.call(operation, commit, name, *switch_to_branch.read() && !has_pending_changes),
             div {
                 class: "grid grid-cols-12 w-full max-w-full gap-6",
                 label {
@@ -56,6 +58,19 @@ pub fn CreateBranchFromCommit(
                     onchange: move |e| { name.set(e.value()); },
                     class: "label col-span-9",
                     placeholder: "Branch Name",
+                }
+
+                label {
+                    class: "label col-span-full gap-2",
+                    title: if has_pending_changes { "Can't switch while the workspace has pending changes" } else { "" },
+                    input {
+                        r#type: "checkbox",
+                        class: "checkbox checkbox-sm",
+                        disabled: has_pending_changes,
+                        checked: *switch_to_branch.read() && !has_pending_changes,
+                        onchange: move |e| { switch_to_branch.set(e.checked()); },
+                    }
+                    "Switch to new branch"
                 }
 
                 button {

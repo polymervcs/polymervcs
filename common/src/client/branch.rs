@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{client::refresh::ensure_fresh_session, db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
 
-pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
     pub struct BranchFromCommitArgs {
         pub name: String,
@@ -19,7 +19,7 @@ pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> 
     let _ = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     let extended_server_url = workspace.server_url.extend(&["api", "v1", "branch"])?.extended_server_url;
     
-    reqwest::Client::new()
+    let branch_id = reqwest::Client::new()
         .post(extended_server_url)
         .bearer_auth(&bearer_token)
         .json(&BranchFromCommitArgs {
@@ -28,10 +28,11 @@ pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> 
             user_id: workspace.user_id,
         })
         .send().await?
-        .error_for_status()?;
+        .error_for_status()?
+        .json::<BranchId>().await?;
 
     let _ = download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
-    Ok(())
+    Ok(branch_id)
 }
 
 pub async fn branch_from_working_parent(name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
