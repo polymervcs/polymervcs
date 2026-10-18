@@ -18,12 +18,12 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
 
     let mut deleted = BTreeMap::from([(path.clone(), true)]);
     for pending_file in pending_files {
-        deleted.insert(pending_file.path.clone(), pending_file.selected);
+        deleted.insert(pending_file.path.clone(), pending_file.to_be_committed);
         pending_file.delete().exec(&mut tx).await?;
     }
 
     if let Some(working_root) = &working_root {
-        for (deleted_path, selected) in deleted {
+        for (deleted_path, to_be_committed) in deleted {
             let deleted_path = PendingFile::unrename(&mut db, &deleted_path, &renames).await?;
             let committed_path = PendingFile::committed_path(&mut tx, &mut db, &deleted_path).await?;
             let Some(ancestry) = Ancestry::get_at_path(&mut db, working_root, &committed_path).await? else { continue; };
@@ -35,7 +35,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &PathBuf) -> Result
                 path: deleted_path,
                 pending_file_type: PendingFileType::Delete { delete_file_id: ancestry.child_file_id },
                 is_dir: committed_file.entry.0.is_dir(),
-                selected,
+                to_be_committed,
                 workspace_id: WorkspaceId::default(),
             }).exec(&mut tx).await?;
         }

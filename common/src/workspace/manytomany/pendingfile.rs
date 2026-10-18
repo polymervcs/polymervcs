@@ -10,7 +10,7 @@ pub struct PendingFile {
     pub path: String,
     pub pending_file_type: PendingFileType,
     pub is_dir: bool,
-    pub selected: bool,
+    pub to_be_committed: bool,
     #[index]
     pub workspace_id: WorkspaceId,
     #[belongs_to(references = workspace_id)]
@@ -77,14 +77,14 @@ impl PendingFile {
         Self::unrename(db, path, &Self::renames(&parents)).await
     }
 
-    // The pending files a commit takes, starting from the selected ones:
-    // - A selected item's pending added/renamed folders go in too, since its path can't exist in the commit without them.
-    // - A selected folder delete stays out while anything under it is unselected, since committing it would delete those too.
+    // The pending files a commit takes, starting from the ones to be committed:
+    // - A to-be-committed item's pending added/renamed folders go in too, since its path can't exist in the commit without them.
+    // - A to-be-committed folder delete stays out while anything under it isn't to be committed, since committing it would delete those too.
     pub fn select_for_commit(pending_files: &[PendingFile]) -> Vec<PendingFile> {
         let by_path = pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file)).collect::<HashMap<_, _>>();
 
         let mut included = HashSet::new();
-        for pending_file in pending_files.iter().filter(|pending_file| pending_file.selected) {
+        for pending_file in pending_files.iter().filter(|pending_file| pending_file.to_be_committed) {
             included.insert(pending_file.path.as_str());
             for parent_path in Self::parent_paths(&pending_file.path) {
                 if by_path.get(parent_path).is_some_and(|parent| matches!(parent.pending_file_type, PendingFileType::Add | PendingFileType::Renamed { .. } | PendingFileType::RenamedAndChanged { .. })) {
@@ -105,13 +105,13 @@ impl PendingFile {
             .collect()
     }
 
-    // Splits the pending files into the ones an undo takes and the paths it must leave alone, starting from the selected ones.
-    // A selected item's pending deleted folders go in too, since it can't be restored without them.
+    // Splits the pending files into the ones an undo takes and the paths it must leave alone, starting from the ones to be committed.
+    // A to-be-committed item's pending deleted folders go in too, since it can't be restored without them.
     pub fn select_for_undo(pending_files: Vec<PendingFile>) -> (Vec<PendingFile>, HashSet<String>) {
         let mut included = HashSet::new();
         {
             let by_path = pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file)).collect::<HashMap<_, _>>();
-            for pending_file in pending_files.iter().filter(|pending_file| pending_file.selected) {
+            for pending_file in pending_files.iter().filter(|pending_file| pending_file.to_be_committed) {
                 included.insert(pending_file.path.clone());
                 for parent_path in Self::parent_paths(&pending_file.path) {
                     if by_path.get(parent_path).is_some_and(|parent| matches!(parent.pending_file_type, PendingFileType::Delete { .. })) {

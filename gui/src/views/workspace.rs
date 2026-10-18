@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict, resolve_conflict_with_merge_tool_output, run_merge_tool}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_selections}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict, resolve_conflict_with_merge_tool_output, run_merge_tool}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -38,8 +38,8 @@ pub(crate) enum ComponentState {
     SwitchToCommit{ commit: ReadSignal<Commit> },
     SwitchToNewBranch,
     Undo,
-    UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
-    UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
+    UpdatePendingFileToBeCommitted{ pending_file: ReadSignal<PendingFile>, to_be_committed: bool },
+    UpdatePendingFilesToBeCommitted{ pending_files: ReadStore<Vec<PendingFile>>, to_be_committed: bool },
     Error{ operation: ReadSignal<String>, err: CapturedError },
 }
 
@@ -58,8 +58,8 @@ pub(crate) enum Message {
     ResolveConflict { path: String, resolution: ConflictResolution },
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
-    UpdatePendingFileSelection{ pending_file: ReadSignal<PendingFile>, new_selection: bool },
-    UpdatePendingFileSelections{ pending_files: ReadStore<Vec<PendingFile>>, new_selection: bool },
+    UpdatePendingFileToBeCommitted{ pending_file: ReadSignal<PendingFile>, to_be_committed: bool },
+    UpdatePendingFilesToBeCommitted{ pending_files: ReadStore<Vec<PendingFile>>, to_be_committed: bool },
     Undo,
 }
 
@@ -97,7 +97,9 @@ pub fn workspace(
     let workspace_dir = workspace_view.workspace_dir();
 
     if !workspace_db_path(&*workspace_dir.read()).try_exists().unwrap_or(false) {
-        local_config.workspaces().write().remove(&*workspace_dir.read());
+        // workspace_dir is a lens into local_config, so it can't be read while local_config is borrowed for writing.
+        let missing_workspace_dir = workspace_dir.cloned();
+        local_config.workspaces().write().remove(&missing_workspace_dir);
         *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
             server_url: server_url.cloned(),
             gui_view: GuiViewState::Home,
@@ -370,16 +372,16 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
-    // Selection is only stored in the workspace db, so like refresh the watcher can keep running.
-    let update_selection_operation = use_signal(|| "Updating Pending Files".to_string());
-    let mut on_update_pending_file_selections = use_action(move |paths: Vec<String>, new_selection: bool| async move {
-        match update_pending_file_selections(&*workspace_dir.read(), new_selection, paths).await {
+    // Whether a file is to be committed is only stored in the workspace db, so like refresh the watcher can keep running.
+    let update_to_be_committed_operation = use_signal(|| "Updating Pending Files".to_string());
+    let mut on_update_pending_files_to_be_committed = use_action(move |paths: Vec<String>, to_be_committed: bool| async move {
+        match update_pending_files_to_be_committed(&*workspace_dir.read(), to_be_committed, paths).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
             },
             Err(err) => {
-                error!("Error Updating Pending File Selections: {:?}", &err);
-                component_state.set(ComponentState::Error{ operation: update_selection_operation.into(), err: err.into() });
+                error!("Error Updating Pending Files To Be Committed: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: update_to_be_committed_operation.into(), err: err.into() });
             },
         };
 
@@ -442,13 +444,13 @@ pub fn workspace(
                 component_state.set(ComponentState::SwitchToCommit { commit });
                 on_switch.call(Parent::Commit((&*commit.read()).commit_id));
             },
-            Message::UpdatePendingFileSelection { pending_file, new_selection } => {
-                component_state.set(ComponentState::UpdatePendingFileSelection { pending_file, new_selection });
-                on_update_pending_file_selections.call(vec![(&*pending_file.read()).path.clone()], new_selection);
+            Message::UpdatePendingFileToBeCommitted { pending_file, to_be_committed } => {
+                component_state.set(ComponentState::UpdatePendingFileToBeCommitted { pending_file, to_be_committed });
+                on_update_pending_files_to_be_committed.call(vec![(&*pending_file.read()).path.clone()], to_be_committed);
             },
-            Message::UpdatePendingFileSelections { pending_files, new_selection } => {
-                component_state.set(ComponentState::UpdatePendingFileSelections { pending_files, new_selection });
-                on_update_pending_file_selections.call(pending_files.iter().map(|p| (&*p.read()).path.clone()).collect(), new_selection);
+            Message::UpdatePendingFilesToBeCommitted { pending_files, to_be_committed } => {
+                component_state.set(ComponentState::UpdatePendingFilesToBeCommitted { pending_files, to_be_committed });
+                on_update_pending_files_to_be_committed.call(pending_files.iter().map(|p| (&*p.read()).path.clone()).collect(), to_be_committed);
             },
             Message::Undo => {
                 component_state.set(ComponentState::Undo);
@@ -946,12 +948,12 @@ fn get_modal(
                 operation: "Undoing".to_string(),
             },
         },
-        ComponentState::UpdatePendingFileSelection { pending_file: _, new_selection: _ } => rsx! {
+        ComponentState::UpdatePendingFileToBeCommitted { pending_file: _, to_be_committed: _ } => rsx! {
             OperationModal {
                 operation: "Updating Pending Files".to_string(),
             },
         },
-        ComponentState::UpdatePendingFileSelections { pending_files: _, new_selection: _ } => rsx! {
+        ComponentState::UpdatePendingFilesToBeCommitted { pending_files: _, to_be_committed: _ } => rsx! {
             OperationModal {
                 operation: "Updating Pending Files".to_string(),
             },

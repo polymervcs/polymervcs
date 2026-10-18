@@ -18,7 +18,7 @@ pub fn pending_item_group(
 ) -> Element {
     if pending_items.len() <= 0 { return rsx! {} };
 
-    let all_selected = pending_items.iter().all(|p| p.read().selected);
+    let all_to_be_committed = pending_items.iter().all(|p| p.read().to_be_committed);
     
     rsx! {
         Collapsible {
@@ -34,10 +34,10 @@ pub fn pending_item_group(
                         onclick: move |e| {
                             e.stop_propagation();
                             e.prevent_default();
-                            send_workspace_msg.call(Message::UpdatePendingFileSelections{ pending_files: pending_items, new_selection: !all_selected });
+                            send_workspace_msg.call(Message::UpdatePendingFilesToBeCommitted{ pending_files: pending_items, to_be_committed: !all_to_be_committed });
                         },
                         r#type: "checkbox",
-                        checked: all_selected
+                        checked: all_to_be_committed
                     },
                     div {
                         class: format!("badge badge-xs font-medium {badge_class}"),

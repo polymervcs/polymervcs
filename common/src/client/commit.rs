@@ -319,14 +319,14 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     let all_pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
     let pending_files = PendingFile::select_for_commit(&all_pending_files);
     if pending_files.is_empty() && !all_pending_files.is_empty() {
-        return Err(anyhow::anyhow!("None of the pending changes are selected"));
+        return Err(anyhow::anyhow!("None of the pending changes are marked to be committed"));
     }
     if let Some(ActiveMerge::ResolvingMerge { .. }) = &*workspace.active_merge {
         return Err(anyhow::anyhow!("The merge must be resolved before it can be committed"));
     }
     // A merge commit has to contain the whole merge result
     if workspace.active_merge.is_some() && pending_files.len() != all_pending_files.len() {
-        return Err(anyhow::anyhow!("All pending changes must be selected to commit a merge"));
+        return Err(anyhow::anyhow!("A merge can only be committed when all pending changes are marked to be committed"));
     }
     let bearer_token = login_session.access_token.clone();
     info!("opening db");

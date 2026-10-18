@@ -145,7 +145,7 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
             path,
             pending_file_type,
             is_dir,
-            selected: true,
+            to_be_committed: true,
             workspace_id: WorkspaceId::default(),
         }).exec(&mut tx).await?;
     }
@@ -386,7 +386,7 @@ async fn write_resolution(workspace_dir: &PathBuf, path: &str, resolution: Confl
                 path: path.to_string(),
                 pending_file_type: PendingFileType::Changed { changed_file_id: workspace_file_id },
                 is_dir: false,
-                selected: true,
+                to_be_committed: true,
                 workspace_id: WorkspaceId::default(),
             }).exec(&mut tx).await?;
         },

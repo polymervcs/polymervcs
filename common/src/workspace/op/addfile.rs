@@ -22,13 +22,13 @@ fn add_file_inner<'a>(
     relative_path: String,
 ) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
     Box::pin(async move {
-        // Keep the selection of files that are already pending, e.g. when refreshing
-        let selected = PendingFile::filter_by_path(&relative_path).first().exec(workspace_db).await?.map_or(true, |pending_file| pending_file.selected);
+        // Keep whether files that are already pending are to be committed, e.g. when refreshing
+        let to_be_committed = PendingFile::filter_by_path(&relative_path).first().exec(workspace_db).await?.map_or(true, |pending_file| pending_file.to_be_committed);
 
         PendingFile::upsert_by_path(relative_path.clone())
             .pending_file_type(PendingFileType::Add)
             .is_dir(file_path.is_dir())
-            .selected(selected)
+            .to_be_committed(to_be_committed)
             .workspace_id(WorkspaceId::default())
             .exec(workspace_db)
             .await?;

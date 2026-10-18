@@ -7,18 +7,18 @@ use crate::{db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::bran
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file};
 
-pub async fn update_pending_file_selection(workspace_dir: &PathBuf, selected: bool, path: String) -> Result<(), anyhow::Error> {
+pub async fn update_pending_file_to_be_committed(workspace_dir: &PathBuf, to_be_committed: bool, path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    PendingFile::update_by_path(path).selected(selected).exec(&mut workspace_db).await?;
+    PendingFile::update_by_path(path).to_be_committed(to_be_committed).exec(&mut workspace_db).await?;
 
     Ok(())
 }
 
-pub async fn update_pending_file_selections(workspace_dir: &PathBuf, selected: bool, paths: Vec<String>) -> Result<(), anyhow::Error> {
+pub async fn update_pending_files_to_be_committed(workspace_dir: &PathBuf, to_be_committed: bool, paths: Vec<String>) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let mut tx = workspace_db.transaction().await?;
     for path in paths {
-        PendingFile::update_by_path(path).selected(selected).exec(&mut tx).await?;
+        PendingFile::update_by_path(path).to_be_committed(to_be_committed).exec(&mut tx).await?;
     }
     tx.commit().await?;
 

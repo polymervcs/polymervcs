@@ -14,7 +14,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     // A ready merge is undone as a whole
     let is_merge_ready = matches!(&*workspace.active_merge, Some(ActiveMerge::MergeReady { .. }));
     if is_merge_ready && !kept_paths.is_empty() {
-        return Err(anyhow::anyhow!("All pending changes must be selected to undo a merge"));
+        return Err(anyhow::anyhow!("A merge can only be undone when all pending changes are marked to be committed"));
     }
     let folders_with_kept = kept_paths.iter().flat_map(|path| PendingFile::parent_paths(path)).collect::<HashSet<_>>();
 

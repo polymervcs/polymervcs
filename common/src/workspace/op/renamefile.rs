@@ -48,7 +48,7 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
             path: to_path.clone(),
             pending_file_type: PendingFileType::Renamed { renamed_file_id: ancestry.child_file_id },
             is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
-            selected: true,
+            to_be_committed: true,
             workspace_id: WorkspaceId::default(),
         }).exec(&mut tx).await?;
     }

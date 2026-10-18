@@ -48,7 +48,7 @@ async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut d
             path,
             pending_file_type: PendingFileType::Changed { changed_file_id: ancestry.child_file_id },
             is_dir: file_path.is_dir(),
-            selected: true,
+            to_be_committed: true,
             workspace_id: WorkspaceId::default(),
         }).exec(workspace_db).await?;
     }
