@@ -4658,6 +4658,9 @@
     --tw-outline-style: none;
     outline-style: none;
   }
+  .aria-selected\:rounded-none[aria-selected="true"] {
+    border-radius: 0;
+  }
   .aria-selected\:bg-primary\/25[aria-selected="true"] {
     background-color: var(--color-primary);
     @supports (color: color-mix(in lab, red, red)) {

@@ -14,7 +14,7 @@ pub fn PendingItem(
     let select_attributes = use_select_attributes((&*pending_item.read()).path.clone(), keys, selection);
 
     rsx! {
-        li { class: "list-row py-0.5 pl-13 aria-selected:bg-primary/25", ..select_attributes,
+        li { class: "list-row py-0.5 pl-13 aria-selected:bg-primary/25 aria-selected:rounded-none", ..select_attributes,
             div { class: "flex flex-row gap-2",
                 input {
                     r#type: "checkbox",
