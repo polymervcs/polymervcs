@@ -4,7 +4,7 @@ use common::{client::{CommitDisplayDataStoreExt, FindCommitsAndDisplayData, Find
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::views::workspace::{Message, SendWorkspaceMsg};
+use crate::{components::select::{Select, Selection, use_select_attributes, use_selection}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[component]
 pub fn Commits(
@@ -14,6 +14,8 @@ pub fn Commits(
     user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let parent_commit_id = (&*parent_commit.read()).as_ref().and_then(|p| Some(p.commit_id));
+    let commit_ids = use_memo(move || find_commits_and_display_data.commits().read().iter().map(|cdd| cdd.commit.commit_id).collect::<Vec<_>>());
+    let selection = use_selection();
 
     rsx! {
         div { class: "overflow-x-hidden",
@@ -29,14 +31,18 @@ pub fn Commits(
                         }
                     }
                     tbody { class: "text-xs",
-                        for commit_display_data in find_commits_and_display_data.commits().iter() {
-                            commit_row {
-                                send_workspace_msg,
-                                parent_commit_id,
-                                commit: commit_display_data.commit(),
-                                branch: commit_display_data.branch(),
-                                branch_full_names: find_commits_and_display_data.branch_full_names(),
-                                user_emails_by_id,
+                        Select::<CommitId> { keys: commit_ids, selection,
+                            for commit_display_data in find_commits_and_display_data.commits().iter() {
+                                commit_row {
+                                    send_workspace_msg,
+                                    parent_commit_id,
+                                    commit: commit_display_data.commit(),
+                                    branch: commit_display_data.branch(),
+                                    branch_full_names: find_commits_and_display_data.branch_full_names(),
+                                    user_emails_by_id,
+                                    keys: commit_ids,
+                                    selection,
+                                }
                             }
                         }
                     }
@@ -54,6 +60,8 @@ fn commit_row(
     branch: ReadSignal<Branch>,
     branch_full_names: ReadSignal<HashMap<BranchId, String>>,
     user_emails_by_id: Loader<HashMap<UserId, String>>,
+    keys: ReadSignal<Vec<CommitId>>,
+    selection: Signal<Selection<CommitId>>,
 ) -> Element {
     let commit_id = (&*commit.read()).commit_id;
     let user_id = (&*commit.read()).user_id;
@@ -64,9 +72,10 @@ fn commit_row(
     } else {
         ""
     };
+    let select_attributes = use_select_attributes(commit_id, keys, selection);
 
     rsx! {
-        tr { class: tr_text_class,
+        tr { class: "{tr_text_class} aria-selected:bg-primary/25", ..select_attributes,
             td { class: "min-w-12 p-1",
                 commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
                     "{commit_id.0}"
@@ -123,35 +132,38 @@ fn commit_context_menu(
             ContextMenuTrigger {
                 div { class: "p-0.5", {children} }
             }
-            ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
-                ContextMenuItem {
-                    class: "px-4 py-1 hover:bg-primary",
-                    index: 0usize,
-                    value: "".to_string(),
-                    on_select: move |_| send_workspace_msg.call(Message::SwitchToCommit { commit }),
-                    "Switch to commit"
-                },
-                ContextMenuItem {
-                    class: "px-4 py-1 hover:bg-primary",
-                    index: 1usize,
-                    value: "".to_string(),
-                    on_select: move |_| send_workspace_msg.call(Message::EditCommitMessage { commit }),
-                    "Change Message"
-                },
-                ContextMenuItem {
-                    class: "px-4 py-1 hover:bg-primary",
-                    index: 2usize,
-                    value: "".to_string(),
-                    on_select: move |_| send_workspace_msg.call(Message::CreateBranchFromCommit { commit, branch }),
-                    "Create branch from this commit"
-                },
-                ContextMenuItem {
-                    class: merge_from_this_commit_class,
-                    index: 3usize,
-                    value: "".to_string(),
-                    disabled: is_working_parent,
-                    on_select: move |_| send_workspace_msg.call(Message::MergeFromCommit { commit }),
-                    "Merge from this commit"
+            // The menu sits inside the row, so clicking an item would also click the row and change the selection
+            div { onclick: move |e| e.stop_propagation(),
+                ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
+                    ContextMenuItem {
+                        class: "px-4 py-1 hover:bg-primary",
+                        index: 0usize,
+                        value: "".to_string(),
+                        on_select: move |_| send_workspace_msg.call(Message::SwitchToCommit { commit }),
+                        "Switch to commit"
+                    },
+                    ContextMenuItem {
+                        class: "px-4 py-1 hover:bg-primary",
+                        index: 1usize,
+                        value: "".to_string(),
+                        on_select: move |_| send_workspace_msg.call(Message::EditCommitMessage { commit }),
+                        "Change Message"
+                    },
+                    ContextMenuItem {
+                        class: "px-4 py-1 hover:bg-primary",
+                        index: 2usize,
+                        value: "".to_string(),
+                        on_select: move |_| send_workspace_msg.call(Message::CreateBranchFromCommit { commit, branch }),
+                        "Create branch from this commit"
+                    },
+                    ContextMenuItem {
+                        class: merge_from_this_commit_class,
+                        index: 3usize,
+                        value: "".to_string(),
+                        disabled: is_working_parent,
+                        on_select: move |_| send_workspace_msg.call(Message::MergeFromCommit { commit }),
+                        "Merge from this commit"
+                    }
                 }
             }
         }

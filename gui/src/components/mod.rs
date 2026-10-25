@@ -17,4 +17,5 @@ pub mod pendingchanges;
 pub mod pendingitem;
 pub mod pendingitemgroup;
 pub mod renamebranch;
+pub mod select;
 pub mod settingsbutton;

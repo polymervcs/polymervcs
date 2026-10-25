@@ -2,11 +2,13 @@ use common::workspace::manytomany::pendingfile::PendingFile;
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
-use crate::{components::{icons, pendingitem::PendingItem}, views::workspace::Message};
+use crate::{components::{icons, pendingitem::PendingItem, select::Selection}, views::workspace::Message};
 
 #[component]
 pub fn pending_item_group(
     send_workspace_msg: Action<(Message,), ()>,
+    keys: ReadSignal<Vec<String>>,
+    selection: Signal<Selection<String>>,
     group_name: String, 
     badge_class: String, 
     badge_letter: String,
@@ -50,12 +52,11 @@ pub fn pending_item_group(
                 if pending_items.len() > 0usize {
                     ul { class: "list",
                         for pending_item in pending_items.iter() {
-                            li {
-                                class: "list-row py-0.5 pl-13",
-                                PendingItem {
-                                    send_workspace_msg,
-                                    pending_item,
-                                },
+                            PendingItem {
+                                send_workspace_msg,
+                                pending_item,
+                                keys,
+                                selection,
                             },
                         }
                     }
