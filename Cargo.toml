@@ -3,7 +3,7 @@ members = ["cmd", "common", "commonui", "gui", "server",]
 resolver = "2"
 
 [workspace.dependencies]
-uuid = { version = "1.27.0", features = ["fast-rng", "js", "serde", "v7"] }
+uuid = { version = "1.29.0", features = ["fast-rng", "js", "serde", "v7"] }
 
 [workspace.lints.rust]
 unused_variables = "deny"

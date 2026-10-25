@@ -16,12 +16,12 @@ dioxus-primitives = { git = "https://github.com/DioxusLabs/components", version 
 futures = "0.3.34"
 hotswap-config = { version = "0.2.2", default-features = false, features = ["json", "file-watch"] }
 itertools = "0.15.0"
-jiff = { version = "0.2.37", features = ["serde"] }
-notify = { version = "8.2.0", default-features = false, features = ["macos_kqueue", "serde"] }
+jiff = { version = "0.2.38", features = ["serde"] }
+notify = { version = "8.2.1", default-features = false, features = ["macos_kqueue", "serde"] }
 path-slash = { version = "0.2.1" }
 reqwest = { version = "0.13.5", features = ["json"] }
 serde = { version = "1.0.229", features = ["derive"] }
-tokio = { version = "1.53.2", features = ["full"] }
+tokio = { version = "1.54.1", features = ["full"] }
 url = { version = "2.5.8", features = ["serde"]}
 uuid = { workspace = true }
 validator = { version = "0.21.0", features = ["derive"]}
