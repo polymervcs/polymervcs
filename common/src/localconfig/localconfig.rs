@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
+use std::{collections::HashMap, fs, path::PathBuf};
 
 use anyhow::Context;
 use dioxus::prelude::*;
@@ -47,8 +47,9 @@ pub struct LocalConfig {
    // case-insensitively.
    #[serde(default, with = "any_key_map")]
    pub sessions: HashMap<ServerUrl, LoginSession>,
+   // Most recently opened first.
    #[serde(default)]
-   pub workspaces: HashSet<PathBuf>,
+   pub workspaces: Vec<PathBuf>,
 
    #[serde(default)]
    pub gui_state: GuiState,

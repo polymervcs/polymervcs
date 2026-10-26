@@ -102,7 +102,7 @@ pub fn workspace(
     if !workspace_db_path(&*workspace_dir.read()).try_exists().unwrap_or(false) {
         // workspace_dir is a lens into local_config, so it can't be read while local_config is borrowed for writing.
         let missing_workspace_dir = workspace_dir.cloned();
-        local_config.workspaces().write().remove(&missing_workspace_dir);
+        local_config.workspaces().write().retain(|dir| *dir != missing_workspace_dir);
         *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
             server_url: server_url.cloned(),
             gui_view: GuiViewState::Home,
