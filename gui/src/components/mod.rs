@@ -17,6 +17,7 @@ pub mod navbarelement;
 pub mod pendingchanges;
 pub mod pendingitem;
 pub mod pendingitemgroup;
+pub mod recentworkspaces;
 pub mod renamebranch;
 pub mod select;
 pub mod settingsbutton;

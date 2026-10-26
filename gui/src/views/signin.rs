@@ -1,8 +1,8 @@
-use common::{auth::loginsession::LoginSession, localconfig::localconfig::*};
+use common::{auth::loginsession::LoginSession, localconfig::localconfig::*, workspace_exists};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
-use crate::{components::settingsbutton::SettingsButton, localconfig::use_local_config};
+use crate::{components::{icons::folder::Folder, recentworkspaces::{RecentWorkspace, RecentWorkspaces, show_workspace, use_recent_workspaces}, settingsbutton::SettingsButton}, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -17,7 +17,7 @@ pub fn signin() -> Element {
 
     let mut component_state = use_signal(|| ComponentState::None);
 
-    let server_url = use_server_url_signal();
+    let mut server_url = use_server_url_signal();
     let email = use_email_signal();
     let password = use_password_signal();
 
@@ -30,15 +30,37 @@ pub fn signin() -> Element {
         || (&*password_validation.read()).is_err()
     });
 
+    let recent_workspaces = use_recent_workspaces();
+    let mut selected_workspace = use_signal(|| None::<RecentWorkspace>);
+    // Only opened while the server url still matches the selected workspace's, so editing the url away from it deselects it.
+    let workspace_to_open = use_memo(move || {
+        selected_workspace.read().clone().filter(|recent_workspace| recent_workspace.server_url == *server_url.read())
+    });
+
+    let onselect_workspace = move |recent_workspace: RecentWorkspace| {
+        // Selecting the selected workspace again deselects it, clearing the server url it filled in.
+        if workspace_to_open.read().as_ref() == Some(&recent_workspace) {
+            selected_workspace.set(None);
+            server_url.write().server_url.clear();
+        } else {
+            server_url.set(recent_workspace.server_url.clone());
+            selected_workspace.set(Some(recent_workspace));
+        }
+    };
+
     let onsubmit = move |e: Event<FormData>| {
         async move {
             use common::client::signin::signin;
             e.prevent_default();
             if *has_any_validation_errors.read() { return ;}
 
+            // Read up front, so selecting another workspace while signing in doesn't change where this sign in leads.
+            let server_url = server_url.cloned();
+            let workspace_to_open = workspace_to_open.cloned();
+
             component_state.set(ComponentState::SigningIn);
 
-            let login_session = match signin(&server_url.cloned(), &email.cloned(), &password.cloned()).await {
+            let login_session = match signin(&server_url, &email.cloned(), &password.cloned()).await {
                 Ok(login_session) => {
                     component_state.set(ComponentState::Result(Ok(login_session.clone())));
                     login_session
@@ -50,11 +72,19 @@ pub fn signin() -> Element {
                 },
             };
 
-            local_config.sessions().write().insert(server_url.cloned(), login_session.clone());
-            *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
-                server_url: server_url.cloned(),
-                gui_view: GuiViewState::Home,
-            });
+            local_config.sessions().write().insert(server_url.clone(), login_session.clone());
+            match workspace_to_open {
+                // Existence is checked again here, since the workspace may have been deleted after the list loaded.
+                Some(recent_workspace) if workspace_exists(&recent_workspace.workspace_dir) => {
+                    show_workspace(local_config, server_url, recent_workspace.workspace_dir);
+                },
+                _ => {
+                    *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
+                        server_url,
+                        gui_view: GuiViewState::Home,
+                    });
+                },
+            }
         }
     };
 
@@ -66,11 +96,20 @@ pub fn signin() -> Element {
                 class: "absolute top-0 right-0",
             }
             div {
-                class: "prose flex flex-col min-w-screen min-h-screen m-auto justify-center",
+                class: "prose flex flex-col min-w-screen h-screen m-auto py-8 gap-4 justify-center",
                 h1 {
                     class: "text-center font-title font-bold",
                     "PolymerVCS"
                 },
+                if let Some(recent_workspaces) = recent_workspaces.read().as_ref().filter(|recent_workspaces| !recent_workspaces.is_empty()) {
+                    RecentWorkspaces {
+                        class: "not-prose px-16",
+                        recent_workspaces: recent_workspaces.clone(),
+                        show_server_url: true,
+                        selected: workspace_to_open.read().as_ref().map(|recent_workspace| recent_workspace.workspace_dir.clone()),
+                        onselect: onselect_workspace,
+                    }
+                }
                 form {
                     class: "px-16 gap-4",
                     onsubmit: onsubmit,
@@ -78,6 +117,24 @@ pub fn signin() -> Element {
                         server_url,
                         server_url_validation,
                     },
+                    if let Some(recent_workspace) = workspace_to_open.read().as_ref() {
+                        fieldset {
+                            class: "fieldset min-w-0",
+                            div {
+                                class: "input w-full min-w-0 bg-base-200 cursor-default",
+                                title: "{recent_workspace.workspace_dir.display()}",
+                                Folder {
+                                    class: "h-[1em] shrink-0 opacity-50",
+                                }
+                                span { class: "shrink-0",
+                                    "{recent_workspace.name()}"
+                                }
+                                span { class: "text-xs opacity-60 truncate",
+                                    "{recent_workspace.workspace_dir.display()}"
+                                }
+                            }
+                        }
+                    }
                     Email {
                         email,
                         email_validation
@@ -91,21 +148,23 @@ pub fn signin() -> Element {
                         disabled: &*has_any_validation_errors.read(),
                         "Submit",
                     },
-                    if let ComponentState::SigningIn = sign_in_state {
-                        div {
-                            class: "absolute flex overflow-x-auto items-center justify-center left-16 right-16 -bottom-12",
+                    // Always takes up room, so nothing moves when the spinner or alert appears, and they stay in the window
+                    // even when the recent workspaces push the form to the bottom.
+                    div {
+                        class: "mt-4 min-h-12 flex items-center justify-center",
+                        if let ComponentState::SigningIn = sign_in_state {
                             span {
                                 class: "loading loading-xl loading-spinner text-primary"
                             },
-                        },
-                    }
-                    if let ComponentState::Result(Err(_)) = sign_in_state {
-                        div {
-                            class: "absolute alert alert-error left-16 right-16 -bottom-16", role: "alert",
-                            span {
-                                "Sign in Failed. Please check your username and password."
+                        }
+                        if let ComponentState::Result(Err(_)) = sign_in_state {
+                            div {
+                                class: "alert alert-error w-full", role: "alert",
+                                span {
+                                    "Sign in Failed. Please check your username and password."
+                                },
                             },
-                        },
+                        }
                     }
                 }
             }

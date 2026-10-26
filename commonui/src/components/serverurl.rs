@@ -9,11 +9,18 @@ pub fn ServerUrl(
     server_url: Signal<AuthServerUrl>,
     server_url_validation: Memo<Result<(), ValidationErrors>>,
 ) -> Element {
+    let mut typed_server_url = use_signal(String::new);
+    
+    let is_filled = server_url.read().server_url != *typed_server_url.read();
+    let is_filled_valid = is_filled && server_url_validation.read().is_ok();
+    let is_filled_invalid = is_filled && server_url_validation.read().is_err();
+
     rsx! {
         fieldset {
             class: "fieldset",
             label {
                 class: "input validator w-full",
+                class: if is_filled_valid { "[--input-color:var(--color-success)]" },
                 Link {
                     class: "h-[1em] opacity-50",
                 }
@@ -23,8 +30,12 @@ pub fn ServerUrl(
                     name: "server url",
                     placeholder: "Server URL",
                     required: true,
+                    // Bound so the url can also be filled in without typing it.
+                    value: "{server_url.read().server_url}",
+                    aria_invalid: is_filled_invalid,
                     oninput: move |e| {
                         e.prevent_default();
+                        typed_server_url.set(e.value());
                         server_url.write().server_url = e.value();
                     },
                 }

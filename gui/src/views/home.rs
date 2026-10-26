@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, get_workspace, localconfig::localconfig::*, open_workspace_db, workspace_db_path};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::*, open_workspace_db, workspace_exists};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 
-use crate::{components::{createworkspace, modals::modal, navbar::Navbar, navbarelement::NavbarElement}, localconfig::use_local_config};
+use crate::{components::{createworkspace, modals::modal, navbar::Navbar, navbarelement::NavbarElement, recentworkspaces::{RecentWorkspace, RecentWorkspaces, show_workspace, use_recent_workspaces}}, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -24,25 +24,7 @@ pub fn home(
 
     let mut component_state = use_signal(|| ComponentState::None);
 
-    // Each workspace's db records the server it belongs to, so only those on this server are listed.
-    let recent_workspaces = use_resource(move || async move {
-        let current_server_url = server_url.cloned();
-        // Workspaces that no longer exist are dropped from the list. Their dbs also can't be opened, as that would create empty ones.
-        let (workspaces, missing_workspaces): (Vec<_>, Vec<_>) = local_config.workspaces().cloned().into_iter().partition(workspace_exists);
-        if !missing_workspaces.is_empty() {
-            local_config.workspaces().set(workspaces.clone());
-        }
-
-        let mut recent_workspaces = vec![];
-        for workspace_dir in workspaces {
-            match workspace_server_url(&workspace_dir).await {
-                Ok(workspace_server_url) if workspace_server_url == current_server_url => recent_workspaces.push(workspace_dir),
-                Ok(_) => {},
-                Err(err) => error!("Failed to read the server of workspace {}: {err:#}", workspace_dir.display()),
-            }
-        }
-        recent_workspaces
-    });
+    let recent_workspaces = use_recent_workspaces();
 
     let open_workspace = move |e: Event<FormData>| {
         e.stop_propagation();
@@ -64,14 +46,11 @@ pub fn home(
     };
 
     // Existence is checked again here, since the workspace may have been deleted after the list loaded.
-    let open_recent_workspace = move |workspace_dir: PathBuf| {
-        move |e: Event<MouseData>| {
-            e.stop_propagation();
-            if workspace_exists(&workspace_dir) {
-                show_workspace(local_config, server_url.cloned(), workspace_dir.clone());
-            } else {
-                local_config.workspaces().write().retain(|dir| *dir != workspace_dir);
-            }
+    let open_recent_workspace = move |recent_workspace: RecentWorkspace| {
+        if workspace_exists(&recent_workspace.workspace_dir) {
+            show_workspace(local_config, server_url.cloned(), recent_workspace.workspace_dir);
+        } else {
+            local_config.workspaces().write().retain(|dir| *dir != recent_workspace.workspace_dir);
         }
     };
 
@@ -103,6 +82,13 @@ pub fn home(
             component_state.set(ComponentState::Result(None));
         }
     };
+
+    // Each workspace's db records the server it belongs to, so only those on this server are listed.
+    let current_server_url = server_url.cloned();
+    let server_workspaces: Vec<_> = recent_workspaces.read().iter().flatten()
+        .filter(|recent_workspace| recent_workspace.server_url == current_server_url)
+        .cloned()
+        .collect();
 
     rsx! {
         SuspenseBoundary {
@@ -139,29 +125,10 @@ pub fn home(
 
                 div {
                     class: "flex-1 min-h-0 flex flex-col px-16 gap-4 py-8 justify-center",
-                    if let Some(recent_workspaces) = recent_workspaces.read().as_ref().filter(|recent_workspaces| !recent_workspaces.is_empty()) {
-                        // Fills the space above the buttons, scrolling once its workspaces overflow it.
-                        div { class: "flex-1 min-h-0 flex flex-col",
-                            ul { class: "menu flex-nowrap w-full flex-1 min-h-0 overflow-y-auto bg-base-200 rounded-box",
-			    	            h2 { class: "menu-title", "Recent Workspaces" },
-                                for workspace_dir in recent_workspaces.iter().cloned() {
-                                    li { key: "{workspace_dir.display()}",
-                                        button {
-                                            r#type: "button",
-                                            title: "{workspace_dir.display()}",
-                                            onclick: open_recent_workspace(workspace_dir.clone()),
-                                            div { class: "flex flex-col items-start min-w-0",
-                                                span { class: "font-semibold",
-                                                    { workspace_dir.file_name().map_or_else(|| workspace_dir.display().to_string(), |name| name.to_string_lossy().into_owned()) }
-                                                }
-                                                span { class: "text-xs opacity-60 truncate max-w-full",
-                                                    "{workspace_dir.display()}"
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                    if !server_workspaces.is_empty() {
+                        RecentWorkspaces {
+                            recent_workspaces: server_workspaces,
+                            onselect: open_recent_workspace,
                         }
                     }
                     label {
@@ -199,25 +166,4 @@ pub fn home(
             }
         }
     }
-}
-
-fn workspace_exists(workspace_dir: &PathBuf) -> bool {
-    workspace_db_path(workspace_dir).try_exists().unwrap_or(false)
-}
-
-async fn workspace_server_url(workspace_dir: &PathBuf) -> Result<ServerUrl, anyhow::Error> {
-    let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    Ok(get_workspace(&mut workspace_db).await?.server_url)
-}
-
-fn show_workspace(local_config: Store<LocalConfig>, server_url: ServerUrl, workspace_dir: PathBuf) {
-    // Moves an already-listed workspace to the front, so the list stays ordered by most recently opened.
-    local_config.workspaces().with_mut(|workspaces| {
-        workspaces.retain(|dir| *dir != workspace_dir);
-        workspaces.insert(0, workspace_dir.clone());
-    });
-    *local_config.gui_state().write() = GuiState::SignedIn(SignedInState {
-        server_url,
-        gui_view: GuiViewState::Workspace(WorkspaceViewState { workspace_dir, ..Default::default() }),
-    });
 }

@@ -3981,6 +3981,9 @@
       gap: calc(0.25rem * 2);
     }
   }
+  .mt-4 {
+    margin-top: calc(var(--spacing) * 4);
+  }
   .ml-auto {
     margin-left: auto;
   }
@@ -4229,6 +4232,9 @@
   .min-h-0 {
     min-height: 0px;
   }
+  .min-h-12 {
+    min-height: calc(var(--spacing) * 12);
+  }
   .min-h-screen {
     min-height: 100vh;
   }
@@ -4313,6 +4319,9 @@
       outline: 2px solid currentColor;
       outline-offset: 2px;
     }
+  }
+  .cursor-default {
+    cursor: default;
   }
   .cursor-not-allowed {
     cursor: not-allowed;
@@ -4448,6 +4457,22 @@
   }
   .border-secondary-content {
     border-color: var(--color-secondary-content);
+  }
+  @layer daisyui.l1.l2 {
+    :where(:not(ul, menu, details, .menu-title, .btn)).menu-active {
+      --tw-outline-style: none;
+      outline-style: none;
+      color: var(--menu-active-fg);
+      background-color: var(--menu-active-bg);
+      background-size: auto, calc(var(--noise) * 100%);
+      background-image: none, var(--fx-noise);
+    }
+    @media (forced-colors: active) {
+      :where(:not(ul, menu, details, .menu-title, .btn)).menu-active {
+        outline: 2px solid transparent;
+        outline-offset: 2px;
+      }
+    }
   }
   .bg-base-100 {
     background-color: var(--color-base-100);
@@ -4785,6 +4810,9 @@
       --badge-color: var(--color-warning);
       --badge-fg: var(--color-warning-content);
     }
+  }
+  .\[--input-color\:var\(--color-success\)\] {
+    --input-color: var(--color-success);
   }
   @layer daisyui.l1.l2.l3 {
     .aura:has( > .card,  > .alert) {

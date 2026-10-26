@@ -134,6 +134,12 @@ pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Wo
 }
 
 #[cfg(feature = "non-wasm")]
+pub async fn workspace_server_url(workspace_dir: &PathBuf) -> Result<ServerUrl, anyhow::Error> {
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    Ok(get_workspace(&mut workspace_db).await?.server_url)
+}
+
+#[cfg(feature = "non-wasm")]
 pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), anyhow::Error> {
     match working_parent {
         Parent::Branch(branch_id) => {
@@ -179,6 +185,11 @@ pub fn db_dir(workspace_dir: &PathBuf) -> PathBuf {
 #[cfg(feature = "non-wasm")]
 pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn workspace_exists(workspace_dir: &PathBuf) -> bool {
+    workspace_db_path(workspace_dir).try_exists().unwrap_or(false)
 }
 
 #[cfg(feature = "non-wasm")]
