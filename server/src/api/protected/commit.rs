@@ -82,7 +82,7 @@ pub(crate) async fn patch_commit_message(commit_id: CommitId, message: String) -
     Extension(mut db): Extension<toasty::Db>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
-pub(crate) async fn delete_commit(commit_id: CommitId) -> Result<(), anyhow::Error> {
+pub(crate) async fn delete_commit_route(commit_id: CommitId) -> Result<(), anyhow::Error> {
     auth.authorize_delete_commit(&bearer).await?;
     delete_commit(&mut db, commit_id).await
 }
