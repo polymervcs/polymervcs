@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict, resolve_conflict_with_merge_tool_output, run_merge_tool}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict, resolve_conflict_with_merge_tool_output, run_merge_tool}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_db_path, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     components::{
-        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, editcommitmessage::EditCommitMessage, merge::Merge, modals::{
+        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, deletecommit::DeleteCommit, editcommitmessage::EditCommitMessage, merge::Merge, modals::{
             modal::Modal,
             operationmodal::{
                 OperationErrorModal,
@@ -28,6 +28,8 @@ pub(crate) enum ComponentState {
     Commit,
     CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String>, switch_to_branch: Signal<bool> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String>, switch_to_branch: Signal<bool> },
+    DeleteCommit{ commit: ReadSignal<Commit> },
+    DeletingCommit,
     EditCommitMessage{ commit: ReadSignal<Commit>, new_message: Signal<String>, },
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool,
@@ -50,6 +52,7 @@ pub(crate) enum Message {
     CreateBranchFromBranch{ branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
     Commit{ message: Signal<String> },
+    DeleteCommit{ commit: ReadSignal<Commit> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool { path: String },
@@ -390,6 +393,31 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let delete_commit_operation = use_signal(|| "Deleting Commit".to_string());
+    let on_delete_commit = use_action(move |commit: ReadSignal<Commit>| async move {
+        let commit_id = (&*commit.read()).commit_id;
+        component_state.set(ComponentState::DeletingCommit);
+        // Deleting the commit the workspace is on moves it back a commit, so the watcher mustn't pick up the rewritten files.
+        if let Some(task) = watcher_task.write().take() {
+            task.cancel();
+        }
+
+        match delete_commit(&commit_id, &*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Deleting Commit: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: delete_commit_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+
+        Ok::<(), CapturedError>(())
+    });
+
     let send_workspace_msg = use_action(move |msg: Message| { async move {
         if &ComponentState::None != &*component_state.read() { 
             return Ok::<(), CapturedError>(());
@@ -413,6 +441,9 @@ pub fn workspace(
             Message::Commit { message } => {
                 component_state.set(ComponentState::Commit);
                 on_commit.call(message);
+            },
+            Message::DeleteCommit { commit } => {
+                component_state.set(ComponentState::DeleteCommit { commit });
             },
             Message::EditCommitMessage { commit } => {
                 component_state.set(ComponentState::EditCommitMessage { commit, new_message: use_signal(|| String::new()) });
@@ -548,11 +579,14 @@ pub fn workspace(
     });
 
     let has_pending_changes = !workspace_store.pending_files_result().all_files().read().is_empty();
+    let working_parent_commit_id = workspace_store.parent_commit().read().as_ref().map(|commit| commit.commit_id);
 
     let modal = get_modal(
         server_url,
         component_state,
         has_pending_changes,
+        working_parent_commit_id,
+        on_delete_commit,
         on_edit_commit_message,
         on_create_branch_from_branch,
         on_create_branch_from_commit,
@@ -823,6 +857,8 @@ fn get_modal(
     server_url: ReadSignal<ServerUrl>,
     mut component_state: Store<ComponentState>,
     has_pending_changes: bool,
+    working_parent_commit_id: Option<CommitId>,
+    on_delete_commit: Action<(ReadSignal<Commit>,), ()>,
     on_edit_commit_message: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
     on_create_branch_from_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>, bool), ()>,
     on_create_branch_from_commit: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>, bool), ()>,
@@ -879,6 +915,25 @@ fn get_modal(
                     }
                 },
             }
+        },
+        ComponentState::DeleteCommit { commit } => rsx! {
+            Modal {
+                onclose: move || component_state.set(ComponentState::None),
+                header: rsx! { "Delete Commit" },
+                body: rsx! {
+                    DeleteCommit {
+                        commit: *commit,
+                        is_working_parent: working_parent_commit_id == Some((&*commit.read()).commit_id),
+                        has_pending_changes,
+                        on_confirm: on_delete_commit,
+                    }
+                },
+            }
+        },
+        ComponentState::DeletingCommit => rsx! {
+            OperationModal {
+                operation: "Deleting Commit".to_string(),
+            },
         },
         ComponentState::EditCommitMessage { commit, new_message } => rsx! {
             Modal {

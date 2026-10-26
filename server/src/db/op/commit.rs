@@ -8,6 +8,7 @@ use common::{
         commit::{
             Commit,
             CommitId,
+            DeletedCommit,
             EditedCommit,
         },
         committedfile::CommittedFile,
@@ -37,6 +38,33 @@ pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: Commi
     {
         Commit::update_by_commit_id(commit_id).message(message).exec(&mut tx).await?;
         EditedCommit::upsert_by_commit_id(commit_id).time(jiff::Timestamp::now()).exec(&mut tx).await?;
+        touch_last_updated(&mut tx).await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+// The DeletedCommit entry is how a client's delta sync learns the commit is gone (see op::sync::sync).
+// The commit's files and blobs stay, since blobs are shared by content with other commits and sync has
+// no way to remove rows from clients.
+pub async fn delete_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -> Result<(), anyhow::Error> {
+    if Commit::filter_by_commit_id(&commit_id).first().exec(db).await?.is_none() {
+        return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
+    }
+
+    if let Some(blocker) = commit_id.get_delete_blocker(db).await? {
+        return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
+    }
+
+    let mut tx = db.transaction().await?;
+    {
+        BranchCommits::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
+        EditedCommit::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
+        Commit::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
+        toasty::create!(DeletedCommit {
+            commit_id,
+            time: jiff::Timestamp::now(),
+        }).exec(&mut tx).await?;
         touch_last_updated(&mut tx).await?;
     }
     tx.commit().await?;
@@ -300,5 +328,110 @@ mod chunked_byte_stream_tests {
         let text = response.text().await.expect("failed to read response body");
         println!("large_blob_commit_via_from_stream: {text}");
         assert_eq!(text, format!("OK blobs=1 total_bytes={}", blob_bytes.len()));
+    }
+}
+
+#[cfg(test)]
+mod delete_commit_tests {
+    use std::collections::{HashMap, HashSet};
+
+    use common::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{blobsize::BlobSize, branch::BranchId, file::FileId, onetomany::branchparents::BranchParents, user::UserId}, db_models};
+    use jiff::SignedDuration;
+    use toasty_driver_turso::Turso;
+
+    use crate::db::op::sync::sync;
+
+    use super::*;
+
+    async fn create_branch(db: &mut toasty::Db, name: &str, parent: Option<Parent>) -> BranchId {
+        let creation_time = jiff::Timestamp::now();
+        let branch_id = BranchId::new(&creation_time);
+        toasty::create!(Branch { branch_id, name, creation_time, user_id: UserId::default() }).exec(db).await.unwrap();
+        if let Some(parent) = parent {
+            toasty::create!(BranchParents { branch_id, creation_time, parent }).exec(db).await.unwrap();
+        }
+        branch_id
+    }
+
+    // `seconds` orders the commits, since a branch's latest commit is the one created last. They're all
+    // created in the past, so a sync only sends them again if they've been edited.
+    async fn create_commit(db: &mut toasty::Db, branch_id: BranchId, commit_id: CommitId, seconds: i64, merge_from_commit_id: Option<CommitId>) {
+        let creation_time = jiff::Timestamp::now() - SignedDuration::from_mins(10) + SignedDuration::from_secs(seconds);
+        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default(), merge_from_commit_id }).exec(db).await.unwrap();
+        toasty::create!(BranchCommits { branch_id, commit_id, creation_time }).exec(db).await.unwrap();
+    }
+
+    // What the GUI decides from, built from the same rows
+    async fn display_data(db: &mut toasty::Db) -> FindCommitsAndDisplayData {
+        let mut commits = vec![];
+        for commit in Commit::all().exec(db).await.unwrap() {
+            let branch = CommitId::get_branch(db, &commit.commit_id).await.unwrap().unwrap();
+            commits.push(CommitDisplayData { commit, branch });
+        }
+
+        let mut branch_parents = HashMap::new();
+        for branch_parent in BranchParents::all().exec(db).await.unwrap() {
+            let branch = Branch::filter_by_branch_id(&branch_parent.branch_id).first().exec(db).await.unwrap().unwrap();
+            let parent_branch = Branch::get_from_parent(db, &branch_parent.parent).await.unwrap().unwrap();
+            branch_parents.insert(branch_parent.branch_id, BranchParentDisplayData { branch, parent_branch, parent: branch_parent.parent });
+        }
+
+        FindCommitsAndDisplayData { commits, branch_parents, ..Default::default() }
+    }
+
+    fn status(result: Result<(), anyhow::Error>) -> Option<StatusCode> {
+        result.err().map(|err| err.downcast_ref::<HttpError>().expect("expected an HttpError").status)
+    }
+
+    #[tokio::test]
+    async fn delete_commit_only_deletes_branch_tips_nothing_builds_on() {
+        let mut db = toasty::Db::builder().models(db_models()).build(Turso::in_memory()).await.unwrap();
+        db.push_schema().await.unwrap();
+        toasty::create!(Repository {
+            repository_id: RepositoryId::default(),
+            name: "Repository",
+            commit_count: 0,
+            blob_size: BlobSize { min: 1, average: 2, max: 3 },
+            last_updated_time: jiff::Timestamp::now(),
+        }).exec(&mut db).await.unwrap();
+
+        let main = create_branch(&mut db, "main", None).await;
+        create_commit(&mut db, main, CommitId(1), 1, None).await;
+        create_commit(&mut db, main, CommitId(2), 2, None).await;
+        create_branch(&mut db, "forked", Some(Parent::Commit(CommitId(2)))).await;
+        let other = create_branch(&mut db, "other", Some(Parent::Branch(main))).await;
+        create_commit(&mut db, other, CommitId(3), 3, None).await;
+        let merger = create_branch(&mut db, "merger", Some(Parent::Branch(main))).await;
+        create_commit(&mut db, merger, CommitId(4), 4, Some(CommitId(3))).await;
+
+        let deletable_commit_ids = display_data(&mut db).await.deletable_commit_ids();
+        assert_eq!(deletable_commit_ids, HashSet::from([CommitId(4)]));
+        for commit_id in [CommitId(1), CommitId(2), CommitId(3), CommitId(4)] {
+            assert_eq!(commit_id.get_delete_blocker(&mut db).await.unwrap().is_none(), deletable_commit_ids.contains(&commit_id), "{commit_id:?}");
+        }
+
+        // Not the latest on its branch, branched from, and merged from
+        assert_eq!(status(delete_commit(&mut db, CommitId(1)).await), Some(StatusCode::CONFLICT));
+        assert_eq!(status(delete_commit(&mut db, CommitId(2)).await), Some(StatusCode::CONFLICT));
+        assert_eq!(status(delete_commit(&mut db, CommitId(3)).await), Some(StatusCode::CONFLICT));
+
+        let since = jiff::Timestamp::now() - SignedDuration::from_secs(1);
+        edit_commit_message(&mut db, CommitId(1), "Edited".to_string()).await.unwrap();
+        edit_commit_message(&mut db, CommitId(4), "Edited".to_string()).await.unwrap();
+        assert_eq!(status(delete_commit(&mut db, CommitId(4)).await), None);
+        // Nothing merges from it any more
+        assert_eq!(status(delete_commit(&mut db, CommitId(3)).await), None);
+
+        for commit_id in [CommitId(3), CommitId(4)] {
+            assert!(Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_none());
+            assert!(BranchCommits::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_none());
+            assert!(EditedCommit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_none());
+            assert!(DeletedCommit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_some());
+        }
+
+        // Only the deleted commits are reported, not the one whose message was edited
+        let response = sync(&mut db, since).await.unwrap();
+        assert_eq!(response.deleted_commits.into_iter().collect::<HashSet<_>>(), HashSet::from([CommitId(3), CommitId(4)]));
+        assert_eq!(response.commits.iter().map(|commit| commit.commit_id).collect::<Vec<_>>(), vec![CommitId(1)]);
     }
 }

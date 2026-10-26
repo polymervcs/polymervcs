@@ -134,6 +134,7 @@ pub fn BranchExplorer(
     let commit_parents = get_commit_parents(&branchid_to_items_lookup, working_parent_commit_id);
     let fork_parents = get_fork_parents(&branchid_to_items_lookup, &display_data.branch_parents);
     let merge_parents = get_merge_parents(&display_data.commits);
+    let deletable_commit_ids = display_data.deletable_commit_ids();
 
     let commit_stores = find_commits_and_display_data.commits().iter()
         .map(|cdd| {
@@ -233,6 +234,7 @@ pub fn BranchExplorer(
                                     grid_row_start: row,
                                     is_working_parent,
                                     has_pending_changes,
+                                    can_delete: deletable_commit_ids.contains(&cdd.commit.commit_id),
                                 }
                             }
                         },

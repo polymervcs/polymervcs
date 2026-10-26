@@ -15,6 +15,7 @@ pub fn Commits(
 ) -> Element {
     let parent_commit_id = (&*parent_commit.read()).as_ref().and_then(|p| Some(p.commit_id));
     let commit_ids = use_memo(move || find_commits_and_display_data.commits().read().iter().map(|cdd| cdd.commit.commit_id).collect::<Vec<_>>());
+    let deletable_commit_ids = use_memo(move || find_commits_and_display_data.read().deletable_commit_ids());
     let selection = use_selection();
 
     rsx! {
@@ -36,6 +37,7 @@ pub fn Commits(
                                 commit_row {
                                     send_workspace_msg,
                                     parent_commit_id,
+                                    can_delete: deletable_commit_ids.read().contains(&commit_display_data.commit().read().commit_id),
                                     commit: commit_display_data.commit(),
                                     branch: commit_display_data.branch(),
                                     branch_full_names: find_commits_and_display_data.branch_full_names(),
@@ -56,6 +58,7 @@ pub fn Commits(
 fn commit_row(
     send_workspace_msg: SendWorkspaceMsg,
     parent_commit_id: Option<CommitId>,
+    can_delete: bool,
     commit: ReadSignal<Commit>,
     branch: ReadSignal<Branch>,
     branch_full_names: ReadSignal<HashMap<BranchId, String>>,
@@ -77,12 +80,12 @@ fn commit_row(
     rsx! {
         tr { class: "{tr_text_class} aria-selected:bg-primary/25", ..select_attributes,
             td { class: "min-w-12 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     "{commit_id.0}"
                 }
             },
             td { class: "min-w-36 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
                         "{creator_email}"
                     } else {
@@ -91,12 +94,12 @@ fn commit_row(
                 }
             },
             td { class: "min-w-84 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     "{(&*commit.read()).message}"
                 }
             },
             td { class: "min-w-36 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     if let Some(branch_full_name) = branch_full_names.read().get(&branch_id) {
                         "{branch_full_name}"
                     } else {
@@ -105,7 +108,7 @@ fn commit_row(
                 }
             },
             td { class: "min-w-48 p-1",
-                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent,
+                commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     "{(&*commit.read()).creation_time}"
                 }
             },
@@ -119,12 +122,18 @@ fn commit_context_menu(
     commit: ReadSignal<Commit>,
     branch: ReadSignal<Branch>,
     is_working_parent: bool,
+    can_delete: bool,
     children: Element,
 ) -> Element {
     let merge_from_this_commit_class = if is_working_parent {
         "px-4 py-1 opacity-50 cursor-not-allowed"
     } else {
         "px-4 py-1 hover:bg-primary"
+    };
+    let delete_commit_class = if can_delete {
+        "px-4 py-1 hover:bg-primary"
+    } else {
+        "px-4 py-1 opacity-50 cursor-not-allowed"
     };
 
     rsx! {
@@ -163,6 +172,14 @@ fn commit_context_menu(
                         disabled: is_working_parent,
                         on_select: move |_| send_workspace_msg.call(Message::MergeFromCommit { commit }),
                         "Merge from this commit"
+                    },
+                    ContextMenuItem {
+                        class: delete_commit_class,
+                        index: 4usize,
+                        value: "".to_string(),
+                        disabled: !can_delete,
+                        on_select: move |_| send_workspace_msg.call(Message::DeleteCommit { commit }),
+                        "Delete commit"
                     }
                 }
             }

@@ -49,6 +49,29 @@ impl<'a> EditCommitMessage<EditCommitMessageHasPermissionTo<'a>> {
     }
 }
 
+struct DeleteCommit<S> { state: S }
+struct DeleteCommitIsAuthenticated<'a> { auth: &'a SelfManaged }
+struct DeleteCommitHasPermissionTo<'a> { auth: &'a SelfManaged, user: User, }
+
+impl<'a> DeleteCommit<DeleteCommitIsAuthenticated<'a>> {
+    pub fn new(auth: &'a SelfManaged) -> Self {
+        Self { state: DeleteCommitIsAuthenticated { auth } }
+    }
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<DeleteCommit<DeleteCommitHasPermissionTo<'a>>, anyhow::Error> {
+        let Self { state: DeleteCommitIsAuthenticated { auth } } = self;
+        let (user, _) = auth.authenticate(bearer).await?;
+        Ok(DeleteCommit { state: DeleteCommitHasPermissionTo { auth, user } })
+    }
+}
+
+impl<'a> DeleteCommit<DeleteCommitHasPermissionTo<'a>> {
+    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+        let Self { state: DeleteCommitHasPermissionTo { auth, user } } = self;
+        auth.check_permission_to(&user.id, &[PermissionType::CommitDelete].into()).await?;
+        Ok(())
+    }
+}
+
 impl SelfManaged {
     pub async fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> Result<User, anyhow::Error> {
         CreateCommit::new(&self)
@@ -58,6 +81,12 @@ impl SelfManaged {
 
     pub async fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
         EditCommitMessage::new(&self)
+            .check_is_authenticated(bearer).await?
+            .check_has_permission_to().await
+    }
+
+    pub async fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
+        DeleteCommit::new(&self)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }

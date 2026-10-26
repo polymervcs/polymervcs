@@ -6,7 +6,7 @@ use toasty::Db;
 use tokio::task::JoinSet;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::{Branch, EditedBranch}, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, open_db};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path};
 
 pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
 
@@ -34,7 +34,47 @@ pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: 
     // applied, the client would look fully synced on the next call - since
     // its timestamp already caught up - and never retry the missing blob.
     download_blobs(server_url, bearer_token, workspace_dir, new_blob_ids).await?;
+    recover_workspace(&mut db, workspace_dir, &response).await?;
     apply_sync_response(&mut db, response).await?;
+
+    Ok(())
+}
+
+// Moves the workspace off a commit or branch this sync deletes, and out of a merge from a deleted commit,
+// keeping its files as pending changes. It runs before the deleted rows go, since they say where the
+// workspace falls back to, and so a recovery that fails is tried again by the next sync.
+async fn recover_workspace(db: &mut Db, workspace_dir: &PathBuf, response: &SyncResponse) -> Result<(), anyhow::Error> {
+    if response.deleted_commits.is_empty() && response.deleted_branches.is_empty() { return Ok(()); }
+    // The first sync comes before the workspace is created
+    if !workspace_db_path(workspace_dir).try_exists()? { return Ok(()); }
+
+    let deleted_commits = response.deleted_commits.iter().copied().collect::<HashSet<_>>();
+    let deleted_branches = response.deleted_branches.iter().copied().collect::<HashSet<_>>();
+
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    let working_parent = workspace.working_parent.get_surviving(db, &deleted_commits, &deleted_branches).await?;
+    let is_moving = working_parent != workspace.working_parent;
+    let is_merging_from_deleted = (*workspace.active_merge).as_ref().is_some_and(|active_merge| deleted_commits.contains(active_merge.from_commit_id()));
+
+    // As when it's cancelled, the merge's changes stay as pending changes
+    if workspace.active_merge.is_some() && (is_moving || is_merging_from_deleted) {
+        warn!("Cancelling the workspace's merge, since a commit it depends on was deleted on the server");
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(Option::None)
+            .exec(&mut workspace_db)
+            .await?;
+    }
+
+    if is_moving {
+        warn!("Moving the workspace from {:?}, which was deleted on the server, to {:?}", workspace.working_parent, working_parent);
+        let old_root = Ancestry::get_working_root(db, &workspace.working_parent).await?.map(|root| root.child_file_id);
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .working_parent(working_parent)
+            .exec(&mut workspace_db)
+            .await?;
+        rebuild_pending(workspace_dir, old_root).await?;
+    }
 
     Ok(())
 }
@@ -148,6 +188,13 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
             BranchCommits::upsert_by_branch_id_and_commit_id(branch_commit.branch_id, branch_commit.commit_id)
                 .creation_time(branch_commit.creation_time)
             .exec(&mut tx).await?;
+        }
+
+        // The commit's files are left behind, as they are on the server
+        for deleted_commit_id in response.deleted_commits {
+            BranchCommits::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
+            EditedCommit::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
+            Commit::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
         }
     
         for branch_parent in response.branch_parents {

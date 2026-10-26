@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use common::{client::syncdb::{EDITED_RETENTION}, clientargs::SyncResponse, db::{branch::{Branch, BranchId, DeletedBranch, EditedBranch}, commit::{Commit, CommitId, EditedCommit}, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::{Repository, RepositoryId}}};
+use common::{client::syncdb::{EDITED_RETENTION}, clientargs::SyncResponse, db::{branch::{Branch, BranchId, DeletedBranch, EditedBranch}, commit::{Commit, CommitId, DeletedCommit, EditedCommit}, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::{Repository, RepositoryId}}};
 
 pub async fn sync(db: &mut dyn toasty::Executor, since: jiff::Timestamp) -> Result<SyncResponse, anyhow::Error> {
     let Some(repository) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
@@ -55,5 +55,9 @@ pub async fn sync(db: &mut dyn toasty::Executor, since: jiff::Timestamp) -> Resu
         .exec(db).await?
         .into_iter().map(|deleted| deleted.branch_id).collect();
 
-    Ok(SyncResponse { repository, branches, commits, branch_commits, branch_parents, committed_files, file_paths, ancestries, locks, deleted_branches })
+    let deleted_commits: Vec<CommitId> = DeletedCommit::filter(DeletedCommit::fields().time().gt(&since))
+        .exec(db).await?
+        .into_iter().map(|deleted| deleted.commit_id).collect();
+
+    Ok(SyncResponse { repository, branches, commits, branch_commits, branch_parents, committed_files, file_paths, ancestries, locks, deleted_branches, deleted_commits })
 }

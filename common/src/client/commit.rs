@@ -4,7 +4,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::refresh::ensure_fresh_session, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{refresh::ensure_fresh_session, switch::move_working_parent}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -461,6 +461,56 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &String, workspa
         .json(&EditCommitMessageArgs { commit_id: *commit_id, message: message.clone() })
         .send().await?
         .error_for_status()?;
+
+    download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+
+    Ok(())
+}
+
+pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+
+    if let Some(blocker) = commit_id.get_delete_blocker(&mut db).await? {
+        return Err(anyhow::anyhow!(blocker));
+    }
+    if (*workspace.active_merge).as_ref().is_some_and(|active_merge| active_merge.from_commit_id() == commit_id) {
+        return Err(anyhow::anyhow!("This commit is being merged from and cannot be deleted"));
+    }
+
+    let moved_to = if workspace.working_parent == Parent::Commit(*commit_id) {
+        if workspace.active_merge.is_some() || PendingFile::has_any(&mut workspace_db).await? {
+            return Err(anyhow::anyhow!("The workspace is on this commit, so its pending changes must be committed or undone before it can be deleted"));
+        }
+        let previous_parent = workspace.working_parent.get_surviving(&mut db, &HashSet::from([*commit_id]), &HashSet::new()).await?;
+        move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, previous_parent.clone(), workspace_dir).await?;
+        Some(previous_parent)
+    } else {
+        None
+    };
+
+    let commit_id_segment = commit_id.to_string();
+    let result = async {
+        reqwest::Client::new()
+            .delete(workspace.server_url.extend(&["api", "v1", "commit", commit_id_segment.as_str()])?.extended_server_url)
+            .bearer_auth(&bearer_token)
+            .send().await?
+            .error_for_status()?;
+        Ok::<(), anyhow::Error>(())
+    }.await;
+
+    if let Err(err) = result {
+        // The commit's still there, so put the workspace back on it
+        if let Some(moved_to) = moved_to {
+            if let Err(restore_err) = move_working_parent(&mut db, &mut workspace_db, &moved_to, workspace.working_parent.clone(), workspace_dir).await {
+                error!("Failed to move the workspace back to commit {:?} after failing to delete it: {restore_err}", commit_id);
+            }
+        }
+        return Err(err);
+    }
 
     download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 

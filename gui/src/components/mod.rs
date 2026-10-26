@@ -7,6 +7,7 @@ pub mod createworkspace;
 pub mod createbranchfrombranch;
 pub mod createbranchfromcommit;
 pub mod debug;
+pub mod deletecommit;
 pub mod editcommitmessage;
 pub mod icons;
 pub mod merge;

@@ -16,6 +16,7 @@ pub struct SyncResponse {
     pub ancestries: Vec<Ancestry>,
     pub locks: Vec<Lock>,
     pub deleted_branches: Vec<BranchId>,
+    pub deleted_commits: Vec<CommitId>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]

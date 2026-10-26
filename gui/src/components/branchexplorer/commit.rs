@@ -18,6 +18,7 @@ pub fn commit(
     grid_row_start: usize,
     is_working_parent: bool,
     has_pending_changes: bool,
+    can_delete: bool,
 ) -> Element {
     
     let border_left = if show_as_first { "border-l-1 rounded-l-sm" } else { "" };
@@ -26,6 +27,11 @@ pub fn commit(
         "px-4 py-1 opacity-50 cursor-not-allowed"
     } else {
         "px-4 py-1 hover:bg-primary"
+    };
+    let delete_commit_class = if can_delete {
+        "px-4 py-1 hover:bg-primary"
+    } else {
+        "px-4 py-1 opacity-50 cursor-not-allowed"
     };
     // Pending work moves the home badge onto the working commit that follows this one
     let show_home = is_working_parent && !has_pending_changes;
@@ -82,6 +88,14 @@ pub fn commit(
                             disabled: is_working_parent,
                             on_select: move |_| send_workspace_msg.call(Message::MergeFromCommit { commit }),
                             "Merge from this commit"
+                        },
+                        ContextMenuItem {
+                            class: delete_commit_class,
+                            index: 4usize,
+                            value: "".to_string(),
+                            disabled: !can_delete,
+                            on_select: move |_| send_workspace_msg.call(Message::DeleteCommit { commit }),
+                            "Delete commit"
                         }
                     }
                 }

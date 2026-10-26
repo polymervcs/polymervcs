@@ -12,7 +12,7 @@ pub mod workspace;
 use std::path::PathBuf;
 
 #[cfg(feature = "non-wasm")]
-use db::{blob::{Blob, BlobId}, branch::{Branch, DeletedBranch, EditedBranch}, commit::{Commit, EditedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
+use db::{blob::{Blob, BlobId}, branch::{Branch, DeletedBranch, EditedBranch}, commit::{Commit, DeletedCommit, EditedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
 #[cfg(feature = "non-wasm")]
 use path_slash::PathBufExt;
 #[cfg(feature = "server")]
@@ -45,6 +45,7 @@ pub fn db_models() -> toasty::ModelSet {
         Commit,
         CommittedFile,
         DeletedBranch,
+        DeletedCommit,
         EditedBranch,
         EditedCommit,
         Lock,
@@ -136,13 +137,19 @@ pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Wo
 pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<((Branch, String), Option<Commit>), anyhow::Error> {
     match working_parent {
         Parent::Branch(branch_id) => {
-            let branch = Branch::filter_by_branch_id(branch_id).first().exec(db).await?.expect(&format!("Branch {:?} not found", branch_id));
+            let Some(branch) = Branch::filter_by_branch_id(branch_id).first().exec(db).await? else {
+                return Err(anyhow::anyhow!("Branch {:?} not found", branch_id));
+            };
             let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), None))
         },
         Parent::Commit(commit_id) => {
-            let commit = Commit::filter_by_commit_id(commit_id).first().exec(db).await?.expect("Commit not found");
-            let branch = CommitId::get_branch(db, commit_id).await?.expect("Branch not found");
+            let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
+                return Err(anyhow::anyhow!("Commit {:?} not found", commit_id));
+            };
+            let Some(branch) = CommitId::get_branch(db, commit_id).await? else {
+                return Err(anyhow::anyhow!("Branch for commit {:?} not found", commit_id));
+            };
             let full_branch_name = branch.branch_id.get_full_branch_name(db).await?;
             Ok(((branch, full_branch_name), Some(commit)))
         },

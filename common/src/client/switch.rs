@@ -38,13 +38,19 @@ pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::
         Parent::Commit(commit_id) => Parent::Commit(*commit_id),
     };
 
-    let from_commit = get_working_commit(&mut db, &workspace.working_parent).await?;
-    let to_commit = get_working_commit(&mut db, &to).await?;
+    move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, to, workspace_dir).await
+}
+
+// Rewrites the workspace's files from `from`'s commit to `to`'s and makes `to` the working parent. Unlike
+// switch, a branch isn't moved on to its latest commit, and pending changes aren't checked for.
+pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let from_commit = get_working_commit(db, from).await?;
+    let to_commit = get_working_commit(db, &to).await?;
 
     let mut delete = vec![];
     let mut write = vec![];
     find_diffs(
-        &mut db,
+        db,
         &mut delete,
         &mut write,
         from_commit.map(|commit| commit.root_file_id),
@@ -73,7 +79,7 @@ pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .working_parent(to)
-        .exec(&mut workspace_db)
+        .exec(workspace_db)
         .await?;
 
     Ok(())

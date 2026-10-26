@@ -11,7 +11,7 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::{fullstack::ChunkedByteStream, prelude::*};
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, edit_commit_message, from_stream}, serverstate::{ServerAuth, ServerBlobStorage}};
+use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_commit, edit_commit_message, from_stream}, serverstate::{ServerAuth, ServerBlobStorage}};
 
 #[post("/api/v1/commit",
     Extension(auth): Extension<ServerAuth>,
@@ -75,4 +75,14 @@ async fn rollback_blobs(blob_storage: &BlobStorage, current_dir: &PathBuf, blob_
 pub(crate) async fn patch_commit_message(commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
     auth.authorize_edit_commit_message(&bearer).await?;
     Ok(edit_commit_message(&mut db, commit_id, message).await?)
+}
+
+#[delete("/api/v1/commit/{commit_id}",
+    Extension(auth): Extension<ServerAuth>,
+    Extension(mut db): Extension<toasty::Db>,
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
+)]
+pub(crate) async fn delete_commit(commit_id: CommitId) -> Result<(), anyhow::Error> {
+    auth.authorize_delete_commit(&bearer).await?;
+    delete_commit(&mut db, commit_id).await
 }
