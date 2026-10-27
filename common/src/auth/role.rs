@@ -21,6 +21,9 @@ pub const ROLE_DEVELOPER_DEFAULT_PERMISSIONS: &[PermissionType] = &[
     PermissionType::BlobDownload,
     PermissionType::MergeStart,
     PermissionType::Merge,
+    PermissionType::UserList,
+    PermissionType::PermissionList,
+    PermissionType::RoleList,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, toasty::Embed)]
