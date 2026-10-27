@@ -12,7 +12,7 @@ pub(crate) mod users;
 
 use std::{path::PathBuf, time::Duration};
 
-use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
@@ -169,7 +169,7 @@ impl SelfManaged {
     async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyhow::Error> {
         let mut tx = auth_db.transaction().await?; {
             let role_admin = Self::get_or_create_role(&mut tx, ROLE_ADMIN_ID, ROLE_ADMIN_NAME).await?;
-            let _role_developer = Self::get_or_create_role(&mut tx, RoleId::default(), ROLE_DEVELOPER_NAME).await?;
+            let _role_developer = Self::get_or_create_role(&mut tx, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME).await?;
 
             for permission_type in all::<PermissionType>() {
                 let permission = match Self::get_or_create_permission(&mut tx, permission_type.clone()).await {

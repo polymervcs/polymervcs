@@ -10,7 +10,6 @@ pub struct UserRole {
     pub user_id: UserId,
 
     #[index]
-    #[unique]
     pub role_id: RoleId,
 
     #[belongs_to(key = role_id, references = id)]

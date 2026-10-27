@@ -4,6 +4,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 use crate::auth::{permission::Permission, rolepermission::RolePermission, user::User, userrole::UserRole};
 
 pub const ROLE_ADMIN_ID: RoleId = RoleId::default();
+pub const ROLE_DEVELOPER_ID: RoleId = RoleId(Uuid::from_u128(1));
 
 pub const ROLE_ADMIN_NAME: &str = "admin";
 pub const ROLE_DEVELOPER_NAME: &str = "developer";

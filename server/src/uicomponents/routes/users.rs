@@ -1,4 +1,4 @@
-use common::{auth::{permission::PermissionType, role::{Role, RoleId}, validation::email::Email}, db::user::UserId};
+use common::{auth::{permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role}, validation::email::Email}, db::user::UserId};
 use dioxus::prelude::*;
 
 use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash}};
@@ -85,7 +85,7 @@ pub fn Users() -> Element {
     let mut email = use_email_signal();
     let email_validation = use_email_validation(email);
     
-    let mut role_id = use_signal(|| RoleId::default());
+    let mut role_id = use_signal(|| ROLE_DEVELOPER_ID);
     
 
     let onsubmit = move |e: Event<FormData>| async move {
@@ -99,7 +99,7 @@ pub fn Users() -> Element {
             Ok(new_user) => {
                 info!("Invited {}", &new_user.email);
                 email.set(Email{ email: String::new() });
-                role_id.set(RoleId::default());
+                role_id.set(ROLE_DEVELOPER_ID);
                 component_state.set(ComponentState::Invited(new_user.email));
                 all_users.restart();
             },
