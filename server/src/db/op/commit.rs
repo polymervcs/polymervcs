@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use common::clientargs::{CommitArgs, CommitFrame};
+use common::clientargs::{CommitArgs, CommitFrame, CommitMeta};
 use dioxus::{fullstack::{CborEncoding, ChunkedByteStream, Encoding}, prelude::*};
 
 use common::{
@@ -81,23 +81,32 @@ pub async fn delete_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -
 // spanned more than one read - see chunked_byte_stream_tests below for a reproduction. We carry
 // a patch (see the workspace Cargo.toml's `[patch.crates-io]` and vendor/dioxus-fullstack-0.7.10)
 // that makes it buffer across reads instead, so frames of any size decode correctly here.
-pub async fn from_stream(stream: &mut ChunkedByteStream) -> Result<CommitArgs, anyhow::Error> {
-    let mut commit_args = CommitArgs::default();
+async fn next_frame(stream: &mut ChunkedByteStream) -> Result<Option<CommitFrame>, anyhow::Error> {
+    let Some(chunk) = stream.next().await else { return Ok(None); };
+    let chunk = chunk.map_err(|err| anyhow!("Failed to read commit stream: {err}"))?;
+    let frame = CborEncoding::decode::<CommitFrame>(chunk)
+        .ok_or_else(|| anyhow!("Failed to decode commit frame"))?;
 
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|err| anyhow!("Failed to read commit stream: {err}"))?;
-        let frame = CborEncoding::decode::<CommitFrame>(chunk)
-            .ok_or_else(|| anyhow!("Failed to decode commit frame"))?;
+    trace!("CommitArgs::from_stream(): Received commit frame");
 
-        trace!("CommitArgs::from_stream(): Received commit frame");
+    Ok(Some(frame))
+}
 
+pub async fn read_meta(stream: &mut ChunkedByteStream) -> Result<CommitMeta, anyhow::Error> {
+    match next_frame(stream).await? {
+        Some(CommitFrame::Meta(meta)) => Ok(meta),
+        _ => Err(HttpError::new(StatusCode::BAD_REQUEST, "A commit must start with its meta frame").into()),
+    }
+}
+
+pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Result<CommitArgs, anyhow::Error> {
+    let CommitMeta { message, creation_time, parent, merge, root_file_id } = meta;
+    let mut commit_args = CommitArgs { message, creation_time, parent, merge, root_file_id, ..CommitArgs::default() };
+
+    while let Some(frame) = next_frame(stream).await? {
         match frame {
-            CommitFrame::Meta(meta) => {
-                commit_args.message = meta.message;
-                commit_args.creation_time = meta.creation_time;
-                commit_args.parent = meta.parent;
-                commit_args.merge = meta.merge;
-                commit_args.root_file_id = meta.root_file_id;
+            CommitFrame::Meta(_) => {
+                return Err(HttpError::new(StatusCode::BAD_REQUEST, "A commit can only have one meta frame").into());
             },
             CommitFrame::Blob(blob) => {
                 if BlobId::new(&blob.bytes) != blob.blob_id {
@@ -263,7 +272,21 @@ mod chunked_byte_stream_tests {
     }
 
     fn commit_blob_frame(blob: Blob) -> Bytes {
-        let raw = CborEncoding::to_bytes(CommitFrame::Blob(blob)).expect("failed to CBOR-encode commit frame");
+        encode_commit_frame(CommitFrame::Blob(blob))
+    }
+
+    fn meta_frame() -> Bytes {
+        encode_commit_frame(CommitFrame::Meta(CommitMeta {
+            message: String::new(),
+            creation_time: jiff::Timestamp::UNIX_EPOCH,
+            parent: Parent::default(),
+            merge: None,
+            root_file_id: common::db::file::FileId::default(),
+        }))
+    }
+
+    fn encode_commit_frame(frame: CommitFrame) -> Bytes {
+        let raw = CborEncoding::to_bytes(frame).expect("failed to CBOR-encode commit frame");
         encode_stream_frame::<Bytes, CborEncoding>(raw).expect("failed to frame commit frame")
     }
 
@@ -309,7 +332,11 @@ mod chunked_byte_stream_tests {
     #[tokio::test]
     async fn large_blob_commit_via_from_stream() {
         async fn handler(mut stream: ChunkedByteStream) -> String {
-            match from_stream(&mut stream).await {
+            let meta = match read_meta(&mut stream).await {
+                Ok(meta) => meta,
+                Err(err) => return format!("ERROR: {err}"),
+            };
+            match from_stream(&mut stream, meta).await {
                 Ok(args) => {
                     let total_bytes: usize = args.new_blobs.iter().map(|blob| blob.bytes.len()).sum();
                     format!("OK blobs={} total_bytes={total_bytes}", args.new_blobs.len())
@@ -325,7 +352,7 @@ mod chunked_byte_stream_tests {
 
         let blob_bytes = vec![0xCDu8; 8 * 1024 * 1024];
         let framed = blob_frame(blob_bytes.clone());
-        let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(framed)]);
+        let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(meta_frame()), Ok(framed)]);
         let response = reqwest::Client::new()
             .post(format!("http://{addr}/echo"))
             .header("Content-Type", CborEncoding::stream_content_type())
@@ -442,3 +469,4 @@ mod delete_commit_tests {
         assert_eq!(response.commits.iter().map(|commit| commit.commit_id).collect::<Vec<_>>(), vec![CommitId(1)]);
     }
 }
+

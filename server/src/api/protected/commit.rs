@@ -11,7 +11,7 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::{fullstack::ChunkedByteStream, prelude::*};
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_commit, edit_commit_message, from_stream}, serverstate::{ServerAuth, ServerBlobStorage}};
+use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_commit, edit_commit_message, from_stream, read_meta}, serverstate::{ServerAuth, ServerBlobStorage}};
 
 #[post("/api/v1/commit",
     Extension(auth): Extension<ServerAuth>,
@@ -33,7 +33,13 @@ pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<
 
     info!("commit user is authorized");
 
-    let commit_args = from_stream(&mut commit_stream).await.inspect_err(|err| error!("{err}"))?;
+    let meta = read_meta(&mut commit_stream).await.inspect_err(|err| error!("{err}"))?;
+
+    if meta.merge.is_some() {
+        auth.authorize_commit_merge(&bearer).await.inspect_err(|err| error!("{err}"))?;
+    }
+
+    let commit_args = from_stream(&mut commit_stream, meta).await.inspect_err(|err| error!("{err}"))?;
 
     let mut written_blob_ids = Vec::new();
     for new_blob in &commit_args.new_blobs {

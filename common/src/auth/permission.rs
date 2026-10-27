@@ -15,6 +15,8 @@ pub enum PermissionType {
     CommitEdit,
     CommitDelete,
     BlobDownload,
+    MergeStart,
+    Merge,
     UserCreate,
     UserDelete,
     UserList,

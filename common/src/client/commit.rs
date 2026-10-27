@@ -252,15 +252,15 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     
         heartbeat(server_url).await.with_context(|| format!("Couldn't reach the server at {}", server_url.server_url))?;
 
-        let mut frames = Vec::with_capacity(1 + new_ancestries.len() + new_paths.len() + new_committed_files.len());
-
-        frames.push(CommitFrame::Meta(CommitMeta {
+        let meta_frame = CommitFrame::Meta(CommitMeta {
             message: message.clone(),
             creation_time: *creation_time,
             parent: working_parent.clone(),
             merge: active_merge.as_ref().map(|active_merge| *active_merge.from_commit_id()),
             root_file_id: *new_root_file_id,
-        }));
+        });
+
+        let mut frames = Vec::with_capacity(new_ancestries.len() + new_paths.len() + new_committed_files.len());
         frames.extend(new_ancestries.values().cloned().map(CommitFrame::Ancestry));
         frames.extend(new_paths.values().cloned().map(CommitFrame::Path));
         frames.extend(new_committed_files.iter().cloned().map(CommitFrame::File));
@@ -288,7 +288,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
         let metadata_frames = frames.into_iter().map(encode_commit_frame);
 
-        let body = futures_util::stream::iter(blob_frames.chain(metadata_frames));
+        let body = futures_util::stream::iter(std::iter::once(encode_commit_frame(meta_frame)).chain(blob_frames).chain(metadata_frames));
 
         let commit_url = server_url.extend(&["api", "v1", "commit"])?;
         debug!("commit(): commit_url: {}", commit_url.extended_server_url);

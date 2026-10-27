@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::{refresh::ensure_fresh_session, syncdb::download_blobs}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictResolution, MergeFile, MergeFileType}}, delete_file_entry, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::{refresh::ensure_fresh_session, syncdb::download_blobs}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictResolution, MergeFile, MergeFileType}}, delete_file_entry, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry, REQUEST_TIMEOUT};
 
 pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
@@ -32,6 +32,7 @@ async fn open_for_merge(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::
     };
     let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let login_session = ensure_fresh_session(&mut local_config, &workspace.server_url).await?;
+    authorize_start_merge(&workspace.server_url, &login_session.access_token).await?;
     let db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
 
     let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent else {
@@ -39,6 +40,16 @@ async fn open_for_merge(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::
     };
 
     Ok((workspace_db, db, *latest_workspace_commit_id))
+}
+
+async fn authorize_start_merge(server_url: &ServerUrl, bearer_token: &str) -> Result<(), anyhow::Error> {
+    reqwest::Client::new()
+        .post(server_url.extend(&["api", "v1", "merge", "start"])?.extended_server_url)
+        .timeout(REQUEST_TIMEOUT)
+        .bearer_auth(bearer_token)
+        .send().await?
+        .error_for_status()?;
+    Ok(())
 }
 
 async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_commit_id: &CommitId, from_commit_id: &CommitId) -> Result<(), anyhow::Error> {

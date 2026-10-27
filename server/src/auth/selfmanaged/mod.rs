@@ -5,6 +5,7 @@ pub(crate) mod commit;
 pub(crate) mod init;
 pub(crate) mod invite;
 pub(crate) mod lastupdated;
+pub(crate) mod merge;
 pub(crate) mod permissions;
 pub(crate) mod refresh;
 pub(crate) mod role;
