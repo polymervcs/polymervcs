@@ -3,6 +3,7 @@
 // pub mod db;
 // pub mod lastupdated;
 // pub mod user;
+pub mod blobs;
 pub mod branch;
 pub mod commit;
 pub mod invite;

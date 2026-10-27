@@ -1,26 +1,32 @@
 #[cfg(feature = "server")]
 use std::path::PathBuf;
 
+#[cfg(feature = "server")]
+use common::auth::IAuth;
 use common::db::blob::BlobId;
 #[cfg(feature = "server")]
 use common::{MAX_BLOBS_PER_REQUEST, db::blob::Blob};
 #[cfg(feature = "server")]
-use dioxus::fullstack::{extract::Extension, HttpError};
+use dioxus::fullstack::{extract::Extension, HttpError, TypedHeader, headers::{Authorization, authorization::Bearer}};
 use dioxus::{fullstack::ByteStream, prelude::*,};
 #[cfg(feature = "server")]
 use futures_util::StreamExt;
 
 #[cfg(feature = "server")]
-use crate::serverstate::ServerBlobStorage;
+use crate::serverstate::{ServerAuth, ServerBlobStorage};
 
 #[cfg(feature = "server")]
 const CONCURRENT_BLOB_READS: usize = 16;
 
 #[post("/api/v1/blobs",
+    Extension(auth): Extension<ServerAuth>,
     Extension(blob_storage): Extension<ServerBlobStorage>,
     Extension(current_dir): Extension<PathBuf>,
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_blobs(blob_ids: Vec<BlobId>) -> Result<ByteStream, anyhow::Error> {
+    auth.authorize_download_blobs(&bearer).await?;
+
     if blob_ids.len() > MAX_BLOBS_PER_REQUEST {
         return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("At most {MAX_BLOBS_PER_REQUEST} blobs can be requested at once")).into());
     }

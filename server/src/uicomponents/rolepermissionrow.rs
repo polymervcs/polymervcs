@@ -69,5 +69,6 @@ pub fn get_permission_name(permission_type: &PermissionType) -> &'static str {
         PermissionType::CommitCreate => "Create commits",
         PermissionType::CommitEdit => "Edit commits",
         PermissionType::CommitDelete => "Delete commits",
+        PermissionType::BlobDownload => "Download files",
     }
 }
