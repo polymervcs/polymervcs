@@ -4,6 +4,7 @@ use dioxus::{fullstack::{CborEncoding, ChunkedByteStream, Encoding}, prelude::*}
 
 use common::{
     auth::user::User, db::{
+        blob::BlobId,
         branch::Branch,
         commit::{
             Commit,
@@ -99,6 +100,9 @@ pub async fn from_stream(stream: &mut ChunkedByteStream) -> Result<CommitArgs, a
                 commit_args.root_file_id = meta.root_file_id;
             },
             CommitFrame::Blob(blob) => {
+                if BlobId::new(&blob.bytes) != blob.blob_id {
+                    return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("Blob {} doesn't match its contents", blob.blob_id)).into());
+                }
                 commit_args.new_blobs.insert(blob);
             },
             CommitFrame::Ancestry(ancestry) => {
@@ -255,7 +259,10 @@ mod chunked_byte_stream_tests {
     }
 
     fn blob_frame(bytes: Vec<u8>) -> Bytes {
-        let blob = Blob { blob_id: BlobId::new(&bytes), bytes };
+        commit_blob_frame(Blob { blob_id: BlobId::new(&bytes), bytes })
+    }
+
+    fn commit_blob_frame(blob: Blob) -> Bytes {
         let raw = CborEncoding::to_bytes(CommitFrame::Blob(blob)).expect("failed to CBOR-encode commit frame");
         encode_stream_frame::<Bytes, CborEncoding>(raw).expect("failed to frame commit frame")
     }

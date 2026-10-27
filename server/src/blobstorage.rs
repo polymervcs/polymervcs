@@ -40,6 +40,29 @@ impl BlobStorage {
         }
     }
 
+    pub(crate) async fn read_blob(&self, current_dir: &PathBuf, blob_id: &BlobId) -> Result<Option<Vec<u8>>, anyhow::Error> {
+        match self {
+            BlobStorage::Local => {
+                let path = blobs_dir(current_dir).join(blob_id.path());
+                match tokio::fs::read(&path).await {
+                    Ok(bytes) => Ok(Some(bytes)),
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    Err(err) => Err(err.into()),
+                }
+            },
+            BlobStorage::S3 { client, prefix } => {
+                use object_store::ObjectStoreExt;
+
+                let path = object_store::path::Path::parse(blob_id.s3_path(prefix))?;
+                match client.get(&path).await {
+                    Ok(result) => Ok(Some(result.bytes().await?.into())),
+                    Err(object_store::Error::NotFound { .. }) => Ok(None),
+                    Err(err) => Err(err.into()),
+                }
+            },
+        }
+    }
+
     pub(crate) async fn delete_blob(&self, current_dir: &PathBuf, blob_id: &BlobId) -> Result<(), anyhow::Error> {
         match self {
             BlobStorage::Local => {

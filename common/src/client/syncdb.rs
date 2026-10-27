@@ -1,12 +1,13 @@
 use std::{collections::HashSet, path::PathBuf, time::Duration};
 
+use bytes::BytesMut;
 use dioxus::{fullstack::{decode_stream_frame, CborEncoding}, prelude::*};
+use futures_util::StreamExt;
 use serde::Serialize;
 use toasty::Db;
-use tokio::task::JoinSet;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
 
 pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
 
@@ -83,33 +84,59 @@ pub(crate) async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, w
     let blobs_dir = blobs_dir(workspace_dir);
     tokio::fs::create_dir_all(&blobs_dir).await?;
 
-    let mut join_set = JoinSet::new();
+    let mut missing_blob_ids = Vec::new();
     for blob_id in blob_ids {
-        if blobs_dir.join(blob_id.path()).try_exists()? { continue; }
-        join_set.spawn(download_blob(server_url.clone(), bearer_token.to_owned(), blob_id, blobs_dir.clone()));
+        if !blobs_dir.join(blob_id.path()).try_exists()? {
+            missing_blob_ids.push(blob_id);
+        }
     }
 
-    while let Some(result) = join_set.join_next().await {
-        result.map_err(|err| anyhow::anyhow!(err.to_string()))??;
+    let client = reqwest::Client::builder()
+        .connect_timeout(REQUEST_TIMEOUT)
+        .read_timeout(REQUEST_TIMEOUT)
+        .build()?;
+    for blob_ids in missing_blob_ids.chunks(MAX_BLOBS_PER_REQUEST) {
+        download_blob_batch(&client, server_url, bearer_token, &blobs_dir, blob_ids).await?;
     }
 
     Ok(())
 }
 
-async fn download_blob(server_url: ServerUrl, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), anyhow::Error> {
-    let blob_url = server_url.extend(["api", "v1", "blobs", blob_id.to_string().as_str()])?.extended_server_url;
-    let bytes = reqwest::Client::new()
-        .get(blob_url)
-        .timeout(REQUEST_TIMEOUT)
+async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, bearer_token: &str, blobs_dir: &PathBuf, blob_ids: &[BlobId]) -> Result<(), anyhow::Error> {
+    #[derive(Serialize)]
+    struct BlobIdsArgs<'a> {
+        blob_ids: &'a [BlobId],
+    }
+
+    let mut stream = client
+        .post(server_url.extend(&["api", "v1", "blobs"])?.extended_server_url)
         .bearer_auth(bearer_token)
+        .json(&BlobIdsArgs { blob_ids })
         .send().await?
         .error_for_status()?
-        .bytes().await?;
+        .bytes_stream();
 
-    let full_path = blobs_dir.join(blob_id.path());
-    debug!("Creating {:?} | Size: {}", &full_path, &bytes.len());
-    tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
-    tokio::fs::write(full_path, &bytes).await?;
+    let mut remaining_blob_ids: HashSet<BlobId> = blob_ids.iter().copied().collect();
+    let mut buf = BytesMut::new();
+    while let Some(chunk) = stream.next().await {
+        buf.extend_from_slice(&chunk?);
+        while let Some(blob) = Blob::decode_frame(&mut buf) {
+            if !remaining_blob_ids.remove(&blob.blob_id) {
+                return Err(anyhow::anyhow!("Received blob {} which wasn't requested, or was corrupted in transit", blob.blob_id));
+            }
+            let full_path = blobs_dir.join(blob.blob_id.path());
+            debug!("Creating {:?} | Size: {}", &full_path, &blob.bytes.len());
+            tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
+            tokio::fs::write(full_path, &blob.bytes).await?;
+        }
+    }
+
+    if !buf.is_empty() {
+        return Err(anyhow::anyhow!("The blob download ended partway through a blob"));
+    }
+    if !remaining_blob_ids.is_empty() {
+        return Err(anyhow::anyhow!("The server is missing {} of the requested blobs", remaining_blob_ids.len()));
+    }
 
     Ok(())
 }

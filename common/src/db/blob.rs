@@ -1,9 +1,13 @@
 use std::{fs, hash::Hash, path::PathBuf};
 
 use base64::{engine::general_purpose::URL_SAFE, Engine as _};
+#[cfg(feature = "non-wasm")]
+use bytes::{Buf, BufMut, Bytes, BytesMut};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "non-wasm")]
+const BLOB_FRAME_HEADER_LEN: usize = size_of::<u64>();
 
 #[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct BlobId(blake3::Hash);
@@ -88,5 +92,27 @@ impl Blob {
         }
         self.write(blobs_dir)?;
         Ok(true)
+    }
+}
+
+// Blobs are streamed as their length (a big-endian u64) followed by their bytes. No id is sent,
+// the receiver hashes the bytes instead, which also checks they arrived intact.
+#[cfg(feature = "non-wasm")]
+impl Blob {
+    pub fn encode_frame(data: &[u8]) -> Bytes {
+        let mut frame = BytesMut::with_capacity(BLOB_FRAME_HEADER_LEN + data.len());
+        frame.put_u64(data.len() as u64);
+        frame.extend_from_slice(data);
+        frame.freeze()
+    }
+
+    pub fn decode_frame(buf: &mut BytesMut) -> Option<Blob> {
+        let len = u64::from_be_bytes(buf.get(..BLOB_FRAME_HEADER_LEN)?.try_into().ok()?) as usize;
+        if buf.len() < BLOB_FRAME_HEADER_LEN + len {
+            return None;
+        }
+        buf.advance(BLOB_FRAME_HEADER_LEN);
+        let bytes = buf.split_to(len).to_vec();
+        Some(Blob { blob_id: BlobId::new(&bytes), bytes })
     }
 }

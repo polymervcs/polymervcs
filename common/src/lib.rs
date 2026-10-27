@@ -34,6 +34,7 @@ pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
 
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+pub const MAX_BLOBS_PER_REQUEST: usize = 1000;
 
 #[cfg(feature = "non-wasm")]
 pub(crate) const BLOBS_DIR: &str = "blobs";

@@ -1,52 +1,50 @@
 #[cfg(feature = "server")]
 use std::path::PathBuf;
 
-#[cfg(feature = "server")]
 use common::db::blob::BlobId;
 #[cfg(feature = "server")]
-use dioxus::fullstack::{axum_core::body::Body, extract::Extension, HttpError};
-use dioxus::{fullstack::FileStream, prelude::*,};
+use common::{MAX_BLOBS_PER_REQUEST, db::blob::Blob};
+#[cfg(feature = "server")]
+use dioxus::fullstack::{extract::Extension, HttpError};
+use dioxus::{fullstack::ByteStream, prelude::*,};
+#[cfg(feature = "server")]
+use futures_util::StreamExt;
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, serverstate::ServerBlobStorage};
+use crate::serverstate::ServerBlobStorage;
 
 #[cfg(feature = "server")]
-const BLOB_NOT_FOUND: &str = "Blob not found";
+const CONCURRENT_BLOB_READS: usize = 16;
 
-#[get("/api/v1/blobs/{blob_id}",
+#[post("/api/v1/blobs",
     Extension(blob_storage): Extension<ServerBlobStorage>,
     Extension(current_dir): Extension<PathBuf>,
 )]
-pub(crate) async fn get_blob(blob_id: String) -> Result<FileStream, anyhow::Error> {
-    let Ok(blob_id) = blob_id.parse::<BlobId>() else {
-        return Err(HttpError::new(StatusCode::BAD_REQUEST, "Invalid blob id").into());
-    };
-    let blob_path = blob_id.path();
-
-    match &*blob_storage {
-        BlobStorage::Local => {
-            let full_path = common::blobs_dir(&current_dir).join(blob_path);
-            match FileStream::from_path(full_path).await {
-                Ok(file_stream) => Ok(file_stream),
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => Err(HttpError::new(StatusCode::NOT_FOUND, BLOB_NOT_FOUND).into()),
-                Err(err) => Err(err.into()),
-            }
-        },
-        BlobStorage::S3 { client, prefix } => {
-            use object_store::ObjectStoreExt;
-
-            let path = object_store::path::Path::parse(blob_id.s3_path(prefix))?;
-
-            let bytes = match client.get(&path).await {
-                Ok(result) => result.bytes().await?,
-                Err(object_store::Error::NotFound { .. }) => return Err(HttpError::new(StatusCode::NOT_FOUND, BLOB_NOT_FOUND).into()),
-                Err(err) => return Err(err.into()),
-            };
-            let size = bytes.len() as u64;
-            let file_name = blob_path.file_name().and_then(|name| name.to_str()).unwrap_or("blob").to_string();
-            let body = Body::from(bytes).into_data_stream();
-
-            Ok(FileStream::from_raw(file_name, Some(size), "application/octet-stream".to_string(), body))
-        },
+pub(crate) async fn post_blobs(blob_ids: Vec<BlobId>) -> Result<ByteStream, anyhow::Error> {
+    if blob_ids.len() > MAX_BLOBS_PER_REQUEST {
+        return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("At most {MAX_BLOBS_PER_REQUEST} blobs can be requested at once")).into());
     }
+
+    let frames = futures_util::stream::iter(blob_ids)
+        .map(move |blob_id| {
+            let blob_storage = blob_storage.clone();
+            let current_dir = current_dir.clone();
+            async move { (blob_id, blob_storage.read_blob(&current_dir, &blob_id).await) }
+        })
+        .buffer_unordered(CONCURRENT_BLOB_READS)
+        .filter_map(|(blob_id, result)| async move {
+            match result {
+                Ok(Some(bytes)) => Some(Ok(Blob::encode_frame(&bytes))),
+                Ok(None) => {
+                    warn!("Blob {blob_id} was requested but not found");
+                    None
+                },
+                Err(err) => {
+                    error!("Failed to read blob {blob_id}: {err}");
+                    Some(Err(err))
+                },
+            }
+        });
+
+    Ok(ByteStream::from(frames))
 }
