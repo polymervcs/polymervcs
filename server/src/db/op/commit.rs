@@ -23,6 +23,7 @@ use common::{
             Repository,
             RepositoryId,
         },
+        user::UserId,
     },
 };
 use crate::db::op::lastupdated::touch_last_updated;
@@ -30,6 +31,10 @@ use crate::db::op::lastupdated::touch_last_updated;
 // The hook every commit-message edit path should go through: editing the message doesn't
 // touch creation_time, so without this log entry a client whose delta sync only looks at
 // creation_time would never see the new message (see op::sync::sync).
+pub async fn get_commit_creator(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<UserId>, anyhow::Error> {
+    Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?.map(|commit| commit.user_id))
+}
+
 pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
     if Commit::filter_by_commit_id(&commit_id).first().exec(db).await?.is_none() {
         return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));

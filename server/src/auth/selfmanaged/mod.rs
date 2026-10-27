@@ -16,7 +16,7 @@ pub(crate) mod users;
 
 use std::{path::PathBuf, time::Duration};
 
-use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
@@ -172,8 +172,8 @@ impl SelfManaged {
 
     async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyhow::Error> {
         let mut tx = auth_db.transaction().await?; {
-            let role_admin = Self::get_or_create_role(&mut tx, ROLE_ADMIN_ID, ROLE_ADMIN_NAME).await?;
-            let _role_developer = Self::get_or_create_role(&mut tx, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME).await?;
+            let (role_admin, _) = Self::get_or_create_role(&mut tx, ROLE_ADMIN_ID, ROLE_ADMIN_NAME).await?;
+            let (role_developer, developer_created) = Self::get_or_create_role(&mut tx, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME).await?;
 
             for permission_type in all::<PermissionType>() {
                 let permission = match Self::get_or_create_permission(&mut tx, permission_type.clone()).await {
@@ -185,21 +185,25 @@ impl SelfManaged {
                 };
                 // Admins always have all permissions and cannot be edited
                 Self::grant_permission(&mut tx, &role_admin.id, &permission.permission_type).await?;
+                // Developers only get their defaults when the role is created, so edits to it survive restarts
+                if developer_created && ROLE_DEVELOPER_DEFAULT_PERMISSIONS.contains(&permission.permission_type) {
+                    Self::grant_permission(&mut tx, &role_developer.id, &permission.permission_type).await?;
+                }
             }
         }
         Ok(tx.commit().await?)
     }
 
-    async fn get_or_create_role(executor: &mut dyn Executor, id: RoleId, name: &str) -> Result<Role, anyhow::Error> {
+    async fn get_or_create_role(executor: &mut dyn Executor, id: RoleId, name: &str) -> Result<(Role, bool), anyhow::Error> {
         if let Some(role) = Role::filter(
                 Role::fields().id().eq(&id)
                     .or(Role::fields().name().eq(name))
             ).first()
             .exec(&mut *executor).await? {
-            return Ok(role);
+            return Ok((role, false));
         }
 
-        Ok(toasty::create!(Role { id, name }).exec(executor).await?)
+        Ok((toasty::create!(Role { id, name }).exec(executor).await?, true))
     }
 
     async fn get_or_create_permission(executor: &mut dyn Executor, permission_type: PermissionType) -> Result<Permission, anyhow::Error> {

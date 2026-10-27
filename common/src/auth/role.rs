@@ -1,13 +1,27 @@
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::auth::{permission::Permission, rolepermission::RolePermission, user::User, userrole::UserRole};
+use crate::auth::{permission::{Permission, PermissionType}, rolepermission::RolePermission, user::User, userrole::UserRole};
 
 pub const ROLE_ADMIN_ID: RoleId = RoleId::default();
 pub const ROLE_DEVELOPER_ID: RoleId = RoleId(Uuid::from_u128(1));
 
 pub const ROLE_ADMIN_NAME: &str = "admin";
 pub const ROLE_DEVELOPER_NAME: &str = "developer";
+
+pub const ROLE_DEVELOPER_DEFAULT_PERMISSIONS: &[PermissionType] = &[
+    PermissionType::BranchList,
+    PermissionType::BranchCreate,
+    PermissionType::BranchEditOwn,
+    PermissionType::BranchDeleteOwn,
+    PermissionType::CommitList,
+    PermissionType::CommitCreate,
+    PermissionType::CommitEditOwn,
+    PermissionType::CommitDeleteOwn,
+    PermissionType::BlobDownload,
+    PermissionType::MergeStart,
+    PermissionType::Merge,
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, toasty::Embed)]
 pub struct RoleId(Uuid);

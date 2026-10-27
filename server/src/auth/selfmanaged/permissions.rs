@@ -213,6 +213,21 @@ impl SelfManaged {
         }
     }
 
+    pub(crate) async fn check_permission_to_any_or_own(&self, user_id: &UserId, created_by: Option<&UserId>, any: PermissionType, own: PermissionType) -> Result<(), anyhow::Error> {
+        let mut auth_db = self.auth_db.clone();
+
+        let user_permission_types: HashSet<PermissionType> = User::filter_by_id(user_id).role().permissions()
+            .filter(Permission::fields().permission_type().in_list(vec![any.clone(), own.clone()]))
+            .select(Permission::fields().permission_type())
+            .exec(&mut auth_db).await?
+            .into_iter().collect();
+
+        match user_permission_types.contains(&any) || (created_by == Some(user_id) && user_permission_types.contains(&own)) {
+            true => Ok(()),
+            false => Err(HttpError::new(StatusCode::FORBIDDEN, "You do not have permission to do that").into())
+        }
+    }
+
     pub(crate) async fn get_permissions(&self, bearer: &Authorization<Bearer>, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Permission>, anyhow::Error> {
         GetPermissions::new(self, permission_types)
             .check_is_authenticated(bearer).await?

@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch, EditedBranch}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}}};
+use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch, EditedBranch}, user::UserId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}}};
 use crate::db::op::lastupdated::touch_last_updated;
 
 pub async fn create_branch(db: &mut toasty::Db, user: User, name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
@@ -35,6 +35,10 @@ pub async fn create_branch(db: &mut toasty::Db, user: User, name: String, workin
     tx.commit().await?;
 
     Ok(branch_id)
+}
+
+pub async fn get_branch_creator(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Option<UserId>, anyhow::Error> {
+    Ok(Branch::filter_by_branch_id(branch_id).first().exec(db).await?.map(|branch| branch.user_id))
 }
 
 pub async fn delete_branch(db: &mut dyn toasty::Executor, branch_id: BranchId) -> Result<(), anyhow::Error> {
