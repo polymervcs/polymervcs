@@ -5,6 +5,7 @@ use common::auth::loginsession::LoginSession;
 use dioxus::fullstack::extract::Extension;
 use dioxus::prelude::*;
 
+#[cfg(feature = "server")]
 use crate::serverstate::ServerAuth;
 
 #[post("/api/v1/invite/accept", Extension(auth): Extension<ServerAuth>)]

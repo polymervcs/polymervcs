@@ -2,7 +2,7 @@ use common::{localconfig::localconfig::*, workspace::manytomany::pendingfile::Pe
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{components::{merge::MergeTitleRow, pendingitemgroup::pending_item_group, select::{Select, Selection, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{merge::MergeTitleRow, pendingitemgroup::pending_item_group, select::{Select, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store, Default)]
 pub(crate) struct PendingFilesResult {

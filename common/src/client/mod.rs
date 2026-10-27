@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId};
+use crate::db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Store)]
 pub struct CommitDisplayData {

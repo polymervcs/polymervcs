@@ -3,6 +3,7 @@ mod components;
 mod views;
 
 mod localconfig;
+#[allow(dead_code)] // init_tray() is disabled in app() until Dioxus tray menu events work again
 mod tray;
 
 use common::localconfig::localconfig::*;

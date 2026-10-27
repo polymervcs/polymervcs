@@ -49,6 +49,7 @@ pub(crate) enum ComponentState {
 pub(crate) enum Message {
     ApplyMerge,
     CancelMerge,
+    #[allow(dead_code)] // Nothing sends this yet
     CreateBranchFromBranch{ branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
     Commit{ message: Signal<String> },
@@ -57,6 +58,7 @@ pub(crate) enum Message {
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool { path: String },
     Refresh,
+    #[allow(dead_code)] // Nothing sends this yet; the branch context menu's "Rename Branch" item is still a no-op
     RenameBranch { branch: ReadSignal<Branch> },
     ResolveConflict { path: String, resolution: ConflictResolution },
     SwitchToBranch{ branch: ReadSignal<Branch> },
@@ -96,7 +98,7 @@ pub fn workspace(
     login_session: LoginSession,
     workspace_view: Store<WorkspaceViewState>,
 ) -> Element {
-    let mut local_config = use_local_config();
+    let local_config = use_local_config();
     let workspace_dir = workspace_view.workspace_dir();
 
     if !workspace_exists(&*workspace_dir.read()) {
@@ -748,6 +750,8 @@ fn spawn_workspace_watcher(
             workspace_dir: &PathBuf,
             file_path: &PathBuf,
             kind: &EventKind,
+            // Only needed where renames arrive as From/To pairs
+            #[cfg_attr(unix, allow(unused_variables, unused_mut))]
             mut in_progress_rename: Signal<Option<String>>,
         ) {
             info!("path: {:?} | kind: {:?}", file_path, kind);

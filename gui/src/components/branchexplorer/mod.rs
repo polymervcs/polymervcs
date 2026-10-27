@@ -50,6 +50,7 @@ impl BranchItem<'_> {
     }
 }
 
+#[allow(dead_code)] // Selection isn't hooked up in the branch explorer yet
 enum BranchExplorerSelection {
     None,
     Commit(CommitId),
@@ -117,7 +118,7 @@ pub fn BranchExplorer(
         rects
     });
 
-    let selection = use_signal(|| BranchExplorerSelection::None);
+    let _selection = use_signal(|| BranchExplorerSelection::None);
 
     let now = Timestamp::now();
     let has_pending_changes = merge_from_commit_id.is_some() || !pending_files.read().is_empty();

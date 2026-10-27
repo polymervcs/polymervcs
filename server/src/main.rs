@@ -11,6 +11,7 @@ mod uicomponents;
 mod blobstorage;
 #[cfg(feature = "server")]
 mod mailer;
+#[cfg(feature = "server")]
 mod serverstate;
 #[cfg(feature = "server")]
 mod serve;
