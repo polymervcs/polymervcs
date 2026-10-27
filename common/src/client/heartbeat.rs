@@ -1,13 +1,12 @@
 use reqwest::Response;
-use url::Url;
+
+use crate::{auth::validation::serverurl::ServerUrl, REQUEST_TIMEOUT};
 
 
-pub async fn heartbeat(repository_url: &Url) -> Result<Response, anyhow::Error>{
-    let mut heartbeat_url  = repository_url.clone();
-    heartbeat_url.path_segments_mut().unwrap().pop_if_empty().extend(&["heartbeat"]);
-
+pub async fn heartbeat(server_url: &ServerUrl) -> Result<Response, anyhow::Error>{
     Ok(reqwest::Client::new()
-        .get(heartbeat_url)
+        .get(server_url.extend(&["api", "v1", "heartbeat"])?.extended_server_url)
+        .timeout(REQUEST_TIMEOUT)
         .send()
         .await?
         .error_for_status()?)

@@ -6,7 +6,7 @@ use toasty::Db;
 use tokio::task::JoinSet;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::BlobId, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, REQUEST_TIMEOUT};
 
 pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
 
@@ -101,6 +101,7 @@ async fn download_blob(server_url: ServerUrl, bearer_token: String, blob_id: Blo
     let blob_url = server_url.extend(["api", "v1", "blobs", a.as_str(), b.as_str(), c.as_str(), d.as_str(), rest.as_str()])?.extended_server_url;
     let bytes = reqwest::Client::new()
         .get(blob_url)
+        .timeout(REQUEST_TIMEOUT)
         .bearer_auth(bearer_token)
         .send().await?
         .error_for_status()?
@@ -137,6 +138,7 @@ async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since: jiff::T
 
     let frame = reqwest::Client::new()
         .post(server_url.extend(&["api", "v1", "sync"])?.extended_server_url)
+        .timeout(REQUEST_TIMEOUT)
         .bearer_auth(bearer_token)
         .json(&SinceArgs { since })
         .send().await?

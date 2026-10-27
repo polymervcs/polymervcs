@@ -10,6 +10,7 @@ pub mod workspace;
 
 #[cfg(feature = "non-wasm")]
 use std::path::PathBuf;
+use std::time::Duration;
 
 #[cfg(feature = "non-wasm")]
 use db::{blob::{Blob, BlobId}, branch::{Branch, DeletedBranch, EditedBranch}, commit::{Commit, DeletedCommit, EditedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
@@ -31,6 +32,8 @@ pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
+
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[cfg(feature = "non-wasm")]
 pub(crate) const BLOBS_DIR: &str = "blobs";

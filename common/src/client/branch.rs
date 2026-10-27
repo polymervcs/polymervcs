@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{client::refresh::ensure_fresh_session, db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}};
+use crate::{client::refresh::ensure_fresh_session, db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
 
 pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -21,6 +21,7 @@ pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> 
     
     let branch_id = reqwest::Client::new()
         .post(extended_server_url)
+        .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&bearer_token)
         .json(&BranchFromCommitArgs {
             name: name.clone(),
@@ -52,6 +53,7 @@ pub async fn branch_from_working_parent(name: &String, workspace_dir: &PathBuf) 
     
     reqwest::Client::new()
         .post(extended_server_url)
+        .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&bearer_token)
         .json(&BranchFromCommitArgs {
             name: name.clone(),
@@ -79,6 +81,7 @@ pub async fn rename_branch(branch_id: &BranchId, name: &String, workspace_dir: &
 
     reqwest::Client::new()
         .patch(workspace.server_url.extend(&["api", "v1", "branch", "name"])?.extended_server_url)
+        .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&bearer_token)
         .json(&RenameBranchArgs { branch_id: *branch_id, name: name.clone() })
         .send().await?
