@@ -27,8 +27,8 @@ pub fn Navbar() -> Element {
         _ => false,
     });
 
-    let can_manage_role_permissions = use_memo(move || match &*current_user_permissions_resource.read() {
-        Some(Ok(permissions)) => permissions.contains(&PermissionType::RoleEdit),
+    let can_view_role_permissions = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::RoleList),
         _ => false,
     });
 
@@ -64,7 +64,7 @@ pub fn Navbar() -> Element {
                         "Users"
                     }
                 }
-                if *can_manage_role_permissions.read() {
+                if *can_view_role_permissions.read() {
                     Link {
                         class: "btn btn-ghost",
                         to: Router::RolePermissions {},
