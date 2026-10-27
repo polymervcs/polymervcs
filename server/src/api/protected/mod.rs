@@ -6,8 +6,10 @@
 pub mod branch;
 pub mod commit;
 pub mod invite;
+pub mod lastupdated;
 pub mod permissions;
 pub mod refresh;
 pub mod roles;
 pub mod signout;
+pub mod sync;
 pub mod users;

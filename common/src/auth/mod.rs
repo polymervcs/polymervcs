@@ -45,6 +45,8 @@ pub trait IAuth {
     fn authorize_create_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
     fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authorize_sync_db(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authorize_last_updated(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;

@@ -3,11 +3,13 @@ pub(crate) mod branch;
 pub(crate) mod commit;
 pub(crate) mod init;
 pub(crate) mod invite;
+pub(crate) mod lastupdated;
 pub(crate) mod permissions;
 pub(crate) mod refresh;
 pub(crate) mod role;
 pub(crate) mod signin;
 pub(crate) mod signout;
+pub(crate) mod sync;
 pub(crate) mod users;
 
 use std::{path::PathBuf, time::Duration};
