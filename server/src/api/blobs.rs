@@ -2,18 +2,23 @@
 use std::path::PathBuf;
 
 #[cfg(feature = "server")]
-use dioxus::fullstack::{axum_core::body::Body, extract::Extension,};
+use common::db::blob::BlobId;
+#[cfg(feature = "server")]
+use dioxus::fullstack::{axum_core::body::Body, extract::Extension, HttpError};
 use dioxus::{fullstack::FileStream, prelude::*,};
 
 #[cfg(feature = "server")]
 use crate::{blobstorage::BlobStorage, serverstate::ServerBlobStorage};
 
-#[get("/api/v1/blobs/{a}/{b}/{c}/{d}/{rest}",
+#[get("/api/v1/blobs/{blob_id}",
     Extension(blob_storage): Extension<ServerBlobStorage>,
     Extension(current_dir): Extension<PathBuf>,
 )]
-pub(crate) async fn get_blob(a: String, b: String, c: String, d: String, rest: String) -> Result<FileStream, anyhow::Error> {
-    let blob_path: std::path::PathBuf = [a, b, c, d, rest].into_iter().collect();
+pub(crate) async fn get_blob(blob_id: String) -> Result<FileStream, anyhow::Error> {
+    let Ok(blob_id) = blob_id.parse::<BlobId>() else {
+        return Err(HttpError::new(StatusCode::BAD_REQUEST, "Invalid blob id").into());
+    };
+    let blob_path = blob_id.path();
 
     match &*blob_storage {
         BlobStorage::Local => {
@@ -23,11 +28,7 @@ pub(crate) async fn get_blob(a: String, b: String, c: String, d: String, rest: S
         BlobStorage::S3 { client, prefix } => {
             use object_store::ObjectStoreExt;
 
-            let path = match prefix {
-                Some(prefix) => format!("{prefix}/{}", blob_path.display()),
-                None => blob_path.display().to_string(),
-            };
-            let path = object_store::path::Path::parse(path)?;
+            let path = object_store::path::Path::parse(blob_id.s3_path(prefix))?;
 
             let bytes = client.get(&path).await?.bytes().await?;
             let size = bytes.len() as u64;

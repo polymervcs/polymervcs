@@ -97,8 +97,7 @@ pub(crate) async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, w
 }
 
 async fn download_blob(server_url: ServerUrl, bearer_token: String, blob_id: BlobId, blobs_dir: PathBuf) -> Result<(), anyhow::Error> {
-    let [a, b, c, d, rest] = blob_id.url_segments();
-    let blob_url = server_url.extend(["api", "v1", "blobs", a.as_str(), b.as_str(), c.as_str(), d.as_str(), rest.as_str()])?.extended_server_url;
+    let blob_url = server_url.extend(["api", "v1", "blobs", blob_id.to_string().as_str()])?.extended_server_url;
     let bytes = reqwest::Client::new()
         .get(blob_url)
         .timeout(REQUEST_TIMEOUT)

@@ -14,11 +14,11 @@ impl BlobId {
     }
 
     pub fn path(&self) -> PathBuf {
-        self.url_segments().into_iter().collect()
+        self.path_segments().into_iter().collect()
     }
 
-    pub fn url_segments(&self) -> [String; 5] {
-        let base64 = URL_SAFE.encode(self.0.as_bytes());
+    fn path_segments(&self) -> [String; 5] {
+        let base64 = self.to_string();
         let (a, base64) = base64.split_at(2);
         let (b, base64) = base64.split_at(2);
         let (c, base64) = base64.split_at(2);
@@ -28,7 +28,7 @@ impl BlobId {
     }
 
     pub fn s3_path(&self, prefix: &Option<String>) -> String {
-        let [a, b, c, d, rest] = self.url_segments();
+        let [a, b, c, d, rest] = self.path_segments();
         match prefix {
             Some(prefix) => format!("{prefix}/{a}/{b}/{c}/{d}/{rest}"),
             None => format!("{a}/{b}/{c}/{d}/{rest}"),
@@ -42,6 +42,23 @@ impl BlobId {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(err) => Err(err.into()),
         }
+    }
+}
+
+impl std::fmt::Display for BlobId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&URL_SAFE.encode(self.0.as_bytes()))
+    }
+}
+
+impl std::str::FromStr for BlobId {
+    type Err = anyhow::Error;
+
+    fn from_str(blob_id: &str) -> Result<Self, Self::Err> {
+        let bytes: [u8; blake3::OUT_LEN] = URL_SAFE.decode(blob_id)?
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("A blob id must decode to {} bytes", blake3::OUT_LEN))?;
+        Ok(BlobId(blake3::Hash::from_bytes(bytes)))
     }
 }
 
