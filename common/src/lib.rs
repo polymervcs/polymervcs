@@ -26,7 +26,7 @@ use toasty_driver_turso::Turso;
 use workspace::workspace::{Workspace, WorkspaceId};
 
 #[cfg(feature = "non-wasm")]
-use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::Repository}, workspace::manytomany::pendingfile::PendingFile};
+use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, committedfile::CommittedFile, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::Repository}, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const DB_PATH: &str = "pvcs.db";
@@ -53,6 +53,8 @@ pub fn db_models() -> toasty::ModelSet {
         EditedBranch,
         EditedCommit,
         Lock,
+        LockRule,
+        LockRuleDestinations,
         BranchCommits,
         BranchParents,
         FilePath,

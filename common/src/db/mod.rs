@@ -6,6 +6,7 @@ pub mod committedfile;
 pub mod diff;
 pub mod file;
 pub mod lock;
+pub mod lockrule;
 pub mod filepath;
 pub mod repository;
 pub mod user;
