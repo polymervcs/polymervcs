@@ -2,6 +2,7 @@ pub(crate) mod hooks;
 pub(crate) mod routes;
 
 pub(crate) mod app;
+pub(crate) mod lockrulefields;
 pub(crate) mod navbar;
 pub(crate) mod rolepermissionrow;
 pub(crate) mod router;

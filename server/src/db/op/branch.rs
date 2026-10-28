@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch, EditedBranch}, user::UserId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}}};
+use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch, EditedBranch}, manytomany::lockruledestinations::LockRuleDestinations, user::UserId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}}};
 use crate::db::op::lastupdated::touch_last_updated;
 
 pub async fn create_branch(db: &mut toasty::Db, user: User, name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
@@ -63,6 +63,7 @@ pub async fn delete_branch(db: &mut dyn toasty::Executor, branch_id: BranchId) -
     {
         BranchParents::filter_by_branch_id(&branch_id).delete().exec(&mut tx).await?;
         EditedBranch::filter_by_branch_id(&branch_id).delete().exec(&mut tx).await?;
+        LockRuleDestinations::filter_by_branch_id(&branch_id).delete().exec(&mut tx).await?;
         Branch::filter_by_branch_id(&branch_id).delete().exec(&mut tx).await?;
         toasty::create!(DeletedBranch {
             branch_id,

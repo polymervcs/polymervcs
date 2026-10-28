@@ -52,6 +52,8 @@ impl IAuth for Auth {
     async fn authorize_download_blobs(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn authorize_start_merge(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn authorize_commit_merge(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
+    async fn authorize_list_lock_rules(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
+    async fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error>;
     async fn needs_init(&self) -> Result<bool, anyhow::Error>;
     async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;

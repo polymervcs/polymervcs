@@ -8,6 +8,7 @@ pub mod branch;
 pub mod commit;
 pub mod invite;
 pub mod lastupdated;
+pub mod lockrules;
 pub mod merge;
 pub mod permissions;
 pub mod refresh;
