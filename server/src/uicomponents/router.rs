@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use crate::api::init::get_needs_init;
 use crate::uicomponents::hooks::uselocalstorageloginsession::set_bearer_headers;
-use crate::uicomponents::hooks::{uselocalstorageloginsession::{use_local_storage_login_session}, useloginsessionrefresher::use_login_session_refresher};
+use crate::uicomponents::hooks::{uselocalstorageloginsession::{use_local_storage_login_session}, useloginsessionrefresher::{refresh_if_expiring, use_login_session_refresher}};
 use crate::uicomponents::{routes::{home::Home, init::Init, invite::Invite, lockrules::LockRules, rolepermissions::RolePermissions, signin::Signin, users::Users}, navbar::Navbar};
 
 #[derive(Debug, Clone, Routable, PartialEq, Eq)]
@@ -37,7 +37,10 @@ fn ForceRedirect() -> Element {
     let path: Router = use_route();
 
     let valid_session = use_resource(move || async move {
-        if !local_storage_login_session.loaded() { return None; }
+        // Wait for local storage, rather than reporting no session before it has been read. This reruns once it loads.
+        if !local_storage_login_session.loaded() { return std::future::pending().await; }
+
+        refresh_if_expiring(local_storage_login_session).await;
         let Some(login_session) = local_storage_login_session.get() else { return None; };
         set_bearer_headers(Some(login_session.clone()));
         Some(login_session)
