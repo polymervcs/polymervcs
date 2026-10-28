@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 
 use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
-use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, users::Users as UsersIcon};
+use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, lockclosed::LockClosed, users::Users as UsersIcon};
 
 use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
 
@@ -32,7 +32,12 @@ pub fn Navbar() -> Element {
         _ => false,
     });
 
-    let signed_in_as = use_memo(move || login_session.get().map(|login_session| login_session.user.email));
+    let can_view_lock_rules = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::LockRuleList),
+        _ => false,
+    });
+
+    let signed_in_as =use_memo(move || login_session.get().map(|login_session| login_session.user.email));
 
     let onsignout = move |_| async move {
         if let Err(err) = post_signout().await {
@@ -72,6 +77,16 @@ pub fn Navbar() -> Element {
                             class: "h-[1.25em]",
                         }
                         "Roles & Permissions"
+                    }
+                }
+                if *can_view_lock_rules.read() {
+                    Link {
+                        class: "btn btn-ghost",
+                        to: Router::LockRules {},
+                        LockClosed {
+                            class: "h-[1.25em]",
+                        }
+                        "Lock Rules"
                     }
                 }
                 if let Some(email) = &*signed_in_as.read() {

@@ -21,6 +21,7 @@ pub const ROLE_DEVELOPER_DEFAULT_PERMISSIONS: &[PermissionType] = &[
     PermissionType::BlobDownload,
     PermissionType::MergeStart,
     PermissionType::Merge,
+    PermissionType::LockRuleList,
     PermissionType::UserList,
     PermissionType::PermissionList,
     PermissionType::RoleList,

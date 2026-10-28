@@ -21,6 +21,8 @@ pub enum PermissionType {
     BlobDownload,
     MergeStart,
     Merge,
+    LockRuleList,
+    LockRuleEdit,
     UserCreate,
     UserDelete,
     UserList,
