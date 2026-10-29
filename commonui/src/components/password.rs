@@ -2,11 +2,12 @@ use common::auth::validation::password::Password as AuthPassword;
 use dioxus::prelude::*;
 use validator::{Validate, ValidationErrors};
 
-use crate::components::icons::key::Key;
+use crate::components::icons::{eye::Eye, eyeslash::EyeSlash, key::Key};
 
 #[component]
 pub fn Password(
     password: Signal<AuthPassword>,
+    password_visible: Signal<bool>,
 ) -> Element {
     rsx! {
         fieldset {
@@ -18,7 +19,7 @@ pub fn Password(
                 }
                 input {
                     class: "w-full input p-0",
-                    r#type: "password",
+                    r#type: if *password_visible.read() { "text" } else { "password" },
                     name: "password",
                     placeholder: "Password",
                     required: true,
@@ -27,6 +28,37 @@ pub fn Password(
                         password.write().password = e.value();
                     },
                 }
+                PasswordVisibleToggle {
+                    password_visible,
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub fn PasswordVisibleToggle(
+    password_visible: Signal<bool>,
+) -> Element {
+    let visible = *password_visible.read();
+    rsx! {
+        button {
+            class: "cursor-pointer opacity-50 hover:opacity-100",
+            r#type: "button",
+            "aria-label": if visible { "Hide password" } else { "Show password" },
+            "aria-pressed": visible,
+            onclick: move |e| {
+                e.prevent_default();
+                password_visible.toggle();
+            },
+            if visible {
+                EyeSlash {
+                    class: "h-[1em]",
+                }
+            } else {
+                Eye {
+                    class: "h-[1em]",
+                }
             }
         }
     }
@@ -34,6 +66,11 @@ pub fn Password(
 
 pub fn use_password_signal() -> Signal<AuthPassword> {
     use_signal(|| AuthPassword { password: String::new() })
+}
+
+// Forms should set this to false when submitted, so the password isn't left on screen.
+pub fn use_password_visible_signal() -> Signal<bool> {
+    use_signal(|| false)
 }
 
 pub fn use_password_validation(password: Signal<AuthPassword>) -> Memo<Result<(), ValidationErrors>> {

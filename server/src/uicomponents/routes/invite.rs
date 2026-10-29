@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use commonui::components::{newpassword::{NewPassword, use_new_password_validation}, password::use_password_signal};
+use commonui::components::{newpassword::{NewPassword, use_new_password_validation, use_new_password_visible_signal}, password::use_password_signal};
 
 use crate::{api::invite::post_accept_invite, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
 
@@ -19,12 +19,14 @@ pub fn Invite(token: String) -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
     
     let new_password = use_password_signal();
+    let mut new_password_visible = use_new_password_visible_signal();
     let new_password_validation = use_new_password_validation(new_password);
     
     let onsubmit = move |e: Event<FormData>| {
         let token = token.clone();
         async move {
             e.prevent_default();
+            new_password_visible.set(false);
 
             let Ok(_) = &*new_password_validation.read() else { return; };
 
@@ -63,6 +65,7 @@ pub fn Invite(token: String) -> Element {
                     NewPassword {
                         new_password,
                         new_password_validation,
+                        new_password_visible,
                     },
                     button {
                         class: "btn btn-submit",

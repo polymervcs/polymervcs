@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation}};
+use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}};
 
 use crate::{api::signin::post_signin, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
 
@@ -20,6 +20,7 @@ pub fn Signin() -> Element {
     
     let email = use_email_signal();
     let password = use_password_signal();
+    let mut password_visible = use_password_visible_signal();
     
     let email_validation = use_email_validation(email);
     let password_validation = use_password_validation(password);
@@ -30,6 +31,7 @@ pub fn Signin() -> Element {
 
     let onsubmit = move |e: Event<FormData>| async move {
         e.prevent_default();
+        password_visible.set(false);
         
         if (&*email_validation.read()).is_err() { return; };
         if (&*password_validation.read()).is_err() { return; };
@@ -70,6 +72,7 @@ pub fn Signin() -> Element {
                     },
                     Password { 
                         password,
+                        password_visible,
                     },           
                     button {
                         class: "btn btn-submit",

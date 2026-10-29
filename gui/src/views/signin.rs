@@ -1,5 +1,5 @@
 use common::{auth::loginsession::LoginSession, localconfig::localconfig::*, workspace_exists};
-use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
+use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
 use crate::{components::{icons::folder::Folder, recentworkspaces::{RecentWorkspace, RecentWorkspaces, show_workspace, use_recent_workspaces}, settingsbutton::SettingsButton}, localconfig::use_local_config};
@@ -20,6 +20,7 @@ pub fn signin() -> Element {
     let mut server_url = use_server_url_signal();
     let email = use_email_signal();
     let password = use_password_signal();
+    let mut password_visible = use_password_visible_signal();
 
     let server_url_validation = use_server_url_validation(server_url);
     let email_validation = use_email_validation(email);
@@ -52,6 +53,7 @@ pub fn signin() -> Element {
         async move {
             use common::client::signin::signin;
             e.prevent_default();
+            password_visible.set(false);
             if *has_any_validation_errors.read() { return ;}
 
             // Read up front, so selecting another workspace while signing in doesn't change where this sign in leads.
@@ -141,6 +143,7 @@ pub fn signin() -> Element {
                     },
                     Password {
                         password,
+                        password_visible,
                     },
                     button {
                         class: "btn btn-submit w-full",

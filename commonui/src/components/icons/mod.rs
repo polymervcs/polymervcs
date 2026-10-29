@@ -1,5 +1,7 @@
 pub mod arrowpath;
 pub mod arrowrightonrectangle;
+pub mod eye;
+pub mod eyeslash;
 pub mod key;
 pub mod link;
 pub mod lockclosed;

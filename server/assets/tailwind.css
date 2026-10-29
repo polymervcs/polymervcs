@@ -4252,6 +4252,9 @@
   .max-h-48 {
     max-height: calc(var(--spacing) * 48);
   }
+  .max-h-60 {
+    max-height: calc(var(--spacing) * 60);
+  }
   .min-h-0 {
     min-height: 0px;
   }
@@ -4348,6 +4351,9 @@
   }
   .cursor-not-allowed {
     cursor: not-allowed;
+  }
+  .cursor-pointer {
+    cursor: pointer;
   }
   .grid-cols-1 {
     grid-template-columns: repeat(1, minmax(0, 1fr));
@@ -4728,6 +4734,9 @@
   .text-nowrap {
     text-wrap: nowrap;
   }
+  .break-all {
+    word-break: break-all;
+  }
   .whitespace-normal {
     white-space: normal;
   }
@@ -4799,6 +4808,15 @@
     filter: var(--tw-blur,) var(--tw-brightness,) var(--tw-contrast,) var(--tw-grayscale,) var(--tw-hue-rotate,) var(--tw-invert,) var(--tw-saturate,) var(--tw-sepia,) var(--tw-drop-shadow,);
   }
   @layer daisyui.l1.l2 {
+    .input-sm {
+      --in-size-mul: 8;
+      --font-size-min: 0.75rem;
+      --spin-my: -2;
+    }
+    .floating-label:has(.input-sm) {
+      --top-mul: 4;
+      --font-size: 0.75rem;
+    }
     .btn-neutral {
       --btn-color: var(--color-neutral);
       --btn-fg: var(--color-neutral-content);
@@ -4824,6 +4842,15 @@
       --fontsize: 0.6875rem;
       --btn-p: 0.5rem;
       --size: calc(var(--size-field, 0.25rem) * 6);
+    }
+    :is(.input-error) {
+      --input-color: var(--color-error);
+    }
+    .input-error:focus {
+      --input-color: var(--color-error);
+    }
+    .input-error:focus-within {
+      --input-color: var(--color-error);
     }
     :is(.textarea-info) {
       --input-color: var(--color-info);
@@ -4888,6 +4915,9 @@
   @media (hover: hover) {
     .hover\:bg-primary:hover {
       background-color: var(--color-primary);
+    }
+    .hover\:opacity-100:hover {
+      opacity: 100%;
     }
   }
   .focus\:outline-none:focus {

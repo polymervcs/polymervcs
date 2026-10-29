@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use commonui::components::{email::{Email, use_email_signal, use_email_validation}, newpassword::{NewPassword, use_new_password_signal, use_new_password_validation}};
+use commonui::components::{email::{Email, use_email_signal, use_email_validation}, newpassword::{NewPassword, use_new_password_signal, use_new_password_validation, use_new_password_visible_signal}};
 
 use crate::{api::init::post_init, uicomponents::router::Router};
 
@@ -18,12 +18,14 @@ pub fn Init() -> Element {
     let mut component_state = use_signal(|| ComponentState::None);
     let email = use_email_signal();
     let new_password = use_new_password_signal();
+    let mut new_password_visible = use_new_password_visible_signal();
 
     let email_validation = use_email_validation(email);
     let new_password_validation = use_new_password_validation(new_password);
 
     let onsubmit = move |e: Event<FormData>| async move {
         e.prevent_default();
+        new_password_visible.set(false);
 
         if (&*new_password_validation.read()).is_err() { return; };
         
@@ -63,6 +65,7 @@ pub fn Init() -> Element {
                     NewPassword {
                         new_password,
                         new_password_validation,
+                        new_password_visible,
                     },
                     button {
                         class: "btn btn-submit",

@@ -2,12 +2,13 @@ use common::auth::{get_password_strength, Score, validation::password::Password 
 use dioxus::prelude::*;
 use validator::{Validate, ValidationErrors};
 
-use crate::components::icons::key::Key;
+use crate::components::{icons::key::Key, password::PasswordVisibleToggle};
 
 #[component]
 pub fn NewPassword(
     new_password: Signal<AuthPassword>,
     new_password_validation: Memo<Result<(), ValidationErrors>>,
+    new_password_visible: Signal<bool>,
 ) -> Element {
     let password_strength = use_memo(move || get_password_strength(&new_password.read().password));
     let password_strength_class = use_memo(move || {
@@ -41,7 +42,7 @@ pub fn NewPassword(
                 }
                 input {
                     class: "w-full input p-0",
-                    r#type: "password",
+                    r#type: if *new_password_visible.read() { "text" } else { "password" },
                     name: "password",
                     placeholder: "Password",
                     required: true,
@@ -49,6 +50,9 @@ pub fn NewPassword(
                         e.prevent_default();
                         new_password.write().password = e.value();
                     },
+                }
+                PasswordVisibleToggle {
+                    password_visible: new_password_visible,
                 }
             }
             div {
@@ -72,6 +76,10 @@ pub fn NewPassword(
 
 pub fn use_new_password_signal() -> Signal<AuthPassword> {
     use_signal(|| AuthPassword { password: String::new() })
+}
+
+pub fn use_new_password_visible_signal() -> Signal<bool> {
+    use_signal(|| false)
 }
 
 pub fn use_new_password_validation(new_password: Signal<AuthPassword>) -> Memo<Result<(), ValidationErrors>> {
