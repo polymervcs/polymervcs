@@ -35,22 +35,17 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
                 for descendant in PendingFile::get_descendants(&mut workspace_db, &pending_file.path).await? {
                     descendant.delete().exec(&mut workspace_db).await?;
                 }
+
+                for (path, entry) in committed_writes(&mut db, &mut workspace_db, &working_root, &pending_file.path, None).await? {
+                    write_file_entry(workspace_absolute_path(&workspace_dir, &path), blobs_dir.clone(), entry).await?;
+                }
             },
             PendingFileType::Changed { changed_file_id } => {
                 let entry = get_committed_entry(&mut db, changed_file_id).await?;
                 write_file_entry(current_path, blobs_dir.clone(), entry).await?;
             },
             PendingFileType::Delete { delete_file_id } => {
-                let committed_path = PendingFile::committed_path(&mut workspace_db, &mut db, &pending_file.path).await?;
-                let file_id = match &working_root {
-                    Some(working_root) => Ancestry::get_at_path(&mut db, working_root, &committed_path).await?.map_or(*delete_file_id, |ancestry| ancestry.child_file_id),
-                    None => *delete_file_id,
-                };
-                let entry = get_committed_entry(&mut db, &file_id).await?;
-                let mut write = vec![];
-                add_writes(&mut db, &mut write, committed_path.clone(), &file_id, entry).await?;
-                for (path, entry) in write {
-                    let path = path.strip_prefix(&committed_path).map_or(path.clone(), |rest| format!("{}{rest}", pending_file.path));
+                for (path, entry) in committed_writes(&mut db, &mut workspace_db, &working_root, &pending_file.path, Some(*delete_file_id)).await? {
                     if kept_paths.contains(&path) || PendingFile::parent_paths(&path).any(|parent_path| kept_paths.contains(parent_path)) { continue; }
                     write_file_entry(workspace_absolute_path(&workspace_dir, &path), blobs_dir.clone(), entry).await?;
                 }
@@ -101,6 +96,22 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     }
 
     Ok(())
+}
+
+async fn committed_writes(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, working_root: &Option<Ancestry>, path: &str, file_id: Option<FileId>) -> Result<Vec<(String, FileEntry)>, anyhow::Error> {
+    let committed_path = PendingFile::committed_path(workspace_db, db, path).await?;
+    let file_id = match working_root {
+        Some(working_root) => Ancestry::get_at_path(db, working_root, &committed_path).await?.map(|ancestry| ancestry.child_file_id).or(file_id),
+        None => file_id,
+    };
+    let Some(file_id) = file_id else { return Ok(vec![]) };
+
+    let entry = get_committed_entry(db, &file_id).await?;
+    let mut write = vec![];
+    add_writes(db, &mut write, committed_path.clone(), &file_id, entry).await?;
+    Ok(write.into_iter()
+        .map(|(write_path, entry)| (write_path.strip_prefix(&committed_path).map_or(write_path.clone(), |rest| format!("{path}{rest}")), entry))
+        .collect())
 }
 
 async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
