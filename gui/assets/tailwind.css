@@ -3477,6 +3477,9 @@
   .absolute {
     position: absolute;
   }
+  .fixed {
+    position: fixed;
+  }
   .relative {
     position: relative;
   }
@@ -3952,6 +3955,9 @@
       height: calc(100% - var(--tab-height) + var(--border) - 0.5rem);
       border-radius: calc( min(var(--tab-height) / 2, var(--radius-field)) + min(0.25rem, var(--tabs-box-radius)) - var(--border) );
     }
+  }
+  .z-50 {
+    z-index: 50;
   }
   @layer daisyui.l1.l2.l3 {
     .tab-content {
@@ -5163,6 +5169,12 @@
       width: calc(var(--size-selector, 0.25rem) * 4);
     }
   }
+  .w-1 {
+    width: var(--spacing);
+  }
+  .w-1\.5 {
+    width: calc(var(--spacing) * 1.5);
+  }
   .w-11 {
     width: calc(var(--spacing) * 11);
   }
@@ -5171,6 +5183,9 @@
   }
   .w-full {
     width: 100%;
+  }
+  .w-px {
+    width: 1px;
   }
   .w-screen {
     width: 100vw;
@@ -5222,6 +5237,9 @@
   }
   .table-auto {
     table-layout: auto;
+  }
+  .table-fixed {
+    table-layout: fixed;
   }
   .border-collapse {
     border-collapse: collapse;
@@ -5316,6 +5334,9 @@
       outline: 2px solid currentColor;
       outline-offset: 2px;
     }
+  }
+  .cursor-col-resize {
+    cursor: col-resize;
   }
   .cursor-default {
     cursor: default;
@@ -5598,6 +5619,15 @@
   .bg-base-300 {
     background-color: var(--color-base-300);
   }
+  .bg-base-content {
+    background-color: var(--color-base-content);
+  }
+  .bg-base-content\/25 {
+    background-color: var(--color-base-content);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-base-content) 25%, transparent);
+    }
+  }
   .bg-error {
     background-color: var(--color-error);
   }
@@ -5609,6 +5639,12 @@
   }
   .bg-primary {
     background-color: var(--color-primary);
+  }
+  .bg-primary\/50 {
+    background-color: var(--color-primary);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-primary) 50%, transparent);
+    }
   }
   .bg-secondary {
     background-color: var(--color-secondary);
@@ -5731,6 +5767,9 @@
   }
   .py-1 {
     padding-block: var(--spacing);
+  }
+  .py-1\.5 {
+    padding-block: calc(var(--spacing) * 1.5);
   }
   .py-4 {
     padding-block: calc(var(--spacing) * 4);
@@ -5911,6 +5950,9 @@
   }
   .text-success {
     color: var(--color-success);
+  }
+  .lowercase {
+    text-transform: lowercase;
   }
   .ordinal {
     --tw-ordinal: ordinal;
@@ -6280,6 +6322,10 @@
       --badge-fg: var(--color-warning-content);
     }
   }
+  .select-none {
+    -webkit-user-select: none;
+    user-select: none;
+  }
   .\[--input-color\:var\(--color-success\)\] {
     --input-color: var(--color-success);
   }
@@ -6309,6 +6355,14 @@
   @media (hover: hover) {
     .hover\:bg-primary:hover {
       background-color: var(--color-primary);
+    }
+    .hover\:bg-primary\/50:hover {
+      background-color: var(--color-primary);
+    }
+    @supports (color: color-mix(in lab, red, red)) {
+      .hover\:bg-primary\/50:hover {
+        background-color: color-mix(in oklab, var(--color-primary) 50%, transparent);
+      }
     }
     .hover\:opacity-100:hover {
       opacity: 100%;

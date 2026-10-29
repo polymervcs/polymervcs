@@ -4,7 +4,7 @@ use common::{client::{BranchDisplayData, BranchDisplayDataStoreExt}, db::{branch
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::select::{Select, Selection, use_select_attributes, use_selection}, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{resizablecolumn::{ResizableHeader, ResizableTable, use_column_widths}, select::{Select, Selection, use_select_attributes, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[component]
 pub fn Branches(
@@ -15,17 +15,19 @@ pub fn Branches(
 ) -> Element {
     let branch_ids = use_memo(move || branches_display_data.read().iter().map(|bdd| bdd.branch.branch_id).collect::<Vec<_>>());
     let selection = use_selection();
+    let columns = use_column_widths("branches", || vec![192.0, 224.0, 240.0, 64.0]);
 
     rsx! {
         div { class: "overflow-x-hidden",
             div { class: "overflow-x-auto",
-                table { class: "table table-auto table-pin-rows",
+                ResizableTable { columns, class: "table table-pin-rows",
                     thead {
                         tr { class: "bg-base-200 text-sm",
-                            td { class: "min-w-36 text-left p-1", "Branch" }
-                            td { class: "min-w-36 text-left p-1", "User" }
-                            td { class: "min-w-48 text-left p-1", "Creation Date" }
-                            th { class: "min-w-12 text-left p-1", "ID" }
+                            ResizableHeader { columns, index: 0, class: "text-left p-1", "Branch" }
+                            ResizableHeader { columns, index: 1, class: "text-left p-1", "User" }
+                            ResizableHeader { columns, index: 2, class: "text-left p-1", "Creation Date" }
+                            ResizableHeader { columns, index: 3, class: "text-left p-1", "ID" }
+                            th { class: "p-1" }
                         }
                     }
                     tbody {
@@ -67,12 +69,12 @@ fn branch_row(
 
     rsx! {
         tr { class: "{tr_text_class} aria-selected:bg-primary/25", ..select_attributes,
-            td { class: "min-w-36 p-0",
+            td { class: "truncate p-0",
                 branch_context_menu { send_workspace_msg, branch,
                     "{(&*branch.read()).name}"
                 }
             }
-            td { class: "min-w-36 p-0",
+            td { class: "truncate p-0",
                 branch_context_menu { send_workspace_msg, branch,
                     if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
                         "{creator_email}"
@@ -81,16 +83,17 @@ fn branch_row(
                     }
                 }
             }
-            td { class: "min-w-48 p-0",
+            td { class: "truncate p-0",
                 branch_context_menu { send_workspace_msg, branch,
                     "{(&*branch.read()).creation_time}"
                 }
             }
-            td { class: "min-w-12 p-0",
+            td { class: "truncate p-0",
                 branch_context_menu { send_workspace_msg, branch,
                     "{(&*branch.read()).branch_id}"
                 }
             }
+            td { class: "p-0" }
         }
     }
 }
@@ -104,7 +107,7 @@ fn branch_context_menu(
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
-                div { class: "p-0.5",
+                div { class: "truncate p-0.5",
                     { children }
                 }
             }

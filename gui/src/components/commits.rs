@@ -4,7 +4,7 @@ use common::{client::{CommitDisplayDataStoreExt, FindCommitsAndDisplayData, Find
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::select::{Select, Selection, use_select_attributes, use_selection}, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{resizablecolumn::{ResizableHeader, ResizableTable, use_column_widths}, select::{Select, Selection, use_select_attributes, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[component]
 pub fn Commits(
@@ -17,18 +17,21 @@ pub fn Commits(
     let commit_ids = use_memo(move || find_commits_and_display_data.commits().read().iter().map(|cdd| cdd.commit.commit_id).collect::<Vec<_>>());
     let deletable_commit_ids = use_memo(move || find_commits_and_display_data.read().deletable_commit_ids());
     let selection = use_selection();
+    // Fits the minimum window width, with room left for a vertical scrollbar
+    let columns = use_column_widths("commits", || vec![64.0, 208.0, 320.0, 176.0, 208.0]);
 
     rsx! {
         div { class: "overflow-x-hidden",
             div { class: "overflow-x-auto",
-                table { class: "table table-auto table-pin-rows",
+                ResizableTable { columns, class: "table table-pin-rows",
                     thead {
                         tr { class: "bg-base-200 text-sm",
-                            th { class: "min-w-12 text-left p-1", "ID" }
-                            td { class: "min-w-36 text-left p-1", "User" }
-                            th { class: "min-w-84 text-left p-1", "Message" }
-                            td { class: "min-w-36 text-left p-1", "Branch" }
-                            td { class: "min-w-48 text-left p-1", "Creation Date" }
+                            ResizableHeader { columns, index: 0, class: "text-left p-1", "ID" }
+                            ResizableHeader { columns, index: 1, class: "text-left p-1", "User" }
+                            ResizableHeader { columns, index: 2, class: "text-left p-1", "Message" }
+                            ResizableHeader { columns, index: 3, class: "text-left p-1", "Branch" }
+                            ResizableHeader { columns, index: 4, class: "text-left p-1", "Creation Date" }
+                            th { class: "p-1" }
                         }
                     }
                     tbody { class: "text-xs",
@@ -79,12 +82,12 @@ fn commit_row(
 
     rsx! {
         tr { class: "{tr_text_class} aria-selected:bg-primary/25", ..select_attributes,
-            td { class: "min-w-12 p-1",
+            td { class: "truncate p-1",
                 commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     "{commit_id.0}"
                 }
             },
-            td { class: "min-w-36 p-1",
+            td { class: "truncate p-1",
                 commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
                         "{creator_email}"
@@ -93,12 +96,12 @@ fn commit_row(
                     }
                 }
             },
-            td { class: "min-w-84 p-1",
+            td { class: "truncate p-1",
                 commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     "{(&*commit.read()).message}"
                 }
             },
-            td { class: "min-w-36 p-1",
+            td { class: "truncate p-1",
                 commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     if let Some(branch_full_name) = branch_full_names.read().get(&branch_id) {
                         "{branch_full_name}"
@@ -107,11 +110,12 @@ fn commit_row(
                     }
                 }
             },
-            td { class: "min-w-48 p-1",
+            td { class: "truncate p-1",
                 commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
                     "{(&*commit.read()).creation_time}"
                 }
             },
+            td { class: "p-1" },
         },
     }
 }
@@ -139,7 +143,7 @@ fn commit_context_menu(
     rsx! {
         ContextMenu {
             ContextMenuTrigger {
-                div { class: "p-0.5", {children} }
+                div { class: "truncate p-0.5", {children} }
             }
             // The menu sits inside the row, so clicking an item would also click the row and change the selection
             div { onclick: move |e| e.stop_propagation(),

@@ -55,6 +55,8 @@ pub struct LocalConfig {
    pub gui_state: GuiState,
    #[serde(default)]
    pub merge_tool: Option<MergeTool>,
+   #[serde(default)]
+   pub column_widths: HashMap<String, Vec<f64>>,
 }
 
 impl LocalConfig {
