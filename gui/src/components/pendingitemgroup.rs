@@ -9,6 +9,7 @@ pub fn pending_item_group(
     send_workspace_msg: Action<(Message,), ()>,
     keys: ReadSignal<Vec<String>>,
     selection: Signal<Selection<String>>,
+    selected_merged_paths: ReadSignal<Vec<String>>,
     group_name: String, 
     badge_class: String, 
     badge_letter: String,
@@ -57,6 +58,7 @@ pub fn pending_item_group(
                                 pending_item,
                                 keys,
                                 selection,
+                                selected_merged_paths,
                             },
                         }
                     }

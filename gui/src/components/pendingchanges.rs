@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use common::{localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -42,7 +44,15 @@ pub fn PendingChanges(
             .flat_map(|(pending_files, _)| pending_files.iter().map(|pending_file| pending_file.path.clone()))
             .collect::<Vec<_>>()
     });
-    let selection = use_selection();
+    let selection = use_selection::<String>();
+    let selected_merged_paths = use_memo(move || {
+        let workspace = workspace.read();
+        let merged_paths = workspace.merged_files().iter()
+            .filter(|merged_file| !merged_file.is_dir)
+            .map(|merged_file| merged_file.path.as_str())
+            .collect::<HashSet<_>>();
+        selection.read().selected_in_order(&pending_paths.read()).into_iter().filter(|path| merged_paths.contains(path.as_str())).collect::<Vec<_>>()
+    });
 
     rsx! {
         div { class: "grid grid-cols-1 gap-2",
@@ -75,6 +85,7 @@ pub fn PendingChanges(
                     send_workspace_msg,
                     keys: pending_paths,
                     selection,
+                    selected_merged_paths,
                     group_name: "Changed items".to_string(),
                     badge_class: "badge-info".to_string(),
                     badge_letter: "C".to_string(),
@@ -86,6 +97,7 @@ pub fn PendingChanges(
                     send_workspace_msg,
                     keys: pending_paths,
                     selection,
+                    selected_merged_paths,
                     group_name: "Added items".to_string(),
                     badge_class: "badge-primary".to_string(),
                     badge_letter: "A".to_string(),
@@ -97,6 +109,7 @@ pub fn PendingChanges(
                     send_workspace_msg,
                     keys: pending_paths,
                     selection,
+                    selected_merged_paths,
                     group_name: "Deleted items".to_string(),
                     badge_class: "badge-error".to_string(),
                     badge_letter: "D".to_string(),
@@ -108,6 +121,7 @@ pub fn PendingChanges(
                     send_workspace_msg,
                     keys: pending_paths,
                     selection,
+                    selected_merged_paths,
                     group_name: "Renamed items".to_string(),
                     badge_class: "badge-secondary".to_string(),
                     badge_letter: "R".to_string(),

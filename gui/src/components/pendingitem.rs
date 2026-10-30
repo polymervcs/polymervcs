@@ -1,4 +1,4 @@
-use common::workspace::manytomany::pendingfile::PendingFile;
+use common::{client::diff::DiffBase, workspace::manytomany::pendingfile::PendingFile};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -10,12 +10,13 @@ pub fn PendingItem(
     pending_item: ReadSignal<PendingFile>,
     keys: ReadSignal<Vec<String>>,
     selection: Signal<Selection<String>>,
+    selected_merged_paths: ReadSignal<Vec<String>>,
 ) -> Element {
     // The row itself is rendered here rather than by the group, so it can be made selectable
     let select_attributes = use_select_attributes((&*pending_item.read()).path.clone(), keys, selection);
 
     let selected_count = selection.read().selected_count();
-    let diff_label = if selected_count > 1 { format!("Diff {selected_count} items") } else { "Diff".to_string() };
+    let diff_label = if selected_count > 1 { format!("Diff {selected_count} items to workspace") } else { "Diff to workspace".to_string() };
     // Folders in a bigger selection are skipped when diffing
     let can_diff = selected_count > 1 || !(&*pending_item.read()).is_dir;
     let diff_class = if can_diff {
@@ -23,6 +24,8 @@ pub fn PendingItem(
     } else {
         "px-4 py-1 opacity-50 cursor-not-allowed"
     };
+    let merged_count = selected_merged_paths.read().len();
+    let merge_resolution_label = if merged_count > 1 { format!("Diff {merged_count} items to merge resolution") } else { "Diff to merge resolution".to_string() };
 
     rsx! {
         li { class: "list-row py-0.5 pl-13 aria-selected:bg-primary/25 aria-selected:rounded-none", ..select_attributes,
@@ -54,9 +57,18 @@ pub fn PendingItem(
                                 index: 0usize,
                                 value: "".to_string(),
                                 disabled: !can_diff,
-                                on_select: move |_| send_workspace_msg.call(Message::DiffInExternalTool { paths: selection.read().selected_in_order(&keys.read()) }),
+                                on_select: move |_| send_workspace_msg.call(Message::DiffInExternalTool { paths: selection.read().selected_in_order(&keys.read()), base: DiffBase::Committed }),
                                 { diff_label }
                             },
+                            if merged_count > 0 {
+                                ContextMenuItem {
+                                    class: "px-4 py-1 hover:bg-primary",
+                                    index: 1usize,
+                                    value: "".to_string(),
+                                    on_select: move |_| send_workspace_msg.call(Message::DiffInExternalTool { paths: selected_merged_paths.cloned(), base: DiffBase::MergeResolution }),
+                                    { merge_resolution_label }
+                                },
+                            }
                         }
                     }
                 }

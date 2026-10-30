@@ -12,12 +12,17 @@ pub fn MergeItemGroup(
     // Renders an item's whole row from its path, e.g. to give it a context menu; otherwise the path is shown as is
     #[props(default)]
     render_item: Option<Callback<String, Element>>,
+    #[props(default = true)]
+    default_open: bool,
+    #[props(default)]
+    on_open_change: Callback<bool>,
 ) -> Element {
     if paths.is_empty() { return rsx! {} };
 
     rsx! {
         Collapsible {
-            default_open: true,
+            default_open,
+            on_open_change,
             CollapsibleTrigger {
                 div {
                     class: "flex flex-row px-1 gap-2 justify-center items-center",
