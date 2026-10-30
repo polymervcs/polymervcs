@@ -7,7 +7,7 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
 
 pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
 
@@ -58,13 +58,29 @@ async fn recover_workspace(db: &mut Db, workspace_dir: &PathBuf, response: &Sync
     let is_moving = working_parent != workspace.working_parent;
     let is_merging_from_deleted = (*workspace.active_merge).as_ref().is_some_and(|active_merge| deleted_commits.contains(active_merge.from_commit_id()));
 
-    // As when it's cancelled, the merge's changes stay as pending changes
+    // Nothing on disk is touched, so the merge's changes stay as pending changes
     if workspace.active_merge.is_some() && (is_moving || is_merging_from_deleted) {
-        warn!("Cancelling the workspace's merge, since a commit it depends on was deleted on the server");
+        warn!("Dropping the workspace's merge, since a commit it depends on was deleted on the server");
+        let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+        let flattened = PendingFile::flatten(workspace.merged_files(), &pending_files);
+        let mut tx = workspace_db.transaction().await?;
+        for pending_file in pending_files {
+            pending_file.delete().exec(&mut tx).await?;
+        }
+        for pending_file in flattened {
+            toasty::create!(PendingFile {
+                path: pending_file.path,
+                pending_file_type: pending_file.pending_file_type,
+                is_dir: pending_file.is_dir,
+                to_be_committed: pending_file.to_be_committed,
+                workspace_id: WorkspaceId::default(),
+            }).exec(&mut tx).await?;
+        }
         Workspace::update_by_workspace_id(WorkspaceId::default())
             .active_merge(Option::None)
-            .exec(&mut workspace_db)
+            .exec(&mut tx)
             .await?;
+        tx.commit().await?;
     }
 
     if is_moving {

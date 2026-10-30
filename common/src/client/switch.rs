@@ -23,6 +23,9 @@ pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::
     if PendingFile::has_any(&mut workspace_db).await? {
         return Err(SwitchHasPendingChangesError.into());
     };
+    if workspace.active_merge.is_some() {
+        return Err(anyhow::anyhow!("Cannot switch while a merge is in progress"));
+    }
 
     let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;

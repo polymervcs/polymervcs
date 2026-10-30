@@ -11,6 +11,7 @@ pub mod deletecommit;
 pub mod editcommitmessage;
 pub mod icons;
 pub mod merge;
+pub mod mergedchanges;
 pub mod mergeitemgroup;
 pub mod navbar;
 pub mod navbarelement;

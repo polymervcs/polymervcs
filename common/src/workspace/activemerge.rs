@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::{commit::CommitId, op::merge::{MergeConflict, MergeFile}};
+use crate::{db::{commit::CommitId, op::merge::{MergeConflict, MergeFile}}, workspace::mergedfile::MergedFile};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
 pub enum ActiveMerge {
@@ -14,10 +14,20 @@ pub enum ActiveMerge {
         #[serde(default)]
         #[column(type = jsonb)]
         clean_files: toasty::Json<Vec<MergeFile>>,
+
+        #[serde(default)]
+        #[shared(merged_files)]
+        #[column(type = jsonb)]
+        merged_files: toasty::Json<Vec<MergedFile>>,
     },
     MergeReady {
         #[shared(from_commit_id)]
         from_commit_id: CommitId,
+
+        #[serde(default)]
+        #[shared(merged_files)]
+        #[column(type = jsonb)]
+        merged_files: toasty::Json<Vec<MergedFile>>,
     },
 }
 
@@ -25,7 +35,13 @@ impl ActiveMerge {
     pub fn from_commit_id(&self) -> &CommitId {
         match self {
             ActiveMerge::ResolvingMerge { from_commit_id, .. } => from_commit_id,
-            ActiveMerge::MergeReady { from_commit_id } => from_commit_id,
+            ActiveMerge::MergeReady { from_commit_id, .. } => from_commit_id,
+        }
+    }
+
+    pub fn merged_files(&self) -> &[MergedFile] {
+        match self {
+            ActiveMerge::ResolvingMerge { merged_files, .. } | ActiveMerge::MergeReady { merged_files, .. } => merged_files,
         }
     }
 }

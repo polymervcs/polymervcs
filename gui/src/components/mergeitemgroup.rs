@@ -9,7 +9,7 @@ pub fn MergeItemGroup(
     badge_class: String,
     badge_letter: String,
     paths: Vec<String>,
-    // Renders an item from its path, e.g. to give it a context menu; otherwise the path is shown as is
+    // Renders an item's whole row from its path, e.g. to give it a context menu; otherwise the path is shown as is
     #[props(default)]
     render_item: Option<Callback<String, Element>>,
 ) -> Element {
@@ -32,13 +32,10 @@ pub fn MergeItemGroup(
             CollapsibleContent {
                 ul { class: "list",
                     for path in paths {
-                        li {
-                            class: "list-row py-0.5 pl-13",
-                            match render_item {
-                                Some(render_item) => render_item.call(path),
-                                None => rsx! { { path } },
-                            }
-                        },
+                        match render_item {
+                            Some(render_item) => render_item.call(path),
+                            None => rsx! { li { class: "list-row py-0.5 pl-13", { path } } },
+                        }
                     }
                 }
             }

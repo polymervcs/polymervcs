@@ -7,6 +7,16 @@ pub struct Selection<K> {
     anchor: Option<K>,
 }
 
+impl<K: Clone + Eq + Hash> Selection<K> {
+    pub fn selected_count(&self) -> usize {
+        self.selected.len()
+    }
+
+    pub fn selected_in_order(&self, keys: &[K]) -> Vec<K> {
+        keys.iter().filter(|key| self.selected.contains(*key)).cloned().collect()
+    }
+}
+
 pub fn use_selection<K: Clone + Eq + Hash + 'static>() -> Signal<Selection::<K>> {
     use_signal(|| Selection::<K> { selected: HashSet::new(), anchor: None })
 }

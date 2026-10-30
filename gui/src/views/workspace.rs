@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict, resolve_conflict_with_merge_tool_output, run_merge_tool}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -35,11 +35,12 @@ pub(crate) enum ComponentState {
     MergeInExternalTool,
     Refresh,
     RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
-    ResolveConflict,
+    ResolveConflicts,
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     SwitchToNewBranch,
     Undo,
+    UnresolveConflict,
     UpdatePendingFileToBeCommitted{ pending_file: ReadSignal<PendingFile>, to_be_committed: bool },
     UpdatePendingFilesToBeCommitted{ pending_files: ReadStore<Vec<PendingFile>>, to_be_committed: bool },
     Error{ operation: ReadSignal<String>, err: CapturedError },
@@ -56,16 +57,17 @@ pub(crate) enum Message {
     DeleteCommit{ commit: ReadSignal<Commit> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
     MergeFromCommit{ commit: ReadSignal<Commit> },
-    MergeInExternalTool { path: String },
+    MergeInExternalTool { paths: Vec<String> },
     Refresh,
     #[allow(dead_code)] // Nothing sends this yet; the branch context menu's "Rename Branch" item is still a no-op
     RenameBranch { branch: ReadSignal<Branch> },
-    ResolveConflict { path: String, resolution: ConflictResolution },
+    ResolveConflicts { paths: Vec<String>, resolution: ConflictResolution },
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     UpdatePendingFileToBeCommitted{ pending_file: ReadSignal<PendingFile>, to_be_committed: bool },
     UpdatePendingFilesToBeCommitted{ pending_files: ReadStore<Vec<PendingFile>>, to_be_committed: bool },
     Undo,
+    UnresolveConflict { path: String },
 }
 
 pub(crate) type SendWorkspaceMsg = Action<(Message,), ()>;
@@ -284,9 +286,13 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
-    // The active merge is only stored in the workspace db, so like refresh the watcher can keep running.
     let cancel_merge_operation = use_signal(|| "Cancelling Merge".to_string());
     let mut on_cancel_merge = use_action(move || async move {
+        // Cancelling puts the merged files back itself, so the watcher mustn't pick up the writes.
+        if let Some(task) = watcher_task.write().take() {
+            task.cancel();
+        }
+
         match cancel_merge(&*workspace_dir.read()).await {
             Ok(()) => {
                 // The Merge tab goes away with the merge, so don't leave it selected.
@@ -300,24 +306,47 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
 
         Ok::<(), CapturedError>(())
     });
 
-    let resolve_conflict_operation = use_signal(|| "Resolving Conflict".to_string());
-    let mut on_resolve_conflict = use_action(move |path: String, resolution: ConflictResolution| async move {
+    let unresolve_conflict_operation = use_signal(|| "Undoing Resolution".to_string());
+    let mut on_unresolve_conflict = use_action(move |path: String| async move {
+        if let Some(task) = watcher_task.write().take() {
+            task.cancel();
+        }
+
+        match unresolve_conflict(&*workspace_dir.read(), &path).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Undoing Resolution: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: unresolve_conflict_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+
+        Ok::<(), CapturedError>(())
+    });
+
+    let resolve_conflicts_operation = use_signal(|| "Resolving Conflicts".to_string());
+    let mut on_resolve_conflicts = use_action(move |paths: Vec<String>, resolution: ConflictResolution| async move {
         // Resolving writes the file and its pending change itself, so the watcher mustn't pick up the write.
         if let Some(task) = watcher_task.write().take() {
             task.cancel();
         }
 
-        match resolve_conflict(&*workspace_dir.read(), &path, resolution).await {
+        match resolve_conflicts(&*workspace_dir.read(), &paths, resolution).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
             },
             Err(err) => {
-                error!("Error Resolving Conflict: {:?}", &err);
-                component_state.set(ComponentState::Error{ operation: resolve_conflict_operation.into(), err: err.into() });
+                error!("Error Resolving Conflicts: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: resolve_conflicts_operation.into(), err: err.into() });
             },
         };
 
@@ -328,21 +357,24 @@ pub fn workspace(
     });
 
     let merge_in_external_tool_operation = use_signal(|| "Merging in External Tool".to_string());
-    let mut on_merge_in_external_tool = use_action(move |path: String| async move {
+    let mut on_merge_in_external_tool = use_action(move |paths: Vec<String>| async move {
         let dir = workspace_dir.cloned();
-        // The merge tool only writes temp files, so the watcher keeps picking up other changes while it's open
-        let result = match run_merge_tool(&dir, &path).await {
-            Ok(merge_tool_output) => {
-                // Resolving writes the file and its pending change itself, so the watcher mustn't pick up the write.
-                if let Some(task) = watcher_task.write().take() {
-                    task.cancel();
-                }
-                let result = resolve_conflict_with_merge_tool_output(&dir, &merge_tool_output).await;
-                watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
-                result
-            },
-            Err(err) => Err(err),
-        };
+        let mut result = Ok(());
+        for path in paths {
+            result = match run_merge_tool(&dir, &path).await {
+                Ok(merge_tool_output) => {
+                    // Resolving writes the file and its pending change itself, so the watcher mustn't pick up the write.
+                    if let Some(task) = watcher_task.write().take() {
+                        task.cancel();
+                    }
+                    let result = resolve_conflict_with_merge_tool_output(&dir, &merge_tool_output).await;
+                    watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+                    result
+                },
+                Err(err) => Err(err),
+            };
+            if result.is_err() { break; }
+        }
 
         match result {
             Ok(()) => {
@@ -454,9 +486,9 @@ pub fn workspace(
                 component_state.set(ComponentState::MergeFromCommit { commit });
                 on_merge_from_commit.call((&*commit.read()).commit_id);
             },
-            Message::MergeInExternalTool { path } => {
+            Message::MergeInExternalTool { paths } => {
                 component_state.set(ComponentState::MergeInExternalTool);
-                on_merge_in_external_tool.call(path);
+                on_merge_in_external_tool.call(paths);
             },
             Message::Refresh => {
                 component_state.set(ComponentState::Refresh);
@@ -465,9 +497,9 @@ pub fn workspace(
             Message::RenameBranch { branch } => {
                 component_state.set(ComponentState::RenameBranch { branch, new_name: use_signal(|| String::new()) });
             },
-            Message::ResolveConflict { path, resolution } => {
-                component_state.set(ComponentState::ResolveConflict);
-                on_resolve_conflict.call(path, resolution);
+            Message::ResolveConflicts { paths, resolution } => {
+                component_state.set(ComponentState::ResolveConflicts);
+                on_resolve_conflicts.call(paths, resolution);
             },
             Message::SwitchToBranch { branch } => {
                 component_state.set(ComponentState::SwitchToBranch { branch });
@@ -488,6 +520,10 @@ pub fn workspace(
             Message::Undo => {
                 component_state.set(ComponentState::Undo);
                 on_undo.call();
+            },
+            Message::UnresolveConflict { path } => {
+                component_state.set(ComponentState::UnresolveConflict);
+                on_unresolve_conflict.call(path);
             },
         };
 
@@ -596,7 +632,6 @@ pub fn workspace(
     );
 
     let is_resolving_merge = matches!(&*workspace_store.workspace().read().active_merge, Some(ActiveMerge::ResolvingMerge { .. }));
-    let is_merge_ready = matches!(&*workspace_store.workspace().read().active_merge, Some(ActiveMerge::MergeReady { .. }));
     let merge_from_commit_id = (*workspace_store.workspace().read().active_merge).as_ref().map(|active_merge| *active_merge.from_commit_id());
 
     rsx! {
@@ -647,7 +682,7 @@ pub fn workspace(
                         send_workspace_msg,
                         pending_changes: workspace_store.pending_files_result(),
                         workspace_view,
-                        is_merge_ready,
+                        workspace: workspace_store.workspace(),
                         merge_from_branch_full_name: workspace_store.merge_from_branch_full_name(),
                     }
                 },
@@ -982,9 +1017,9 @@ fn get_modal(
                 },
             }
         },
-        ComponentState::ResolveConflict => rsx! {
+        ComponentState::ResolveConflicts => rsx! {
             OperationModal {
-                operation: "Resolving Conflict".to_string(),
+                operation: "Resolving Conflicts".to_string(),
             },
         },
         ComponentState::SwitchToBranch { branch: _ } => rsx! {
@@ -1005,6 +1040,11 @@ fn get_modal(
         ComponentState::Undo => rsx! {
             OperationModal {
                 operation: "Undoing".to_string(),
+            },
+        },
+        ComponentState::UnresolveConflict => rsx! {
+            OperationModal {
+                operation: "Undoing Resolution".to_string(),
             },
         },
         ComponentState::UpdatePendingFileToBeCommitted { pending_file: _, to_be_committed: _ } => rsx! {

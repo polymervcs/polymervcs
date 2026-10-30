@@ -321,16 +321,16 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     let workspace_url = workspace.server_url.clone();
 
     let all_pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
-    let pending_files = PendingFile::select_for_commit(&all_pending_files);
-    if pending_files.is_empty() && !all_pending_files.is_empty() {
-        return Err(anyhow::anyhow!("None of the pending changes are marked to be committed"));
-    }
     if let Some(ActiveMerge::ResolvingMerge { .. }) = &*workspace.active_merge {
         return Err(anyhow::anyhow!("The merge must be resolved before it can be committed"));
     }
     // A merge commit has to contain the whole merge result
-    if workspace.active_merge.is_some() && pending_files.len() != all_pending_files.len() {
+    if workspace.active_merge.is_some() && all_pending_files.iter().any(|pending_file| !pending_file.to_be_committed) {
         return Err(anyhow::anyhow!("A merge can only be committed when all pending changes are marked to be committed"));
+    }
+    let pending_files = PendingFile::select_for_commit(&PendingFile::flatten(workspace.merged_files(), &all_pending_files));
+    if pending_files.is_empty() && !all_pending_files.is_empty() {
+        return Err(anyhow::anyhow!("None of the pending changes are marked to be committed"));
     }
     let bearer_token = login_session.access_token.clone();
     info!("opening db");
@@ -431,8 +431,12 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
     // Clean up workspace
     debug!("cleaning up workspace");
+    let committed_pending_files = match workspace.active_merge.is_some() {
+        true => all_pending_files,
+        false => pending_files,
+    };
     let mut tx = workspace_db.transaction().await?;
-    for pending_file in pending_files {
+    for pending_file in committed_pending_files {
         pending_file.delete().exec(&mut tx).await?;
     }
     Workspace::update_by_workspace_id(WorkspaceId::default())

@@ -1,10 +1,17 @@
 use std::path::PathBuf;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}, workspace_absolute_path};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file}, workspace::WorkspaceId}, workspace_absolute_path};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
-    let working_parent = get_workspace(&mut workspace_db).await?.working_parent;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    let working_parent = workspace.working_parent.clone();
+
+    if MergedFile::touches(workspace.merged_files(), from_path) || MergedFile::touches(workspace.merged_files(), &to_path) {
+        delete_file(workspace_dir, &workspace_absolute_path(workspace_dir, from_path)).await?;
+        return add_file(workspace_dir, &workspace_absolute_path(workspace_dir, &to_path), to_path).await;
+    }
+
     let mut db = open_db(&workspace_dir).await?;
 
     let mut tx = workspace_db.transaction().await?;

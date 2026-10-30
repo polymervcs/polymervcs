@@ -2,7 +2,7 @@ use common::{db::op::merge::{ConflictResolution, MergeFileType}, workspace::{act
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::mergeitemgroup::MergeItemGroup, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{mergeitemgroup::MergeItemGroup, select::{Select, Selection, use_select_attributes, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[component]
 pub fn Merge(
@@ -11,17 +11,21 @@ pub fn Merge(
     from_branch_full_name: ReadSignal<Option<String>>,
     workspace_branch_full_name: ReadSignal<String>,
 ) -> Element {
-    let (conflict_counts, conflict_files, clean_files) = match &*workspace.read().active_merge {
+    let conflict_files = use_memo(move || match &*workspace.read().active_merge {
+        Some(ActiveMerge::ResolvingMerge { conflicts, .. }) => conflicts.iter().filter(|conflict| conflict.resolution.is_none()).map(|conflict| conflict.path.clone()).collect(),
+        Some(ActiveMerge::MergeReady { .. }) | None => vec![],
+    });
+    let selection = use_selection();
+
+    let (conflict_counts, clean_files) = match &*workspace.read().active_merge {
         Some(ActiveMerge::ResolvingMerge { conflicts, clean_files, .. }) => (
             Some((
                 conflicts.iter().filter(|conflict| conflict.resolution.is_some()).count(),
                 conflicts.len(),
             )),
-            // Resolved conflicts only show up in the counter
-            conflicts.iter().filter(|conflict| conflict.resolution.is_none()).map(|conflict| conflict.path.clone()).collect(),
             clean_files.0.clone(),
         ),
-        Some(ActiveMerge::MergeReady { .. }) | None => (None, vec![], vec![]),
+        Some(ActiveMerge::MergeReady { .. }) | None => (None, vec![]),
     };
     let all_conflicts_resolved = matches!(conflict_counts, Some((resolved_conflicts, total_conflicts)) if resolved_conflicts == total_conflicts);
     let conflicts_resolved_class = if all_conflicts_resolved { "text-success" } else { "" };
@@ -54,13 +58,15 @@ pub fn Merge(
             }
         }
         div { class: "grid grid-cols-1 gap-2 p-2",
-            MergeItemGroup {
-                group_name: "Conflicting items".to_string(),
-                badge_class: "badge-error".to_string(),
-                badge_letter: "!".to_string(),
-                paths: conflict_files,
-                render_item: move |path| rsx! {
-                    ConflictContextMenu { send_workspace_msg, path, from_branch_full_name, workspace_branch_full_name }
+            Select::<String> { keys: conflict_files, selection,
+                MergeItemGroup {
+                    group_name: "Conflicting items".to_string(),
+                    badge_class: "badge-error".to_string(),
+                    badge_letter: "!".to_string(),
+                    paths: conflict_files.cloned(),
+                    render_item: move |path| rsx! {
+                        ConflictRow { send_workspace_msg, path, keys: conflict_files, selection, from_branch_full_name, workspace_branch_full_name }
+                    },
                 },
             },
             MergeItemGroup {
@@ -86,50 +92,63 @@ pub fn Merge(
 }
 
 #[component]
-fn ConflictContextMenu(
+fn ConflictRow(
     send_workspace_msg: SendWorkspaceMsg,
     path: String,
+    keys: ReadSignal<Vec<String>>,
+    selection: Signal<Selection<String>>,
     from_branch_full_name: ReadSignal<Option<String>>,
     workspace_branch_full_name: ReadSignal<String>,
 ) -> Element {
-    let keep_incoming_label = match &*from_branch_full_name.read() {
-        Some(from_branch_full_name) => format!("Keep incoming changes ({from_branch_full_name})"),
-        None => "Keep incoming changes".to_string(),
-    };
-    let keep_workspace_label = format!("Keep workspace changes ({})", workspace_branch_full_name.read());
+    let select_attributes = use_select_attributes(path.clone(), keys, selection);
 
+    let selected_count = selection.read().selected_count();
+    let count_label = if selected_count > 1 { format!(" on {selected_count} conflicts") } else { String::new() };
+    let keep_incoming_label = match &*from_branch_full_name.read() {
+        Some(from_branch_full_name) => format!("Keep incoming changes ({from_branch_full_name}){count_label}"),
+        None => format!("Keep incoming changes{count_label}"),
+    };
+    let keep_workspace_label = format!("Keep workspace changes ({}){count_label}", workspace_branch_full_name.read());
+    let merge_tool_label = format!("Merge in external tool{count_label}");
+
+    let selected_paths = move || selection.read().selected_in_order(&keys.read());
     let resolve = |resolution: ConflictResolution| {
-        let path = path.clone();
-        move |_| send_workspace_msg.call(Message::ResolveConflict { path: path.clone(), resolution })
+        move |_| send_workspace_msg.call(Message::ResolveConflicts { paths: selected_paths(), resolution })
     };
 
     rsx! {
-        ContextMenu {
-            ContextMenuTrigger {
-                { path.clone() }
-            }
-            ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
-                ContextMenuItem {
-                    class: "px-4 py-1 hover:bg-primary",
-                    index: 0usize,
-                    value: "".to_string(),
-                    on_select: resolve(ConflictResolution::KeepIncoming),
-                    { keep_incoming_label }
-                },
-                ContextMenuItem {
-                    class: "px-4 py-1 hover:bg-primary",
-                    index: 1usize,
-                    value: "".to_string(),
-                    on_select: resolve(ConflictResolution::KeepWorkspace),
-                    { keep_workspace_label }
-                },
-                ContextMenuItem {
-                    class: "px-4 py-1 hover:bg-primary",
-                    index: 2usize,
-                    value: "".to_string(),
-                    on_select: move |_| send_workspace_msg.call(Message::MergeInExternalTool { path: path.clone() }),
-                    "Merge in external tool"
-                },
+        li { class: "list-row py-0.5 pl-13 aria-selected:bg-primary/25 aria-selected:rounded-none", ..select_attributes,
+            div { class: "col-span-full",
+                ContextMenu {
+                    ContextMenuTrigger {
+                        { path }
+                    }
+                    div { onclick: move |e| e.stop_propagation(),
+                        ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
+                            ContextMenuItem {
+                                class: "px-4 py-1 hover:bg-primary",
+                                index: 0usize,
+                                value: "".to_string(),
+                                on_select: resolve(ConflictResolution::KeepIncoming),
+                                { keep_incoming_label }
+                            },
+                            ContextMenuItem {
+                                class: "px-4 py-1 hover:bg-primary",
+                                index: 1usize,
+                                value: "".to_string(),
+                                on_select: resolve(ConflictResolution::KeepWorkspace),
+                                { keep_workspace_label }
+                            },
+                            ContextMenuItem {
+                                class: "px-4 py-1 hover:bg-primary",
+                                index: 2usize,
+                                value: "".to_string(),
+                                on_select: move |_| send_workspace_msg.call(Message::MergeInExternalTool { paths: selected_paths() }),
+                                { merge_tool_label }
+                            },
+                        }
+                    }
+                }
             }
         }
     }

@@ -4,7 +4,7 @@ use fastcdc::v2020::StreamCDC;
 use filetime::FileTime;
 use path_slash::PathBufExt;
 
-use crate::{db::{blob::BlobId, blobsize::BlobSize, commit::Commit, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, workspace::manytomany::pendingfile::{PendingFile, PendingFileType}, workspace_absolute_path, PVCS_ROOT_DIR};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}}, workspace_absolute_path, PVCS_ROOT_DIR};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file};
 
@@ -39,15 +39,20 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
         Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await?,
     };
 
+    let merged_files = workspace.merged_files();
     let mut committed_paths = HashSet::new();
     if let Some(commit) = &working_commit {
         let mut decendents = vec![];
         Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents, true).await?;
         for ancestry in decendents {
             let path = ancestry.file_path().exec(&mut db).await?;
-            committed_paths.insert(PathBuf::from(path.path));
+            match MergedFile::get(merged_files, &path.path) {
+                MergedPath::Merged(MergedFile { entry: None, .. }) | MergedPath::InDeletedFolder => continue,
+                MergedPath::Merged(_) | MergedPath::Unmerged => committed_paths.insert(PathBuf::from(path.path)),
+            };
         }
     }
+    committed_paths.extend(merged_files.iter().filter(|merged_file| merged_file.entry.is_some()).map(|merged_file| PathBuf::from(&merged_file.path)));
 
     let added: HashSet<PathBuf> = disk_paths.difference(&committed_paths).cloned().collect();
     for path in &added {
@@ -68,16 +73,25 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
     }
 
     if let Some(commit) = &working_commit {
+        let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
         for path in disk_paths.intersection(&committed_paths) {
-            let absolute_path = workspace_absolute_path(workspace_dir, &path.to_slash_lossy().to_string());
+            let relative_path = path.to_slash_lossy().to_string();
+            let absolute_path = workspace_absolute_path(workspace_dir, &relative_path);
             let meta = fs::metadata(&absolute_path)?;
             if meta.is_dir() {
                 continue;
             }
 
-            let modified_time = FileTime::from_last_modification_time(&meta);
-            let modified_time = jiff::Timestamp::new(modified_time.seconds(), modified_time.nanoseconds() as i32).unwrap();
-            if modified_time > commit.creation_time {
+            let is_changed = match MergedFile::get(merged_files, &relative_path) {
+                MergedPath::Merged(MergedFile { entry: Some(FileEntry::File(blob_ids)), .. }) => get_blob_ids(&absolute_path, &blob_size)? != *blob_ids,
+                MergedPath::Merged(_) => true,
+                MergedPath::InDeletedFolder | MergedPath::Unmerged => {
+                    let modified_time = FileTime::from_last_modification_time(&meta);
+                    let modified_time = jiff::Timestamp::new(modified_time.seconds(), modified_time.nanoseconds() as i32).unwrap();
+                    modified_time > commit.creation_time
+                },
+            };
+            if is_changed {
                 change_file(workspace_dir, &absolute_path).await?;
             }
         }
@@ -170,6 +184,22 @@ fn get_blob_ids(path: &PathBuf, blob_size: &BlobSize) -> Result<Vec<BlobId>, any
     StreamCDC::new(source, blob_size.min.try_into()?, blob_size.average.try_into()?, blob_size.max.try_into()?)
         .map(|chunk| Ok(BlobId::new(&chunk?.data)))
         .collect()
+}
+
+pub(crate) fn snapshot_entry(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &PathBuf) -> Result<Option<FileEntry>, anyhow::Error> {
+    if !path.try_exists()? { return Ok(None); }
+    if path.is_dir() { return Ok(Some(FileEntry::Directory)); }
+
+    let source = fs::File::open(path)?;
+    let blob_ids = StreamCDC::new(source, blob_size.min.try_into()?, blob_size.average.try_into()?, blob_size.max.try_into()?)
+        .map(|chunk| {
+            let data = chunk?.data;
+            let blob = Blob { blob_id: BlobId::new(&data), bytes: data };
+            blob.write_if_new(blobs_dir)?;
+            Ok(blob.blob_id)
+        })
+        .collect::<Result<_, anyhow::Error>>()?;
+    Ok(Some(FileEntry::File(blob_ids)))
 }
 
 fn collect_all_children(set: &mut HashSet<PathBuf>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), anyhow::Error> {

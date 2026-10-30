@@ -1,8 +1,8 @@
-use common::{localconfig::localconfig::*, workspace::manytomany::pendingfile::PendingFile};
+use common::{localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{components::{merge::MergeTitleRow, pendingitemgroup::pending_item_group, select::{Select, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{mergedchanges::MergedChanges, pendingitemgroup::pending_item_group, select::{Select, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store, Default)]
 pub(crate) struct PendingFilesResult {
@@ -20,7 +20,7 @@ pub fn PendingChanges(
     // dioxus-stores only implements that conversion for writable lenses.
     pending_changes: WriteStore<PendingFilesResult>,
     workspace_view: Store<WorkspaceViewState>,
-    is_merge_ready: bool,
+    workspace: ReadSignal<Workspace>,
     merge_from_branch_full_name: ReadSignal<Option<String>>,
 ) -> Element {
     let mut pending_comment = use_signal(|| String::new());
@@ -63,10 +63,6 @@ pub fn PendingChanges(
                     "Undo"
                 },
             },
-            if is_merge_ready {
-                // Undo resets a ready merge, so there's no cancel button here
-                MergeTitleRow { send_workspace_msg, from_branch_full_name: merge_from_branch_full_name, show_cancel: false }
-            }
             textarea {
                 class: "textarea textarea-info w-full border-primary border-2 rounded-lg",
                 placeholder: "Comment",
@@ -119,6 +115,9 @@ pub fn PendingChanges(
                     default_open: workspace_view.renamed_items_expanded().cloned(),
                     on_open_change: move |open: bool| { workspace_view.renamed_items_expanded().set(open) },
                 }
+            }
+            if workspace.read().active_merge.is_some() {
+                MergedChanges { send_workspace_msg, workspace, from_branch_full_name: merge_from_branch_full_name }
             }
         }
     }
