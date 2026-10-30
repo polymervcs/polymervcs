@@ -1,5 +1,6 @@
 pub mod branch;
 pub mod commit;
+pub mod diff;
 pub mod findbranches;
 pub mod findcommits;
 pub mod findusers;

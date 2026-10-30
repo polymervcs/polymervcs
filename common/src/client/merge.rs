@@ -218,7 +218,7 @@ async fn ensure_parents_not_moved_away(db: &mut dyn toasty::Executor, pending_fi
 
 // Blobs normally arrive with the db sync, but any the local cache is missing are downloaded before the merge writes files from them.
 // The server is only contacted when something's missing, so a merge with everything cached still works offline.
-async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir: &PathBuf, entries: impl IntoIterator<Item = &FileEntry>) -> Result<(), anyhow::Error> {
+pub(super) async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir: &PathBuf, entries: impl IntoIterator<Item = &FileEntry>) -> Result<(), anyhow::Error> {
     let blobs_dir = blobs_dir(workspace_dir);
     let mut missing_blob_ids = HashSet::<BlobId>::new();
     for entry in entries {
@@ -236,7 +236,7 @@ async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir: &PathBuf,
     download_blobs(server_url, &login_session.access_token, workspace_dir, missing_blob_ids).await
 }
 
-async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
+pub(super) async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
     let Some(committed_file) = CommittedFile::filter_by_file_id(file_id).first().exec(db).await? else {
         return Err(anyhow::anyhow!("CommittedFile with {:?} not found", file_id));
     };

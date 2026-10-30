@@ -7,7 +7,7 @@ use serde_json_any_key::*;
 
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, localconfig::root_dir};
 
-use super::mergetool::MergeTool;
+use super::{difftool::DiffTool, mergetool::MergeTool};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Store)]
 pub enum GuiState {
@@ -55,6 +55,8 @@ pub struct LocalConfig {
    pub gui_state: GuiState,
    #[serde(default)]
    pub merge_tool: Option<MergeTool>,
+   #[serde(default)]
+   pub diff_tool: Option<DiffTool>,
    #[serde(default)]
    pub column_widths: HashMap<String, Vec<f64>>,
 }

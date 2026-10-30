@@ -1,4 +1,4 @@
-use common::localconfig::{localconfig::LocalConfigStoreExt, mergetool::MergeTool};
+use common::localconfig::{difftool::DiffTool, localconfig::LocalConfigStoreExt, mergetool::MergeTool};
 use dioxus::prelude::*;
 
 use crate::{components::modals::modal::Modal, localconfig::use_local_config};
@@ -11,6 +11,7 @@ pub fn SettingsModal(onclose: Callback) -> Element {
             header: rsx! { "Settings" },
             body: rsx! {
                 MergeToolSetting {}
+                DiffToolSetting {}
             },
         }
     }
@@ -35,7 +36,7 @@ fn MergeToolSetting() -> Element {
     rsx! {
         fieldset { class: "fieldset",
             div { class: "flex items-center gap-4",
-                label { class: "font-semibold shrink-0", r#for: "merge-tool", "Merge tool" }
+                label { class: "font-semibold shrink-0 w-20", r#for: "merge-tool", "Merge tool" }
                 select {
                     id: "merge-tool",
                     class: "select flex-1",
@@ -64,6 +65,59 @@ fn MergeToolSetting() -> Element {
                 }
                 p { class: "label whitespace-normal",
                     "Split into arguments like a shell command, with $WORKSPACE, $ANCESTOR, $INCOMING and $MERGED replaced by the paths of the files to merge. The merge counts once $MERGED is saved."
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn DiffToolSetting() -> Element {
+    let mut diff_tool = use_local_config().diff_tool();
+    let mut custom_exec = use_signal(|| match &*diff_tool.peek() {
+        Some(DiffTool::Custom { exec }) => exec.clone(),
+        _ => String::new(),
+    });
+
+    let selected = match &*diff_tool.read() {
+        None => "none",
+        Some(DiffTool::BeyondCompare) => "beyond_compare",
+        Some(DiffTool::Meld) => "meld",
+        Some(DiffTool::Custom { .. }) => "custom",
+    };
+
+    rsx! {
+        fieldset { class: "fieldset",
+            div { class: "flex items-center gap-4",
+                label { class: "font-semibold shrink-0 w-20", r#for: "diff-tool", "Diff Tool" }
+                select {
+                    id: "diff-tool",
+                    class: "select flex-1",
+                    onchange: move |e| diff_tool.set(match e.value().as_str() {
+                        "beyond_compare" => Some(DiffTool::BeyondCompare),
+                        "meld" => Some(DiffTool::Meld),
+                        "custom" => Some(DiffTool::Custom { exec: custom_exec.cloned() }),
+                        _ => None,
+                    }),
+                    option { value: "none", selected: selected == "none", "None" }
+                    option { value: "beyond_compare", selected: selected == "beyond_compare", "Beyond Compare" }
+                    option { value: "meld", selected: selected == "meld", "Meld" }
+                    option { value: "custom", selected: selected == "custom", "Custom" }
+                }
+            }
+            if selected == "custom" {
+                input {
+                    class: "input w-full font-mono",
+                    r#type: "text",
+                    aria_label: "Diff tool command",
+                    placeholder: r#"meld "$OLD" "$NEW""#,
+                    value: "{custom_exec}",
+                    oninput: move |e| custom_exec.set(e.value()),
+                    // Saved once the command's done rather than on every key, since each save rewrites the config file
+                    onchange: move |_| diff_tool.set(Some(DiffTool::Custom { exec: custom_exec.cloned() })),
+                }
+                p { class: "label whitespace-normal",
+                    "Split into arguments like a shell command, with $OLD and $NEW replaced by the paths of the files to compare."
                 }
             }
         }
