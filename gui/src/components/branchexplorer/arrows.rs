@@ -73,7 +73,8 @@ pub fn arrows(
 
     rsx! {
         svg {
-            class: "stroke-(--color-info) fill-(--color-info)",
+            // overflow-visible, as the overlay is only the size of the visible area when the explorer scrolls
+            class: "overflow-visible stroke-(--color-info) fill-(--color-info)",
             pointer_events: "none",
             height: Some("100%"),
             width: Some("100%"),

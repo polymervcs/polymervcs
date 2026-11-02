@@ -57,7 +57,7 @@ pub fn PendingChanges(
 
     rsx! {
         div { class: "grid grid-cols-1 gap-2",
-            div { class: "flex w-full max-w-full gap-1",
+            div { class: "flex w-full max-w-full gap-1 py-1 border-y-2 border-base-200",
                 button {
                     class: "btn btn-square",
                     title: "Refresh",

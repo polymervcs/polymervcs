@@ -688,128 +688,130 @@ pub fn workspace(
                     }
                 }
             },
-            Navbar {
-                button {
-                    class: "btn btn-ghost bg-neutral",
-                    r#type: "button",
-                    onclick: onclick_home,
-                    ArrowRightOnRectangle {
-                        class: "h-[1em]",
+            div { class: "flex flex-col h-screen",
+                Navbar {
+                    button {
+                        class: "btn btn-ghost bg-neutral",
+                        r#type: "button",
+                        onclick: onclick_home,
+                        ArrowRightOnRectangle {
+                            class: "h-[1em]",
+                        }
+                        "Home"
                     }
-                    "Home"
-                }
-                NavbarElement {
-                    "{login_session.user.email}"
-                }
-                NavbarElement {
-                    {format!("{} @ {}", (&*workspace_store.parent_branch().read()).name, (&*server_url.read()).server_url)}
-                }
-            },
-            div {
-                class: "tabs tabs-border h-full focus:outline-none",
-                tabindex: "-1",
-                onkeydown: onkeydown_create_branch,
-                input {
-                    r#type: "radio",
-                    name: "workspace",
-                    class: "tab",
-                    aria_label: "Pending Changes",
-                    checked: selected_tab() == WorkspaceTab::PendingChanges,
-                    onchange: move |_| selected_tab.set(WorkspaceTab::PendingChanges),
-                },
-                div { class: "tab-content p-2",
-                    PendingChanges {
-                        send_workspace_msg,
-                        pending_changes: workspace_store.pending_files_result(),
-                        workspace_view,
-                        workspace: workspace_store.workspace(),
-                        merge_from_branch_full_name: workspace_store.merge_from_branch_full_name(),
+                    NavbarElement {
+                        "{login_session.user.email}"
+                    }
+                    NavbarElement {
+                        {format!("{} @ {}", (&*workspace_store.parent_branch().read()).name, (&*server_url.read()).server_url)}
                     }
                 },
-                input {
-                    r#type: "radio",
-                    name: "workspace",
-                    class: "tab",
-                    aria_label: "Branch Explorer",
-                    checked: selected_tab() == WorkspaceTab::BranchExplorer,
-                    onchange: move |_| selected_tab.set(WorkspaceTab::BranchExplorer),
-                },
-                div { class: "tab-content pt-2",
-                    BranchExplorer {
-                        send_workspace_msg,
-                        parent_branch: workspace_store.parent_branch(),
-                        parent_commit: workspace_store.parent_commit(),
-                        pending_files: workspace_store.pending_files_result().all_files(),
-                        merge_from_commit_id,
-                        find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
-                    }
-                },
-                input {
-                    r#type: "radio",
-                    name: "workspace",
-                    class: "tab",
-                    aria_label: "Branches",
-                    checked: selected_tab() == WorkspaceTab::Branches,
-                    onchange: move |_| selected_tab.set(WorkspaceTab::Branches),
-                },
-                div { class: "tab-content",
-                    Branches {
-                        send_workspace_msg,
-                        parent_branch: workspace_store.parent_branch(),
-                        branches_display_data: workspace_store.branches_display_data(),
-                        user_emails_by_id,
-                    }
-                },
-                input {
-                    r#type: "radio",
-                    name: "workspace",
-                    class: "tab",
-                    aria_label: "Commits",
-                    checked: selected_tab() == WorkspaceTab::Commits,
-                    onchange: move |_| selected_tab.set(WorkspaceTab::Commits),
-                },
-                div { class: "tab-content",
-                    Commits {
-                        send_workspace_msg,
-                        parent_commit: workspace_store.parent_commit(),
-                        find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
-                        user_emails_by_id,
-                    }
-                },
-                if is_resolving_merge {
+                div {
+                    class: "tabs tabs-border flex-1 min-h-0 focus:outline-none",
+                    tabindex: "-1",
+                    onkeydown: onkeydown_create_branch,
                     input {
                         r#type: "radio",
                         name: "workspace",
                         class: "tab",
-                        aria_label: "Merge",
-                        checked: selected_tab() == WorkspaceTab::Merge,
-                        onchange: move |_| selected_tab.set(WorkspaceTab::Merge),
+                        aria_label: "Pending Changes",
+                        checked: selected_tab() == WorkspaceTab::PendingChanges,
+                        onchange: move |_| selected_tab.set(WorkspaceTab::PendingChanges),
                     },
                     div { class: "tab-content",
-                        Merge {
+                        PendingChanges {
                             send_workspace_msg,
+                            pending_changes: workspace_store.pending_files_result(),
+                            workspace_view,
                             workspace: workspace_store.workspace(),
-                            from_branch_full_name: workspace_store.merge_from_branch_full_name(),
-                            workspace_branch_full_name: workspace_store.parent_branch_full_name(),
+                            merge_from_branch_full_name: workspace_store.merge_from_branch_full_name(),
                         }
                     },
-                }
-                input {
-                    r#type: "radio",
-                    name: "workspace",
-                    class: "tab",
-                    aria_label: "Debug",
-                    checked: selected_tab() == WorkspaceTab::Debug,
-                    onchange: move |_| selected_tab.set(WorkspaceTab::Debug),
-                },
-                div {
-                    class: "tab-content",
-                    Debug {
-                        workspace_dir,
+                    input {
+                        r#type: "radio",
+                        name: "workspace",
+                        class: "tab",
+                        aria_label: "Branch Explorer",
+                        checked: selected_tab() == WorkspaceTab::BranchExplorer,
+                        onchange: move |_| selected_tab.set(WorkspaceTab::BranchExplorer),
                     },
-                },
-                { modal },
-            },            
+                    div { class: "tab-content",
+                        BranchExplorer {
+                            send_workspace_msg,
+                            parent_branch: workspace_store.parent_branch(),
+                            parent_commit: workspace_store.parent_commit(),
+                            pending_files: workspace_store.pending_files_result().all_files(),
+                            merge_from_commit_id,
+                            find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
+                        }
+                    },
+                    input {
+                        r#type: "radio",
+                        name: "workspace",
+                        class: "tab",
+                        aria_label: "Branches",
+                        checked: selected_tab() == WorkspaceTab::Branches,
+                        onchange: move |_| selected_tab.set(WorkspaceTab::Branches),
+                    },
+                    div { class: "tab-content",
+                        Branches {
+                            send_workspace_msg,
+                            parent_branch: workspace_store.parent_branch(),
+                            branches_display_data: workspace_store.branches_display_data(),
+                            user_emails_by_id,
+                        }
+                    },
+                    input {
+                        r#type: "radio",
+                        name: "workspace",
+                        class: "tab",
+                        aria_label: "Commits",
+                        checked: selected_tab() == WorkspaceTab::Commits,
+                        onchange: move |_| selected_tab.set(WorkspaceTab::Commits),
+                    },
+                    div { class: "tab-content",
+                        Commits {
+                            send_workspace_msg,
+                            parent_commit: workspace_store.parent_commit(),
+                            find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
+                            user_emails_by_id,
+                        }
+                    },
+                    if is_resolving_merge {
+                        input {
+                            r#type: "radio",
+                            name: "workspace",
+                            class: "tab",
+                            aria_label: "Merge",
+                            checked: selected_tab() == WorkspaceTab::Merge,
+                            onchange: move |_| selected_tab.set(WorkspaceTab::Merge),
+                        },
+                        div { class: "tab-content",
+                            Merge {
+                                send_workspace_msg,
+                                workspace: workspace_store.workspace(),
+                                from_branch_full_name: workspace_store.merge_from_branch_full_name(),
+                                workspace_branch_full_name: workspace_store.parent_branch_full_name(),
+                            }
+                        },
+                    }
+                    input {
+                        r#type: "radio",
+                        name: "workspace",
+                        class: "tab",
+                        aria_label: "Debug",
+                        checked: selected_tab() == WorkspaceTab::Debug,
+                        onchange: move |_| selected_tab.set(WorkspaceTab::Debug),
+                    },
+                    div {
+                        class: "tab-content",
+                        Debug {
+                            workspace_dir,
+                        },
+                    },
+                    { modal },
+                },            
+            },
         }
     }
 }
