@@ -22,7 +22,6 @@ pub struct SyncResponse {
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub struct CommitArgs {
     pub message: String,
-    pub creation_time: jiff::Timestamp,
     pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,
@@ -36,7 +35,6 @@ pub struct CommitArgs {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CommitMeta {
     pub message: String,
-    pub creation_time: jiff::Timestamp,
     pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,

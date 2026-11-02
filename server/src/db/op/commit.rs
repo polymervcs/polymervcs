@@ -105,8 +105,8 @@ pub async fn read_meta(stream: &mut ChunkedByteStream) -> Result<CommitMeta, any
 }
 
 pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Result<CommitArgs, anyhow::Error> {
-    let CommitMeta { message, creation_time, parent, merge, root_file_id } = meta;
-    let mut commit_args = CommitArgs { message, creation_time, parent, merge, root_file_id, ..CommitArgs::default() };
+    let CommitMeta { message, parent, merge, root_file_id } = meta;
+    let mut commit_args = CommitArgs { message, parent, merge, root_file_id, ..CommitArgs::default() };
 
     while let Some(frame) = next_frame(stream).await? {
         match frame {
@@ -141,7 +141,6 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
 // repository's commit_count. Callers must write commit_args.new_blobs to blob storage
 // beforehand (see api::protected::commit::post_commit) - this function never reads that field.
 pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
-    let creation_time = commit_args.creation_time.clone();
     let Some(mut repo) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
         return Err(anyhow!("Could not find repository".to_owned()));
     };
@@ -171,11 +170,13 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
 
     let commit_id = CommitId::new(repo.commit_count);
 
+    let creation_time = jiff::Timestamp::now();
+
     let mut tx = db.transaction().await?;
     {
         toasty::create!(Commit {
             commit_id,
-            creation_time: commit_args.creation_time,
+            creation_time,
             message: commit_args.message,
             root_file_id: commit_args.root_file_id,
             user_id: user.id,
@@ -191,7 +192,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
 
         for ancestry in commit_args.new_ancestries {
             toasty::create!(Ancestry {
-                creation_time: ancestry.creation_time,
+                creation_time,
                 parent_file_id: ancestry.parent_file_id,
                 child_file_id: ancestry.child_file_id,
             }).exec(&mut tx).await?;
@@ -200,7 +201,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
         for file in commit_args.new_files {
             // TODO: validate file is within repository's blob size
             toasty::create!(CommittedFile {
-                creation_time: file.creation_time,
+                creation_time,
                 file_id: file.file_id,
                 entry: file.entry,
             }).exec(&mut tx).await?;
@@ -208,7 +209,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
 
         for path in commit_args.new_paths {
             toasty::create!(FilePath {
-                creation_time: path.creation_time,
+                creation_time,
                 file_id: path.file_id,
                 path: path.path,
             }).exec(&mut tx).await?;
@@ -280,7 +281,6 @@ mod chunked_byte_stream_tests {
     fn meta_frame() -> Bytes {
         encode_commit_frame(CommitFrame::Meta(CommitMeta {
             message: String::new(),
-            creation_time: jiff::Timestamp::UNIX_EPOCH,
             parent: Parent::default(),
             merge: None,
             root_file_id: common::db::file::FileId::default(),
@@ -389,11 +389,10 @@ mod delete_commit_tests {
         branch_id
     }
 
-    // `seconds` orders the commits, since a branch's latest commit is the one created last. They're all
-    // created in the past, so a sync only sends them again if they've been edited.
-    async fn create_commit(db: &mut toasty::Db, branch_id: BranchId, commit_id: CommitId, seconds: i64, merge_from_commit_id: Option<CommitId>) {
-        let creation_time = jiff::Timestamp::now() - SignedDuration::from_mins(10) + SignedDuration::from_secs(seconds);
-        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default(), merge_from_commit_id }).exec(db).await.unwrap();
+    // They're all created in the past, so a sync only sends them again if they've been edited.
+    async fn create_commit(db: &mut toasty::Db, branch_id: BranchId, commit_id: CommitId, parent_commit_id: Option<CommitId>, merge_from_commit_id: Option<CommitId>) {
+        let creation_time = jiff::Timestamp::now() - SignedDuration::from_mins(10);
+        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default(), parent_commit_id, merge_from_commit_id }).exec(db).await.unwrap();
         toasty::create!(BranchCommits { branch_id, commit_id, creation_time }).exec(db).await.unwrap();
     }
 
@@ -432,13 +431,13 @@ mod delete_commit_tests {
         }).exec(&mut db).await.unwrap();
 
         let main = create_branch(&mut db, "main", None).await;
-        create_commit(&mut db, main, CommitId(1), 1, None).await;
-        create_commit(&mut db, main, CommitId(2), 2, None).await;
+        create_commit(&mut db, main, CommitId(1), None, None).await;
+        create_commit(&mut db, main, CommitId(2), Some(CommitId(1)), None).await;
         create_branch(&mut db, "forked", Some(Parent::Commit(CommitId(2)))).await;
         let other = create_branch(&mut db, "other", Some(Parent::Branch(main))).await;
-        create_commit(&mut db, other, CommitId(3), 3, None).await;
+        create_commit(&mut db, other, CommitId(3), None, None).await;
         let merger = create_branch(&mut db, "merger", Some(Parent::Branch(main))).await;
-        create_commit(&mut db, merger, CommitId(4), 4, Some(CommitId(3))).await;
+        create_commit(&mut db, merger, CommitId(4), None, Some(CommitId(3))).await;
 
         let deletable_commit_ids = display_data(&mut db).await.deletable_commit_ids();
         assert_eq!(deletable_commit_ids, HashSet::from([CommitId(4)]));

@@ -65,19 +65,15 @@ impl Parent {
                         return Err(anyhow::anyhow!("Commit {:?} has no branch", commit_id));
                     };
 
-                    // Not the branch's latest, since the workspace's files build on what came before the deleted commit
-                    let mut previous: Option<Commit> = None;
-                    for branch_commit in BranchCommits::filter_by_branch_id(&branch.branch_id).exec(db).await? {
-                        if deleted_commits.contains(&branch_commit.commit_id) { continue; }
-                        let other = branch_commit.commit().exec(db).await?;
-                        if other.creation_time >= commit.creation_time { continue; }
-                        if previous.as_ref().is_none_or(|previous| other.creation_time > previous.creation_time) {
-                            previous = Some(other);
-                        }
-                    }
+                    // Not the branch's latest, since the workspace's files build on what came before the deleted commit.
+                    // A parent on another branch is what the branch was created from, which the branch falls back to.
+                    let parent_on_branch = match &commit.parent_commit_id {
+                        Some(parent_commit_id) => BranchCommits::filter_by_branch_id_and_commit_id(&branch.branch_id, parent_commit_id).first().exec(db).await?,
+                        None => None,
+                    };
 
-                    match previous {
-                        Some(previous) => return Ok(Parent::Commit(previous.commit_id)),
+                    match parent_on_branch {
+                        Some(branch_commit) => Parent::Commit(branch_commit.commit_id),
                         None => Parent::Branch(branch.branch_id),
                     }
                 },

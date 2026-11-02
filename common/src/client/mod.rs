@@ -58,16 +58,13 @@ impl FindCommitsAndDisplayData {
             .chain(self.commits.iter().filter_map(|cdd| cdd.commit.merge_from_commit_id))
             .collect::<HashSet<_>>();
 
-        let mut latest_by_branch: HashMap<BranchId, &Commit> = HashMap::new();
-        for cdd in &self.commits {
-            let latest = latest_by_branch.entry(cdd.branch.branch_id).or_insert(&cdd.commit);
-            if cdd.commit.creation_time > latest.creation_time {
-                *latest = &cdd.commit;
-            }
-        }
+        let parents_on_branch = self.commits.iter()
+            .filter_map(|cdd| Some((cdd.branch.branch_id, cdd.commit.parent_commit_id?)))
+            .collect::<HashSet<_>>();
 
-        latest_by_branch.into_values()
-            .map(|commit| commit.commit_id)
+        self.commits.iter()
+            .filter(|cdd| !parents_on_branch.contains(&(cdd.branch.branch_id, cdd.commit.commit_id)))
+            .map(|cdd| cdd.commit.commit_id)
             .filter(|commit_id| !built_on.contains(commit_id))
             .collect()
     }

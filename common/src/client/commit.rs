@@ -241,7 +241,6 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         message: &String,
         working_parent: &Parent,
         active_merge: &Option<ActiveMerge>,
-        creation_time: &jiff::Timestamp,
         new_root_file_id: &FileId,
         new_ancestries: &HashMap<String, Ancestry>,
         new_paths: &HashMap<String, FilePath>,
@@ -254,7 +253,6 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
         let meta_frame = CommitFrame::Meta(CommitMeta {
             message: message.clone(),
-            creation_time: *creation_time,
             parent: working_parent.clone(),
             merge: active_merge.as_ref().map(|active_merge| *active_merge.from_commit_id()),
             root_file_id: *new_root_file_id,
@@ -413,7 +411,6 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             &message,
             &workspace.working_parent,
             &workspace.active_merge,
-            &creation_time,
             &new_root_file_id,
             &new_ancestries,
             &new_paths,

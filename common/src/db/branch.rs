@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -72,7 +73,9 @@ impl BranchId {
             }
         }
 
-        Ok(commits.into_iter().max_by_key(|c| c.creation_time.clone()))
+        // Commits on a branch can't share a parent, so only its latest isn't the parent of another
+        let parent_commit_ids = commits.iter().filter_map(|c| c.parent_commit_id).collect::<HashSet<_>>();
+        Ok(commits.into_iter().find(|c| !parent_commit_ids.contains(&c.commit_id)))
     }
 }
 
