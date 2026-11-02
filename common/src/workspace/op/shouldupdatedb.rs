@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use dioxus::prelude::*;
 
-use crate::{auth::validation::serverurl::ServerUrl, client::lastupdated, db::op, open_db, workspace::op::downloaddb::download_db};
+use crate::{auth::validation::serverurl::ServerUrl, client::revision, db::op, open_db, workspace::op::downloaddb::download_db};
 
 pub async fn open_and_update_db(repository_url: &ServerUrl, bearer_token: &String, workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
     let mut db = open_db(&workspace_dir).await?;
@@ -19,8 +19,8 @@ pub async fn open_and_update_db(repository_url: &ServerUrl, bearer_token: &Strin
 }
 
 async fn should_update_db(server_url: &ServerUrl, bearer_token: &String, db: &mut dyn toasty::Executor) -> Result<bool, anyhow::Error> {
-    let server_last_updated = lastupdated::last_updated(&server_url, &bearer_token).await?;
-    let client_last_updated = op::lastupdated::last_updated(db).await?;
+    let server_revision = revision::revision(&server_url, &bearer_token).await?;
+    let client_revision = op::revision::revision(db).await?;
 
-    Ok(client_last_updated < server_last_updated)
+    Ok(client_revision < server_revision)
 }

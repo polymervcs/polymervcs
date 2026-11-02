@@ -7,6 +7,7 @@ use crate::db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitI
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SyncResponse {
     pub repository: Repository,
+    pub full_resync: bool,
     pub branches: Vec<Branch>,
     pub commits: Vec<Commit>,
     pub branch_commits: Vec<BranchCommits>,
@@ -42,7 +43,8 @@ pub struct CommitMeta {
 
 /// A single frame of a commit, streamed from the client to the server in place of a
 /// multipart form. The client sends one [`CommitFrame::Meta`] followed by any number of
-/// blob/ancestry/path/file frames.
+/// blob/ancestry/path/file frames. Their rows' `revision` and `creation_time` are ignored, since the
+/// server stamps its own.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub enum CommitFrame {
     Meta(CommitMeta),

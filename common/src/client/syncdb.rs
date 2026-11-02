@@ -1,4 +1,4 @@
-use std::{collections::HashSet, path::PathBuf, time::Duration};
+use std::{collections::HashSet, path::PathBuf};
 
 use bytes::BytesMut;
 use dioxus::{fullstack::{decode_stream_frame, CborEncoding}, prelude::*};
@@ -7,20 +7,21 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::{Branch, EditedBranch}, commit::{Commit, EditedCommit}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
-
-pub const EDITED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
 
-    let since = match Repository::filter_by_repository_id(RepositoryId::default()).first().exec(&mut db).await? {
-        Some(repository) => repository.last_updated_time,
-        None => jiff::Timestamp::UNIX_EPOCH,
+    let since_revision = match Repository::filter_by_repository_id(RepositoryId::default()).first().exec(&mut db).await? {
+        Some(repository) => repository.revision,
+        None => 0,
     };
 
-    let response = request_sync(server_url, bearer_token, since).await?;
-    
+    let mut response = request_sync(server_url, bearer_token, since_revision).await?;
+    if response.full_resync {
+        find_deleted_rows(&mut db, &mut response).await?;
+    }
+
     let new_blob_ids = response.committed_files.iter()
         .filter_map(|committed_file| match &committed_file.entry.0 {
             FileEntry::File(blob_ids) => Some(blob_ids.iter().copied()),
@@ -30,13 +31,29 @@ pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: 
         .collect::<HashSet<BlobId>>();
 
     // Blobs land before the db rows that reference them (which is what
-    // advances the local `last_updated_time` this function's `since` check
-    // is based on). If blob download failed after the db rows were already
+    // advances the local `revision` this function's `since_revision` is
+    // based on). If blob download failed after the db rows were already
     // applied, the client would look fully synced on the next call - since
-    // its timestamp already caught up - and never retry the missing blob.
+    // its revision already caught up - and never retry the missing blob.
     download_blobs(server_url, bearer_token, workspace_dir, new_blob_ids).await?;
     recover_workspace(&mut db, workspace_dir, &response).await?;
     apply_sync_response(&mut db, response).await?;
+
+    Ok(())
+}
+
+async fn find_deleted_rows(db: &mut Db, response: &mut SyncResponse) -> Result<(), anyhow::Error> {
+    let sent_branches = response.branches.iter().map(|branch| branch.branch_id).collect::<HashSet<_>>();
+    let sent_commits = response.commits.iter().map(|commit| commit.commit_id).collect::<HashSet<_>>();
+
+    response.deleted_branches = Branch::all().exec(db).await?.into_iter()
+        .map(|branch| branch.branch_id)
+        .filter(|branch_id| !sent_branches.contains(branch_id))
+        .collect();
+    response.deleted_commits = Commit::all().exec(db).await?.into_iter()
+        .map(|commit| commit.commit_id)
+        .filter(|commit_id| !sent_commits.contains(commit_id))
+        .collect();
 
     Ok(())
 }
@@ -172,17 +189,17 @@ async fn open_or_create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow
     Ok(db)
 }
 
-async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since: jiff::Timestamp) -> Result<SyncResponse, anyhow::Error> {
+async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since_revision: u64) -> Result<SyncResponse, anyhow::Error> {
     #[derive(Serialize)]
-    struct SinceArgs {
-        since: jiff::Timestamp,
+    struct SyncArgs {
+        since_revision: u64,
     }
 
     let frame = reqwest::Client::new()
         .post(server_url.extend(&["api", "v1", "sync"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(bearer_token)
-        .json(&SinceArgs { since })
+        .json(&SyncArgs { since_revision })
         .send().await?
         .error_for_status()?
         .bytes().await?;
@@ -200,7 +217,8 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
             .name(repository.name)
             .commit_count(repository.commit_count)
             .blob_size(repository.blob_size)
-            .last_updated_time(repository.last_updated_time)
+            .revision(repository.revision)
+            .pruned_revision(repository.pruned_revision)
         .exec(&mut tx).await?;
     
         for branch in response.branches {
@@ -208,13 +226,13 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
                 .name(branch.name)
                 .creation_time(branch.creation_time)
                 .user_id(branch.user_id)
+                .revision(branch.revision)
             .exec(&mut tx).await?;
         }
 
         for deleted_branch_id in response.deleted_branches {
             BranchCommits::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
             BranchParents::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
-            EditedBranch::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
             Branch::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
         }
 
@@ -226,25 +244,27 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
                 .user_id(commit.user_id)
                 .parent_commit_id(commit.parent_commit_id)
                 .merge_from_commit_id(commit.merge_from_commit_id)
+                .revision(commit.revision)
             .exec(&mut tx).await?;
         }
     
         for branch_commit in response.branch_commits {
             BranchCommits::upsert_by_branch_id_and_commit_id(branch_commit.branch_id, branch_commit.commit_id)
                 .creation_time(branch_commit.creation_time)
+                .revision(branch_commit.revision)
             .exec(&mut tx).await?;
         }
 
         // The commit's files are left behind, as they are on the server
         for deleted_commit_id in response.deleted_commits {
             BranchCommits::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
-            EditedCommit::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
             Commit::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
         }
     
         for branch_parent in response.branch_parents {
             BranchParents::upsert_by_branch_id(branch_parent.branch_id)
                 .creation_time(branch_parent.creation_time)
+                .revision(branch_parent.revision)
                 .parent(branch_parent.parent)
             .exec(&mut tx).await?;
         }
@@ -252,6 +272,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         for committed_file in response.committed_files {
             CommittedFile::upsert_by_file_id(committed_file.file_id)
                 .creation_time(committed_file.creation_time)
+                .revision(committed_file.revision)
                 .entry(committed_file.entry)
             .exec(&mut tx).await?;
         }
@@ -259,6 +280,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         for file_path in response.file_paths {
             FilePath::upsert_by_file_id(file_path.file_id)
                 .creation_time(file_path.creation_time)
+                .revision(file_path.revision)
                 .path(file_path.path)
             .exec(&mut tx).await?;
         }
@@ -266,6 +288,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         for ancestry in response.ancestries {
             Ancestry::upsert_by_parent_file_id_and_child_file_id(ancestry.parent_file_id, ancestry.child_file_id)
                 .creation_time(ancestry.creation_time)
+                .revision(ancestry.revision)
             .exec(&mut tx).await?;
         }
     

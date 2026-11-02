@@ -10,7 +10,6 @@ use common::{
             Commit,
             CommitId,
             DeletedCommit,
-            EditedCommit,
         },
         committedfile::CommittedFile,
         filepath::FilePath,
@@ -19,32 +18,25 @@ use common::{
             branchcommits::BranchCommits,
             branchparents::Parent,
         },
-        repository::{
-            Repository,
-            RepositoryId,
-        },
         user::UserId,
     },
 };
-use crate::db::op::lastupdated::touch_last_updated;
+use crate::db::op::revision::bump_revision;
 
-// The hook every commit-message edit path should go through: editing the message doesn't
-// touch creation_time, so without this log entry a client whose delta sync only looks at
-// creation_time would never see the new message (see op::sync::sync).
 pub async fn get_commit_creator(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<UserId>, anyhow::Error> {
     Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?.map(|commit| commit.user_id))
 }
 
 pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
-    if Commit::filter_by_commit_id(&commit_id).first().exec(db).await?.is_none() {
-        return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
-    }
-
     let mut tx = db.transaction().await?;
     {
-        Commit::update_by_commit_id(commit_id).message(message).exec(&mut tx).await?;
-        EditedCommit::upsert_by_commit_id(commit_id).time(jiff::Timestamp::now()).exec(&mut tx).await?;
-        touch_last_updated(&mut tx).await?;
+        let revision = bump_revision(&mut tx).await?.revision;
+
+        if Commit::filter_by_commit_id(&commit_id).first().exec(&mut tx).await?.is_none() {
+            return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
+        }
+
+        Commit::update_by_commit_id(commit_id).message(message).revision(revision).exec(&mut tx).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -54,24 +46,25 @@ pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: Commi
 // The commit's files and blobs stay, since blobs are shared by content with other commits and sync has
 // no way to remove rows from clients.
 pub async fn delete_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -> Result<(), anyhow::Error> {
-    if Commit::filter_by_commit_id(&commit_id).first().exec(db).await?.is_none() {
-        return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
-    }
-
-    if let Some(blocker) = commit_id.get_delete_blocker(db).await? {
-        return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
-    }
-
     let mut tx = db.transaction().await?;
     {
+        let revision = bump_revision(&mut tx).await?.revision;
+
+        if Commit::filter_by_commit_id(&commit_id).first().exec(&mut tx).await?.is_none() {
+            return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
+        }
+
+        if let Some(blocker) = commit_id.get_delete_blocker(&mut tx).await? {
+            return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
+        }
+
         BranchCommits::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
-        EditedCommit::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
         Commit::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
         toasty::create!(DeletedCommit {
             commit_id,
             time: jiff::Timestamp::now(),
+            revision,
         }).exec(&mut tx).await?;
-        touch_last_updated(&mut tx).await?;
     }
     tx.commit().await?;
     Ok(())
@@ -141,42 +134,36 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
 // repository's commit_count. Callers must write commit_args.new_blobs to blob storage
 // beforehand (see api::protected::commit::post_commit) - this function never reads that field.
 pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
-    let Some(mut repo) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(db).await? else {
-        return Err(anyhow!("Could not find repository".to_owned()));
-    };
-
-    let last_updated_time = repo.last_updated_time;
-
-    // Check if there's a later commit on that branch
-    let parent_branch = match &commit_args.parent {
-        Parent::Branch(branch_id) => Branch::filter_by_branch_id(branch_id).first().exec(db).await?.unwrap(),
-        Parent::Commit(commit_id) => {
-            let branch_commit = BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await?.unwrap();
-            branch_commit.branch().exec(db).await?
-        },
-    };
-
-    if let Some(blocker) = commit_args.parent.get_commit_blocker(db).await? {
-        return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
-    }
-
-    let parent_commit_id = commit_args.parent.get_commit_id(db).await?;
-
-    if let Some(merge_from_commit_id) = &commit_args.merge {
-        if Commit::filter_by_commit_id(merge_from_commit_id).first().exec(db).await?.is_none() {
-            return Err(anyhow!("Merge commit {:?} does not exist", merge_from_commit_id));
-        }
-    }
-
-    let commit_id = CommitId::new(repo.commit_count);
-
-    let creation_time = jiff::Timestamp::now();
-
     let mut tx = db.transaction().await?;
-    {
+    let commit_id = {
+        let mut repo = bump_revision(&mut tx).await?;
+        let revision = repo.revision;
+        let commit_id = CommitId::new(repo.commit_count);
+
+        let Some(parent_branch) = Branch::get_from_parent(&mut tx, &commit_args.parent).await? else {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "The commit's parent no longer exists").into());
+        };
+
+        // Check if there's a later commit on that branch
+        if let Some(blocker) = commit_args.parent.get_commit_blocker(&mut tx).await? {
+            return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
+        }
+
+        let parent_commit_id = commit_args.parent.get_commit_id(&mut tx).await?;
+
+        if let Some(merge_from_commit_id) = &commit_args.merge {
+            if Commit::filter_by_commit_id(merge_from_commit_id).first().exec(&mut tx).await?.is_none() {
+                return Err(anyhow!("Merge commit {:?} does not exist", merge_from_commit_id));
+            }
+        }
+
+        // Stamped here rather than by the client so that displayed times don't depend on client clocks
+        let creation_time = jiff::Timestamp::now();
+
         toasty::create!(Commit {
             commit_id,
             creation_time,
+            revision,
             message: commit_args.message,
             root_file_id: commit_args.root_file_id,
             user_id: user.id,
@@ -188,11 +175,13 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             branch_id: parent_branch.branch_id,
             commit_id,
             creation_time,
+            revision,
         }).exec(&mut tx).await?;
 
         for ancestry in commit_args.new_ancestries {
             toasty::create!(Ancestry {
                 creation_time,
+                revision,
                 parent_file_id: ancestry.parent_file_id,
                 child_file_id: ancestry.child_file_id,
             }).exec(&mut tx).await?;
@@ -202,6 +191,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             // TODO: validate file is within repository's blob size
             toasty::create!(CommittedFile {
                 creation_time,
+                revision,
                 file_id: file.file_id,
                 entry: file.entry,
             }).exec(&mut tx).await?;
@@ -210,6 +200,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
         for path in commit_args.new_paths {
             toasty::create!(FilePath {
                 creation_time,
+                revision,
                 file_id: path.file_id,
                 path: path.path,
             }).exec(&mut tx).await?;
@@ -219,12 +210,8 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             commit_count: repo.commit_count + 1,
         }).exec(&mut tx).await?;
 
-        if creation_time > last_updated_time {
-            toasty::update!(repo {
-                last_updated_time: creation_time
-            }).exec(&mut tx).await?;
-        }
-    }
+        commit_id
+    };
     tx.commit().await?;
 
     Ok(commit_id)
@@ -371,8 +358,7 @@ mod chunked_byte_stream_tests {
 mod delete_commit_tests {
     use std::collections::{HashMap, HashSet};
 
-    use common::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{blobsize::BlobSize, branch::BranchId, file::FileId, onetomany::branchparents::BranchParents, user::UserId}, db_models};
-    use jiff::SignedDuration;
+    use common::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData}, db::{blobsize::BlobSize, branch::BranchId, file::FileId, onetomany::branchparents::BranchParents, repository::{Repository, RepositoryId}, user::UserId}, db_models};
     use toasty_driver_turso::Turso;
 
     use crate::db::op::sync::sync;
@@ -382,18 +368,18 @@ mod delete_commit_tests {
     async fn create_branch(db: &mut toasty::Db, name: &str, parent: Option<Parent>) -> BranchId {
         let creation_time = jiff::Timestamp::now();
         let branch_id = BranchId::new(&creation_time);
-        toasty::create!(Branch { branch_id, name, creation_time, user_id: UserId::default() }).exec(db).await.unwrap();
+        toasty::create!(Branch { branch_id, name, creation_time, user_id: UserId::default(), revision: 1 }).exec(db).await.unwrap();
         if let Some(parent) = parent {
-            toasty::create!(BranchParents { branch_id, creation_time, parent }).exec(db).await.unwrap();
+            toasty::create!(BranchParents { branch_id, creation_time, parent, revision: 1 }).exec(db).await.unwrap();
         }
         branch_id
     }
 
-    // They're all created in the past, so a sync only sends them again if they've been edited.
+    // They're all at the repository's starting revision, so a sync only sends them again if they've been edited.
     async fn create_commit(db: &mut toasty::Db, branch_id: BranchId, commit_id: CommitId, parent_commit_id: Option<CommitId>, merge_from_commit_id: Option<CommitId>) {
-        let creation_time = jiff::Timestamp::now() - SignedDuration::from_mins(10);
-        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default(), parent_commit_id, merge_from_commit_id }).exec(db).await.unwrap();
-        toasty::create!(BranchCommits { branch_id, commit_id, creation_time }).exec(db).await.unwrap();
+        let creation_time = jiff::Timestamp::now();
+        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default(), parent_commit_id, merge_from_commit_id, revision: 1 }).exec(db).await.unwrap();
+        toasty::create!(BranchCommits { branch_id, commit_id, creation_time, revision: 1 }).exec(db).await.unwrap();
     }
 
     // What the GUI decides from, built from the same rows
@@ -427,7 +413,8 @@ mod delete_commit_tests {
             name: "Repository",
             commit_count: 0,
             blob_size: BlobSize { min: 1, average: 2, max: 3 },
-            last_updated_time: jiff::Timestamp::now(),
+            revision: 1,
+            pruned_revision: 0,
         }).exec(&mut db).await.unwrap();
 
         let main = create_branch(&mut db, "main", None).await;
@@ -450,7 +437,6 @@ mod delete_commit_tests {
         assert_eq!(status(delete_commit(&mut db, CommitId(2)).await), Some(StatusCode::CONFLICT));
         assert_eq!(status(delete_commit(&mut db, CommitId(3)).await), Some(StatusCode::CONFLICT));
 
-        let since = jiff::Timestamp::now() - SignedDuration::from_secs(1);
         edit_commit_message(&mut db, CommitId(1), "Edited".to_string()).await.unwrap();
         edit_commit_message(&mut db, CommitId(4), "Edited".to_string()).await.unwrap();
         assert_eq!(status(delete_commit(&mut db, CommitId(4)).await), None);
@@ -460,12 +446,11 @@ mod delete_commit_tests {
         for commit_id in [CommitId(3), CommitId(4)] {
             assert!(Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_none());
             assert!(BranchCommits::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_none());
-            assert!(EditedCommit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_none());
             assert!(DeletedCommit::filter_by_commit_id(&commit_id).first().exec(&mut db).await.unwrap().is_some());
         }
 
         // Only the deleted commits are reported, not the one whose message was edited
-        let response = sync(&mut db, since).await.unwrap();
+        let response = sync(&mut db, 1).await.unwrap();
         assert_eq!(response.deleted_commits.into_iter().collect::<HashSet<_>>(), HashSet::from([CommitId(3), CommitId(4)]));
         assert_eq!(response.commits.iter().map(|commit| commit.commit_id).collect::<Vec<_>>(), vec![CommitId(1)]);
     }

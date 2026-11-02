@@ -89,6 +89,8 @@ pub struct Branch {
     pub creation_time: jiff::Timestamp,
     #[index]
     pub user_id: UserId,
+    #[index]
+    pub revision: u64,
     #[has_many]
     #[serde(skip_serializing, default)]
     pub branch_commits: toasty::Deferred<Vec<BranchCommits>>,
@@ -164,19 +166,13 @@ impl Branch {
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
-pub struct EditedBranch {
-    #[key]
-    pub branch_id: BranchId,
-    #[index]
-    pub time: jiff::Timestamp,
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct DeletedBranch {
     #[key]
     pub branch_id: BranchId,
     #[index]
     pub time: jiff::Timestamp,
+    #[index]
+    pub revision: u64,
 }
 
 #[cfg(all(test, feature = "non-wasm"))]
@@ -190,17 +186,17 @@ mod tests {
     async fn create_branch(db: &mut toasty::Db, name: &str, parent: Option<Parent>) -> Branch {
         let creation_time = jiff::Timestamp::now();
         let branch_id = BranchId::new(&creation_time);
-        let branch = toasty::create!(Branch { branch_id, name, creation_time, user_id: UserId::default() }).exec(db).await.unwrap();
+        let branch = toasty::create!(Branch { branch_id, name, creation_time, user_id: UserId::default(), revision: 1 }).exec(db).await.unwrap();
         if let Some(parent) = parent {
-            toasty::create!(BranchParents { branch_id, creation_time, parent }).exec(db).await.unwrap();
+            toasty::create!(BranchParents { branch_id, creation_time, parent, revision: 1 }).exec(db).await.unwrap();
         }
         branch
     }
 
     async fn create_commit(db: &mut toasty::Db, branch: &Branch, commit_id: CommitId) {
         let creation_time = jiff::Timestamp::now();
-        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default() }).exec(db).await.unwrap();
-        toasty::create!(BranchCommits { branch_id: branch.branch_id, commit_id, creation_time }).exec(db).await.unwrap();
+        toasty::create!(Commit { commit_id, creation_time, message: "", root_file_id: FileId::default(), user_id: UserId::default(), revision: 1 }).exec(db).await.unwrap();
+        toasty::create!(BranchCommits { branch_id: branch.branch_id, commit_id, creation_time, revision: 1 }).exec(db).await.unwrap();
     }
 
     async fn child_id(db: &mut toasty::Db, parent: &Branch, name: &str) -> Option<BranchId> {

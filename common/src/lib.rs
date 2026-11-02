@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 #[cfg(feature = "non-wasm")]
-use db::{blob::{Blob, BlobId}, branch::{Branch, DeletedBranch, EditedBranch}, commit::{Commit, DeletedCommit, EditedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
+use db::{blob::{Blob, BlobId}, branch::{Branch, DeletedBranch}, commit::{Commit, DeletedCommit}, file::FileEntry, onetomany::branchparents::Parent, user::UserId};
 #[cfg(feature = "non-wasm")]
 use path_slash::PathBufExt;
 #[cfg(feature = "server")]
@@ -50,8 +50,6 @@ pub fn db_models() -> toasty::ModelSet {
         CommittedFile,
         DeletedBranch,
         DeletedCommit,
-        EditedBranch,
-        EditedCommit,
         Lock,
         LockRule,
         LockRuleDestinations,

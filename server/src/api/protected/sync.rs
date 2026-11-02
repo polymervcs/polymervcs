@@ -15,9 +15,9 @@ use crate::serverstate::ServerAuth;
     Extension(mut db): Extension<toasty::Db>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
-pub(crate) async fn post_sync(since: jiff::Timestamp) -> Result<Streaming<SyncResponse, CborEncoding>, anyhow::Error> {
+pub(crate) async fn post_sync(since_revision: u64) -> Result<Streaming<SyncResponse, CborEncoding>, anyhow::Error> {
     auth.authorize_sync_db(&bearer).await?;
-    let response = crate::db::op::sync::sync(&mut db, since).await?;
+    let response = crate::db::op::sync::sync(&mut db, since_revision).await?;
     Ok(Streaming::spawn(move |tx| async move {
         let _ = tx.unbounded_send(response);
     }))

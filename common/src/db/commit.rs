@@ -67,17 +67,11 @@ pub struct Commit {
     pub parent_commit_id: Option<CommitId>,
     #[index]
     pub merge_from_commit_id: Option<CommitId>,
+    #[index]
+    pub revision: u64,
     #[has_one]
     #[serde(skip_serializing, default)]
     pub branch_commit: toasty::Deferred<Option<BranchCommits>>,
-}
-
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
-pub struct EditedCommit {
-    #[key]
-    pub commit_id: CommitId,
-    #[index]
-    pub time: jiff::Timestamp,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
@@ -86,4 +80,6 @@ pub struct DeletedCommit {
     pub commit_id: CommitId,
     #[index]
     pub time: jiff::Timestamp,
+    #[index]
+    pub revision: u64,
 }

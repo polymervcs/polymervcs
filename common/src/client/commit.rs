@@ -30,6 +30,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             file_id,
             creation_time: *creation_time,
             entry: toasty::Json(create_file_entry(&full_path(workspace_dir, &pending_file.path), blob_size, blobs_dir, new_blob_ids, written_blob_ids)?),
+            ..Default::default()
         });
 
         Ok(file_id)
@@ -93,13 +94,13 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
                 creation_time: *creation_time,
                 parent_file_id,
                 child_file_id: *file_id,
-                committed_file: Default::default(),
-                file_path: Default::default(),
+                ..Default::default()
             });
             new_paths.insert(path.clone(), FilePath {
                 creation_time: *creation_time,
                 file_id: *file_id,
                 path: path.clone(),
+                ..Default::default()
             });
         }
 
@@ -141,8 +142,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
                 creation_time: *creation_time,
                 parent_file_id: *new_file_id,
                 child_file_id: ancestry.child_file_id,
-                committed_file: Default::default(),
-                file_path: Default::default(),
+                ..Default::default()
             });
         }
         Ok(())
@@ -189,15 +189,15 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
                         creation_time: *creation_time,
                         parent_file_id: new_dir_id,
                         child_file_id: file_id,
-                        committed_file: Default::default(),
-                        file_path: Default::default(),
+                        ..Default::default()
                     });
                     new_paths.insert(new_path_str.clone(), FilePath {
                         creation_time: *creation_time,
                         file_id,
                         path: new_path_str.clone(),
+                        ..Default::default()
                     });
-                    new_committed_files.push(CommittedFile { file_id, creation_time: *creation_time, entry: committed_file.entry });
+                    new_committed_files.push(CommittedFile { file_id, creation_time: *creation_time, entry: committed_file.entry, ..Default::default() });
                 }
 
                 if is_dir {
@@ -388,7 +388,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
         for (path, file_id) in &new_file_ids {
             if new_leaf_paths.contains(path) { continue; }
-            new_committed_files.push(CommittedFile { file_id: *file_id, creation_time: creation_time.clone(), entry: toasty::Json(FileEntry::Directory) });
+            new_committed_files.push(CommittedFile { file_id: *file_id, creation_time: creation_time.clone(), entry: toasty::Json(FileEntry::Directory), ..Default::default() });
         }
 
         if let Some(prev_root) = &prev_root {

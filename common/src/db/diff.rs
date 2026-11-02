@@ -91,15 +91,15 @@ mod tests {
     async fn create_entry(db: &mut toasty::Db, parent_file_id: FileId, path: &str, entry: FileEntry) -> FileId {
         let creation_time = jiff::Timestamp::now();
         let file_id = FileId::new(&creation_time);
-        toasty::create!(CommittedFile { file_id, creation_time, entry: toasty::Json(entry) }).exec(db).await.unwrap();
-        toasty::create!(FilePath { file_id, creation_time, path }).exec(db).await.unwrap();
+        toasty::create!(CommittedFile { file_id, creation_time, revision: 1, entry: toasty::Json(entry) }).exec(db).await.unwrap();
+        toasty::create!(FilePath { file_id, creation_time, revision: 1, path }).exec(db).await.unwrap();
         link(db, parent_file_id, file_id).await;
         file_id
     }
 
     // Reuses an existing file under another parent directory, like an unchanged file in a later commit
     async fn link(db: &mut toasty::Db, parent_file_id: FileId, child_file_id: FileId) {
-        toasty::create!(Ancestry { creation_time: jiff::Timestamp::now(), parent_file_id, child_file_id }).exec(db).await.unwrap();
+        toasty::create!(Ancestry { creation_time: jiff::Timestamp::now(), revision: 1, parent_file_id, child_file_id }).exec(db).await.unwrap();
     }
 
     fn file(content: &str) -> FileEntry {

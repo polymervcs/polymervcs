@@ -4,11 +4,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{commit::Commit, committedfile::CommittedFile, file::FileId, filepath::FilePath, onetomany::branchparents::Parent};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone, toasty::Model)]
 #[key(parent_file_id, child_file_id)]
 pub struct Ancestry {
     #[index]
     pub creation_time: jiff::Timestamp,
+    #[index]
+    pub revision: u64,
     pub parent_file_id: FileId,
     pub child_file_id: FileId,
     #[belongs_to(key = child_file_id, references = file_id)]

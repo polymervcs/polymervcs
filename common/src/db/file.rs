@@ -13,9 +13,10 @@ impl FileId {
     }
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone)]
 pub enum FileEntry {
 	File(Vec<BlobId>),
+    #[default]
     Directory,
 }
 

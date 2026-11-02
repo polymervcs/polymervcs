@@ -1,8 +1,8 @@
 use crate::{auth::validation::serverurl::ServerUrl, REQUEST_TIMEOUT};
 
-pub async fn last_updated(server_url: &ServerUrl, bearer_token: &String) -> Result<jiff::Timestamp, anyhow::Error> {
+pub async fn revision(server_url: &ServerUrl, bearer_token: &String) -> Result<u64, anyhow::Error> {
     Ok(reqwest::Client::new()
-        .get(server_url.extend(&["api", "v1", "last-updated"])?.extended_server_url)
+        .get(server_url.extend(&["api", "v1", "revision"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(bearer_token)
         .send().await?

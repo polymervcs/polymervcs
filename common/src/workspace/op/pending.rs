@@ -237,15 +237,15 @@ mod tests {
     async fn create_entry(db: &mut toasty::Db, parent_file_id: FileId, path: &str, entry: FileEntry) -> FileId {
         let creation_time = jiff::Timestamp::now();
         let file_id = FileId::new(&creation_time);
-        toasty::create!(CommittedFile { file_id, creation_time, entry: toasty::Json(entry) }).exec(db).await.unwrap();
-        toasty::create!(FilePath { file_id, creation_time, path }).exec(db).await.unwrap();
+        toasty::create!(CommittedFile { file_id, creation_time, revision: 1, entry: toasty::Json(entry) }).exec(db).await.unwrap();
+        toasty::create!(FilePath { file_id, creation_time, revision: 1, path }).exec(db).await.unwrap();
         link(db, parent_file_id, file_id).await;
         file_id
     }
 
     // Reuses an existing file under another parent directory, like an unchanged file in a later commit
     async fn link(db: &mut toasty::Db, parent_file_id: FileId, child_file_id: FileId) {
-        toasty::create!(Ancestry { creation_time: jiff::Timestamp::now(), parent_file_id, child_file_id }).exec(db).await.unwrap();
+        toasty::create!(Ancestry { creation_time: jiff::Timestamp::now(), revision: 1, parent_file_id, child_file_id }).exec(db).await.unwrap();
     }
 
     // Smaller than the minimum blob size, so it's a single blob
@@ -269,7 +269,8 @@ mod tests {
             name: "Repository",
             commit_count: 0,
             blob_size: BlobSize { min: 1024, average: 4096, max: 16384 },
-            last_updated_time: now,
+            revision: 1,
+            pruned_revision: 0,
         }).exec(&mut db).await.unwrap();
 
         // The commit the workspace falls back to
@@ -280,7 +281,7 @@ mod tests {
         create_entry(&mut db, root_1, "reverted.txt", file("one")).await;
         let dir = create_entry(&mut db, root_1, "dir", FileEntry::Directory).await;
         let inner = create_entry(&mut db, dir, "dir/inner.txt", file("inner")).await;
-        toasty::create!(Commit { commit_id: CommitId(1), creation_time: now, message: "", root_file_id: root_1, user_id: UserId::default() }).exec(&mut db).await.unwrap();
+        toasty::create!(Commit { commit_id: CommitId(1), creation_time: now, message: "", root_file_id: root_1, user_id: UserId::default(), revision: 1 }).exec(&mut db).await.unwrap();
 
         // The deleted commit the files were in step with
         let root_2 = create_root(&mut db).await;

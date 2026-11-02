@@ -96,6 +96,8 @@ pub struct BranchParents {
     pub branch_id: BranchId,
     #[index]
     pub creation_time: jiff::Timestamp,
+    #[index]
+    pub revision: u64,
     pub parent: Parent,
     #[belongs_to(references = branch_id)]
     #[serde(skip_serializing, default)]

@@ -11,6 +11,8 @@ pub struct BranchCommits {
     pub commit_id: CommitId,
     #[index]
     pub creation_time: jiff::Timestamp,
+    #[index]
+    pub revision: u64,
     #[belongs_to(references = branch_id)]
     #[serde(skip_serializing, default)]
     pub branch: toasty::Deferred<Branch>,
