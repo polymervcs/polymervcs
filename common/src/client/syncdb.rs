@@ -224,6 +224,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
                 .message(commit.message)
                 .creation_time(commit.creation_time)
                 .user_id(commit.user_id)
+                .parent_commit_id(commit.parent_commit_id)
                 .merge_from_commit_id(commit.merge_from_commit_id)
             .exec(&mut tx).await?;
         }

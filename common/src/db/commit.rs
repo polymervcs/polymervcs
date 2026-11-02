@@ -64,6 +64,8 @@ pub struct Commit {
     #[index]
     pub user_id: UserId,
     #[index]
+    pub parent_commit_id: Option<CommitId>,
+    #[index]
     pub merge_from_commit_id: Option<CommitId>,
     #[has_one]
     #[serde(skip_serializing, default)]

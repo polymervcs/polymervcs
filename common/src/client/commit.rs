@@ -336,6 +336,10 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     info!("opening db");
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
+    if let Some(blocker) = workspace.working_parent.get_commit_blocker(&mut db).await? {
+        return Err(anyhow::anyhow!(blocker));
+    }
+
     let repository =  Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?;
 
     info!("building commit");

@@ -20,6 +20,33 @@ impl Default for Parent {
 }
 
 impl Parent {
+    pub async fn get_commit_id(&self, db: &mut dyn toasty::Executor) -> Result<Option<CommitId>, anyhow::Error> {
+        Ok(match self {
+            Parent::Branch(branch_id) => branch_id.get_parent_commit(db).await?.map(|commit| commit.commit_id),
+            Parent::Commit(commit_id) => Some(*commit_id),
+        })
+    }
+
+    pub async fn get_commit_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<&'static str>, anyhow::Error> {
+        let Some(branch) = Branch::get_from_parent(db, self).await? else {
+            return Err(anyhow::anyhow!("Parent {:?} has no branch", self));
+        };
+
+        let parent_commit_id = self.get_commit_id(db).await?;
+        let has_same_parent = match parent_commit_id {
+            Some(_) => Commit::fields().parent_commit_id().eq(parent_commit_id),
+            None => Commit::fields().parent_commit_id().is_none(),
+        };
+
+        for commit in Commit::filter(has_same_parent).exec(db).await? {
+            if BranchCommits::filter_by_branch_id_and_commit_id(&branch.branch_id, &commit.commit_id).first().exec(db).await?.is_some() {
+                return Ok(Some("A commit on this branch already has this parent. Commit from the branch's latest commit or create a new branch"));
+            }
+        }
+
+        Ok(None)
+    }
+
     // What a workspace working from this falls back to once the deleted commits and branches are gone: a
     // deleted commit goes back to the latest surviving commit before it on its branch, or else the branch,
     // and a deleted branch to what it was created from. The deleted rows have to still be there, since they

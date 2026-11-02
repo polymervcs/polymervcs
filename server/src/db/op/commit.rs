@@ -157,15 +157,11 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
         },
     };
 
-    if let Some(branch_parent) = parent_branch.branch_parent().exec(db).await? {
-        if let Parent::Commit(parent_commit_id) = branch_parent.parent {
-            if let Some(latest_commit) = parent_branch.branch_id.get_latest_commit(db).await? {
-                if latest_commit.commit_id != parent_commit_id {
-                    return Err(anyhow!("Branch has commits beyond given parent".to_owned()));
-                }
-            }
-        }
+    if let Some(blocker) = commit_args.parent.get_commit_blocker(db).await? {
+        return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
     }
+
+    let parent_commit_id = commit_args.parent.get_commit_id(db).await?;
 
     if let Some(merge_from_commit_id) = &commit_args.merge {
         if Commit::filter_by_commit_id(merge_from_commit_id).first().exec(db).await?.is_none() {
@@ -183,6 +179,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             message: commit_args.message,
             root_file_id: commit_args.root_file_id,
             user_id: user.id,
+            parent_commit_id,
             merge_from_commit_id: commit_args.merge,
         }).exec(&mut tx).await?;
 
