@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use common::{localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
+use commonui::components::icons::arrowpath::ArrowPath;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -56,19 +57,21 @@ pub fn PendingChanges(
 
     rsx! {
         div { class: "grid grid-cols-1 gap-2",
-            div { class: "grid grid-cols-12 w-full max-w-full gap-1",
+            div { class: "flex w-full max-w-full gap-1",
                 button {
-                    class: "btn col-span-2",
+                    class: "btn btn-square",
+                    title: "Refresh",
+                    aria_label: "Refresh",
                     onclick: move |_| { send_workspace_msg.call(Message::Refresh) },
-                    "Refresh"
+                    ArrowPath { class: "h-[1.25em]" }
                 },
                 button {
-                    class: "btn btn-primary col-span-2", 
+                    class: "btn btn-primary",
                     onclick: move |_| { send_workspace_msg.call(Message::Commit { message: pending_comment }) },
                     "Commit"
                 },
                 button {
-                    class: "btn btn-error col-span-2 col-start-11",
+                    class: "btn btn-error ml-auto",
                     onclick: move |_|  { send_workspace_msg.call(Message::Undo) },
                     "Undo"
                 },
