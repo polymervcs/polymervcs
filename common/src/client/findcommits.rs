@@ -70,6 +70,7 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
     })
 }
 
+// Only for showing and diffing what the commit changed, never for changing workspace files (see CommitChange)
 pub async fn find_commit_changes(workspace_dir: &PathBuf, commit_id: &CommitId) -> Result<TreeChanges, anyhow::Error> {
     let mut db = open_db(workspace_dir).await?;
     Ok(CommitChange::to_tree_changes(CommitChange::filter_by_commit_id(commit_id).exec(&mut db).await?))

@@ -6,7 +6,7 @@ pub mod commit;
 pub mod datecolumntitle;
 pub mod workingcommit;
 
-use std::{collections::{HashMap, HashSet}, iter, rc::Rc};
+use std::{collections::{HashMap, HashSet}, iter, path::PathBuf, rc::Rc};
 
 use common::{client::{BranchDisplayData, BranchParentDisplayData, CommitDisplayData, CommitDisplayDataStoreExt, FindCommitsAndDisplayData, FindCommitsAndDisplayDataStoreExt}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, workspace::manytomany::pendingfile::PendingFile};
 use commonui::components::icons::arrowpath::ArrowPath;
@@ -86,6 +86,7 @@ enum DisplayCell {
 #[component]
 pub fn BranchExplorer(
     send_workspace_msg: SendWorkspaceMsg,
+    workspace_dir: ReadSignal<PathBuf>,
     parent_branch: ReadSignal<Branch>,
     parent_commit: ReadStore<Option<Commit>>,
     pending_files: ReadStore<Vec<PendingFile>>,
@@ -303,7 +304,7 @@ pub fn BranchExplorer(
                             let (commit, branch) = *commit_stores.get(commit_id).expect("commit store not found");
                             let branch = branch.read();
                             let branch_name = get_branch_label(&branch_full_names, &branch.branch_id, &branch.name);
-                            rsx! { CommitDetails { send_workspace_msg, commit, branch_name, user_emails_by_id } }
+                            rsx! { CommitDetails { send_workspace_msg, workspace_dir, commit, branch_name, user_emails_by_id } }
                         },
                         _ => rsx! { p { class: "text-sm opacity-70", "{selected_commit_ids.len()} commits selected" } },
                     }

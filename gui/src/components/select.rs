@@ -15,6 +15,11 @@ impl<K: Clone + Eq + Hash> Selection<K> {
     pub fn selected_in_order(&self, keys: &[K]) -> Vec<K> {
         keys.iter().filter(|key| self.selected.contains(*key)).cloned().collect()
     }
+
+    pub fn clear(&mut self) {
+        self.selected.clear();
+        self.anchor = None;
+    }
 }
 
 pub fn use_selection<K: Clone + Eq + Hash + 'static>() -> Signal<Selection::<K>> {

@@ -2,7 +2,7 @@ use std::{ffi::OsStr, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{blobs_dir, client::merge::{download_missing_blobs, get_committed_entry}, db::file::FileEntry, get_working_parent_branch_and_commit, get_workspace, localconfig::{difftool::{DiffTool, DiffToolFiles}, localconfig::LocalConfig}, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, client::{findcommits::find_commit_changes, merge::{download_missing_blobs, get_committed_entry}}, db::{commit::{Commit, CommitId}, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::{difftool::{DiffTool, DiffToolFiles}, localconfig::LocalConfig}, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}, workspace_absolute_path, write_file_entry};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DiffBase {
@@ -132,6 +132,88 @@ pub async fn open_merged_diff_tool(workspace_dir: &PathBuf, paths: &[String]) ->
     }
 
     Ok(())
+}
+
+// Diffs each path in the commit to how it was in the commit's parent, following renames. A first commit is diffed to nothing.
+pub async fn open_commit_diff_tool(workspace_dir: &PathBuf, commit_id: &CommitId, paths: &[String]) -> Result<(), anyhow::Error> {
+    let diff_tool = read_diff_tool()?;
+
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    let changes = find_commit_changes(workspace_dir, commit_id).await?;
+    let mut db = open_db(workspace_dir).await?;
+
+    let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await? else {
+        return Err(anyhow::anyhow!("Commit {} not found", commit_id));
+    };
+    let root = Ancestry::get_working_root(&mut db, &Parent::Commit(*commit_id)).await?;
+    let commit_label = get_commit_label(&mut db, commit_id).await?;
+    let (parent_root, parent_label) = match commit.parent_commit_id {
+        Some(parent_commit_id) => (Ancestry::get_working_root(&mut db, &Parent::Commit(parent_commit_id)).await?, Some(get_commit_label(&mut db, &parent_commit_id).await?)),
+        None => (None, None),
+    };
+
+    let mut files = vec![];
+    for path in paths {
+        let new_entry = get_entry_at(&mut db, root.as_ref(), path).await?;
+        let old_path = match new_entry {
+            Some(_) => changes.old_path(path),
+            None => path.clone(),
+        };
+        let old_entry = get_entry_at(&mut db, parent_root.as_ref(), &old_path).await?;
+        match new_entry.as_ref().or(old_entry.as_ref()) {
+            None => return Err(anyhow::anyhow!("{} is in neither commit {} nor its parent", path, commit_id)),
+            Some(entry) if entry.is_dir() => continue,
+            Some(_) => files.push((path, old_path, old_entry, new_entry)),
+        }
+    }
+    if files.is_empty() {
+        return Err(anyhow::anyhow!("Folders can't be diffed"));
+    }
+
+    for (path, old_path, old_entry, new_entry) in files {
+        let Some(new_file_name) = Path::new(path).file_name() else {
+            return Err(anyhow::anyhow!("{} has no file name", path));
+        };
+        let Some(old_file_name) = Path::new(&old_path).file_name() else {
+            return Err(anyhow::anyhow!("{} has no file name", old_path));
+        };
+
+        download_missing_blobs(&workspace.server_url, workspace_dir, old_entry.iter().chain(&new_entry)).await?;
+
+        let old_title = match (&old_entry, &parent_label) {
+            (Some(FileEntry::File(_)), Some(parent_label)) => format!("{} ({})", old_path, parent_label),
+            (_, Some(parent_label)) => format!("{} (not in {})", old_path, parent_label),
+            (_, None) => format!("{} (before {})", old_path, commit_label),
+        };
+        let new_title = match &new_entry {
+            Some(FileEntry::File(_)) => format!("{} ({})", path, commit_label),
+            _ => format!("{} (deleted in {})", path, commit_label),
+        };
+
+        let temp_dir = tempfile::Builder::new().prefix("pvcs-diff-").tempdir()?;
+        let old_file = write_diff_side(temp_dir.path(), "old", old_file_name, blobs_dir(workspace_dir), old_entry).await?;
+        let new_file = write_diff_side(temp_dir.path(), "new", new_file_name, blobs_dir(workspace_dir), new_entry).await?;
+
+        open_and_keep_temp_dir(&diff_tool, &DiffToolFiles { old: &old_file, old_title: &old_title, new: &new_file, new_title: &new_title }, temp_dir)?;
+    }
+
+    Ok(())
+}
+
+async fn get_commit_label(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<String, anyhow::Error> {
+    match CommitId::get_branch(db, commit_id).await? {
+        Some(branch) => Ok(format!("commit {}, {}", commit_id, branch.branch_id.get_full_branch_name(db).await?)),
+        None => Ok(format!("commit {}", commit_id)),
+    }
+}
+
+async fn get_entry_at(db: &mut dyn toasty::Executor, root: Option<&Ancestry>, path: &String) -> Result<Option<FileEntry>, anyhow::Error> {
+    let Some(root) = root else { return Ok(None) };
+    match Ancestry::get_at_path(db, root, path).await? {
+        Some(ancestry) => Ok(Some(get_committed_entry(db, &ancestry.child_file_id).await?)),
+        None => Ok(None),
+    }
 }
 
 async fn get_working_entry(db: &mut dyn toasty::Executor, merged_file: &MergedFile) -> Result<Option<FileEntry>, anyhow::Error> {

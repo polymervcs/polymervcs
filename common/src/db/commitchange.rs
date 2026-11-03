@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{commit::CommitId, diff::{Rename, TreeChanges}};
 
-// What a commit changed from its parent commit, worked out by the server when the commit is made
+// What a commit changed from its parent commit, worked out by the server when the commit is made. Only for showing and
+// diffing a commit's changes. Anything that changes workspace files, like switching commits, merging or undoing, works
+// from the commits' trees instead, since those are what was committed and these are only derived from them.
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 #[key(commit_id, path)]
 pub struct CommitChange {

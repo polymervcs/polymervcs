@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, diff::{DiffBase, open_diff_tool, open_merged_diff_tool}, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -56,6 +56,7 @@ pub(crate) enum Message {
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
     Commit{ message: Signal<String> },
     DeleteCommit{ commit: ReadSignal<Commit> },
+    DiffCommitInExternalTool { commit_id: CommitId, paths: Vec<String> },
     DiffInExternalTool { paths: Vec<String>, base: DiffBase },
     DiffMergedInExternalTool { paths: Vec<String> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
@@ -408,6 +409,20 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let mut on_diff_commit_in_external_tool = use_action(move |commit_id: CommitId, paths: Vec<String>| async move {
+        match open_commit_diff_tool(&*workspace_dir.read(), &commit_id, &paths).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Opening Diff Tool: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: diff_in_external_tool_operation.into(), err: err.into() });
+            },
+        };
+
+        Ok::<(), CapturedError>(())
+    });
+
     let mut on_diff_merged_in_external_tool = use_action(move |paths: Vec<String>| async move {
         match open_merged_diff_tool(&*workspace_dir.read(), &paths).await {
             Ok(()) => {
@@ -509,6 +524,10 @@ pub fn workspace(
             },
             Message::DeleteCommit { commit } => {
                 component_state.set(ComponentState::DeleteCommit { commit });
+            },
+            Message::DiffCommitInExternalTool { commit_id, paths } => {
+                component_state.set(ComponentState::DiffInExternalTool);
+                on_diff_commit_in_external_tool.call(commit_id, paths);
             },
             Message::DiffInExternalTool { paths, base } => {
                 component_state.set(ComponentState::DiffInExternalTool);
@@ -737,6 +756,7 @@ pub fn workspace(
                     div { class: "tab-content",
                         BranchExplorer {
                             send_workspace_msg,
+                            workspace_dir,
                             parent_branch: workspace_store.parent_branch(),
                             parent_commit: workspace_store.parent_commit(),
                             pending_files: workspace_store.pending_files_result().all_files(),
