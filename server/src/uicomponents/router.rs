@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use crate::api::init::get_needs_init;
 use crate::uicomponents::hooks::uselocalstorageloginsession::set_bearer_headers;
 use crate::uicomponents::hooks::{uselocalstorageloginsession::{use_local_storage_login_session}, useloginsessionrefresher::{refresh_if_expiring, use_login_session_refresher}};
-use crate::uicomponents::{routes::{home::Home, init::Init, invite::Invite, lockrules::LockRules, rolepermissions::RolePermissions, signin::Signin, users::Users, webhooks::Webhooks}, navbar::Navbar};
+use crate::uicomponents::{routes::{home::Home, init::Init, invite::Invite, lockrules::LockRules, rolepermissions::RolePermissions, signin::Signin, users::Users}, navbar::Navbar};
 
 #[derive(Debug, Clone, Routable, PartialEq, Eq)]
 #[rustfmt::skip]
@@ -24,8 +24,6 @@ pub enum Router {
     RolePermissions,
     #[route("/lockrules")]
     LockRules,
-    #[route("/webhooks")]
-    Webhooks,
 }
 
 #[component]

@@ -40,11 +40,11 @@ pub fn get_password_strength(password: &str) -> Score {
 pub trait IAuth {
     fn authenticate(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(User, Session), anyhow::Error>> + Send;
     fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_create_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_sync_db(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_last_updated(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_download_blobs(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
@@ -52,7 +52,6 @@ pub trait IAuth {
     fn authorize_commit_merge(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_list_lock_rules(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn authorize_edit_webhooks(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;

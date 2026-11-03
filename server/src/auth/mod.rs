@@ -42,11 +42,11 @@ impl Auth {
 impl IAuth for Auth {
     async fn authenticate(&self, bearer: &Authorization<Bearer>) -> Result<(User, Session), anyhow::Error>;
     async fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> Result<User, anyhow::Error>;
-    async fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error>;
-    async fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error>;
+    async fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error>;
+    async fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error>;
     async fn authorize_create_branch(&self, bearer: &Authorization<Bearer>) -> Result<User, anyhow::Error>;
-    async fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error>;
-    async fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error>;
+    async fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error>;
+    async fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error>;
     async fn authorize_sync_db(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn authorize_last_updated(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn authorize_download_blobs(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
@@ -54,7 +54,6 @@ impl IAuth for Auth {
     async fn authorize_commit_merge(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn authorize_list_lock_rules(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
-    async fn authorize_edit_webhooks(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error>;
     async fn needs_init(&self) -> Result<bool, anyhow::Error>;
     async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;

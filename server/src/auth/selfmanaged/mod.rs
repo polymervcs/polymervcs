@@ -14,7 +14,6 @@ pub(crate) mod signin;
 pub(crate) mod signout;
 pub(crate) mod sync;
 pub(crate) mod users;
-pub(crate) mod webhooks;
 
 use std::{path::PathBuf, time::Duration};
 
