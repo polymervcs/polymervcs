@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -242,6 +242,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         working_parent: &Parent,
         active_merge: &Option<ActiveMerge>,
         new_root_file_id: &FileId,
+        renames: &Vec<Rename>,
         new_ancestries: &HashMap<String, Ancestry>,
         new_paths: &HashMap<String, FilePath>,
         new_committed_files: &Vec<CommittedFile>,
@@ -256,6 +257,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             parent: working_parent.clone(),
             merge: active_merge.as_ref().map(|active_merge| *active_merge.from_commit_id()),
             root_file_id: *new_root_file_id,
+            renames: renames.clone(),
         });
 
         let mut frames = Vec::with_capacity(new_ancestries.len() + new_paths.len() + new_committed_files.len());
@@ -404,6 +406,13 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             pull_forward_renamed(&mut db, &creation_time, *old_dir_id, PathBuf::from(old_dir_path), PathBuf::from(new_dir_path), &new_excluded_paths, &new_leaf_paths, &mut new_file_ids, &mut new_ancestries, &mut new_paths, &mut new_committed_files).await?;
         }
 
+        // Where each renamed item was in the parent commit, following any renamed folders it's in
+        let pending_renames = PendingFile::renames(&pending_files);
+        let mut renames = vec![];
+        for path in pending_renames.keys() {
+            renames.push(Rename { new_path: path.clone(), old_path: PendingFile::unrename(&mut db, path, &pending_renames).await? });
+        }
+
         // Send new commit
         post_stream(
             &login_session,
@@ -412,6 +421,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             &workspace.working_parent,
             &workspace.active_merge,
             &new_root_file_id,
+            &renames,
             &new_ancestries,
             &new_paths,
             &new_committed_files,

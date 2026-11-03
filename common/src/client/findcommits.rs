@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData, refresh::ensure_fresh_session}, db::{branch::Branch, commit::{Commit, CommitId}}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData, refresh::ensure_fresh_session}, db::{branch::Branch, commit::{Commit, CommitId}, commitchange::CommitChange, diff::TreeChanges}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
 
 pub async fn find_commits<'a>(workspace_dir: &PathBuf) -> Result<Vec<Commit>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -68,4 +68,9 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
         branch_parents,
         branch_full_names,
     })
+}
+
+pub async fn find_commit_changes(workspace_dir: &PathBuf, commit_id: &CommitId) -> Result<TreeChanges, anyhow::Error> {
+    let mut db = open_db(workspace_dir).await?;
+    Ok(CommitChange::to_tree_changes(CommitChange::filter_by_commit_id(commit_id).exec(&mut db).await?))
 }

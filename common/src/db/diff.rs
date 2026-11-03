@@ -1,6 +1,179 @@
-use std::{collections::HashMap, future::Future, pin::Pin};
+use std::{collections::{BTreeMap, HashMap, HashSet}, future::Future, pin::Pin};
 
-use crate::db::{file::{FileEntry, FileId}, manytomany::ancestry::Ancestry};
+use serde::{Deserialize, Serialize};
+
+use crate::db::{committedfile::CommittedFile, file::{FileEntry, FileId}, filepath::FilePath, manytomany::ancestry::Ancestry};
+
+// The new path comes first so that renames sort by it
+#[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Debug, Clone)]
+pub struct Rename {
+    pub new_path: String,
+    pub old_path: String,
+}
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct TreeChanges {
+    pub changed: Vec<String>,
+    pub added: Vec<String>,
+    pub deleted: Vec<String>,
+    pub renamed: Vec<Rename>,
+    pub renamed_and_changed: Vec<Rename>,
+    pub dir_paths: HashSet<String>,
+}
+
+impl TreeChanges {
+    pub fn is_empty(&self) -> bool {
+        self.changed.is_empty() && self.added.is_empty() && self.deleted.is_empty() && self.renamed.is_empty() && self.renamed_and_changed.is_empty()
+    }
+
+    // Where a path in the "to" tree was in the "from" tree, following any renamed folder it's in
+    pub fn old_path(&self, path: &str) -> String {
+        for renamed_path in std::iter::once(path).chain(FilePath::parent_paths(path)) {
+            if let Some(rename) = self.renamed.iter().chain(&self.renamed_and_changed).find(|rename| rename.new_path == renamed_path) {
+                return format!("{}{}", rename.old_path, &path[renamed_path.len()..]);
+            }
+        }
+        path.to_string()
+    }
+}
+
+#[derive(Default)]
+struct FoundChanges {
+    changed: Vec<String>,
+    dir_paths: HashSet<String>,
+    added: BTreeMap<String, FileEntry>,
+    deleted: BTreeMap<String, FileEntry>,
+}
+
+// The trees alone can't tell a rename from a delete and an add, so `renames` gives what was renamed. One that isn't
+// an added entry and a deleted entry of the same kind is left as the add and the delete.
+pub async fn find_changes(db: &mut dyn toasty::Executor, from_dir_id: Option<FileId>, to_dir_id: Option<FileId>, renames: &[Rename]) -> Result<TreeChanges, anyhow::Error> {
+    let mut found = FoundChanges::default();
+    collect_changes(db, &mut found, from_dir_id, to_dir_id).await?;
+    let FoundChanges { mut changed, mut dir_paths, mut added, mut deleted } = found;
+    let mut renamed = vec![];
+    let mut renamed_and_changed = vec![];
+
+    // Innermost first, so what was renamed inside a renamed folder is paired up before the folder's other contents
+    let mut renames = renames.iter().collect::<Vec<_>>();
+    renames.sort_by_key(|rename| std::cmp::Reverse(FilePath::parent_paths(&rename.new_path).count()));
+    for rename in renames {
+        let Rename { new_path, old_path } = rename;
+        let (Some(new_entry), Some(old_entry)) = (added.get(new_path), deleted.get(old_path)) else {
+            dioxus::prelude::warn!("Ignoring the rename of {old_path} to {new_path}, which isn't a delete and an add");
+            continue;
+        };
+        if new_entry.is_dir() != old_entry.is_dir() {
+            dioxus::prelude::warn!("Ignoring the rename of {old_path} to {new_path}, which changes it between a file and a folder");
+            continue;
+        }
+        let is_dir = new_entry.is_dir();
+        let is_changed = new_entry != old_entry;
+        added.remove(new_path);
+        deleted.remove(old_path);
+
+        if !is_dir {
+            match is_changed {
+                true => renamed_and_changed.push(rename.clone()),
+                false => renamed.push(rename.clone()),
+            }
+            continue;
+        }
+
+        // The folder's contents moved with it, so only what's different from before counts as changed
+        let under_new_dir = added.keys()
+            .filter(|path| FilePath::parent_paths(path).any(|parent_path| parent_path == new_path))
+            .cloned()
+            .collect::<Vec<_>>();
+        for new_child_path in under_new_dir {
+            let old_child_path = format!("{old_path}{}", &new_child_path[new_path.len()..]);
+            let Some(old_entry) = deleted.remove(&old_child_path) else { continue; };
+            let Some(new_entry) = added.remove(&new_child_path) else { continue; };
+            if new_entry != old_entry {
+                if new_entry.is_dir() { dir_paths.insert(new_child_path.clone()); }
+                changed.push(new_child_path);
+            }
+        }
+
+        dir_paths.insert(new_path.clone());
+        renamed.push(rename.clone());
+    }
+
+    changed.sort();
+    renamed.sort();
+    renamed_and_changed.sort();
+    dir_paths.extend(added.iter().chain(&deleted).filter(|(_, entry)| entry.is_dir()).map(|(path, _)| path.clone()));
+    Ok(TreeChanges {
+        changed,
+        added: added.into_keys().collect(),
+        deleted: deleted.into_keys().collect(),
+        renamed,
+        renamed_and_changed,
+        dir_paths,
+    })
+}
+
+// Works through a list of directories rather than recursing, since the server runs this on every commit and a deeply
+// nested tree would otherwise overflow the stack
+async fn collect_changes(db: &mut dyn toasty::Executor, found: &mut FoundChanges, from_dir_id: Option<FileId>, to_dir_id: Option<FileId>) -> Result<(), anyhow::Error> {
+    let mut dir_ids = vec![(from_dir_id, to_dir_id)];
+    while let Some((from_dir_id, to_dir_id)) = dir_ids.pop() {
+        if from_dir_id == to_dir_id { continue; }
+
+        let from_children = get_children(db, from_dir_id).await?;
+        let to_children   = get_children(db, to_dir_id).await?;
+
+        // Unchanged files and directories keep their FileId, and a FileId has the one path, so only the others'
+        // paths and entries are needed. A big directory with a few changes then skips nearly all of its lookups.
+        let from_file_ids = from_children.iter().map(|ancestry| ancestry.child_file_id).collect::<HashSet<_>>();
+        let to_file_ids = to_children.iter().map(|ancestry| ancestry.child_file_id).collect::<HashSet<_>>();
+        let from_children = from_children.into_iter().filter(|ancestry| !to_file_ids.contains(&ancestry.child_file_id)).collect::<Vec<_>>();
+        let to_children = to_children.into_iter().filter(|ancestry| !from_file_ids.contains(&ancestry.child_file_id)).collect::<Vec<_>>();
+        let changed_file_ids = from_children.iter().chain(&to_children).map(|ancestry| ancestry.child_file_id).collect::<Vec<_>>();
+        let mut paths = get_paths(db, changed_file_ids.clone()).await?;
+        let entries = get_entries(db, changed_file_ids).await?;
+        let entry = |file_id: &FileId| entries.get(file_id).cloned().ok_or_else(|| anyhow::anyhow!("CommittedFile {:?} not found", file_id));
+        let mut by_path = |children: Vec<Ancestry>| children.into_iter()
+            .map(|ancestry| match paths.remove(&ancestry.child_file_id) {
+                Some(path) => Ok((path, ancestry)),
+                None => Err(anyhow::anyhow!("Path with {:?} not found", ancestry.child_file_id)),
+            })
+            .collect::<Result<HashMap<_, _>, anyhow::Error>>();
+        let from_children = by_path(from_children)?;
+        let to_children = by_path(to_children)?;
+
+        for (from_path, from_ancestry) in &from_children {
+            if to_children.contains_key(from_path) { continue; }
+
+            let from_entry = entry(&from_ancestry.child_file_id)?;
+            if from_entry.is_dir() {
+                dir_ids.push((Some(from_ancestry.child_file_id), None));
+            }
+            found.deleted.insert(from_path.clone(), from_entry);
+        }
+
+        for (path, to_ancestry) in to_children {
+            let Some(from_ancestry) = from_children.get(&path) else {
+                let to_entry = entry(&to_ancestry.child_file_id)?;
+                if to_entry.is_dir() {
+                    dir_ids.push((None, Some(to_ancestry.child_file_id)));
+                }
+                found.added.insert(path, to_entry);
+                continue;
+            };
+
+            let from_entry = entry(&from_ancestry.child_file_id)?;
+            let to_entry   = entry(&to_ancestry.child_file_id)?;
+            if from_entry != to_entry {
+                if to_entry.is_dir() { found.dir_paths.insert(path.clone()); }
+                found.changed.push(path);
+            }
+            dir_ids.push((from_entry.is_dir().then_some(from_ancestry.child_file_id), to_entry.is_dir().then_some(to_ancestry.child_file_id)));
+        }
+    }
+
+    Ok(())
+}
 
 // Finds what has to change on disk to turn the "from" directory into the "to" directory. A None directory is an empty tree.
 // `delete` gets the topmost paths that have to be removed, and `write` gets every entry that has to be (re)written.
@@ -53,15 +226,53 @@ pub fn find_diffs<'a>(
     })
 }
 
-async fn get_children_by_path(db: &mut dyn toasty::Executor, dir_id: Option<FileId>) -> Result<HashMap<String, Ancestry>, anyhow::Error> {
-    let mut lookup = HashMap::new();
-    let Some(dir_id) = dir_id else { return Ok(lookup) };
+// IN lists are cheaper per item than a query for each, but in debug builds get slower per item past about this many
+const IN_LIST_CHUNK_SIZE: usize = 100;
 
-    for ancestry in Ancestry::filter_by_parent_file_id(&dir_id).exec(db).await? {
-        let path = ancestry.file_path().exec(db).await?;
-        lookup.insert(path.path, ancestry);
+async fn get_children(db: &mut dyn toasty::Executor, dir_id: Option<FileId>) -> Result<Vec<Ancestry>, anyhow::Error> {
+    match dir_id {
+        Some(dir_id) => Ok(Ancestry::filter_by_parent_file_id(&dir_id).exec(db).await?),
+        None => Ok(vec![]),
+    }
+}
+
+async fn get_children_by_path(db: &mut dyn toasty::Executor, dir_id: Option<FileId>) -> Result<HashMap<String, Ancestry>, anyhow::Error> {
+    let children = get_children(db, dir_id).await?;
+    let mut paths = get_paths(db, children.iter().map(|ancestry| ancestry.child_file_id).collect()).await?;
+
+    let mut lookup = HashMap::new();
+    for ancestry in children {
+        let Some(path) = paths.remove(&ancestry.child_file_id) else {
+            return Err(anyhow::anyhow!("Path with {:?} not found", ancestry.child_file_id));
+        };
+        lookup.insert(path, ancestry);
     }
     Ok(lookup)
+}
+
+// Looked up in batches, rather than with a query for each file
+async fn get_paths(db: &mut dyn toasty::Executor, file_ids: Vec<FileId>) -> Result<HashMap<FileId, String>, anyhow::Error> {
+    // Newtype paths only support `in_list` on their wrapped column, hence `.0` and `.inner()` to reach it.
+    let file_ids = file_ids.into_iter().map(|file_id| file_id.0).collect::<Vec<_>>();
+    let mut paths = HashMap::new();
+    for file_ids in file_ids.chunks(IN_LIST_CHUNK_SIZE) {
+        paths.extend(FilePath::filter(FilePath::fields().file_id().inner().in_list(file_ids.to_vec())).exec(db).await?
+            .into_iter()
+            .map(|file_path| (file_path.file_id, file_path.path)));
+    }
+    Ok(paths)
+}
+
+// Looked up in batches, rather than with a query for each file
+async fn get_entries(db: &mut dyn toasty::Executor, file_ids: Vec<FileId>) -> Result<HashMap<FileId, FileEntry>, anyhow::Error> {
+    let file_ids = file_ids.into_iter().map(|file_id| file_id.0).collect::<Vec<_>>();
+    let mut entries = HashMap::new();
+    for file_ids in file_ids.chunks(IN_LIST_CHUNK_SIZE) {
+        entries.extend(CommittedFile::filter(CommittedFile::fields().file_id().inner().in_list(file_ids.to_vec())).exec(db).await?
+            .into_iter()
+            .map(|committed_file| (committed_file.file_id, committed_file.entry.0)));
+    }
+    Ok(entries)
 }
 
 // Adds the entry and, if it's a directory, everything under it

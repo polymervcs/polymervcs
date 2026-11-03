@@ -7,7 +7,7 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::CommitChange, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
@@ -258,6 +258,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         // The commit's files are left behind, as they are on the server
         for deleted_commit_id in response.deleted_commits {
             BranchCommits::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
+            CommitChange::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
             Commit::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
         }
     
@@ -289,6 +290,14 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
             Ancestry::upsert_by_parent_file_id_and_child_file_id(ancestry.parent_file_id, ancestry.child_file_id)
                 .creation_time(ancestry.creation_time)
                 .revision(ancestry.revision)
+            .exec(&mut tx).await?;
+        }
+    
+        for commit_change in response.commit_changes {
+            CommitChange::upsert_by_commit_id_and_path(commit_change.commit_id, commit_change.path)
+                .change_type(commit_change.change_type)
+                .is_dir(commit_change.is_dir)
+                .revision(commit_change.revision)
             .exec(&mut tx).await?;
         }
     

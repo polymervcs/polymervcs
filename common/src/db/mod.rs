@@ -2,6 +2,7 @@ pub mod blob;
 pub mod blobsize;
 pub mod branch;
 pub mod commit;
+pub mod commitchange;
 pub mod committedfile;
 pub mod diff;
 pub mod file;

@@ -11,7 +11,9 @@ use common::{
             CommitId,
             DeletedCommit,
         },
+        commitchange::CommitChange,
         committedfile::CommittedFile,
+        diff::find_changes,
         filepath::FilePath,
         manytomany::ancestry::Ancestry,
         onetomany::{
@@ -59,6 +61,7 @@ pub async fn delete_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -
         }
 
         BranchCommits::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
+        CommitChange::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
         Commit::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
         toasty::create!(DeletedCommit {
             commit_id,
@@ -98,8 +101,8 @@ pub async fn read_meta(stream: &mut ChunkedByteStream) -> Result<CommitMeta, any
 }
 
 pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Result<CommitArgs, anyhow::Error> {
-    let CommitMeta { message, parent, merge, root_file_id } = meta;
-    let mut commit_args = CommitArgs { message, parent, merge, root_file_id, ..CommitArgs::default() };
+    let CommitMeta { message, parent, merge, root_file_id, renames } = meta;
+    let mut commit_args = CommitArgs { message, parent, merge, root_file_id, renames, ..CommitArgs::default() };
 
     while let Some(frame) = next_frame(stream).await? {
         match frame {
@@ -206,6 +209,24 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             }).exec(&mut tx).await?;
         }
 
+        let parent_root_file_id = match parent_commit_id {
+            Some(parent_commit_id) => match Commit::filter_by_commit_id(&parent_commit_id).first().exec(&mut tx).await? {
+                Some(parent_commit) => Some(parent_commit.root_file_id),
+                None => return Err(anyhow!("Commit {:?} does not exist", parent_commit_id)),
+            },
+            None => None,
+        };
+        let changes = find_changes(&mut tx, parent_root_file_id, Some(commit_args.root_file_id), &commit_args.renames).await?;
+        for commit_change in CommitChange::from_tree_changes(commit_id, revision, changes) {
+            toasty::create!(CommitChange {
+                commit_id: commit_change.commit_id,
+                path: commit_change.path,
+                change_type: commit_change.change_type,
+                is_dir: commit_change.is_dir,
+                revision: commit_change.revision,
+            }).exec(&mut tx).await?;
+        }
+
         toasty::update!(repo {
             commit_count: repo.commit_count + 1,
         }).exec(&mut tx).await?;
@@ -271,6 +292,7 @@ mod chunked_byte_stream_tests {
             parent: Parent::default(),
             merge: None,
             root_file_id: common::db::file::FileId::default(),
+            renames: vec![],
         }))
     }
 
