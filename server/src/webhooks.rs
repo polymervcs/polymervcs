@@ -1,18 +1,20 @@
-use std::{sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use anyhow::anyhow;
-use common::{auth::{IAuth, user::User}, db::{branch::BranchId, commit::{Commit, CommitId}, user::UserId}, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::user::User, db::{branch::BranchId, commit::{Commit, CommitId}, user::UserId}, random_alphanumeric};
 use dioxus::prelude::*;
 use hmac::{Hmac, Mac};
 use reqwest::{Client, header::CONTENT_TYPE, redirect::Policy};
 use serde::Serialize;
 use sha2::Sha256;
-use tokio::sync::{RwLock, mpsc};
+use tokio::{io::AsyncWriteExt, sync::{RwLock, mpsc}};
 use url::Url;
 use uuid::Uuid;
 
-use crate::{api::protected::webhooks::{WebhookEventUrl, WebhookUrls}, serverstate::{ServerAuth, ServerWebhooks}};
+use crate::{api::protected::webhooks::{WebhookEventUrl, WebhookUrls}, serverstate::ServerWebhooks};
 
+const WEBHOOKS_DIR: &str = "webhooks";
+const WEBHOOK_SECRET_PATH: &str = "webhook.secret";
 const SECRET_LENGTH: usize = 64;
 
 const QUEUE_SIZE: usize = 1024;
@@ -87,13 +89,14 @@ struct WebhookDelivery {
 pub(crate) struct Webhooks {
     url: Url,
     secret: Arc<RwLock<String>>,
-    auth: ServerAuth,
+    secret_path: PathBuf,
     queue: mpsc::Sender<WebhookDelivery>,
 }
 
 impl Webhooks {
-    pub(crate) async fn new(auth: ServerAuth, url: Url) -> Result<ServerWebhooks, anyhow::Error> {
-        let secret = Arc::new(RwLock::new(Self::open_secret(&auth).await?));
+    pub(crate) async fn new(current_dir: &PathBuf, url: Url) -> Result<ServerWebhooks, anyhow::Error> {
+        let secret_path = Self::secret_path(current_dir);
+        let secret = Arc::new(RwLock::new(Self::open_secret(&secret_path).await?));
 
         if !matches!(url.scheme(), "http" | "https") {
             return Err(anyhow!("BASE_URL must be an http or https URL"));
@@ -104,7 +107,7 @@ impl Webhooks {
         let (queue, receiver) = mpsc::channel(QUEUE_SIZE);
         tokio::spawn(deliver_queued(client, url.clone(), secret.clone(), receiver));
 
-        Ok(Arc::new(Self { url, secret, auth, queue }))
+        Ok(Arc::new(Self { url, secret, secret_path, queue }))
     }
 
     pub(crate) fn urls(&self) -> Result<WebhookUrls, anyhow::Error> {
@@ -119,7 +122,7 @@ impl Webhooks {
     pub(crate) async fn rotate_secret(&self) -> Result<String, anyhow::Error> {
         let mut secret = self.secret.write().await;
         let new_secret = random_alphanumeric(SECRET_LENGTH);
-        self.auth.set_webhook_secret(&new_secret).await?;
+        Self::write_secret(&self.secret_path, &new_secret).await?;
         *secret = new_secret.clone();
         info!("Webhook secret rotated");
         Ok(new_secret)
@@ -167,14 +170,34 @@ impl Webhooks {
         }
     }
 
-    async fn open_secret(auth: &ServerAuth) -> Result<String, anyhow::Error> {
-        if let Some(secret) = auth.get_webhook_secret().await? {
-            return Ok(secret);
+    async fn open_secret(secret_path: &PathBuf) -> Result<String, anyhow::Error> {
+        if !tokio::fs::try_exists(secret_path).await? {
+            if let Some(parent) = secret_path.parent() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
+            Self::write_secret(secret_path, &random_alphanumeric(SECRET_LENGTH)).await?;
         }
 
-        let secret = random_alphanumeric(SECRET_LENGTH);
-        auth.set_webhook_secret(&secret).await?;
-        Ok(secret)
+        Ok(tokio::fs::read_to_string(secret_path).await?)
+    }
+
+    async fn write_secret(secret_path: &PathBuf, secret: &str) -> Result<(), anyhow::Error> {
+        let temp_path = secret_path.with_extension("tmp");
+
+        let mut options = tokio::fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        options.mode(0o600);
+
+        let mut file = options.open(&temp_path).await?;
+        file.write_all(secret.as_bytes()).await?;
+        file.sync_all().await?;
+
+        Ok(tokio::fs::rename(&temp_path, secret_path).await?)
+    }
+
+    fn secret_path(current_dir: &PathBuf) -> PathBuf {
+        current_dir.join(PVCS_ROOT_DIR).join(WEBHOOKS_DIR).join(WEBHOOK_SECRET_PATH)
     }
 }
 

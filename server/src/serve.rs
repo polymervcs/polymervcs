@@ -11,7 +11,7 @@ pub(crate) async fn serve() -> Result<Router, anyhow::Error> {
     let auth = Auth::new(&current_dir, &server_config.login_type, &server_config.smtp, &server_config.base_url).await?;
     let db = open_server_db(&current_dir).await?;
     let blob_storage = build_blob_storage(&current_dir, &server_config.s3).await?;
-    let webhooks = Webhooks::new(auth.clone(), server_config.base_url).await?;
+    let webhooks = Webhooks::new(&current_dir, server_config.base_url).await?;
 
     let dioxus = dioxus::server::router(App)
         .layer(Extension(auth))
