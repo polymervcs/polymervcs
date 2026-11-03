@@ -78,5 +78,6 @@ pub fn get_permission_name(permission_type: &PermissionType) -> &'static str {
         PermissionType::Merge => "Merge",
         PermissionType::LockRuleList => "List lock rules",
         PermissionType::LockRuleEdit => "Edit lock rules",
+        PermissionType::WebhookEdit => "Edit webhooks",
     }
 }

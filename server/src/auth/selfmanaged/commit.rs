@@ -42,10 +42,10 @@ impl<'a> EditCommitMessage<EditCommitMessageIsAuthenticated<'a>> {
 }
 
 impl<'a> EditCommitMessage<EditCommitMessageHasPermissionTo<'a>> {
-    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: EditCommitMessageHasPermissionTo { auth, user, created_by } } = self;
         auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::CommitEdit, PermissionType::CommitEditOwn).await?;
-        Ok(())
+        Ok(user)
     }
 }
 
@@ -65,10 +65,10 @@ impl<'a> DeleteCommit<DeleteCommitIsAuthenticated<'a>> {
 }
 
 impl<'a> DeleteCommit<DeleteCommitHasPermissionTo<'a>> {
-    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: DeleteCommitHasPermissionTo { auth, user, created_by } } = self;
         auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::CommitDelete, PermissionType::CommitDeleteOwn).await?;
-        Ok(())
+        Ok(user)
     }
 }
 
@@ -79,13 +79,13 @@ impl SelfManaged {
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error> {
+    pub async fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error> {
         EditCommitMessage::new(&self, created_by)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error> {
+    pub async fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error> {
         DeleteCommit::new(&self, created_by)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await

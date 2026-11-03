@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 
 use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
-use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, lockclosed::LockClosed, users::Users as UsersIcon};
+use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, link::Link as LinkIcon, lockclosed::LockClosed, users::Users as UsersIcon};
 
 use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
 
@@ -34,6 +34,11 @@ pub fn Navbar() -> Element {
 
     let can_view_lock_rules = use_memo(move || match &*current_user_permissions_resource.read() {
         Some(Ok(permissions)) => permissions.contains(&PermissionType::LockRuleList),
+        _ => false,
+    });
+
+    let can_edit_webhooks = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::WebhookEdit),
         _ => false,
     });
 
@@ -87,6 +92,16 @@ pub fn Navbar() -> Element {
                             class: "h-[1.25em]",
                         }
                         "Lock Rules"
+                    }
+                }
+                if *can_edit_webhooks.read() {
+                    Link {
+                        class: "btn btn-ghost",
+                        to: Router::Webhooks {},
+                        LinkIcon {
+                            class: "h-[1.25em]",
+                        }
+                        "Webhooks"
                     }
                 }
                 if let Some(email) = &*signed_in_as.read() {

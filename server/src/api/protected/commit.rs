@@ -11,13 +11,14 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::{fullstack::ChunkedByteStream, prelude::*};
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_commit, edit_commit_message, from_stream, get_commit_creator, read_meta}, serverstate::{ServerAuth, ServerBlobStorage}};
+use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_commit, edit_commit_message, from_stream, get_commit_creator, read_meta}, serverstate::{ServerAuth, ServerBlobStorage, ServerWebhooks}, webhooks::WebhookEvent};
 
 #[post("/api/v1/commit",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
     Extension(blob_storage): Extension<ServerBlobStorage>,
     Extension(current_dir): Extension<PathBuf>,
+    Extension(webhooks): Extension<ServerWebhooks>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<CommitId, anyhow::Error> {
@@ -54,8 +55,11 @@ pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<
         }
     }
 
-    match create_commit(&mut db, user, commit_args).await {
-        Ok(commit_id) => Ok(commit_id),
+    match create_commit(&mut db, user.clone(), commit_args).await {
+        Ok(commit_id) => {
+            webhooks.send_commit_created(&mut db, &user, commit_id).await;
+            Ok(commit_id)
+        },
         Err(err) => {
             error!("{err}");
             rollback_blobs(&blob_storage, &current_dir, &written_blob_ids).await;
@@ -76,21 +80,27 @@ async fn rollback_blobs(blob_storage: &BlobStorage, current_dir: &PathBuf, blob_
 #[patch("/api/v1/commit/message",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
+    Extension(webhooks): Extension<ServerWebhooks>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn patch_commit_message(commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
     let created_by = get_commit_creator(&mut db, &commit_id).await?;
-    auth.authorize_edit_commit_message(&bearer, created_by).await?;
-    Ok(edit_commit_message(&mut db, commit_id, message).await?)
+    let user = auth.authorize_edit_commit_message(&bearer, created_by).await?;
+    edit_commit_message(&mut db, commit_id, message.clone()).await?;
+    webhooks.send(&user, WebhookEvent::CommitMessageEdited { commit_id, message });
+    Ok(())
 }
 
 #[delete("/api/v1/commit/{commit_id}",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
+    Extension(webhooks): Extension<ServerWebhooks>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn delete_commit_route(commit_id: CommitId) -> Result<(), anyhow::Error> {
     let created_by = get_commit_creator(&mut db, &commit_id).await?;
-    auth.authorize_delete_commit(&bearer, created_by).await?;
-    delete_commit(&mut db, commit_id).await
+    let user = auth.authorize_delete_commit(&bearer, created_by).await?;
+    delete_commit(&mut db, commit_id).await?;
+    webhooks.send(&user, WebhookEvent::CommitDeleted { commit_id });
+    Ok(())
 }

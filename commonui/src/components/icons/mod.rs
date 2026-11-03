@@ -1,5 +1,6 @@
 pub mod arrowpath;
 pub mod arrowrightonrectangle;
+pub mod clipboard;
 pub mod eye;
 pub mod eyeslash;
 pub mod key;

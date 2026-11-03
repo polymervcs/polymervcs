@@ -16,3 +16,4 @@ pub mod roles;
 pub mod signout;
 pub mod sync;
 pub mod users;
+pub mod webhooks;

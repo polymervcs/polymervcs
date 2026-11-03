@@ -23,6 +23,7 @@ pub enum PermissionType {
     Merge,
     LockRuleList,
     LockRuleEdit,
+    WebhookEdit,
     UserCreate,
     UserDelete,
     UserList,

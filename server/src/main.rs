@@ -15,6 +15,8 @@ mod mailer;
 mod serverstate;
 #[cfg(feature = "server")]
 mod serve;
+#[cfg(feature = "server")]
+mod webhooks;
 
 fn main() {
     #[cfg(feature = "server")]

@@ -28,6 +28,8 @@ getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 gloo-storage = "0.4.0"
+hex = { version = "0.4.3", optional = true }
+hmac = { version = "0.12.1", optional = true }
 itertools = { version = "0.15.0" }
 jiff = { version = "0.2.38", features = ["js", "serde"] }
 jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"], optional = true }
@@ -35,9 +37,10 @@ lettre = { version = "0.11.23", features = ["builder", "smtp-transport", "tokio1
 notify = { version = "8.2.1", default-features = false, features = ["macos_kqueue"], optional = true }
 object_store = { version = "0.14.2", features = ["aws"], optional = true }
 path-slash = { version = "0.2.1", optional = true }
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart"], optional = true }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "rustls"], optional = true }
 serde = { version = "1.0.229", features = ["derive"]}
 serde_json = { version = "1.0.154" }
+sha2 = { version = "0.10.9", optional = true }
 spire_enum = "1.2.0"
 toasty = { version = "0.11.0", features = ["serde", "jiff"] }
 toasty-driver-turso = { version = "0.11.0", features = ["jiff"], optional = true }
@@ -63,12 +66,15 @@ server = [
     "dep:dioxus-cli-config",
     "dep:figment",
     "dep:futures-util",
+    "dep:hex",
+    "dep:hmac",
     "dep:jsonwebtoken",
     "dep:lettre",
     "dep:notify",
     "dep:object_store",
     "dep:path-slash",
     "dep:reqwest",
+    "dep:sha2",
     "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",
