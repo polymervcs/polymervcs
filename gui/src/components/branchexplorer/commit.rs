@@ -1,8 +1,8 @@
-use common::db::{branch::Branch, commit::Commit};
+use common::db::{branch::Branch, commit::{Commit, CommitId}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
-use crate::{components::{branchexplorer::{branchname, AnchorMountedDataMap, ArrowAnchor}, icons}, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{branchexplorer::{branchname, AnchorMountedDataMap, ArrowAnchor}, icons, select::{Selection, use_select_attributes}}, views::workspace::{Message, SendWorkspaceMsg}};
 
 #[component]
 pub fn commit(
@@ -19,6 +19,8 @@ pub fn commit(
     is_working_parent: bool,
     has_pending_changes: bool,
     can_delete: bool,
+    keys: ReadSignal<Vec<CommitId>>,
+    selection: Signal<Selection<CommitId>>,
 ) -> Element {
     
     let border_left = if show_as_first { "border-l-1 rounded-l-sm" } else { "" };
@@ -40,6 +42,7 @@ pub fn commit(
     let onmounted = move |e: Event<MountedData>| {
         anchor_mounted_data.write().insert(ArrowAnchor::Commit(commit_id), e.data());
     };
+    let select_attributes = use_select_attributes(commit_id, keys, selection);
 
     rsx! {
         div { class: format!("relative {bg_class} h-24 pt-8 flex justify-center items-center"),
@@ -53,7 +56,7 @@ pub fn commit(
                 onmounted,
                 ContextMenu { class: "flex",
                     ContextMenuTrigger { class: "flex",
-                        div { class: "badge badge-xl bg-primary border-none",
+                        div { class: "badge badge-xl bg-primary border-none aria-selected:outline-2 aria-selected:outline-offset-2 aria-selected:outline-primary", ..select_attributes,
                             if show_home {
                                 icons::home::home { class: "absolute text-primary-content" }
                             }

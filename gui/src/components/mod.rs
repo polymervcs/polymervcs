@@ -2,6 +2,7 @@ pub mod modals;
 
 pub mod branches;
 pub mod branchexplorer;
+pub mod commitdetails;
 pub mod commits;
 pub mod createworkspace;
 pub mod createbranchfrombranch;

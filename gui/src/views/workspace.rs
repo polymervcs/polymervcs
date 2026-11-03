@@ -742,6 +742,7 @@ pub fn workspace(
                             pending_files: workspace_store.pending_files_result().all_files(),
                             merge_from_commit_id,
                             find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
+                            user_emails_by_id,
                         }
                     },
                     input {

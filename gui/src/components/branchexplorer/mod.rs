@@ -8,13 +8,13 @@ pub mod workingcommit;
 
 use std::{collections::{HashMap, HashSet}, iter, rc::Rc};
 
-use common::{client::{BranchDisplayData, BranchParentDisplayData, CommitDisplayData, CommitDisplayDataStoreExt, FindCommitsAndDisplayData, FindCommitsAndDisplayDataStoreExt}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent}, workspace::manytomany::pendingfile::PendingFile};
+use common::{client::{BranchDisplayData, BranchParentDisplayData, CommitDisplayData, CommitDisplayDataStoreExt, FindCommitsAndDisplayData, FindCommitsAndDisplayDataStoreExt}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, workspace::manytomany::pendingfile::PendingFile};
 use commonui::components::icons::arrowpath::ArrowPath;
-use dioxus::{html::geometry::{euclid::Vector2D, PixelsRect}, prelude::*};
+use dioxus::{fullstack::Loader, html::geometry::{euclid::Vector2D, PixelsRect}, prelude::*};
 use itertools::Itertools;
 use jiff::{Timestamp, tz::TimeZone};
 
-use crate::{components::detailspanel::DetailsPanel, views::workspace::{Message, SendWorkspaceMsg}};
+use crate::{components::{commitdetails::CommitDetails, detailspanel::DetailsPanel, select::{Select, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
 
 pub(crate) type AnchorMountedDataMap = HashMap<ArrowAnchor, Rc<MountedData>>;
 pub(crate) type AnchorRectMap = HashMap<ArrowAnchor, PixelsRect>;
@@ -48,13 +48,6 @@ impl BranchItem<'_> {
             BranchItem::WorkingCommit { .. } => ArrowAnchor::WorkingCommit,
         }
     }
-}
-
-#[allow(dead_code)] // Selection isn't hooked up in the branch explorer yet
-enum BranchExplorerSelection {
-    None,
-    Commit(CommitId),
-    Branch(BranchId),
 }
 
 enum DisplayCell {
@@ -98,6 +91,7 @@ pub fn BranchExplorer(
     pending_files: ReadStore<Vec<PendingFile>>,
     merge_from_commit_id: Option<CommitId>,
     find_commits_and_display_data: ReadStore<FindCommitsAndDisplayData>,
+    user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let display_data = find_commits_and_display_data.cloned();
 
@@ -119,7 +113,9 @@ pub fn BranchExplorer(
         rects
     });
 
-    let _selection = use_signal(|| BranchExplorerSelection::None);
+    // Shift-click ranges go by commit ID, which follows the timeline across all branches
+    let commit_ids = use_memo(move || find_commits_and_display_data.commits().read().iter().map(|cdd| cdd.commit.commit_id).sorted().collect::<Vec<_>>());
+    let selection = use_selection();
     let mut details_open = use_signal(|| false);
 
     let now = Timestamp::now();
@@ -146,6 +142,8 @@ pub fn BranchExplorer(
             (commit_id, (commit, cdd.branch()))
         })
         .collect::<HashMap<_, _>>();
+
+    let selected_commit_ids = selection.read().selected_in_order(&commit_ids.read());
 
     let width: usize = date_widths.values().sum();
     let height = display_data.branches.len();
@@ -193,90 +191,94 @@ pub fn BranchExplorer(
                             bg_class: bg_class_lookup.get(date).unwrap(),
                         },
                     }
-                    // Keyed, so cells keep their own elements (and the arrow anchors registered on mount)
-                    // when the working commit comes and goes and shifts every cell after it
-                    {cells.into_iter().map(|cell| {
-                        match cell {
-                            DisplayCell::BranchStart { bdd, col, row, show_as_last } => {
-                                let bg_class = bg_class_lookup.get(&get_date(&bdd.branch.creation_time)).unwrap();
-                                let branch_name = get_branch_label(&branch_full_names, &bdd.branch.branch_id, &bdd.branch.name);
-                                let key = format!("branch-start-{}", bdd.branch.branch_id);
-                                rsx! {
-                                    branchstart::branch_start {
-                                        key: "{key}",
-                                        bg_class,
-                                        branch_name,
-                                        branch_display_data: bdd,
-                                        anchor_mounted_data,
-                                        grid_column_start: col,
-                                        grid_row_start: row,
-                                        show_as_last,
+                    Select::<CommitId> { keys: commit_ids, selection,
+                        // Keyed, so cells keep their own elements (and the arrow anchors registered on mount)
+                        // when the working commit comes and goes and shifts every cell after it
+                        {cells.into_iter().map(|cell| {
+                            match cell {
+                                DisplayCell::BranchStart { bdd, col, row, show_as_last } => {
+                                    let bg_class = bg_class_lookup.get(&get_date(&bdd.branch.creation_time)).unwrap();
+                                    let branch_name = get_branch_label(&branch_full_names, &bdd.branch.branch_id, &bdd.branch.name);
+                                    let key = format!("branch-start-{}", bdd.branch.branch_id);
+                                    rsx! {
+                                        branchstart::branch_start {
+                                            key: "{key}",
+                                            bg_class,
+                                            branch_name,
+                                            branch_display_data: bdd,
+                                            anchor_mounted_data,
+                                            grid_column_start: col,
+                                            grid_row_start: row,
+                                            show_as_last,
+                                        }
                                     }
-                                }
-                            },
-                            DisplayCell::BranchEmpty { bdd, col, col_span, row, date, show_as_last } => {
-                                let bg_class = bg_class_lookup.get(&date).unwrap();
-                                let key = format!("branch-empty-{}-{}", bdd.branch.branch_id, date.as_second());
-                                rsx! {
-                                    branch::branch {
-                                        key: "{key}",
-                                        bg_class,
-                                        branch_display_data: bdd,
-                                        grid_column_start: col,
-                                        col_span,
-                                        grid_row_start: row,
-                                        show_as_last,
+                                },
+                                DisplayCell::BranchEmpty { bdd, col, col_span, row, date, show_as_last } => {
+                                    let bg_class = bg_class_lookup.get(&date).unwrap();
+                                    let key = format!("branch-empty-{}-{}", bdd.branch.branch_id, date.as_second());
+                                    rsx! {
+                                        branch::branch {
+                                            key: "{key}",
+                                            bg_class,
+                                            branch_display_data: bdd,
+                                            grid_column_start: col,
+                                            col_span,
+                                            grid_row_start: row,
+                                            show_as_last,
+                                        }
                                     }
-                                }
-                            },
-                            DisplayCell::Commit { cdd, col, row, date, show_as_first, show_as_last } => {
-                                let bg_class = bg_class_lookup.get(&date).unwrap();
-                                let is_working_parent = match parent_commit.transpose() {
-                                    Some(parent_commit) => parent_commit.read().commit_id == cdd.commit.commit_id,
-                                    None => false,
-                                };
-                                let branch_name = get_branch_label(&branch_full_names, &cdd.branch.branch_id, &cdd.branch.name);
-                                let (commit, branch) = *commit_stores.get(&cdd.commit.commit_id).expect("commit store not found");
-                                let key = format!("commit-{}", cdd.commit.commit_id.0);
-                                rsx! {
-                                    commit::commit {
-                                        key: "{key}",
-                                        send_workspace_msg,
-                                        bg_class,
-                                        branch_name,
-                                        commit,
-                                        branch,
-                                        show_as_first,
-                                        show_as_last,
-                                        anchor_mounted_data,
-                                        grid_column_start: col,
-                                        grid_row_start: row,
-                                        is_working_parent,
-                                        has_pending_changes,
-                                        can_delete: deletable_commit_ids.contains(&cdd.commit.commit_id),
+                                },
+                                DisplayCell::Commit { cdd, col, row, date, show_as_first, show_as_last } => {
+                                    let bg_class = bg_class_lookup.get(&date).unwrap();
+                                    let is_working_parent = match parent_commit.transpose() {
+                                        Some(parent_commit) => parent_commit.read().commit_id == cdd.commit.commit_id,
+                                        None => false,
+                                    };
+                                    let branch_name = get_branch_label(&branch_full_names, &cdd.branch.branch_id, &cdd.branch.name);
+                                    let (commit, branch) = *commit_stores.get(&cdd.commit.commit_id).expect("commit store not found");
+                                    let key = format!("commit-{}", cdd.commit.commit_id.0);
+                                    rsx! {
+                                        commit::commit {
+                                            key: "{key}",
+                                            send_workspace_msg,
+                                            bg_class,
+                                            branch_name,
+                                            commit,
+                                            branch,
+                                            show_as_first,
+                                            show_as_last,
+                                            anchor_mounted_data,
+                                            grid_column_start: col,
+                                            grid_row_start: row,
+                                            is_working_parent,
+                                            has_pending_changes,
+                                            can_delete: deletable_commit_ids.contains(&cdd.commit.commit_id),
+                                            keys: commit_ids,
+                                            selection,
+                                        }
                                     }
-                                }
-                            },
-                            DisplayCell::WorkingCommit { bdd, col, row, date, show_as_first, show_as_last } => {
-                                let bg_class = bg_class_lookup.get(&date).unwrap();
-                                let branch_name = get_branch_label(&branch_full_names, &bdd.branch.branch_id, &bdd.branch.name);
-                                let key = format!("working-commit-{}", bdd.branch.branch_id);
-                                rsx! {
-                                    workingcommit::working_commit {
-                                        key: "{key}",
-                                        bg_class,
-                                        branch_name,
-                                        show_as_first,
-                                        show_as_last,
-                                        anchor_mounted_data,
-                                        grid_column_start: col,
-                                        grid_row_start: row,
-                                        has_pending_changes,
+                                },
+                                DisplayCell::WorkingCommit { bdd, col, row, date, show_as_first, show_as_last } => {
+                                    let bg_class = bg_class_lookup.get(&date).unwrap();
+                                    let branch_name = get_branch_label(&branch_full_names, &bdd.branch.branch_id, &bdd.branch.name);
+                                    let key = format!("working-commit-{}", bdd.branch.branch_id);
+                                    rsx! {
+                                        workingcommit::working_commit {
+                                            key: "{key}",
+                                            bg_class,
+                                            branch_name,
+                                            show_as_first,
+                                            show_as_last,
+                                            anchor_mounted_data,
+                                            grid_column_start: col,
+                                            grid_row_start: row,
+                                            has_pending_changes,
+                                        }
                                     }
-                                }
-                            },
-                        }
-                    })},
+                                },
+                            }
+                        })},
+                    },
                     div {
                         class: "absolute inset-0 size-full",
                         pointer_events: "none",
@@ -294,7 +296,18 @@ pub fn BranchExplorer(
                         }
                     },
                 },
-                DetailsPanel { is_open: details_open() },
+                DetailsPanel { is_open: details_open(),
+                    match selected_commit_ids.as_slice() {
+                        [] => rsx! { p { class: "text-sm opacity-70", "Select a commit to see its details" } },
+                        [commit_id] => {
+                            let (commit, branch) = *commit_stores.get(commit_id).expect("commit store not found");
+                            let branch = branch.read();
+                            let branch_name = get_branch_label(&branch_full_names, &branch.branch_id, &branch.name);
+                            rsx! { CommitDetails { send_workspace_msg, commit, branch_name, user_emails_by_id } }
+                        },
+                        _ => rsx! { p { class: "text-sm opacity-70", "{selected_commit_ids.len()} commits selected" } },
+                    }
+                },
             }
         }
     }
