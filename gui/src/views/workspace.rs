@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     components::{
-        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, debug::Debug, deletecommit::DeleteCommit, editcommitmessage::EditCommitMessage, merge::Merge, modals::{
+        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, deletecommit::DeleteCommit, editcommitmessage::EditCommitMessage, merge::Merge, modals::{
             modal::Modal,
             operationmodal::{
                 OperationErrorModal,
@@ -82,7 +82,6 @@ enum WorkspaceTab {
     Branches,
     Commits,
     Merge,
-    Debug,
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Store)]
@@ -795,20 +794,6 @@ pub fn workspace(
                             }
                         },
                     }
-                    input {
-                        r#type: "radio",
-                        name: "workspace",
-                        class: "tab",
-                        aria_label: "Debug",
-                        checked: selected_tab() == WorkspaceTab::Debug,
-                        onchange: move |_| selected_tab.set(WorkspaceTab::Debug),
-                    },
-                    div {
-                        class: "tab-content",
-                        Debug {
-                            workspace_dir,
-                        },
-                    },
                     { modal },
                 },            
             },
