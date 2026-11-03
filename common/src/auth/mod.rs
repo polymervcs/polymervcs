@@ -10,6 +10,7 @@ pub mod rolepermission;
 pub mod session;
 pub mod user;
 pub mod userrole;
+pub mod webhooksecret;
 
 use std::{collections::{HashMap, HashSet}, future::Future, time::Duration};
 
@@ -53,6 +54,8 @@ pub trait IAuth {
     fn authorize_list_lock_rules(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_edit_webhooks(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn get_webhook_secret(&self) -> impl Future<Output = Result<Option<String>, anyhow::Error>> + Send;
+    fn set_webhook_secret(&self, secret: &str) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;

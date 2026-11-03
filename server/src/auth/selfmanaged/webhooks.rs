@@ -1,4 +1,4 @@
-use common::auth::{permission::PermissionType, user::User};
+use common::auth::{permission::PermissionType, user::User, webhooksecret::{WEBHOOK_SECRET_ID, WebhookSecret}};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
 use crate::auth::SelfManaged;
@@ -31,5 +31,19 @@ impl SelfManaged {
         EditWebhooks::new(&self)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
+    }
+
+    pub async fn get_webhook_secret(&self) -> Result<Option<String>, anyhow::Error> {
+        let mut auth_db = self.auth_db.clone();
+        let webhook_secret = WebhookSecret::filter_by_id(WEBHOOK_SECRET_ID).first().exec(&mut auth_db).await?;
+        Ok(webhook_secret.map(|webhook_secret| webhook_secret.secret))
+    }
+
+    pub async fn set_webhook_secret(&self, secret: &str) -> Result<(), anyhow::Error> {
+        let mut auth_db = self.auth_db.clone();
+        WebhookSecret::upsert_by_id(WEBHOOK_SECRET_ID)
+            .secret(secret)
+            .exec(&mut auth_db).await?;
+        Ok(())
     }
 }
