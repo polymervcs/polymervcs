@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -930,7 +930,19 @@ fn spawn_workspace_watcher(
         let in_progress_rename = Signal::new(None);
         while let Some(ev) = rx.recv().await {
             for file_path in &ev.paths {
+                let is_rename_to = matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::To)));
+                let renamed_from = if is_rename_to { in_progress_rename.peek().clone() } else { None };
                 handle_file(&watcher_workspace_dir, file_path, &ev.kind, in_progress_rename).await;
+
+                // A .pvcsignore changes what's ignored under its folder. Where renames come as From/To pairs, that waits
+                // for the To, so the file at the new path isn't taken for a new one before the rename is followed.
+                if cfg!(not(unix)) && matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::From))) { continue; }
+                let relative_path = String::from(workspace_relative_path(&watcher_workspace_dir, file_path).to_slash_lossy());
+                for path in std::iter::once(relative_path).chain(renamed_from) {
+                    if let Some(folder) = ignore_rules_folder(&path) {
+                        let _ = refresh_ignored(&watcher_workspace_dir, &folder).await;
+                    }
+                }
             }
             if ev.paths.len() > 0 {
                 info!("Post-handing-file: Restarting workspace");

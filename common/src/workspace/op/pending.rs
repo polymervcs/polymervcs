@@ -1,12 +1,12 @@
-use std::{collections::HashSet, ffi::OsStr, fs, path::PathBuf};
+use std::{collections::HashSet, fs, path::PathBuf};
 
 use fastcdc::v2020::StreamCDC;
 use filetime::FileTime;
 use path_slash::PathBufExt;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}}, workspace_absolute_path, PVCS_ROOT_DIR};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}}, workspace_absolute_path};
 
-use super::{addfile::add_file, changefile::change_file, deletefile::delete_file};
+use super::{addfile::add_file, changefile::change_file, deletefile::delete_file, refreshignored::remove_ignored_pending};
 
 pub async fn update_pending_file_to_be_committed(workspace_dir: &PathBuf, to_be_committed: bool, path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -31,9 +31,6 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
 
-    let mut disk_paths = HashSet::new();
-    collect_all_children(&mut disk_paths, workspace_dir, workspace_dir)?;
-
     let working_commit = match workspace.working_parent {
         Parent::Branch(branch_id) => branch_id.get_parent_commit(&mut db).await?,
         Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(&mut db).await?,
@@ -53,6 +50,12 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
         }
     }
     committed_paths.extend(merged_files.iter().filter(|merged_file| merged_file.entry.is_some()).map(|merged_file| PathBuf::from(&merged_file.path)));
+
+    let mut ignore = Ignore::new(workspace_dir);
+    let mut disk_paths = HashSet::new();
+    collect_all_children(&mut disk_paths, &mut ignore, &committed_paths, workspace_dir, workspace_dir, false)?;
+    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    remove_ignored_pending(&mut workspace_db, &mut ignore, pending_files).await?;
 
     let added: HashSet<PathBuf> = disk_paths.difference(&committed_paths).cloned().collect();
     for path in &added {
@@ -202,21 +205,20 @@ pub(crate) fn snapshot_entry(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &P
     Ok(Some(FileEntry::File(blob_ids)))
 }
 
-fn collect_all_children(set: &mut HashSet<PathBuf>, root_path: &PathBuf, current_path: &PathBuf) -> Result<(), anyhow::Error> {
+// Leaves out what's ignored and not tracked, without looking inside ignored folders for more than what's tracked there
+fn collect_all_children(set: &mut HashSet<PathBuf>, ignore: &mut Ignore, committed_paths: &HashSet<PathBuf>, root_path: &PathBuf, current_path: &PathBuf, in_ignored_folder: bool) -> Result<(), anyhow::Error> {
     for entry in fs::read_dir(current_path)? {
         let path = entry?.path();
+        let relative_path = path.strip_prefix(root_path).unwrap().to_path_buf();
+        let is_dir = path.is_dir();
 
-        if path.is_dir() {
-            if path.file_name().unwrap() == OsStr::new(PVCS_ROOT_DIR) {
-                continue;
-            }
+        let is_ignored = in_ignored_folder || ignore.matches(&relative_path.to_slash_lossy(), is_dir);
+        if is_ignored && !committed_paths.contains(&relative_path) { continue; }
 
-            set.insert(path.strip_prefix(root_path).unwrap().to_path_buf());
-            collect_all_children(set, root_path, &path)?;
-            continue;
+        if is_dir {
+            collect_all_children(set, ignore, committed_paths, root_path, &path, is_ignored)?;
         }
-
-        set.insert(path.strip_prefix(root_path).unwrap().to_path_buf());
+        set.insert(relative_path);
     }
 
     Ok(())

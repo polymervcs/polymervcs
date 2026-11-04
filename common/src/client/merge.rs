@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::{refresh::ensure_fresh_session, syncdb::download_blobs}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictResolution, MergeFile, MergeFileType}, repository::{Repository, RepositoryId}}, delete_file_entry, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::snapshot_entry, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::{refresh::ensure_fresh_session, syncdb::download_blobs}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictResolution, MergeFile, MergeFileType}, repository::{Repository, RepositoryId}}, delete_file_entry, delete_file_entry_except_ignored, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::snapshot_entry, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry, REQUEST_TIMEOUT};
 
 pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
@@ -132,13 +132,14 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
 
     download_missing_blobs(&workspace.server_url, workspace_dir, writes.iter().map(|(_, entry)| entry)).await?;
 
-    // Delete first, since a path changed to a different kind of entry is deleted before it's rewritten
+    // Delete first, since a path changed to a different kind of entry is deleted before it's rewritten. Ignored files in a deleted folder stay.
+    let mut ignore = Ignore::new(workspace_dir);
     for merged_file in &new_merged_files {
         if merged_file.entry.is_some() { continue; }
         let absolute_path = workspace_absolute_path(workspace_dir, &merged_file.path);
         // Already gone, which is where it needs to end up anyway
         if !absolute_path.try_exists()? { continue; }
-        delete_file_entry(absolute_path).await?;
+        delete_file_entry_except_ignored(workspace_dir, &mut ignore, &merged_file.path)?;
     }
 
     let blobs_dir = blobs_dir(workspace_dir);
@@ -538,16 +539,22 @@ async fn revert_merged_files(workspace_dir: &PathBuf, server_url: &ServerUrl, me
 
     let mut merged_paths = merged_files.iter().map(|merged_file| merged_file.path.as_str()).collect::<Vec<_>>();
     merged_paths.sort_by(|a, b| b.cmp(a));
+    // Ignored files in a folder stay, unless something is written in their place
+    let mut ignore = Ignore::new(workspace_dir);
     for path in merged_paths {
         let absolute_path = workspace_absolute_path(workspace_dir, &path.to_string());
         if absolute_path.try_exists()? {
-            delete_file_entry(absolute_path).await?;
+            delete_file_entry_except_ignored(workspace_dir, &mut ignore, path)?;
         }
     }
 
     let blobs_dir = blobs_dir(workspace_dir);
     for (path, entry) in writes {
-        write_file_entry(workspace_absolute_path(workspace_dir, &path), blobs_dir.clone(), entry).await?;
+        let absolute_path = workspace_absolute_path(workspace_dir, &path);
+        if absolute_path.is_dir() && !entry.is_dir() {
+            delete_file_entry(absolute_path.clone()).await?;
+        }
+        write_file_entry(absolute_path, blobs_dir.clone(), entry).await?;
     }
 
     Ok(restored_pending_files)

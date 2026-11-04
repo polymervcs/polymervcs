@@ -1,6 +1,6 @@
 use std::{collections::HashSet, path::PathBuf};
 
-use crate::{blobs_dir, db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, delete_file_entry, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, delete_file_entry, delete_file_entry_except_ignored, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}, workspace_absolute_path, write_file_entry};
 
 pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
@@ -16,7 +16,10 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
     pending_files.sort_by(|a, b| b.path.cmp(&a.path));
 
+    let mut ignore = Ignore::new(&workspace_dir);
+    let mut ignore_rules_folders = vec![];
     for pending_file in pending_files {
+        ignore_rules_folders.extend(ignore_rules_folder(&pending_file.path));
         let current_path = workspace_absolute_path(&workspace_dir, &pending_file.path);
         let merged_path = MergedFile::get(merged_files, &pending_file.path);
 
@@ -24,8 +27,9 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             PendingFileType::Add => {
                 if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
 
+                // Ignored files were never pending, so they stay
                 if current_path.try_exists()? {
-                    delete_file_entry(current_path).await?;
+                    delete_file_entry_except_ignored(&workspace_dir, &mut ignore, &pending_file.path)?;
                 }
 
                 for descendant in PendingFile::get_descendants(&mut workspace_db, &pending_file.path).await? {
@@ -33,7 +37,11 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
                 }
 
                 for (path, entry) in base_writes(&mut db, &mut workspace_db, &working_root, merged_files, &pending_file.path, None).await? {
-                    write_file_entry(workspace_absolute_path(&workspace_dir, &path), blobs_dir.clone(), entry).await?;
+                    let absolute_path = workspace_absolute_path(&workspace_dir, &path);
+                    if absolute_path.is_dir() && !entry.is_dir() {
+                        delete_file_entry(absolute_path.clone()).await?;
+                    }
+                    write_file_entry(absolute_path, blobs_dir.clone(), entry).await?;
                 }
             },
             PendingFileType::Changed { changed_file_id } => {
@@ -51,10 +59,12 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             },
             PendingFileType::Renamed { renamed_file_id } => {
                 if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
+                ignore_rules_folders.extend(ignore_rules_folder(&PendingFile::renamed_from(&mut db, &pending_file.path, renamed_file_id).await?));
                 move_back(&mut db, &workspace_dir, &pending_file.path, renamed_file_id).await?;
             },
             PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
                 if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
+                ignore_rules_folders.extend(ignore_rules_folder(&PendingFile::renamed_from(&mut db, &pending_file.path, renamed_and_changed_file_id).await?));
                 let prev_path = move_back(&mut db, &workspace_dir, &pending_file.path, renamed_and_changed_file_id).await?;
                 let entry = get_committed_entry(&mut db, renamed_and_changed_file_id).await?;
                 write_file_entry(prev_path, blobs_dir.clone(), entry).await?;
@@ -63,6 +73,8 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
         pending_file.delete().exec(&mut workspace_db).await?;
     }
+
+    refresh_ignored_folders(&workspace_dir, ignore_rules_folders).await?;
 
     Ok(())
 }

@@ -3,6 +3,7 @@ pub mod changefile;
 pub mod deletefile;
 pub mod downloaddb;
 pub mod pending;
+pub mod refreshignored;
 pub mod renamefile;
 pub mod status;
 pub mod switch;

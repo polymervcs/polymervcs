@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -500,15 +500,15 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &PathBuf) -> Res
         return Err(anyhow::anyhow!("This commit is being merged from and cannot be deleted"));
     }
 
-    let moved_to = if workspace.working_parent == Parent::Commit(*commit_id) {
+    let (moved_to, ignore_rules_folders) = if workspace.working_parent == Parent::Commit(*commit_id) {
         if workspace.active_merge.is_some() || PendingFile::has_any(&mut workspace_db).await? {
             return Err(anyhow::anyhow!("The workspace is on this commit, so its pending changes must be committed or undone before it can be deleted"));
         }
         let previous_parent = workspace.working_parent.get_surviving(&mut db, &HashSet::from([*commit_id]), &HashSet::new()).await?;
-        move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, previous_parent.clone(), workspace_dir).await?;
-        Some(previous_parent)
+        let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, previous_parent.clone(), workspace_dir).await?;
+        (Some(previous_parent), ignore_rules_folders)
     } else {
-        None
+        (None, vec![])
     };
 
     let commit_id_segment = commit_id.to_string();
@@ -532,6 +532,7 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &PathBuf) -> Res
     }
 
     download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+    refresh_ignored_folders(workspace_dir, ignore_rules_folders).await?;
 
     Ok(())
 }

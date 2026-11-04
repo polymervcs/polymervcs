@@ -23,7 +23,7 @@ use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 #[cfg(feature = "non-wasm")]
 use toasty_driver_turso::Turso;
 #[cfg(feature = "non-wasm")]
-use workspace::workspace::{Workspace, WorkspaceId};
+use workspace::{ignore::Ignore, workspace::{Workspace, WorkspaceId}};
 
 #[cfg(feature = "non-wasm")]
 use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, commitchange::CommitChange, committedfile::CommittedFile, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::Repository}, workspace::manytomany::pendingfile::PendingFile};
@@ -240,6 +240,44 @@ pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<
     } else {
         tokio::fs::remove_file(absolute_workspace_file_path).await?
     })
+}
+
+// Like delete_file_entry, but a folder keeps the ignored files in it, and the folders they're in.
+// Writing something else in their place has to delete them first.
+#[cfg(feature = "non-wasm")]
+pub fn delete_file_entry_except_ignored(workspace_dir: &PathBuf, ignore: &mut Ignore, path: &str) -> Result<(), anyhow::Error> {
+    let absolute_path = workspace_absolute_path(workspace_dir, &path.to_string());
+    return match std::fs::symlink_metadata(&absolute_path)?.is_dir() {
+        // Everything in an ignored folder that isn't tracked is ignored too
+        true if ignore.is_ignored(path, true) => Ok(()),
+        true => delete_folder_except_ignored(ignore, &absolute_path, path),
+        false => remove_non_folder(&absolute_path),
+    };
+
+    fn delete_folder_except_ignored(ignore: &mut Ignore, absolute_path: &std::path::Path, path: &str) -> Result<(), anyhow::Error> {
+        for entry in std::fs::read_dir(absolute_path)? {
+            let entry = entry?;
+            let child_path = format!("{path}/{}", entry.file_name().to_string_lossy());
+            let is_dir = entry.file_type()?.is_dir();
+            if ignore.matches(&child_path, is_dir) { continue; }
+            match is_dir {
+                true => delete_folder_except_ignored(ignore, &entry.path(), &child_path)?,
+                false => remove_non_folder(&entry.path())?,
+            }
+        }
+        match std::fs::remove_dir(absolute_path) {
+            Err(err) if err.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(()),
+            result => Ok(result?),
+        }
+    }
+
+    // A file, or a symbolic link, which removing doesn't follow
+    fn remove_non_folder(absolute_path: &std::path::Path) -> Result<(), anyhow::Error> {
+        Ok(match absolute_path.is_dir() {
+            true => std::fs::remove_dir_all(absolute_path)?,
+            false => std::fs::remove_file(absolute_path)?,
+        })
+    }
 }
 
 #[cfg(feature = "server")]

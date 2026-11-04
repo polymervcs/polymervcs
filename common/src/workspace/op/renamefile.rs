@@ -1,18 +1,32 @@
 use std::path::PathBuf;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file}, workspace::WorkspaceId}, workspace_absolute_path};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}, workspace_absolute_path};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let working_parent = workspace.working_parent.clone();
+    let mut db = open_db(&workspace_dir).await?;
 
-    if MergedFile::touches(workspace.merged_files(), from_path) || MergedFile::touches(workspace.merged_files(), &to_path) {
+    let to_is_dir = workspace_absolute_path(&workspace_dir, &to_path).is_dir();
+    let is_pending = PendingFile::filter_by_path(from_path).first().exec(&mut workspace_db).await?.is_some();
+    let committed_file_id = match (is_pending, Ancestry::get_working_root(&mut db, &working_parent).await?) {
+        (false, Some(working_root)) => {
+            let committed_path = PendingFile::committed_path(&mut workspace_db, &mut db, from_path).await?;
+            Ancestry::get_at_path(&mut db, &working_root, &committed_path).await?.map(|ancestry| ancestry.child_file_id)
+        },
+        _ => None,
+    };
+
+    // A delete and an add where there's no rename to keep track of: for merged paths, a move to where it's ignored
+    // and a move of something untracked, e.g. because it was ignored
+    if MergedFile::touches(workspace.merged_files(), from_path) || MergedFile::touches(workspace.merged_files(), &to_path)
+        || Ignore::new(workspace_dir).is_ignored(&to_path, to_is_dir)
+        || (!is_pending && committed_file_id.is_none())
+    {
         delete_file(workspace_dir, &workspace_absolute_path(workspace_dir, from_path)).await?;
         return add_file(workspace_dir, &workspace_absolute_path(workspace_dir, &to_path), to_path).await;
     }
-
-    let mut db = open_db(&workspace_dir).await?;
 
     let mut tx = workspace_db.transaction().await?;
 
@@ -46,15 +60,11 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
             },
             PendingFileType::Delete { .. } => {},
         }
-    } else {
-        let not_found = || anyhow::anyhow!("{:?} is neither pending nor in the working commit", from_path);
-        let working_root = Ancestry::get_working_root(&mut db, &working_parent).await?.ok_or_else(not_found)?;
-        let committed_path = PendingFile::committed_path(&mut tx, &mut db, from_path).await?;
-        let ancestry = Ancestry::get_at_path(&mut db, &working_root, &committed_path).await?.ok_or_else(not_found)?;
+    } else if let Some(renamed_file_id) = committed_file_id {
         toasty::create!(PendingFile {
             path: to_path.clone(),
-            pending_file_type: PendingFileType::Renamed { renamed_file_id: ancestry.child_file_id },
-            is_dir: workspace_absolute_path(&workspace_dir, &to_path).is_dir(),
+            pending_file_type: PendingFileType::Renamed { renamed_file_id },
+            is_dir: to_is_dir,
             to_be_committed: true,
             workspace_id: WorkspaceId::default(),
         }).exec(&mut tx).await?;
@@ -66,6 +76,11 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
     }
 
     tx.commit().await?;
+
+    // The rules where it is now can ignore different things under it
+    if to_is_dir {
+        refresh_ignored(workspace_dir, &to_path).await?;
+    }
 
     Ok(())
 }

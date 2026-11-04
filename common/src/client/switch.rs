@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use tokio::task::JoinSet;
 
-use crate::{blobs_dir, client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, delete_file_entry, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::shouldupdatedb::open_and_update_db, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, delete_file_entry, delete_file_entry_except_ignored, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]
@@ -41,12 +41,14 @@ pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::
         Parent::Commit(commit_id) => Parent::Commit(*commit_id),
     };
 
-    move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, to, workspace_dir).await
+    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, to, workspace_dir).await?;
+    refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
 }
 
 // Rewrites the workspace's files from `from`'s commit to `to`'s and makes `to` the working parent. Unlike
-// switch, a branch isn't moved on to its latest commit, and pending changes aren't checked for.
-pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+// switch, a branch isn't moved on to its latest commit, and pending changes aren't checked for. Gives back the folders
+// whose ignore rules may have changed, for refresh_ignored_folders.
+pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &PathBuf) -> Result<Vec<String>, anyhow::Error> {
     let from_commit = get_working_commit(db, from).await?;
     let to_commit = get_working_commit(db, &to).await?;
 
@@ -60,22 +62,29 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
         to_commit.map(|commit| commit.root_file_id),
     ).await?;
 
-    // Delete everything first, since some deleted paths get rewritten as a different kind of entry
-    {
-        let mut join_set = JoinSet::new();
-        for path in delete {
-            let absolute_path = workspace_absolute_path(workspace_dir, &path);
-            // Already gone, which is where it needs to end up anyway
-            if !absolute_path.try_exists()? { continue; }
-            join_set.spawn(delete_file_entry(absolute_path));
-        }
-        join_set.join_all().await.into_iter().collect::<Result<(), _>>()?;
+    // Delete everything first, since some deleted paths get rewritten as a different kind of entry.
+    // Ignored files in a deleted folder stay, unless something is written in their place.
+    let mut ignore = Ignore::new(workspace_dir);
+    let mut ignore_rules_folders = vec![];
+    for path in &delete {
+        ignore_rules_folders.extend(ignore_rules_folder(path));
+        let absolute_path = workspace_absolute_path(workspace_dir, path);
+        // Already gone, which is where it needs to end up anyway
+        if !absolute_path.try_exists()? { continue; }
+        delete_file_entry_except_ignored(workspace_dir, &mut ignore, path)?;
+        // What's left was ignored by rules that may have gone with the rest of the folder
+        if absolute_path.try_exists()? { ignore_rules_folders.push(path.clone()); }
     }
 
     {
         let mut join_set = JoinSet::new();
         for (path, entry) in write {
-            join_set.spawn(write_file_entry(workspace_absolute_path(workspace_dir, &path), blobs_dir(workspace_dir), entry));
+            ignore_rules_folders.extend(ignore_rules_folder(&path));
+            let absolute_path = workspace_absolute_path(workspace_dir, &path);
+            if absolute_path.is_dir() && !entry.is_dir() {
+                delete_file_entry(absolute_path.clone()).await?;
+            }
+            join_set.spawn(write_file_entry(absolute_path, blobs_dir(workspace_dir), entry));
         }
         join_set.join_all().await.into_iter().collect::<Result<(), _>>()?;
     }
@@ -85,7 +94,7 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
         .exec(workspace_db)
         .await?;
 
-    Ok(())
+    Ok(ignore_rules_folders)
 }
 
 async fn get_working_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Commit>, anyhow::Error> {
