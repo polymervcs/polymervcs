@@ -1,4 +1,4 @@
-name: Build and Push to Artifact Registry
+name: Build and Push to GitHub Container Registry
 
 on:
     push:
@@ -6,37 +6,36 @@ on:
     workflow_dispatch:
 
 env:
-  IMAGE_NAME: 'polymervcs-server'
-  PROJECT_ID: 'serious-water-432101-v1'
-  AR_REPO_LOCATION: 'us-central1'
-  AR_URL: 'us-central1-docker.pkg.dev/serious-water-432101-v1/polymervcs-service'
+  REGISTRY: 'ghcr.io'
+  IMAGE_NAME: 'polymervcs'
 
 jobs:
-  push_to_ar:
+  push_to_ghcr:
     permissions:
       contents: 'read'
-      id-token: 'write'
+      packages: 'write'
 
     runs-on: self-hosted
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Google Auth
-        id: auth
-        uses: 'google-github-actions/auth@v2'
-        with:
-          credentials_json: '${{ secrets.GOOGLE_CREDENTIALS }}'
-
       - name: Docker Auth
         id: docker-auth
         uses: 'docker/login-action@v3'
         with:
-          registry: '${{ secrets.REPOSITORY }}'
-          username: '_json_key'
-          password: '${{ secrets.GOOGLE_CREDENTIALS }}'
+          registry: '${{ env.REGISTRY }}'
+          username: '${{ github.actor }}'
+          password: '${{ secrets.GITHUB_TOKEN }}'
 
       - name: Build and Push Container
+        shell: bash
         run: |-
-          docker build -f ./docker/server/Dockerfile -t "${{ env.AR_URL }}/${{ env.IMAGE_NAME }}:${{ github.sha }}" --build-context root=./ .
-          docker push "${{ env.AR_URL }}/${{ env.IMAGE_NAME }}:${{ github.sha }}"
+          IMAGE="${{ env.REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/${{ env.IMAGE_NAME }}"
+          docker build -f ./docker/server/Dockerfile \
+            -t "${IMAGE}:${{ github.sha }}" \
+            -t "${IMAGE}:latest" \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            --build-context root=./ .
+          docker push "${IMAGE}:${{ github.sha }}"
+          docker push "${IMAGE}:latest"
