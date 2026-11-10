@@ -18,8 +18,8 @@ anyhow = { version = "1.0.104" }
 bytes = { version = "1.12.1" }
 bcrypt = { version = "0.19.3", optional = true }
 clap = { version = "4.6.7", features = ["derive", "env"], optional = true }
-dioxus = { version = "0.7.10", features = ["fullstack", "html", "router"], optional = true }
-dioxus-cli-config = { version = "0.7.10", optional = true }
+dioxus = { version = "=0.7.10", features = ["fullstack", "html", "router"], optional = true }
+dioxus-cli-config = { version = "=0.7.10", optional = true }
 dioxus-sdk-time = { version = "0.7.0" }
 enum-iterator = "2.3.0"
 figment = { version = "0.10.19", optional = true, features = ["env"] }
