@@ -31,7 +31,8 @@ gloo-storage = "0.4.0"
 itertools = { version = "0.15.0" }
 jiff = { version = "0.2.38", features = ["js", "serde"] }
 jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"], optional = true }
-lettre = { version = "0.11.23", features = ["builder", "smtp-transport", "tokio1", "tokio1-native-tls", "web"], optional = true }
+lettre = { version = "0.11.23", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-native-certs", "web"], optional = true }
+mimalloc = { version = "0.1.52", optional = true }
 notify = { version = "8.2.1", default-features = false, features = ["macos_kqueue"], optional = true }
 object_store = { version = "0.14.2", features = ["aws"], optional = true }
 path-slash = { version = "0.2.1", optional = true }
@@ -65,6 +66,7 @@ server = [
     "dep:futures-util",
     "dep:jsonwebtoken",
     "dep:lettre",
+    "dep:mimalloc",
     "dep:notify",
     "dep:object_store",
     "dep:path-slash",

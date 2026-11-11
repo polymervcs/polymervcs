@@ -16,6 +16,10 @@ mod serverstate;
 #[cfg(feature = "server")]
 mod serve;
 
+#[cfg(feature = "server")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     #[cfg(feature = "server")]
     {
