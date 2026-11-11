@@ -1,30 +1,33 @@
-FROM rust:1-alpine AS builder
-WORKDIR /
+# syntax=docker/dockerfile:1
 
-RUN apk update
-RUN apk add curl musl-dev pkgconf dbus-dev
+FROM rust:1-trixie AS builder
+ARG DIOXUS_CLI_VERSION=0.7.10
 
-RUN rustup target add x86_64-unknown-linux-musl
-RUN rustup target add wasm32-unknown-unknown
+RUN apt-get update
+RUN apt-get install -y --no-install-recommends musl-tools
+RUN rustup target add wasm32-unknown-unknown "$(uname -m)-unknown-linux-musl"
+# dx has to match the project's pinned dioxus version, so install that release instead of the latest.
+RUN curl -sSL https://dioxus.dev/install.sh | bash -s -- "v${DIOXUS_CLI_VERSION}"
 
-COPY --from=root /docker/server/Cargo.toml ./Cargo.toml
-RUN USER=root cargo new --bin common
-RUN USER=root cargo new --bin server
-COPY --from=root /common/Cargo.toml ./common/Cargo.toml
-COPY --from=root /server/Cargo.toml ./server/Cargo.toml
-RUN cargo build --release
-RUN rm ./common/src/*.rs
-RUN rm ./server/src/*.rs
-COPY --from=root /common/src common/src
-COPY --from=root /server/src server/src
+WORKDIR /app
+COPY . .
 
-# Build API Server
-RUN cargo build -p server --release 
+RUN --mount=type=cache,target=/app/target rm -rf /app/target/dx/server/release/web
 
-# Create containter
+# Passing @server stops dx from picking the server build's features itself, so they're given here.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/app/target \
+    --mount=type=cache,target=/root/.local/share/dioxus \
+    dx bundle --web --release --package server --out-dir /out @server --target "$(uname -m)-unknown-linux-musl" --no-default-features --features server
+
 FROM alpine:latest AS runtime
-RUN rm -rf /var/lib/apt/lists/*
+RUN apk add --no-cache ca-certificates
 
-COPY --from=builder /target/release/server .
+WORKDIR /app
+COPY --from=builder /out/ ./
+
+# dioxus::serve binds to IP:PORT.
+ENV IP=0.0.0.0 PORT=3000
 EXPOSE 3000
 CMD ["./server"]

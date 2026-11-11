@@ -36,6 +36,6 @@ jobs:
             -t "${IMAGE}:${{ github.sha }}" \
             -t "${IMAGE}:latest" \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
-            --build-context root=./ .
+            .
           docker push "${IMAGE}:${{ github.sha }}"
           docker push "${IMAGE}:latest"

@@ -1,7 +1,10 @@
 .github
 **/.git
 **/target
-Cargo.lock
+**/node_modules
+.claude
+.pvcs
+.vscode
 Dockerfile
 justfile
 k8s
