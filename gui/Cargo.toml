@@ -3,8 +3,42 @@ name = "gui"
 version = "0.1.0"
 authors = ["Andrew Macdonald <andrew.dot.macdonald@gmail.com>"]
 edition = "2024"
+description = "PolymerVCS desktop client"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+# Both packages take the `dx build --desktop --release` app directory, copied to ../dist/gui, then run
+# `cargo deb -p gui --no-build` or `cargo generate-rpm -p gui`.
+# Dioxus looks for `assets/` next to the real executable, so the app keeps that layout under /usr/lib.
+[package.metadata.deb]
+name = "polymervcs-gui"
+maintainer = "PolymerVCS"
+copyright = "PolymerVCS"
+section = "vcs"
+priority = "optional"
+extended-description = "Desktop client for the PolymerVCS version control system."
+assets = [
+    ["../dist/gui/pvcsgui", "usr/lib/polymervcs-gui/", "755"],
+    ["../dist/gui/assets/**/*", "usr/lib/polymervcs-gui/assets/", "644"],
+    ["../packaging/linux/polymervcs-gui.desktop", "usr/share/applications/", "644"],
+    ["../packaging/linux/polymervcs-gui.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "polymervcs-gui"
+summary = "PolymerVCS desktop client"
+license = "LicenseRef-Proprietary"
+post_uninstall_script = "../packaging/rpm/gui_post_uninstall.sh"
+assets = [
+    { source = "../dist/gui/pvcsgui", dest = "/usr/lib/polymervcs-gui/pvcsgui", mode = "755" },
+    { source = "../dist/gui/assets/**/*", dest = "/usr/lib/polymervcs-gui/assets/", mode = "644" },
+    { source = "../packaging/linux/polymervcs-gui.desktop", dest = "/usr/share/applications/polymervcs-gui.desktop", mode = "644" },
+    { source = "../packaging/linux/polymervcs-gui.png", dest = "/usr/share/icons/hicolor/256x256/apps/polymervcs-gui.png", mode = "644" },
+]
+
+[[bin]]
+name = "pvcsgui"
+path = "src/main.rs"
 
 [dependencies]
 common = { path = "../common/" }

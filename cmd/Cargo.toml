@@ -2,8 +2,39 @@
 name = "cmd"
 version = "0.1.0"
 edition = "2024"
+description = "PolymerVCS command-line client"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+# Both packages take a `cargo build --release` binary copied to ../dist/cmd, then run
+# `cargo deb -p cmd --no-build` or `cargo generate-rpm -p cmd`.
+[package.metadata.deb]
+name = "polymervcs-cmd"
+maintainer = "PolymerVCS"
+copyright = "PolymerVCS"
+section = "vcs"
+priority = "optional"
+# rustls verifies servers against the system's CA certificates.
+depends = "ca-certificates"
+extended-description = "Command-line client (pvcs) for the PolymerVCS version control system."
+assets = [
+    ["../dist/cmd/pvcs", "usr/bin/", "755"],
+]
+
+[package.metadata.generate-rpm]
+name = "polymervcs-cmd"
+summary = "PolymerVCS command-line client"
+license = "LicenseRef-Proprietary"
+assets = [
+    { source = "../dist/cmd/pvcs", dest = "/usr/bin/pvcs", mode = "755" },
+]
+
+[package.metadata.generate-rpm.requires]
+ca-certificates = "*"
+
+[[bin]]
+name = "pvcs"
+path = "src/main.rs"
 
 [lints]
 workspace = true

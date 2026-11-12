@@ -8,6 +8,13 @@ uuid = { version = "1.29.0", features = ["fast-rng", "js", "serde", "v7"] }
 [workspace.lints.rust]
 unused_variables = "deny"
 
+[profile.release]
+strip = true
+
+[profile.wasm-release]
+inherits = "release"
+strip = "debuginfo"
+
 [profile.wasm-dev]
 inherits = "dev"
 opt-level = 1

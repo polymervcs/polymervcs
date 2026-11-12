@@ -2,8 +2,51 @@
 name = "server"
 version = "0.1.0"
 edition = "2024"
+description = "PolymerVCS Server"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+# Both packages take the `dx bundle` output, so bundle into ../dist/server first, then run
+# `cargo deb -p server --no-build` or `cargo generate-rpm -p server`.
+# dx always names the fullstack server binary "server", so the packages install it as pvcsserver.
+[package.metadata.deb]
+name = "polymervcs-server"
+maintainer = "PolymerVCS"
+section = "vcs"
+priority = "optional"
+depends = "ca-certificates"
+extended-description = "Server for the PolymerVCS version control system, run as a systemd service."
+maintainer-scripts = "../packaging/linux/"
+conf-files = ["/etc/polymervcs-server/server.env"]
+systemd-units = { unit-name = "polymervcs-server", enable = true, start = true }
+assets = [
+    ["../dist/server/server", "usr/lib/polymervcs-server/pvcsserver", "755"],
+    ["../dist/server/public/**/*", "usr/lib/polymervcs-server/public/", "644"],
+    # May hold SMTP/S3 secrets; systemd reads it as root.
+    ["../packaging/linux/server.env.default", "etc/polymervcs-server/server.env", "600"],
+]
+
+[package.metadata.generate-rpm]
+name = "polymervcs-server"
+summary = "PolymerVCS server"
+license = "LicenseRef-Proprietary"
+post_install_script = "../packaging/rpm/server_post_install.sh"
+pre_uninstall_script = "../packaging/rpm/server_pre_uninstall.sh"
+post_uninstall_script = "../packaging/rpm/server_post_uninstall.sh"
+assets = [
+    { source = "../dist/server/server", dest = "/usr/lib/polymervcs-server/pvcsserver", mode = "755" },
+    { source = "../dist/server/public/**/*", dest = "/usr/lib/polymervcs-server/public/", mode = "644" },
+    { source = "../packaging/linux/polymervcs-server.service", dest = "/usr/lib/systemd/system/polymervcs-server.service", mode = "644" },
+    # May hold SMTP/S3 secrets; systemd reads it as root.
+    { source = "../packaging/linux/server.env.default", dest = "/etc/polymervcs-server/server.env", mode = "600", config = "noreplace" },
+]
+
+[package.metadata.generate-rpm.requires]
+ca-certificates = "*"
+
+[[bin]]
+name = "pvcsserver"
+path = "src/main.rs"
 
 [lints]
 workspace = true

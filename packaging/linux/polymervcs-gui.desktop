@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PolymerVCS
+Comment=PolymerVCS GUI Client
+Exec=/usr/lib/polymervcs-gui/pvcsgui
+Icon=polymervcs-gui
+Terminal=false
+Categories=Development;RevisionControl;

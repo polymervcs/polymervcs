@@ -3,7 +3,7 @@ use clap::{Parser, Subcommand};
 use crate::find::FindArgs;
 
 #[derive(Parser)]
-#[command(version, about, long_about = None)]
+#[command(name = "pvcs", version, about, long_about = None)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,

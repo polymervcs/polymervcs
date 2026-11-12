@@ -1,0 +1,22 @@
+[Unit]
+Description=PolymerVCS Server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+# The server keeps its databases and blobs in its working directory.
+DynamicUser=yes
+StateDirectory=polymervcs-server
+WorkingDirectory=/var/lib/polymervcs-server
+Environment=IP=0.0.0.0 PORT=3000
+EnvironmentFile=-/etc/polymervcs-server/server.env
+ExecStart=/usr/lib/polymervcs-server/pvcsserver
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

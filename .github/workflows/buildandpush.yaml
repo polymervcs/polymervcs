@@ -39,3 +39,105 @@ jobs:
             .
           docker push "${IMAGE}:${{ github.sha }}"
           docker push "${IMAGE}:latest"
+
+      - name: Build Server - Linux (.deb)
+        shell: bash
+        run: |-
+          rm -rf ./dist/server-deb
+          docker build -f ./docker/server/Dockerfile \
+            --target deb \
+            --build-arg DEB_REVISION=${{ github.run_number }} \
+            --output type=local,dest=./dist/server-deb \
+            .
+
+      - name: Upload Server - Linux (.deb)
+        uses: actions/upload-artifact@v4
+        with:
+          name: polymervcs-server-deb
+          path: dist/server-deb/*.deb
+          if-no-files-found: error
+
+      - name: Build Server - Linux (.rpm)
+        shell: bash
+        run: |-
+          rm -rf ./dist/server-rpm
+          docker build -f ./docker/server/Dockerfile \
+            --target rpm \
+            --build-arg RPM_RELEASE=${{ github.run_number }} \
+            --output type=local,dest=./dist/server-rpm \
+            .
+
+      - name: Upload Server - Linux (.rpm)
+        uses: actions/upload-artifact@v4
+        with:
+          name: polymervcs-server-rpm
+          path: dist/server-rpm/*.rpm
+          if-no-files-found: error
+
+      - name: Build GUI - Linux (.deb)
+        shell: bash
+        run: |-
+          rm -rf ./dist/gui-deb
+          docker build -f ./docker/gui/Dockerfile \
+            --target deb \
+            --build-arg DEB_REVISION=${{ github.run_number }} \
+            --output type=local,dest=./dist/gui-deb \
+            .
+
+      - name: Upload GUI - Linux (.deb)
+        uses: actions/upload-artifact@v4
+        with:
+          name: polymervcs-gui-deb
+          path: dist/gui-deb/*.deb
+          if-no-files-found: error
+
+      - name: Build GUI - Linux (.rpm)
+        shell: bash
+        run: |-
+          rm -rf ./dist/gui-rpm
+          docker build -f ./docker/gui/Dockerfile \
+            --target rpm \
+            --build-arg RPM_RELEASE=${{ github.run_number }} \
+            --output type=local,dest=./dist/gui-rpm \
+            .
+
+      - name: Upload GUI - Linux (.rpm)
+        uses: actions/upload-artifact@v4
+        with:
+          name: polymervcs-gui-rpm
+          path: dist/gui-rpm/*.rpm
+          if-no-files-found: error
+
+      - name: Build CMD - Linux (.deb)
+        shell: bash
+        run: |-
+          rm -rf ./dist/cmd-deb
+          docker build -f ./docker/cmd/Dockerfile \
+            --target deb \
+            --build-arg DEB_REVISION=${{ github.run_number }} \
+            --output type=local,dest=./dist/cmd-deb \
+            .
+
+      - name: Upload CMD - Linux (.deb)
+        uses: actions/upload-artifact@v4
+        with:
+          name: polymervcs-cmd-deb
+          path: dist/cmd-deb/*.deb
+          if-no-files-found: error
+
+      - name: Build CMD - Linux (.rpm)
+        shell: bash
+        run: |-
+          rm -rf ./dist/cmd-rpm
+          docker build -f ./docker/cmd/Dockerfile \
+            --target rpm \
+            --build-arg RPM_RELEASE=${{ github.run_number }} \
+            --output type=local,dest=./dist/cmd-rpm \
+            .
+
+      - name: Upload CMD - Linux (.rpm)
+        uses: actions/upload-artifact@v4
+        with:
+          name: polymervcs-cmd-rpm
+          path: dist/cmd-rpm/*.rpm
+          if-no-files-found: error

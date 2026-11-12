@@ -5,7 +5,7 @@ use url::Url;
 use crate::serverconfig::logintype::LoginType;
 
 #[derive(Debug, Parser, Serialize, Deserialize)]
-#[command(version, about, long_about = None)]
+#[command(name = "pvcsserver", version, about, long_about = None)]
 pub(crate) struct Cli {
     #[arg(long)]
     #[serde(skip_serializing_if = "Option::is_none")]
