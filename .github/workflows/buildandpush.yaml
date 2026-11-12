@@ -51,11 +51,11 @@ jobs:
             .
 
       - name: Upload Server - Linux (.deb)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: polymervcs-server-deb
           path: dist/server-deb/*.deb
           if-no-files-found: error
+          archive: false
 
       - name: Build Server - Linux (.rpm)
         shell: bash
@@ -68,11 +68,11 @@ jobs:
             .
 
       - name: Upload Server - Linux (.rpm)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: polymervcs-server-rpm
           path: dist/server-rpm/*.rpm
           if-no-files-found: error
+          archive: false
 
       - name: Build GUI - Linux (.deb)
         shell: bash
@@ -85,11 +85,11 @@ jobs:
             .
 
       - name: Upload GUI - Linux (.deb)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: polymervcs-gui-deb
           path: dist/gui-deb/*.deb
           if-no-files-found: error
+          archive: false
 
       - name: Build GUI - Linux (.rpm)
         shell: bash
@@ -102,11 +102,11 @@ jobs:
             .
 
       - name: Upload GUI - Linux (.rpm)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: polymervcs-gui-rpm
           path: dist/gui-rpm/*.rpm
           if-no-files-found: error
+          archive: false
 
       - name: Build CMD - Linux (.deb)
         shell: bash
@@ -119,11 +119,11 @@ jobs:
             .
 
       - name: Upload CMD - Linux (.deb)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: polymervcs-cmd-deb
           path: dist/cmd-deb/*.deb
           if-no-files-found: error
+          archive: false
 
       - name: Build CMD - Linux (.rpm)
         shell: bash
@@ -136,8 +136,8 @@ jobs:
             .
 
       - name: Upload CMD - Linux (.rpm)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: polymervcs-cmd-rpm
           path: dist/cmd-rpm/*.rpm
           if-no-files-found: error
+          archive: false
