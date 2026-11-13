@@ -13,9 +13,10 @@ pub(crate) mod role;
 pub(crate) mod signin;
 pub(crate) mod signout;
 pub(crate) mod sync;
+pub(crate) mod updatenotice;
 pub(crate) mod users;
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
@@ -62,7 +63,7 @@ impl SelfManaged {
         let dummy_hash = bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?;
         let dec = DecodingKey::from_secret(auth_secret.as_bytes());
         let enc = EncodingKey::from_secret(auth_secret.as_bytes());
-        let mailer = build_mailer(smtp)?;
+        let mailer = Arc::new(build_mailer(smtp)?);
         
         Self::spawn_clear_expired(auth_db.clone());
         

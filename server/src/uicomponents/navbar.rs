@@ -5,9 +5,12 @@ use dioxus::prelude::*;
 
 use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
+use crate::api::protected::update::get_update;
 use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, lockclosed::LockClosed, users::Users as UsersIcon};
 
 use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Shared navbar component.
 #[component]
@@ -38,6 +41,15 @@ pub fn Navbar() -> Element {
     });
 
     let signed_in_as =use_memo(move || login_session.get().map(|login_session| login_session.user.email));
+
+    // Only a newer version is ever shown; failed checks are treated as nothing to show
+    let available_update = use_resource(move || async move {
+        let signed_in = signed_in_as.read().is_some();
+        match signed_in {
+            true => get_update().await.ok().flatten(),
+            false => None,
+        }
+    });
 
     let onsignout = move |_| async move {
         if let Err(err) = post_signout().await {
@@ -95,6 +107,16 @@ pub fn Navbar() -> Element {
                         span {
                             class: "hidden sm:inline text-sm opacity-70",
                             "{email}"
+                        }
+                        span {
+                            class: "hidden sm:inline text-sm opacity-70",
+                            "v{VERSION}"
+                        }
+                        if let Some(Some(latest)) = &*available_update.read() {
+                            span {
+                                class: "hidden sm:inline text-sm text-success",
+                                "v{latest} is available"
+                            }
                         }
                         button {
                             class: "btn btn-ghost",

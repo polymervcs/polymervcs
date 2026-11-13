@@ -80,6 +80,7 @@ notify = { workspace = true, features = ["macos_kqueue"], optional = true }
 object_store = { workspace = true, optional = true }
 path-slash = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["multipart"], optional = true }
+semver = { workspace = true, features = ["serde"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 spire_enum = { workspace = true }

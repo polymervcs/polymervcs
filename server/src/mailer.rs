@@ -1,6 +1,8 @@
 use anyhow::Context;
 use dioxus::prelude::*;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::{Mailbox, header::ContentType}, transport::smtp::authentication::Credentials};
+use semver::Version;
+use url::Url;
 
 use crate::serverconfig::smtpconfig::SMTP;
 
@@ -68,6 +70,22 @@ If you were not expecting this invitation you can ignore this email.
 -PVCS");
 
         self.send(to, INVITE_SUBJECT, &body).await
+    }
+
+    pub(crate) async fn send_update_available(&self, to: &str, server_url: &Url, latest: &Version) -> Result<(), anyhow::Error> {
+        let subject = format!("PolymerVCS Server {latest} is available");
+        let current = env!("CARGO_PKG_VERSION");
+        let body = format!(
+"A new version of PolymerVCS Server is available for {server_url}
+
+Current version: {current}
+New version: {latest}
+
+You are receiving this because you are an administrator of this server.
+
+-PVCS");
+
+        self.send(to, &subject, &body).await
     }
 
     async fn send(&self, to: &str, subject: &str, body: &str) -> Result<(), anyhow::Error> {

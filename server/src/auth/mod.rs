@@ -6,6 +6,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::Arc};
 use common::{auth::{ IAuth, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use jsonwebtoken::{DecodingKey, EncodingKey};
+use semver::Version;
 use spire_enum::prelude::*;
 use url::Url;
 
@@ -18,7 +19,7 @@ pub(crate) enum Auth {
         enc: EncodingKey,
         dummy_hash: String,
         auth_db : toasty::Db,
-        mailer: Mailer,
+        mailer: Arc<Mailer>,
         base_url: Url,
     },
     //PolymerVCS(PolymerVCSAuth)
@@ -35,6 +36,12 @@ impl Auth {
             // },
             LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(current_dir, smtp, base_url).await?)),
         })
+    }
+
+    pub(crate) async fn notify_admins_of_update(&self, latest: &Version) -> Result<(), anyhow::Error> {
+        match self {
+            Auth::SelfManaged(auth) => auth.notify_admins_of_update(latest).await,
+        }
     }
 }
 
