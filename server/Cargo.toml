@@ -52,45 +52,45 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-common = { path = "../common/" }
-commonui = { path = "../commonui/" }
+common = { workspace = true }
+commonui = { workspace = true }
 
-axum = { version = "0.8.9", features = ["macros"], optional = true}
-axum_typed_multipart = { version = "0.16.8", optional = true }
-anyhow = { version = "1.0.104" }
-bytes = { version = "1.12.1" }
-bcrypt = { version = "0.19.3", optional = true }
-clap = { version = "4.6.7", features = ["derive", "env"], optional = true }
-dioxus = { version = "=0.7.10", features = ["fullstack", "html", "router"], optional = true }
-dioxus-cli-config = { version = "=0.7.10", optional = true }
-dioxus-sdk-time = { version = "0.7.0" }
-enum-iterator = "2.3.0"
-figment = { version = "0.10.19", optional = true, features = ["env"] }
-futures-util = { version = "0.3.34", optional = true }
-getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
-getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
-getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
-gloo-storage = "0.4.0"
-itertools = { version = "0.15.0" }
-jiff = { version = "0.2.38", features = ["js", "serde"] }
-jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"], optional = true }
-lettre = { version = "0.11.23", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-native-certs", "web"], optional = true }
-mimalloc = { version = "0.1.52", optional = true }
-notify = { version = "8.2.1", default-features = false, features = ["macos_kqueue"], optional = true }
-object_store = { version = "0.14.2", features = ["aws"], optional = true }
-path-slash = { version = "0.2.1", optional = true }
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart"], optional = true }
-serde = { version = "1.0.229", features = ["derive"]}
-serde_json = { version = "1.0.154" }
-spire_enum = "1.2.0"
-toasty = { version = "0.11.0", features = ["serde", "jiff"] }
-toasty-driver-turso = { version = "0.11.0", features = ["jiff"], optional = true }
-tokio = { version = "1.54.1", features = ["full"], optional = true }
-tokio-util = { version = "0.7.20", features = ["io", "codec"], optional = true }
-tower-http = { version = "0.7.1", features = ["compression-zstd"], optional = true }
-url = { version = "2.5.8", features = ["serde"], optional = true}
+axum = { workspace = true, optional = true }
+axum_typed_multipart = { workspace = true, optional = true }
+anyhow = { workspace = true }
+bytes = { workspace = true }
+bcrypt = { workspace = true, optional = true }
+clap = { workspace = true, features = ["env"], optional = true }
+dioxus = { workspace = true, default-features = true, features = ["fullstack", "html", "router"], optional = true }
+dioxus-cli-config = { workspace = true, optional = true }
+dioxus-sdk-time = { workspace = true }
+enum-iterator = { workspace = true }
+figment = { workspace = true, optional = true }
+futures-util = { workspace = true, optional = true }
+getrandom02 = { workspace = true }
+getrandom03 = { workspace = true }
+getrandom04 = { workspace = true }
+gloo-storage = { workspace = true }
+itertools = { workspace = true }
+jiff = { workspace = true, features = ["js"] }
+jsonwebtoken = { workspace = true, optional = true }
+lettre = { workspace = true, optional = true }
+mimalloc = { workspace = true, optional = true }
+notify = { workspace = true, features = ["macos_kqueue"], optional = true }
+object_store = { workspace = true, optional = true }
+path-slash = { workspace = true, optional = true }
+reqwest = { workspace = true, features = ["multipart"], optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+spire_enum = { workspace = true }
+toasty = { workspace = true }
+toasty-driver-turso = { workspace = true, features = ["jiff"], optional = true }
+tokio = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
+tower-http = { workspace = true, optional = true }
+url = { workspace = true, optional = true }
 uuid = { workspace = true }
-validator = { version = "0.21.0", features = ["derive"]}
+validator = { workspace = true }
 
 [features]
 default = ["web"]

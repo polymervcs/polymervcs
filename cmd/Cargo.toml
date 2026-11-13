@@ -40,18 +40,18 @@ path = "src/main.rs"
 workspace = true
 
 [dependencies]
-common = { path = "../common/" }
+common = { workspace = true }
 
-anyhow = { version = "1.0.104" }
-clap = { version = "4.6.7", features = ["derive"] }
-filetime = "0.2"
-path-slash = "0.2.1"
-tokio = { version = "1.54.1", features = ["full"] }
-tracing = { version = "0.1.44" }
-tracing-subscriber = { version = "0.3.23" }
-url = { version = "2.5.8", features = ["serde"]}
+anyhow = { workspace = true }
+clap = { workspace = true }
+filetime = { workspace = true }
+path-slash = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+url = { workspace = true }
 uuid = { workspace = true }
-validator = { version = "0.21.0", features = ["derive"]}
+validator = { workspace = true }
 
 [features]
 default = ["non-wasm"]

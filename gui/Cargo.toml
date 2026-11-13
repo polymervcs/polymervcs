@@ -41,24 +41,24 @@ name = "pvcsgui"
 path = "src/main.rs"
 
 [dependencies]
-common = { path = "../common/" }
-commonui = { path = "../commonui/" }
+common = { workspace = true }
+commonui = { workspace = true }
 
-anyhow = { version = "1.0.104" }
-dioxus = { version = "=0.7.10", features = ["desktop", "router"] }
-dioxus-primitives = { git = "https://github.com/DioxusLabs/components", version = "0.0.1", default-features = false }
-futures = "0.3.34"
-hotswap-config = { version = "0.2.2", default-features = false, features = ["json", "file-watch"] }
-itertools = "0.15.0"
-jiff = { version = "0.2.38", features = ["serde"] }
-notify = { version = "8.2.1", default-features = false, features = ["macos_kqueue", "serde"] }
-path-slash = { version = "0.2.1" }
-reqwest = { version = "0.13.5", features = ["json"] }
-serde = { version = "1.0.229", features = ["derive"] }
-tokio = { version = "1.54.1", features = ["full"] }
-url = { version = "2.5.8", features = ["serde"]}
+anyhow = { workspace = true }
+dioxus = { workspace = true, default-features = true, features = ["desktop", "router"] }
+dioxus-primitives = { workspace = true }
+futures = { workspace = true }
+hotswap-config = { workspace = true }
+itertools = { workspace = true }
+jiff = { workspace = true }
+notify = { workspace = true, features = ["macos_kqueue", "serde"] }
+path-slash = { workspace = true }
+reqwest = { workspace = true, default-features = true }
+serde = { workspace = true }
+tokio = { workspace = true }
+url = { workspace = true }
 uuid = { workspace = true }
-validator = { version = "0.21.0", features = ["derive"]}
+validator = { workspace = true }
 
 [features]
 default = ["desktop"]

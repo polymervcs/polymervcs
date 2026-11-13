@@ -9,10 +9,10 @@ edition = "2024"
 workspace = true
 
 [dependencies]
-common = { path = "../common/" }
+common = { workspace = true }
 
-dioxus = { version = "=0.7.10", features = ["html", "router"] }
-validator = { version = "0.21.0", features = ["derive"]}
+dioxus = { workspace = true, default-features = true, features = ["html", "router"] }
+validator = { workspace = true }
 
 [features]
 web = [
