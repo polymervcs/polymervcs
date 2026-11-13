@@ -22,5 +22,6 @@ pub enum Command {
     RefreshPending,
     Signin { server_url: String, email: String, password: String },
     Status,
-    Switch { branch_name: String }
+    Switch { branch_name: String },
+    Update,
 }

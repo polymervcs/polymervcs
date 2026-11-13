@@ -1,14 +1,21 @@
-use common::localconfig::{difftool::DiffTool, localconfig::LocalConfigStoreExt, mergetool::MergeTool};
+use common::{check_for_update, localconfig::{difftool::DiffTool, localconfig::LocalConfigStoreExt, mergetool::MergeTool}};
 use dioxus::prelude::*;
 
 use crate::{components::modals::modal::Modal, localconfig::use_local_config};
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 #[component]
 pub fn SettingsModal(onclose: Callback) -> Element {
     rsx! {
         Modal {
             onclose,
-            header: rsx! { "Settings" },
+            header: rsx! {
+                div { class: "flex flex-1 min-w-0 items-center gap-6 pr-4",
+                    span { class: "shrink-0", "Settings" }
+                    UpdateSetting {}
+                }
+            },
             body: rsx! {
                 MergeToolSetting {}
                 DiffToolSetting {}
@@ -119,6 +126,34 @@ fn DiffToolSetting() -> Element {
                 p { class: "label whitespace-normal",
                     "Split into arguments like a shell command, with $OLD and $NEW replaced by the paths of the files to compare."
                 }
+            }
+        }
+    }
+}
+
+
+#[component]
+fn UpdateSetting() -> Element {
+    let mut check = use_action(move || async move { check_for_update().await });
+
+    rsx! {
+        div { class: "flex flex-1 min-w-0 items-center gap-4 text-sm",
+            button {
+                class: "btn btn-sm",
+                r#type: "button",
+                disabled: check.pending(),
+                onclick: move |_| { check.call(); },
+                "Check for update"
+            }
+            span { class: "shrink-0 opacity-70", "v{VERSION}" }
+            match check.value() {
+                _ if check.pending() => rsx! { span { class: "loading loading-xs loading-spinner text-primary" } },
+                None => rsx! {},
+                Some(Err(err)) => rsx! { span { class: "min-w-0 text-error break-words", "{err}" } },
+                Some(Ok(latest)) => match &*latest.read() {
+                    Some(latest) => rsx! { span { class: "text-success", "v{latest} is available" } },
+                    None => rsx! { span { class: "opacity-70", "Up to date" } },
+                },
             }
         }
     }

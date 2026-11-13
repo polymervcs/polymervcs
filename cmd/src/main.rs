@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch_from_working_parent, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge_from_branch, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch_from_working_parent, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge_from_branch, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, check_for_update, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
 use find::FindCommands;
 use validator::Validate;
 
@@ -111,6 +111,13 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
         },
         Command::Switch { branch_name } => {             
             switch( &branch_name, &current_dir).await
+        },
+        Command::Update => {
+            match check_for_update().await? {
+                Some(latest) => println!("A new version of pvcs is available: {latest} (current version: {})", env!("CARGO_PKG_VERSION")),
+                None => println!("pvcs {} is the latest version", env!("CARGO_PKG_VERSION")),
+            }
+            Ok(())
         },
     }
 }

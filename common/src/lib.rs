@@ -19,6 +19,8 @@ use path_slash::PathBufExt;
 #[cfg(feature = "server")]
 use rand::distr::{Alphanumeric, SampleString};
 #[cfg(feature = "non-wasm")]
+use semver::Version;
+#[cfg(feature = "non-wasm")]
 use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 #[cfg(feature = "non-wasm")]
 use toasty_driver_turso::Turso;
@@ -35,6 +37,8 @@ pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
 
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MAX_BLOBS_PER_REQUEST: usize = 1000;
+#[cfg(feature = "non-wasm")]
+const LATEST_RELEASE_URL: &str = "https://polymervcs.com/api/v1/releases/latest";
 
 #[cfg(feature = "non-wasm")]
 pub(crate) const BLOBS_DIR: &str = "blobs";
@@ -283,4 +287,16 @@ pub fn delete_file_entry_except_ignored(workspace_dir: &PathBuf, ignore: &mut Ig
 #[cfg(feature = "server")]
 pub fn random_alphanumeric(len: usize) -> String {
     Alphanumeric.sample_string(&mut rand::rng(), len)
+}
+
+#[cfg(feature = "non-wasm")]
+pub async fn check_for_update() -> Result<Option<Version>, anyhow::Error> {
+    let latest = reqwest::Client::new()
+        .get(LATEST_RELEASE_URL)
+        .timeout(REQUEST_TIMEOUT)
+        .send().await?
+        .error_for_status()?
+        .json::<Version>().await?;
+    let current = Version::parse(env!("CARGO_PKG_VERSION"))?;
+    Ok((latest > current).then_some(latest))
 }
