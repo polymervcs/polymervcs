@@ -1,0 +1,23 @@
+# Packages the `dx bundle` output that docker/server/Dockerfile writes to dist/server.
+# dx always names the fullstack server binary "server", so the package installs it as pvcsserver.
+pkgname=polymervcs-server
+pkgver=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' "$startdir/Cargo.toml")
+# pkgver can't contain '-', which semver pre-releases use.
+pkgver=${pkgver//-/_}
+pkgrel=${PKGREL:-1}
+pkgdesc="PolymerVCS server"
+arch=('x86_64' 'aarch64')
+license=('LicenseRef-Proprietary')
+depends=('ca-certificates')
+backup=('etc/polymervcs-server/server.env')
+install=polymervcs-server.install
+options=('!strip' '!debug')
+
+package() {
+    cd "$startdir/dist/server"
+    install -Dm755 server "$pkgdir/usr/lib/polymervcs-server/pvcsserver"
+    find public -type f -exec install -Dm644 {} "$pkgdir/usr/lib/polymervcs-server/{}" \;
+    install -Dm644 "$startdir/packaging/linux/polymervcs-server.service" "$pkgdir/usr/lib/systemd/system/polymervcs-server.service"
+    # May hold SMTP/S3 secrets; systemd reads it as root.
+    install -Dm600 "$startdir/packaging/linux/server.env.default" "$pkgdir/etc/polymervcs-server/server.env"
+}

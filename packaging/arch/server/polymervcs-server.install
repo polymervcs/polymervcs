@@ -1,0 +1,10 @@
+# Arch packages leave enabling and restarting services to the admin. pacman's systemd hooks reload the units.
+post_install() {
+    echo "Configure the server in /etc/polymervcs-server/server.env, then start it with:"
+    echo "  systemctl enable --now polymervcs-server"
+}
+
+post_upgrade() {
+    echo "Restart the server to run the new version:"
+    echo "  systemctl try-restart polymervcs-server"
+}

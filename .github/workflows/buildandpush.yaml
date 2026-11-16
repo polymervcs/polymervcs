@@ -74,6 +74,23 @@ jobs:
           if-no-files-found: error
           archive: false
 
+      - name: Build Server - Linux (.pkg.tar.zst)
+        shell: bash
+        run: |-
+          rm -rf ./dist/server-arch
+          docker build -f ./docker/server/Dockerfile \
+            --target arch \
+            --build-arg PKGREL=${{ github.run_number }} \
+            --output type=local,dest=./dist/server-arch \
+            .
+
+      - name: Upload Server - Linux (.pkg.tar.zst)
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/server-arch/*.pkg.tar.zst
+          if-no-files-found: error
+          archive: false
+
       - name: Build GUI - Linux (.deb)
         shell: bash
         run: |-
@@ -108,6 +125,23 @@ jobs:
           if-no-files-found: error
           archive: false
 
+      - name: Build GUI - Linux (.pkg.tar.zst)
+        shell: bash
+        run: |-
+          rm -rf ./dist/gui-arch
+          docker build -f ./docker/gui/Dockerfile \
+            --target arch \
+            --build-arg PKGREL=${{ github.run_number }} \
+            --output type=local,dest=./dist/gui-arch \
+            .
+
+      - name: Upload GUI - Linux (.pkg.tar.zst)
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/gui-arch/*.pkg.tar.zst
+          if-no-files-found: error
+          archive: false
+
       - name: Build CMD - Linux (.deb)
         shell: bash
         run: |-
@@ -139,5 +173,22 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: dist/cmd-rpm/*.rpm
+          if-no-files-found: error
+          archive: false
+
+      - name: Build CMD - Linux (.pkg.tar.zst)
+        shell: bash
+        run: |-
+          rm -rf ./dist/cmd-arch
+          docker build -f ./docker/cmd/Dockerfile \
+            --target arch \
+            --build-arg PKGREL=${{ github.run_number }} \
+            --output type=local,dest=./dist/cmd-arch \
+            .
+
+      - name: Upload CMD - Linux (.pkg.tar.zst)
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/cmd-arch/*.pkg.tar.zst
           if-no-files-found: error
           archive: false

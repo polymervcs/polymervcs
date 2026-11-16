@@ -112,3 +112,4 @@ inherits = "dev"
 # server/src/api/mod.rs's error_status_tests.
 [patch.crates-io]
 dioxus-fullstack = { path = "vendor/dioxus-fullstack-0.7.10" }
+dioxus-desktop = { path = "vendor/dioxus-desktop-0.7.10" }

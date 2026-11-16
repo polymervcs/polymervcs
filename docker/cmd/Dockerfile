@@ -46,3 +46,17 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM scratch AS rpm
 COPY --from=rpm-builder /rpm/ /
+
+# Build with `--target arch --output type=local,dest=<dir>` to get the cmd Arch Linux package.
+# makepkg won't run as root.
+FROM archlinux:base-devel AS arch-builder
+RUN useradd --create-home builder
+USER builder
+WORKDIR /home/builder
+COPY Cargo.toml packaging/arch/cmd/ ./
+COPY --from=builder /app/dist/cmd/ dist/cmd/
+ARG PKGREL=1
+RUN makepkg --nodeps
+
+FROM scratch AS arch
+COPY --from=arch-builder /home/builder/*.pkg.tar.zst /

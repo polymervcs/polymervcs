@@ -1,0 +1,16 @@
+# Packages the `pvcs` binary that docker/cmd/Dockerfile copies to dist/cmd.
+pkgname=polymervcs-cmd
+pkgver=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' "$startdir/Cargo.toml")
+# pkgver can't contain '-', which semver pre-releases use.
+pkgver=${pkgver//-/_}
+pkgrel=${PKGREL:-1}
+pkgdesc="PolymerVCS command-line client"
+arch=('x86_64' 'aarch64')
+license=('LicenseRef-Proprietary')
+# rustls verifies servers against the system's CA certificates.
+depends=('ca-certificates')
+options=('!strip' '!debug')
+
+package() {
+    install -Dm755 "$startdir/dist/cmd/pvcs" "$pkgdir/usr/bin/pvcs"
+}

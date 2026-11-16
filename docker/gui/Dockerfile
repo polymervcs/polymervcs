@@ -9,7 +9,7 @@ ARG CARGO_DEB_VERSION=3.8.0
 ARG CARGO_GENERATE_RPM_VERSION=0.21.1
 
 RUN apt-get update
-RUN apt-get install -y --no-install-recommends pkg-config libwebkit2gtk-4.1-dev libxdo-dev libssl-dev
+RUN apt-get install -y --no-install-recommends pkg-config libwebkit2gtk-4.1-dev
 RUN curl -sSfL "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
     | tar -xz -C /usr/local/cargo/bin cargo-binstall
 # dx has to match the project's pinned dioxus version, so install that release instead of the latest.
@@ -50,3 +50,18 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM scratch AS rpm
 COPY --from=rpm-builder /rpm/ /
+
+# Build with `--target arch --output type=local,dest=<dir>` to get the GUI Arch Linux package.
+# makepkg won't run as root.
+FROM archlinux:base-devel AS arch-builder
+RUN useradd --create-home builder
+USER builder
+WORKDIR /home/builder
+COPY Cargo.toml packaging/arch/gui/ ./
+COPY packaging/linux/ packaging/linux/
+COPY --from=builder /app/dist/gui/ dist/gui/
+ARG PKGREL=1
+RUN makepkg --nodeps
+
+FROM scratch AS arch
+COPY --from=arch-builder /home/builder/*.pkg.tar.zst /

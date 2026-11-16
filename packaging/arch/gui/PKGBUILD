@@ -1,0 +1,21 @@
+# Packages the `dx build --desktop --release` app that docker/gui/Dockerfile copies to dist/gui.
+# Dioxus looks for `assets/` next to the real executable, so the app keeps that layout under /usr/lib.
+pkgname=polymervcs-gui
+pkgver=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' "$startdir/Cargo.toml")
+# pkgver can't contain '-', which semver pre-releases use.
+pkgver=${pkgver//-/_}
+pkgrel=${PKGREL:-1}
+pkgdesc="PolymerVCS desktop client"
+arch=('x86_64' 'aarch64')
+license=('LicenseRef-Proprietary')
+# The packages owning the libraries pvcsgui links directly.
+depends=('cairo' 'gcc-libs' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'libsoup3' 'webkit2gtk-4.1')
+options=('!strip' '!debug')
+
+package() {
+    cd "$startdir/dist/gui"
+    install -Dm755 pvcsgui "$pkgdir/usr/lib/polymervcs-gui/pvcsgui"
+    find assets -type f -exec install -Dm644 {} "$pkgdir/usr/lib/polymervcs-gui/{}" \;
+    install -Dm644 "$startdir/packaging/linux/polymervcs-gui.desktop" "$pkgdir/usr/share/applications/polymervcs-gui.desktop"
+    install -Dm644 "$startdir/packaging/linux/polymervcs-gui.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/polymervcs-gui.png"
+}
