@@ -4,9 +4,13 @@ use url::Url;
 
 use crate::serverconfig::logintype::LoginType;
 
-#[derive(Debug, Parser, Serialize, Deserialize)]
+#[derive(Debug, Default, Parser, Serialize, Deserialize)]
 #[command(name = "pvcsserver", version, about, long_about = None)]
 pub(crate) struct Cli {
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+
     #[arg(long)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub login_type: Option<LoginType>,

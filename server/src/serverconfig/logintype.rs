@@ -3,7 +3,7 @@ use std::{fmt::{Display, Formatter}};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Default, Clone, ValueEnum, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, ValueEnum, Serialize, Deserialize)]
 pub(crate) enum LoginType {
     #[default]
     SelfManaged,

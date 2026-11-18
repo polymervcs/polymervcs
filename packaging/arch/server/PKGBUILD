@@ -9,7 +9,6 @@ pkgdesc="PolymerVCS server"
 arch=('x86_64' 'aarch64')
 license=('LicenseRef-Proprietary')
 depends=('ca-certificates')
-backup=('etc/polymervcs-server/server.env')
 install=polymervcs-server.install
 options=('!strip' '!debug')
 
@@ -18,6 +17,4 @@ package() {
     install -Dm755 server "$pkgdir/usr/lib/polymervcs-server/pvcsserver"
     find public -type f -exec install -Dm644 {} "$pkgdir/usr/lib/polymervcs-server/{}" \;
     install -Dm644 "$startdir/packaging/linux/polymervcs-server.service" "$pkgdir/usr/lib/systemd/system/polymervcs-server.service"
-    # May hold SMTP/S3 secrets; systemd reads it as root.
-    install -Dm600 "$startdir/packaging/linux/server.env.default" "$pkgdir/etc/polymervcs-server/server.env"
 }

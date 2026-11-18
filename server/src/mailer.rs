@@ -1,4 +1,3 @@
-use anyhow::Context;
 use dioxus::prelude::*;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor, message::{Mailbox, header::ContentType}, transport::smtp::authentication::Credentials};
 use semver::Version;
@@ -35,11 +34,11 @@ pub(crate) struct Mailer {
 pub(crate) fn build_mailer(config: &SMTP) -> Result<Mailer, anyhow::Error> {    
     let from = Mailbox::new(
         Some(FROM_NAME.to_string()),
-        config.username.parse().with_context(|| format!("SMTP Username '{}' must be an email address, it is used as the From address", config.username))?,
+        config.username.clone(),
     );
 
     let transport = AsyncSmtpTransport::<Tokio1Executor>::relay(&config.server_url)?
-        .credentials(Credentials::new(config.username.clone(), config.password.clone()))
+        .credentials(Credentials::new(config.username.to_string(), config.password.clone()))
         .build();
 
     info!("Mailer: SMTP");

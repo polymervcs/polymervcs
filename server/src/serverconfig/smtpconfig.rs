@@ -1,9 +1,11 @@
+use lettre::Address;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct SMTP {
     pub server_url: String,
-    pub username: String,
+    // Also the From address.
+    pub username: Address,
     pub password: String,
 }
 
@@ -15,6 +17,9 @@ impl SMTP {
             (_, None, _) => panic!("SMTP Server Username must be defined as an environment variable or CLI argument"),
             (_, _, None) => panic!("SMTP Server Password must be defined as an environment variable or CLI argument"),
             (Some(server_url), Some(username), Some(password)) => {
+                let Ok(username) = username.parse() else {
+                    panic!("SMTP Username '{username}' must be an email address, it is used as the From address");
+                };
                 Some(Self { server_url, username, password })
             },
         }

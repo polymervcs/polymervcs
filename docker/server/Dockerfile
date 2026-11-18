@@ -74,7 +74,5 @@ COPY --from=builder /app/dist/server/public/ ./public/
 # dx always names the fullstack server binary "server", whatever the bin target is called.
 COPY --from=builder /app/dist/server/server ./pvcsserver
 
-# dioxus::serve binds to IP:PORT.
-ENV IP=0.0.0.0 PORT=3000
 EXPOSE 3000
 CMD ["./pvcsserver"]

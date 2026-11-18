@@ -29,7 +29,7 @@ fn main() {
 
         init(Level::INFO).expect("logger failed to init");
         info!("Starting Polymer VCS Server");
-        dioxus::serve(crate::serve::serve);
+        crate::serve::launch();
     }
     
     #[cfg(not(feature = "server"))]

@@ -9,8 +9,8 @@ Type=simple
 DynamicUser=yes
 StateDirectory=polymervcs-server
 WorkingDirectory=/var/lib/polymervcs-server
-Environment=IP=0.0.0.0 PORT=3000
-EnvironmentFile=-/etc/polymervcs-server/server.env
+# The dynamic user's home is /, which ProtectSystem makes read-only, so config.json lives in the state directory.
+Environment=XDG_CONFIG_HOME=/var/lib/polymervcs-server/.config
 ExecStart=/usr/lib/polymervcs-server/pvcsserver
 Restart=on-failure
 NoNewPrivileges=yes
