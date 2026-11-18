@@ -81,7 +81,11 @@ impl<'a> Init<InitInitializeServer<'a>> {
 impl<'a> Init<InitSendWelcomeEmail<'a>> {
     pub async fn send_welcome_email(self) {
         let Self { state: InitSendWelcomeEmail { auth, email } }  = self;
-        if let Err(err) = auth.mailer.send_init_welcome(&email.email).await {
+        let Some(mailer) = &auth.mailer else {
+            warn!("SMTP is not configured, skipping the welcome email to {}", &email.email);
+            return;
+        };
+        if let Err(err) = mailer.send_init_welcome(&email.email).await {
             error!("Could not send welcome email to {}: {err:?}", &email.email);
         }
     }

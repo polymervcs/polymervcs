@@ -60,6 +60,7 @@ axum_typed_multipart = { workspace = true, optional = true }
 anyhow = { workspace = true }
 bytes = { workspace = true }
 bcrypt = { workspace = true, optional = true }
+blake3 = { workspace = true, optional = true }
 clap = { workspace = true, features = ["env"], optional = true }
 dioxus = { workspace = true, default-features = true, features = ["fullstack", "html", "router"], optional = true }
 dioxus-cli-config = { workspace = true, optional = true }
@@ -104,6 +105,7 @@ server = [
     "commonui/server",
     "dep:axum",
     "dep:bcrypt",
+    "dep:blake3",
     "dep:clap",
     "dep:dioxus-cli-config",
     "dep:figment",

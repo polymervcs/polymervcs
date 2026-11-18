@@ -18,7 +18,7 @@ pub(crate) mod users;
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
+use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invite::InviteDelivery, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
@@ -50,20 +50,24 @@ const TOKEN_AUDIENCE: &str = "authenticated";
 const AUTH_SECRET_PATH: &str = "auth.secret";
 const AUTH_DB_PATH: &str = "auth.db";
 const REFRESH_TOKEN_LENGTH: usize = 128;
+const INVITE_TOKEN_LENGTH: usize = 32;
 
 impl SelfManaged {
     pub(crate) async fn new(current_dir: &PathBuf, smtp: &Option<SMTP>, base_url: &Url) -> Result<Self, anyhow::Error> {
         info!("SelfManaged Auth initializing");
-        let Some(smtp) = smtp else {
-            return Err(anyhow::anyhow!("SMTP Server config must be defined as environment variables or CLI arguments for SelfManaged servers"));
-        };
         let mut auth_db = Self::open_auth_db(current_dir).await?;
         Self::init_default_roles_and_permissions(&mut auth_db).await?;
         let auth_secret = Self::open_auth_secret(&Self::auth_secret_path(current_dir), &mut auth_db).await?;
         let dummy_hash = bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?;
         let dec = DecodingKey::from_secret(auth_secret.as_bytes());
         let enc = EncodingKey::from_secret(auth_secret.as_bytes());
-        let mailer = Arc::new(build_mailer(smtp)?);
+        let mailer = match smtp {
+            Some(smtp) => Some(Arc::new(build_mailer(smtp)?)),
+            None => {
+                warn!("SMTP Server config is not defined, no emails will be sent");
+                None
+            },
+        };
         
         Self::spawn_clear_expired(auth_db.clone());
         
@@ -132,6 +136,31 @@ impl SelfManaged {
 
     fn invite_url(&self, token: &str) -> Result<Url, anyhow::Error> {
         Ok(self.base_url.join(&format!("/invite/{token}"))?)
+    }
+
+    fn new_invite_token() -> String {
+        random_alphanumeric(INVITE_TOKEN_LENGTH)
+    }
+
+    // Invite tokens are looked up by their hash, so it has to be unsalted; bcrypt's random salt would never match.
+    // A fast hash is fine since the tokens are long and random rather than guessable passwords.
+    fn hash_invite_token(token: &str) -> String {
+        blake3::hash(token.as_bytes()).to_hex().to_string()
+    }
+
+    async fn deliver_invite(&self, user: &User, token: &str) -> Result<InviteDelivery, anyhow::Error> {
+        let link = self.invite_url(token)?.to_string();
+        let Some(mailer) = &self.mailer else {
+            warn!("SMTP is not configured, skipping the invite email to {}", user.email);
+            return Ok(InviteDelivery::NoMailer { link });
+        };
+        match mailer.send_invite(&user.email, &link, Self::invite_ttl_days()).await {
+            Ok(()) => Ok(InviteDelivery::Emailed),
+            Err(err) => {
+                error!("Could not send an invite to {}: {err:?}", user.email);
+                Ok(InviteDelivery::EmailFailed { link })
+            },
+        }
     }
 
     fn invite_ttl_days() -> i64 {

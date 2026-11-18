@@ -1,5 +1,6 @@
 pub mod validation;
 
+pub mod invite;
 pub mod invitetoken;
 pub mod loginsession;
 pub mod permission;
@@ -18,7 +19,7 @@ use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
 
-use crate::{auth::{loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User}, db::user::UserId};
+use crate::{auth::{invite::Invite, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
@@ -55,7 +56,7 @@ pub trait IAuth {
     fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
-    fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
     fn signin(&self, email: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn signout(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
@@ -72,6 +73,6 @@ pub trait IAuth {
     fn rename_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId, name: String) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
     fn delete_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn get_all_users(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<User>, anyhow::Error>> + Send;
-    fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
     fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
 }

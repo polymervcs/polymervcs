@@ -1,6 +1,6 @@
 #[cfg(feature = "server")]
 use common::auth::IAuth;
-use common::{auth::{role::RoleId, user::User}, db::user::UserId};
+use common::{auth::{invite::Invite, role::RoleId, user::User}, db::user::UserId};
 #[cfg(feature = "server")]
 use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
 use dioxus::prelude::*;
@@ -14,7 +14,7 @@ pub(crate) async fn get_all_users() -> Result<Vec<User>, anyhow::Error> {
 }
 
 #[put("/api/v1/users", Extension(auth): Extension<ServerAuth>, TypedHeader(bearer): TypedHeader<Authorization<Bearer>>)]
-pub(crate) async fn put_create_user(email: String, role_id: RoleId) -> Result<User, anyhow::Error> {
+pub(crate) async fn put_create_user(email: String, role_id: RoleId) -> Result<Invite, anyhow::Error> {
     Ok(auth.create_user(&bearer, email, role_id).await?)
 }
 

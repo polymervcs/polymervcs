@@ -3,7 +3,7 @@ pub(crate) mod selfmanaged;
 
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::Arc};
 
-use common::{auth::{ IAuth, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
+use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use semver::Version;
@@ -19,7 +19,7 @@ pub(crate) enum Auth {
         enc: EncodingKey,
         dummy_hash: String,
         auth_db : toasty::Db,
-        mailer: Arc<Mailer>,
+        mailer: Option<Arc<Mailer>>,
         base_url: Url,
     },
     //PolymerVCS(PolymerVCSAuth)
@@ -64,7 +64,7 @@ impl IAuth for Auth {
     async fn init(&self, email: String, password: String) -> Result<(), anyhow::Error>;
     async fn needs_init(&self) -> Result<bool, anyhow::Error>;
     async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;
-    async fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error>;
+    async fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<Invite, anyhow::Error>;
     async fn signin(&self, email: String, password: String) -> Result<LoginSession, anyhow::Error>;
     async fn signout(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> Result<LoginSession, anyhow::Error>;
@@ -81,6 +81,6 @@ impl IAuth for Auth {
     async fn rename_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId, name: String) -> Result<Role, anyhow::Error>;
     async fn delete_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId) -> Result<(), anyhow::Error>;
     async fn get_all_users(&self, bearer: &Authorization<Bearer>) -> Result<Vec<User>, anyhow::Error>;
-    async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<User, anyhow::Error>;
+    async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<Invite, anyhow::Error>;
     async fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error>;
 }

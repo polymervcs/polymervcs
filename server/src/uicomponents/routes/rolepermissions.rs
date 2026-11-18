@@ -6,7 +6,9 @@ use enum_iterator::all;
 
 use commonui::components::icons::{pencil::Pencil, plus::Plus, trash::Trash};
 
-use crate::{api::protected::{permissions::{get_permissions_for_all_roles, get_permissions_for_user}, roles::{delete_role, get_all_roles, patch_role_name, patch_role_permissions, put_create_role}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, rolepermissionrow::RolePermissionRow}};
+use crate::{api::protected::{permissions::{get_permissions_for_all_roles, get_permissions_for_user}, roles::{delete_role, get_all_roles, patch_role_name, patch_role_permissions, put_create_role}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, resetform::reset_form, rolepermissionrow::RolePermissionRow}};
+
+const ADD_ROLE_FORM_ID: &str = "add-role-form";
 
 #[derive(Debug, PartialEq)]
 enum ComponentState {
@@ -132,6 +134,7 @@ pub fn RolePermissions() -> Element {
             Ok(role) => {
                 info!("Added the {} role", role.name);
                 new_role.set(String::new());
+                reset_form(ADD_ROLE_FORM_ID);
                 component_state.set(ComponentState::Saved);
                 roles_resource.restart();
                 current_role_permissions_resource.restart();
@@ -278,6 +281,7 @@ pub fn RolePermissions() -> Element {
                                 "Add a role"
                             }
                             form {
+                                id: ADD_ROLE_FORM_ID,
                                 class: "flex flex-col gap-4",
                                 onsubmit: onaddrole,
                                 fieldset {

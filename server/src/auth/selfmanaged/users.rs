@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, validation::email::Email}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -104,13 +104,13 @@ impl<'a> CreateUser<CreateUserRoleExists<'a>> {
 }
 
 impl<'a> CreateUser<CreateUserReady<'a>> {
-    pub async fn create_user(self) -> Result<User, anyhow::Error> {
+    pub async fn create_user(self) -> Result<Invite, anyhow::Error> {
         let Self { state: CreateUserReady { auth, invited_by, email, role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
         let now = Timestamp::now();
         let user_id = UserId::new(&now);
-        let token = random_alphanumeric(128);
+        let token = SelfManaged::new_invite_token();
 
         let mut tx = auth_db.transaction().await?;
         let user: User = {
@@ -121,13 +121,13 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
                 encrypted_password: bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?,
                 created_at: now,
                 updated_at: now,
-            }).exec(&mut tx).await?;
-            toasty::create!(UserRole {
-                user_id: user_id.clone(),
-                role_id: role.id.clone(),
+                user_role: {
+                    user_id: user_id.clone(),
+                    role_id: role.id.clone(),
+                },
             }).exec(&mut tx).await?;
             toasty::create!(InviteToken {
-                encrypted_token: bcrypt::hash(&token, bcrypt::DEFAULT_COST)?,
+                encrypted_token: SelfManaged::hash_invite_token(&token),
                 user_id,
                 created_at: now,
                 expires_at: now + INVITE_TOKEN_TTL,
@@ -136,15 +136,11 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
         };
         tx.commit().await?;
 
-        if let Err(err) = auth.mailer.send_invite(&user.email, auth.invite_url(&token)?.as_str(), SelfManaged::invite_ttl_days()).await {
-            error!("Could not send an invite to {}: {err:?}", user.email);
-            auth.purge_user(user.id).await?;
-            return Err(HttpError::new(StatusCode::BAD_GATEWAY, "The invite email could not be sent, so the user was not added").into());
-        }
+        let delivery = auth.deliver_invite(&user, &token).await?;
 
         info!("{} invited {}", invited_by.email, user.email);
 
-        Ok(user)
+        Ok(Invite { user, delivery })
     }
 }
 
@@ -219,7 +215,7 @@ impl SelfManaged {
             .get_all_users().await
     }
 
-    pub(crate) async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<User, anyhow::Error> {
+    pub(crate) async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<Invite, anyhow::Error> {
         CreateUser::new(self)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?

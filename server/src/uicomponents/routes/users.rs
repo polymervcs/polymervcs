@@ -1,15 +1,17 @@
-use common::{auth::{permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role}, validation::email::Email}, db::user::UserId};
+use common::{auth::{INVITE_TOKEN_TTL, invite::{Invite, InviteDelivery}, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role}, validation::email::Email}, db::user::UserId};
 use dioxus::prelude::*;
 
-use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, mail::Mail, trash::Trash}};
+use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, link::Link, mail::Mail, trash::Trash}};
 
-use crate::{api::protected::{invite::post_resend_invite, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session}};
+use crate::{api::protected::{invite::post_resend_invite, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, resetform::reset_form}};
+
+const INVITE_FORM_ID: &str = "invite-form";
 
 #[derive(Debug, PartialEq)]
 enum ComponentState {
     None,
     Working,
-    Invited(String),
+    Invited(Invite),
     Failed(String),
 }
 
@@ -38,7 +40,7 @@ pub fn Users() -> Element {
     let all_roles = use_resource(move || async move {
         get_all_roles().await
     });
-    let all_user_roles = use_resource(move || async move {
+    let mut all_user_roles = use_resource(move || async move {
         get_roles_for_all_users().await
     });
     let all_user_permissions = use_resource(move || async move {
@@ -72,20 +74,22 @@ pub fn Users() -> Element {
         let Some(Ok(users)) = &*all_users.read() else { return vec![]; };
         let Some(Ok(user_roles)) = &*all_user_roles.read() else { return vec![]; };
 
-        users.iter().map(|user| UserRow {
+        // all_users and all_user_roles reload separately, so a just-invited user can briefly have no role yet
+        users.iter().filter_map(|user| Some(UserRow {
             id: user.id,
             email: user.email.clone(),
-            role: (&*user_roles.get(&user.id).unwrap()).clone(),
+            role: user_roles.get(&user.id)?.clone(),
             created_at: user.created_at.strftime("%Y-%m-%d").to_string(),
             confirmed: user.confirmed_at.is_some(),
             is_self: &login_session.user.id == &user.id,
-        }).collect()
+        })).collect()
     });
 
     let mut email = use_email_signal();
     let email_validation = use_email_validation(email);
     
     let mut role_id = use_signal(|| ROLE_DEVELOPER_ID);
+    let invite_ttl_days = INVITE_TOKEN_TTL.as_secs() / (60 * 60 * 24);
     
 
     let onsubmit = move |e: Event<FormData>| async move {
@@ -96,12 +100,14 @@ pub fn Users() -> Element {
         component_state.set(ComponentState::Working);
 
         match put_create_user(email.cloned().email, role_id.cloned()).await {
-            Ok(new_user) => {
-                info!("Invited {}", &new_user.email);
+            Ok(invite) => {
+                info!("Invited {}", &invite.user.email);
                 email.set(Email{ email: String::new() });
                 role_id.set(ROLE_DEVELOPER_ID);
-                component_state.set(ComponentState::Invited(new_user.email));
+                reset_form(INVITE_FORM_ID);
+                component_state.set(ComponentState::Invited(invite));
                 all_users.restart();
+                all_user_roles.restart();
             },
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }
@@ -139,10 +145,12 @@ pub fn Users() -> Element {
                         span { "{message}" },
                     }
                 }
-                if let ComponentState::Invited(email) = &*component_state.read() {
-                    div {
-                        class: "alert alert-success", role: "alert",
-                        span { "An invite is on its way to {email}" },
+                if let ComponentState::Invited(invite) = &*component_state.read() {
+                    if invite.delivery.unsent_link().is_none() {
+                        div {
+                            class: "alert alert-success", role: "alert",
+                            span { "An invite is on its way to {invite.user.email}" },
+                        }
                     }
                 }
                 if let Some(message) = &*load_error.read() {
@@ -201,9 +209,9 @@ pub fn Users() -> Element {
                                                                 component_state.set(ComponentState::Working);
 
                                                                 match post_resend_invite(row.id).await {
-                                                                    Ok(()) => {
+                                                                    Ok(invite) => {
                                                                         info!("Resent the invite for {}", row.email);
-                                                                        component_state.set(ComponentState::Invited(row.email));
+                                                                        component_state.set(ComponentState::Invited(invite));
                                                                     },
                                                                     Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
                                                                 }
@@ -248,6 +256,7 @@ pub fn Users() -> Element {
                                 "They are emailed a single use link to choose their own password."
                             }
                             form {
+                                id: INVITE_FORM_ID,
                                 class: "flex flex-col gap-4",
                                 onsubmit: onsubmit,
                                 fieldset {
@@ -280,6 +289,33 @@ pub fn Users() -> Element {
                                     r#type: "submit",
                                     disabled: (&*email_validation.read()).is_err() || *component_state.read() == ComponentState::Working,
                                     "Send invite"
+                                }
+                            }
+                            // Kept outside the form so Enter in the link field can't submit another invite
+                            if let ComponentState::Invited(invite) = &*component_state.read() {
+                                if let Some(link) = invite.delivery.unsent_link() {
+                                    div {
+                                        class: "alert alert-warning flex flex-col items-stretch gap-3 mt-2", role: "alert",
+                                        span {
+                                            if let InviteDelivery::NoMailer { .. } = invite.delivery {
+                                                "Email is not set up on this server, so no invite was sent to {invite.user.email}. "
+                                            } else {
+                                                "The invite email to {invite.user.email} could not be sent. "
+                                            }
+                                            "Share this link with them instead. It can be used once, and expires in {invite_ttl_days} days."
+                                        }
+                                        label {
+                                            class: "input w-full text-base-content",
+                                            Link { class: "h-[1em] opacity-50" }
+                                            input {
+                                                class: "w-full",
+                                                r#type: "text",
+                                                readonly: true,
+                                                "aria-label": "Invite link for {invite.user.email}",
+                                                value: "{link}",
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

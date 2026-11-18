@@ -9,6 +9,10 @@ use crate::auth::SelfManaged;
 
 impl SelfManaged {
     pub(crate) async fn notify_admins_of_update(&self, latest: &Version) -> Result<(), anyhow::Error> {
+        let Some(mailer) = &self.mailer else {
+            warn!("SMTP is not configured, skipping update notice emails for {latest}");
+            return Ok(());
+        };
         let mut auth_db = self.auth_db.clone();
         let admins = UserRole::filter_by_role_id(&ROLE_ADMIN_ID)
             .select(UserRole::fields().user())
@@ -17,7 +21,7 @@ impl SelfManaged {
         let mut sends = JoinSet::new();
 
         for admin in admins.into_iter().filter(|admin| admin.confirmed_at.is_some()) {
-            let mailer = Arc::clone(&self.mailer);
+            let mailer = Arc::clone(mailer);
             let base_url = self.base_url.clone();
             let latest = latest.clone();
             sends.spawn(async move {

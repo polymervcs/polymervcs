@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -19,7 +19,7 @@ impl<'a> AcceptInvite<AcceptInviteTokenExists<'a>> {
     pub async fn check_invite_token_exists(self, token: &str) -> Result<AcceptInvite<AcceptInviteIsNotExpired>, anyhow::Error> {
         let Self { state: AcceptInviteTokenExists { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
-        let encrypted_token = bcrypt::hash(token, bcrypt::DEFAULT_COST)?;
+        let encrypted_token = SelfManaged::hash_invite_token(token);
 
         let Some(invite) = InviteToken::filter_by_encrypted_token(encrypted_token).first().exec(&mut auth_db).await? else {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "This invite link is not valid").into());
@@ -143,27 +143,21 @@ impl<'a> ResendInvite<ResendInviteIsNotAccepted<'a>> {
 }
 
 impl<'a> ResendInvite<ResendInviteReady<'a>> {
-    pub async fn resend(self) -> Result<(), anyhow::Error> {
+    pub async fn resend(self) -> Result<Invite, anyhow::Error> {
         let Self { state: ResendInviteReady { auth, resender, user } } = self;
 
         let mut auth_db = auth.auth_db.clone();
         let now = Timestamp::now();
-        let token = random_alphanumeric(32);
+        let token = SelfManaged::new_invite_token();
 
         let invite = toasty::create!(InviteToken {
-            encrypted_token: bcrypt::hash(&token, bcrypt::DEFAULT_COST)?,
+            encrypted_token: SelfManaged::hash_invite_token(&token),
             user_id: user.id.clone(),
             created_at: now,
             expires_at: now + INVITE_TOKEN_TTL,
         }).exec(&mut auth_db).await?;
 
-        if let Err(err) = auth.mailer.send_invite(&user.email, auth.invite_url(&token)?.as_str(), SelfManaged::invite_ttl_days()).await {
-            error!("Could not resend an invite to {}: {err:?}", user.email);
-            InviteToken::filter_by_id(invite.id)
-                .delete()
-                .exec(&mut auth_db).await?;
-            return Err(HttpError::new(StatusCode::BAD_GATEWAY, "The invite email could not be sent").into());
-        }
+        let delivery = auth.deliver_invite(&user, &token).await?;
 
         InviteToken::filter(
             InviteToken::fields().user_id().eq(user.id)
@@ -173,7 +167,7 @@ impl<'a> ResendInvite<ResendInviteReady<'a>> {
 
         info!("{} resent the invite for {}", resender.email, user.email);
 
-        Ok(())
+        Ok(Invite { user, delivery })
     }
 }
 
@@ -189,7 +183,7 @@ impl SelfManaged {
         self.signin(user.email, password).await
     }
 
-    pub(crate) async fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error> {
+    pub(crate) async fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<Invite, anyhow::Error> {
         ResendInvite::new(self)
             .check_is_authenticated(bearer).await?
             .check_has_permission().await?
