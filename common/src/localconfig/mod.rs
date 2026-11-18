@@ -5,5 +5,5 @@ pub mod localconfig;
 pub mod mergetool;
 
 fn root_dir() -> PathBuf {
-    dirs::config_dir().unwrap().join("polymervcs")
+    dirs::home_dir().unwrap().join(crate::PVCS_ROOT_DIR)
  }

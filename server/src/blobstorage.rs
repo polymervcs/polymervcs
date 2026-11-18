@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
-use common::{blobs_dir, db::blob::{Blob, BlobId}};
+use common::{db::blob::{Blob, BlobId}, server_blobs_dir};
 use dioxus::prelude::*;
 use object_store::{aws::{AmazonS3, AmazonS3Builder}};
 
@@ -16,10 +16,10 @@ pub enum BlobStorage {
 }
 
 impl BlobStorage {
-    pub(crate) async fn write_blob(&self, current_dir: &PathBuf, blob: &Blob) -> Result<bool, anyhow::Error> {
+    pub(crate) async fn write_blob(&self, server_dir: &PathBuf, blob: &Blob) -> Result<bool, anyhow::Error> {
         match self {
             BlobStorage::Local => {
-                let path = blobs_dir(current_dir).join(blob.blob_id.path());
+                let path = server_blobs_dir(server_dir).join(blob.blob_id.path());
                 if tokio::fs::try_exists(&path).await? {
                     return Ok(false);
                 }
@@ -40,10 +40,10 @@ impl BlobStorage {
         }
     }
 
-    pub(crate) async fn read_blob(&self, current_dir: &PathBuf, blob_id: &BlobId) -> Result<Option<Vec<u8>>, anyhow::Error> {
+    pub(crate) async fn read_blob(&self, server_dir: &PathBuf, blob_id: &BlobId) -> Result<Option<Vec<u8>>, anyhow::Error> {
         match self {
             BlobStorage::Local => {
-                let path = blobs_dir(current_dir).join(blob_id.path());
+                let path = server_blobs_dir(server_dir).join(blob_id.path());
                 match tokio::fs::read(&path).await {
                     Ok(bytes) => Ok(Some(bytes)),
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -63,10 +63,10 @@ impl BlobStorage {
         }
     }
 
-    pub(crate) async fn delete_blob(&self, current_dir: &PathBuf, blob_id: &BlobId) -> Result<(), anyhow::Error> {
+    pub(crate) async fn delete_blob(&self, server_dir: &PathBuf, blob_id: &BlobId) -> Result<(), anyhow::Error> {
         match self {
             BlobStorage::Local => {
-                let path = blobs_dir(current_dir).join(blob_id.path());
+                let path = server_blobs_dir(server_dir).join(blob_id.path());
                 match tokio::fs::remove_file(&path).await {
                     Ok(()) => Ok(()),
                     Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -87,10 +87,10 @@ impl BlobStorage {
     }
 }
 
-pub(crate) async fn build_blob_storage(current_dir: &PathBuf, config: &Option<S3>) -> Result<ServerBlobStorage, anyhow::Error> {
+pub(crate) async fn build_blob_storage(server_dir: &PathBuf, config: &Option<S3>) -> Result<ServerBlobStorage, anyhow::Error> {
     let Some(config) = config else {
         info!("Blob Storage: Disk");
-        info!("  Dir: {:?}", blobs_dir(current_dir));
+        info!("  Dir: {:?}", server_blobs_dir(server_dir));
         return Ok(Arc::new(BlobStorage::Local));
     };
 

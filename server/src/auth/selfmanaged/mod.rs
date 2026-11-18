@@ -18,11 +18,10 @@ pub(crate) mod users;
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use common::{PVCS_ROOT_DIR, auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invite::InviteDelivery, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invite::InviteDelivery, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric, server_auth_db_path, server_auth_dir, server_auth_secret_path};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
-use path_slash::PathBufExt;
 use toasty::{Db, Executor};
 use toasty_driver_turso::Turso;
 use tokio::spawn;
@@ -44,22 +43,19 @@ pub fn auth_models() -> toasty::ModelSet {
     )
 }
 
-const AUTH_DIR: &str = "auth";
 const AAL1: &str = "aal1";
 const TOKEN_ISSUER: &str = "PolymerVCS Server";
 const TOKEN_AUDIENCE: &str = "authenticated";
-const AUTH_SECRET_PATH: &str = "auth.secret";
-const AUTH_DB_PATH: &str = "auth.db";
 const REFRESH_TOKEN_LENGTH: usize = 128;
 const INVITE_TOKEN_LENGTH: usize = 32;
 
 impl SelfManaged {
     // `shutdown` stops this auth's background tasks.
-    pub(crate) async fn new(current_dir: &PathBuf, smtp: &Option<SMTP>, base_url: &Url, shutdown: &CancellationToken) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &PathBuf, smtp: &Option<SMTP>, base_url: &Url, shutdown: &CancellationToken) -> Result<Self, anyhow::Error> {
         info!("SelfManaged Auth initializing");
-        let mut auth_db = Self::open_auth_db(current_dir).await?;
+        let mut auth_db = Self::open_auth_db(server_dir).await?;
         Self::init_default_roles_and_permissions(&mut auth_db).await?;
-        let auth_secret = Self::open_auth_secret(&Self::auth_secret_path(current_dir), &mut auth_db).await?;
+        let auth_secret = Self::open_auth_secret(&server_auth_secret_path(server_dir), &mut auth_db).await?;
         let dummy_hash = bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?;
         let dec = DecodingKey::from_secret(auth_secret.as_bytes());
         let enc = EncodingKey::from_secret(auth_secret.as_bytes());
@@ -192,12 +188,12 @@ impl SelfManaged {
         Ok(tx.commit().await?)
     }
 
-    async fn open_auth_db(current_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {    
+    async fn open_auth_db(server_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {    
         info!("Opening auth db");
-        tokio::fs::create_dir_all(Self::auth_db_dir(current_dir)).await?;
+        tokio::fs::create_dir_all(server_auth_dir(server_dir)).await?;
         let auth_db= toasty::Db::builder()
             .models(auth_models())
-            .build(Turso::file(Self::auth_db_path(current_dir)).concurrent_writes())
+            .build(Turso::file(server_auth_db_path(server_dir)).concurrent_writes())
             .await?;
         let _ = auth_db.push_schema().await;
         Ok(auth_db)
@@ -300,17 +296,5 @@ impl SelfManaged {
                 tokio::time::sleep(Duration::from_secs(60)).await;
             }
         }));
-    }
-
-    fn auth_db_dir(current_dir: &PathBuf) -> PathBuf {
-        PathBuf::from(String::from(current_dir.join(PVCS_ROOT_DIR).join(AUTH_DIR).to_slash_lossy()))
-    }
-
-    fn auth_db_path(current_dir: &PathBuf) -> PathBuf {
-        PathBuf::from(String::from(current_dir.join(PVCS_ROOT_DIR).join(AUTH_DIR).join(AUTH_DB_PATH).to_slash_lossy()))
-    }
-
-    fn auth_secret_path(current_dir: &PathBuf) -> PathBuf {
-        PathBuf::from(String::from(current_dir.join(PVCS_ROOT_DIR).join(AUTH_DIR).join(AUTH_SECRET_PATH).to_slash_lossy()))
     }
 }

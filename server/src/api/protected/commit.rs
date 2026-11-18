@@ -17,7 +17,7 @@ use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_com
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
     Extension(blob_storage): Extension<ServerBlobStorage>,
-    Extension(current_dir): Extension<PathBuf>,
+    Extension(server_dir): Extension<PathBuf>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<CommitId, anyhow::Error> {
@@ -43,12 +43,12 @@ pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<
 
     let mut written_blob_ids = Vec::new();
     for new_blob in &commit_args.new_blobs {
-        match blob_storage.write_blob(&current_dir, new_blob).await {
+        match blob_storage.write_blob(&server_dir, new_blob).await {
             Ok(true) => written_blob_ids.push(new_blob.blob_id),
             Ok(false) => {},
             Err(err) => {
                 error!("{err}");
-                rollback_blobs(&blob_storage, &current_dir, &written_blob_ids).await;
+                rollback_blobs(&blob_storage, &server_dir, &written_blob_ids).await;
                 return Err(err);
             }
         }
@@ -58,16 +58,16 @@ pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<
         Ok(commit_id) => Ok(commit_id),
         Err(err) => {
             error!("{err}");
-            rollback_blobs(&blob_storage, &current_dir, &written_blob_ids).await;
+            rollback_blobs(&blob_storage, &server_dir, &written_blob_ids).await;
             Err(err)
         }
     }
 }
 
 #[cfg(feature = "server")]
-async fn rollback_blobs(blob_storage: &BlobStorage, current_dir: &PathBuf, blob_ids: &[BlobId]) {
+async fn rollback_blobs(blob_storage: &BlobStorage, server_dir: &PathBuf, blob_ids: &[BlobId]) {
     for blob_id in blob_ids {
-        if let Err(err) = blob_storage.delete_blob(current_dir, blob_id).await {
+        if let Err(err) = blob_storage.delete_blob(server_dir, blob_id).await {
             error!("Failed to roll back blob {blob_id:?} after a failed commit: {err}");
         }
     }

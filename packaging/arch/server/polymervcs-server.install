@@ -2,7 +2,7 @@
 post_install() {
     echo "Start the server with:"
     echo "  systemctl enable --now polymervcs-server"
-    echo "It saves its config to /var/lib/polymervcs-server/.config/polymervcs-server/config.json."
+    echo "It saves its config to /var/lib/polymervcs-server/.pvcs-server/config.json."
     echo "Edit that, then restart it with:"
     echo "  systemctl restart polymervcs-server"
 }

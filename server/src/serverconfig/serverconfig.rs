@@ -5,6 +5,7 @@ use clap::Parser;
 use dioxus::logger::tracing::{error, warn};
 use figment::{Figment, providers::{Env, Serialized}};
 use hotswap_config::prelude::{HotswapConfig, ValidationError};
+use common::server_dir;
 use notify::{RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -37,7 +38,7 @@ impl Default for ServerConfig {
 
 impl ServerConfig {
     pub fn path() -> PathBuf {
-        dirs::config_dir().unwrap().join("polymervcs-server").join("config.json")
+        server_dir().join("config.json")
     }
 
     // Valid environment and CLI arguments are saved over the config, which is then read back.

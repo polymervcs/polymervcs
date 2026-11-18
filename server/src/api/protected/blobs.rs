@@ -21,7 +21,7 @@ const CONCURRENT_BLOB_READS: usize = 16;
 #[post("/api/v1/blobs",
     Extension(auth): Extension<ServerAuth>,
     Extension(blob_storage): Extension<ServerBlobStorage>,
-    Extension(current_dir): Extension<PathBuf>,
+    Extension(server_dir): Extension<PathBuf>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_blobs(blob_ids: Vec<BlobId>) -> Result<ByteStream, anyhow::Error> {
@@ -34,8 +34,8 @@ pub(crate) async fn post_blobs(blob_ids: Vec<BlobId>) -> Result<ByteStream, anyh
     let frames = futures_util::stream::iter(blob_ids)
         .map(move |blob_id| {
             let blob_storage = blob_storage.clone();
-            let current_dir = current_dir.clone();
-            async move { (blob_id, blob_storage.read_blob(&current_dir, &blob_id).await) }
+            let server_dir = server_dir.clone();
+            async move { (blob_id, blob_storage.read_blob(&server_dir, &blob_id).await) }
         })
         .buffer_unordered(CONCURRENT_BLOB_READS)
         .filter_map(|(blob_id, result)| async move {

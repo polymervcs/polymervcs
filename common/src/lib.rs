@@ -31,6 +31,7 @@ use workspace::{ignore::Ignore, workspace::{Workspace, WorkspaceId}};
 use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, commitchange::CommitChange, committedfile::CommittedFile, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::Repository}, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
+pub const PVCS_SERVER_DIR: &str = ".pvcs-server";
 pub const DB_PATH: &str = "pvcs.db";
 pub const WORKSPACE_DB_PATH: &str = "workspace.db";
 pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
@@ -44,6 +45,12 @@ const LATEST_RELEASE_URL: &str = "https://polymervcs.com/api/v1/releases/latest"
 pub(crate) const BLOBS_DIR: &str = "blobs";
 #[cfg(feature = "non-wasm")]
 pub(crate) const DB_DIR: &str = "db";
+#[cfg(feature = "server")]
+pub(crate) const AUTH_DIR: &str = "auth";
+#[cfg(feature = "server")]
+pub(crate) const AUTH_DB_PATH: &str = "auth.db";
+#[cfg(feature = "server")]
+pub(crate) const AUTH_SECRET_PATH: &str = "auth.secret";
 
 #[cfg(feature = "non-wasm")]
 pub fn db_models() -> toasty::ModelSet {
@@ -204,6 +211,42 @@ pub fn workspace_exists(workspace_dir: &PathBuf) -> bool {
 #[cfg(feature = "non-wasm")]
 pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_dir() -> PathBuf {
+    let home_dir = dirs::home_dir().expect("Failed to find the home folder for the server's data");
+    PathBuf::from(String::from(home_dir.join(PVCS_SERVER_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_db_dir(server_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(DB_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_db_path(server_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(DB_DIR).join(DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_blobs_dir(server_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(BLOBS_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_auth_dir(server_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(AUTH_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_auth_db_path(server_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_auth_secret_path(server_dir: &PathBuf) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_SECRET_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]

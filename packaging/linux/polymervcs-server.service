@@ -5,12 +5,12 @@ After=network-online.target
 
 [Service]
 Type=simple
-# The server keeps its databases and blobs in its working directory.
+# The server keeps its config, databases and blobs in ~/.pvcs-server.
 DynamicUser=yes
 StateDirectory=polymervcs-server
 WorkingDirectory=/var/lib/polymervcs-server
-# The dynamic user's home is /, which ProtectSystem makes read-only, so config.json lives in the state directory.
-Environment=XDG_CONFIG_HOME=/var/lib/polymervcs-server/.config
+# The dynamic user's home is /, which ProtectSystem makes read-only, so the state directory is used as home instead.
+Environment=HOME=/var/lib/polymervcs-server
 ExecStart=/usr/lib/polymervcs-server/pvcsserver
 Restart=on-failure
 NoNewPrivileges=yes

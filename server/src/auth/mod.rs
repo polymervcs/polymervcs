@@ -27,7 +27,7 @@ pub(crate) enum Auth {
 }
 
 impl Auth {
-    pub(crate) async fn new(current_dir: &PathBuf, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url, shutdown: &CancellationToken) -> Result<ServerAuth, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &PathBuf, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url, shutdown: &CancellationToken) -> Result<ServerAuth, anyhow::Error> {
         Ok(match login_type {
             // LoginType::PolymerVCS => {
             //     info!("PolymerVCS Auth initialized");  
@@ -35,7 +35,7 @@ impl Auth {
             //         client: reqwest::Client::new()
             //     } 
             // },
-            LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(current_dir, smtp, base_url, shutdown).await?)),
+            LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(server_dir, smtp, base_url, shutdown).await?)),
         })
     }
 

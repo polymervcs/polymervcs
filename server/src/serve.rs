@@ -1,6 +1,6 @@
 use std::{net::{Ipv4Addr, SocketAddr}, path::PathBuf, sync::Arc};
 
-use common::current_dir;
+use common::server_dir;
 use dioxus::{prelude::*, server::axum::{Extension, Router}};
 use hotswap_config::prelude::HotswapConfig;
 use tokio::{net::TcpListener, sync::{mpsc, watch}};
@@ -21,20 +21,20 @@ async fn run() {
     // A full channel already has a change waiting.
     let _subscription = config.subscribe(move || { let _ = changed_tx.try_send(()); }).await;
 
-    let current_dir = current_dir().unwrap_or_else(|err| panic!("{err:#}"));
+    let server_dir = server_dir();
     // The server db doesn't depend on the config, so it's opened once.
-    let db = open_server_db(&current_dir).await.unwrap_or_else(|err| panic!("{err:#}"));
+    let db = open_server_db(&server_dir).await.unwrap_or_else(|err| panic!("{err:#}"));
 
     let mut running = config.get();
     let mut shutdown = CancellationToken::new();
-    let mut services = Services::new(&running, &current_dir, &db, &shutdown).await.unwrap_or_else(|err| panic!("{err:#}"));
+    let mut services = Services::new(&running, &server_dir, &db, &shutdown).await.unwrap_or_else(|err| panic!("{err:#}"));
     let (auth_tx, auth_rx) = watch::channel(services.auth.clone());
     spawn_update_check(auth_rx);
 
     loop {
         let next = tokio::select! {
             () = serve(services.clone(), running.port) => return,
-            next = next_services(&config, &running, &current_dir, &db, &mut changed_rx) => next,
+            next = next_services(&config, &running, &server_dir, &db, &mut changed_rx) => next,
         };
         // Dropping the old server's future above closed its listener and connections.
         shutdown.cancel();
@@ -52,7 +52,7 @@ async fn serve(services: Services, port: u16) {
 }
 
 // Waits for a changed config that starts cleanly. One that doesn't is logged, and the server keeps running as it is.
-async fn next_services(config: &HotswapConfig<ServerConfig>, running: &ServerConfig, current_dir: &PathBuf, db: &toasty::Db, changed_rx: &mut mpsc::Receiver<()>) -> (Arc<ServerConfig>, Services, CancellationToken) {
+async fn next_services(config: &HotswapConfig<ServerConfig>, running: &ServerConfig, server_dir: &PathBuf, db: &toasty::Db, changed_rx: &mut mpsc::Receiver<()>) -> (Arc<ServerConfig>, Services, CancellationToken) {
     loop {
         let Some(()) = changed_rx.recv().await else {
             return std::future::pending().await;
@@ -68,7 +68,7 @@ async fn next_services(config: &HotswapConfig<ServerConfig>, running: &ServerCon
             }
         }
         let shutdown = CancellationToken::new();
-        match Services::new(&next, current_dir, db, &shutdown).await {
+        match Services::new(&next, server_dir, db, &shutdown).await {
             Ok(services) => return (next, services, shutdown),
             Err(err) => {
                 shutdown.cancel();
@@ -84,17 +84,17 @@ struct Services {
     auth: ServerAuth,
     db: toasty::Db,
     blob_storage: ServerBlobStorage,
-    current_dir: PathBuf,
+    server_dir: PathBuf,
 }
 
 impl Services {
     // `shutdown` stops the background tasks these start.
-    async fn new(config: &ServerConfig, current_dir: &PathBuf, db: &toasty::Db, shutdown: &CancellationToken) -> Result<Self, anyhow::Error> {
+    async fn new(config: &ServerConfig, server_dir: &PathBuf, db: &toasty::Db, shutdown: &CancellationToken) -> Result<Self, anyhow::Error> {
         Ok(Self {
-            auth: Auth::new(current_dir, &config.login_type, &config.smtp, &config.public_url(), shutdown).await?,
+            auth: Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), shutdown).await?,
             db: db.clone(),
-            blob_storage: build_blob_storage(current_dir, &config.s3).await?,
-            current_dir: current_dir.clone(),
+            blob_storage: build_blob_storage(server_dir, &config.s3).await?,
+            server_dir: server_dir.clone(),
         })
     }
 
@@ -103,7 +103,7 @@ impl Services {
             .layer(Extension(self.auth.clone()))
             .layer(Extension(self.db.clone()))
             .layer(Extension(self.blob_storage.clone()))
-            .layer(Extension(self.current_dir.clone()))
+            .layer(Extension(self.server_dir.clone()))
             .layer(CompressionLayer::new())
     }
 }
