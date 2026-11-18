@@ -60,6 +60,10 @@ url = { workspace = true }
 uuid = { workspace = true }
 validator = { workspace = true }
 
+[target.'cfg(windows)'.dependencies]
+rfd = { workspace = true }
+webbrowser = { workspace = true }
+
 [features]
 default = ["desktop"]
 desktop = [
