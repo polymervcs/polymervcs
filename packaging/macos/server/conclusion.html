@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+    body { font: -apple-system-body; }
+    code { font-family: ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<p>PolymerVCS Server runs as the <code>com.polymervcs.server</code> launchd daemon, on port 3000 unless its config says
+otherwise.</p>
+<p>Its config, databases and blobs are in <code>/Library/Application Support/PolymerVCS Server/.pvcs-server</code>,
+and its log is in <code>/Library/Logs/PolymerVCS Server</code>. It reloads <code>config.json</code> whenever that
+changes.</p>
+<p>To remove it, run <code>sudo /usr/local/lib/polymervcs-server/uninstall.sh</code>. Add <code>--delete-data</code>
+to delete its repositories, config and logs as well.</p>
+</body>
+</html>

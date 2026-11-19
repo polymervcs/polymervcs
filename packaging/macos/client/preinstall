@@ -1,0 +1,5 @@
+#!/bin/sh
+# Installer leaves files from the old version in place, and any it doesn't replace would break the new app's
+# signature, so the old app goes first.
+rm -rf /Applications/PolymerVCS.app
+exit 0

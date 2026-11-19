@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs the PolymerVCS server as the hidden _polymervcs user, which postinstall creates. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.polymervcs.server</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/lib/polymervcs-server/pvcsserver</string>
+    </array>
+    <key>UserName</key>
+    <string>_polymervcs</string>
+    <key>GroupName</key>
+    <string>_polymervcs</string>
+    <!-- The server keeps its config, databases and blobs in ~/.pvcs-server. -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>/Library/Application Support/PolymerVCS Server</string>
+    </dict>
+    <key>WorkingDirectory</key>
+    <string>/Library/Application Support/PolymerVCS Server</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <!-- Restarts the server whenever it exits with anything other than 0. -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ThrottleInterval</key>
+    <integer>5</integer>
+    <!-- launchd otherwise limits daemons to 256 open files. -->
+    <key>SoftResourceLimits</key>
+    <dict>
+        <key>NumberOfFiles</key>
+        <integer>10240</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Library/Logs/PolymerVCS Server/server.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Library/Logs/PolymerVCS Server/server.log</string>
+</dict>
+</plist>

@@ -1,0 +1,6 @@
+#!/bin/sh
+# An installed server has to stop before its files are replaced. Asset file names change between versions, and
+# Installer leaves old files in place, so the old ones go first.
+launchctl bootout system/com.polymervcs.server 2>/dev/null
+rm -rf /usr/local/lib/polymervcs-server/public
+exit 0

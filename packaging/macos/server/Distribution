@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- package.sh fills in the @...@ values. -->
+<installer-gui-script minSpecVersion="2">
+    <title>PolymerVCS Server</title>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <!-- Without hostArchitectures, Installer asks Apple silicon Macs to install Rosetta. -->
+    <options customize="never" require-scripts="true" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MIN_MACOS@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.polymervcs.server"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.polymervcs.server" visible="false">
+        <pkg-ref id="com.polymervcs.server"/>
+    </choice>
+    <pkg-ref id="com.polymervcs.server" version="@VERSION@" installKBytes="@SERVER_KBYTES@" onConclusion="none">#server.pkg</pkg-ref>
+</installer-gui-script>

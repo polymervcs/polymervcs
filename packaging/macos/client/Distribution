@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- package.sh fills in the @...@ values. -->
+<installer-gui-script minSpecVersion="2">
+    <title>PolymerVCS</title>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <!-- Without hostArchitectures, Installer asks Apple silicon Macs to install Rosetta. -->
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true" enable_anywhere="false" enable_currentUserHome="false"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MIN_MACOS@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="default">
+            <line choice="com.polymervcs.gui"/>
+            <line choice="com.polymervcs.cmd"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="com.polymervcs.gui" visible="false">
+        <pkg-ref id="com.polymervcs.gui"/>
+    </choice>
+    <choice id="com.polymervcs.cmd" visible="false">
+        <pkg-ref id="com.polymervcs.cmd"/>
+    </choice>
+    <pkg-ref id="com.polymervcs.gui" version="@VERSION@" installKBytes="@GUI_KBYTES@" onConclusion="none">#gui.pkg</pkg-ref>
+    <pkg-ref id="com.polymervcs.cmd" version="@VERSION@" installKBytes="@CMD_KBYTES@" onConclusion="none">#cmd.pkg</pkg-ref>
+</installer-gui-script>

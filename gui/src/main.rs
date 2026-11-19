@@ -20,18 +20,20 @@ const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
 
 fn main() {
     dioxus::logger::init(Level::INFO).expect("failed to init logger");
-    dioxus::LaunchBuilder::desktop()
-        .with_cfg(Config::new()
-            .with_window(WindowBuilder::new()
-                .with_resizable(true)
-                .with_min_inner_size(LogicalSize{ width: 1024, height: 768 })
-                .with_title("PolymerVCS")
-                .with_background_color(BACKGROUND_COLOR)
-            )
+    let config = Config::new()
+        .with_window(WindowBuilder::new()
+            .with_resizable(true)
+            .with_min_inner_size(LogicalSize{ width: 1024, height: 768 })
+            .with_title("PolymerVCS")
             .with_background_color(BACKGROUND_COLOR)
-            .with_custom_head(format!(r#"<link rel="stylesheet" href="{TAILWIND_CSS}">"#))
-            .with_menu(None)
         )
+        .with_background_color(BACKGROUND_COLOR)
+        .with_custom_head(format!(r#"<link rel="stylesheet" href="{TAILWIND_CSS}">"#));
+    // macOS keeps the default menu bar, since its menus are what give the app Cmd+Q and the cut, copy and paste keys.
+    #[cfg(not(target_os = "macos"))]
+    let config = config.with_menu(None);
+    dioxus::LaunchBuilder::desktop()
+        .with_cfg(config)
         .launch(app)
 }
 

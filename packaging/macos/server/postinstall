@@ -1,0 +1,41 @@
+#!/bin/sh
+# Creates the hidden _polymervcs user the server runs as, along with its data and log folders, then starts the server.
+set -eu
+user=_polymervcs
+home="/Library/Application Support/PolymerVCS Server"
+logs="/Library/Logs/PolymerVCS Server"
+server=/usr/local/lib/polymervcs-server/pvcsserver
+firewall=/usr/libexec/ApplicationFirewall/socketfilterfw
+
+if ! dscl . -read "/Users/$user" >/dev/null 2>&1; then
+    # System accounts take IDs below 500. This picks the lowest one free as both a user and a group ID.
+    used=$({ dscl . -list /Users UniqueID; dscl . -list /Groups PrimaryGroupID; } | awk '{ print $2 }')
+    id=200
+    while echo "$used" | grep -qx "$id"; do
+        id=$((id + 1))
+    done
+    if ! dscl . -read "/Groups/$user" >/dev/null 2>&1; then
+        dscl . -create "/Groups/$user" PrimaryGroupID "$id"
+        dscl . -create "/Groups/$user" RealName "PolymerVCS Server"
+        dscl . -create "/Groups/$user" Password '*'
+    fi
+    dscl . -create "/Users/$user" UniqueID "$id"
+    dscl . -create "/Users/$user" PrimaryGroupID "$(dscl . -read "/Groups/$user" PrimaryGroupID | awk '{ print $2 }')"
+    dscl . -create "/Users/$user" RealName "PolymerVCS Server"
+    dscl . -create "/Users/$user" NFSHomeDirectory "$home"
+    dscl . -create "/Users/$user" UserShell /usr/bin/false
+    dscl . -create "/Users/$user" Password '*'
+    dscl . -create "/Users/$user" IsHidden 1
+fi
+
+mkdir -p "$home" "$logs"
+chown "$user:$user" "$home" "$logs"
+chmod 750 "$home"
+
+# Only matters when the application firewall is on, which otherwise blocks a daemon's incoming connections without
+# asking.
+"$firewall" --add "$server" >/dev/null 2>&1 || :
+"$firewall" --unblockapp "$server" >/dev/null 2>&1 || :
+
+launchctl bootstrap system /Library/LaunchDaemons/com.polymervcs.server.plist 2>/dev/null ||
+    launchctl kickstart -k system/com.polymervcs.server

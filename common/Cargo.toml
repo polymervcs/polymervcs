@@ -35,7 +35,7 @@ hf = { workspace = true, optional = true }
 itertools = { workspace = true, optional = true }
 jiff = { workspace = true }
 object_store = { workspace = true, optional = true }
-notify = { workspace = true, optional = true }
+notify = { workspace = true, features = ["macos_kqueue"], optional = true }
 path-slash = { workspace = true, optional = true }
 postcard = { workspace = true }
 predicates = { workspace = true, optional = true }
