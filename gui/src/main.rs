@@ -5,8 +5,6 @@ mod views;
 mod localconfig;
 #[allow(dead_code)] // init_tray() is disabled in app() until Dioxus tray menu events work again
 mod tray;
-#[cfg(windows)]
-mod webview2;
 
 use common::localconfig::localconfig::*;
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
@@ -22,13 +20,6 @@ const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
 
 fn main() {
     dioxus::logger::init(Level::INFO).expect("failed to init logger");
-    
-    #[cfg(windows)]
-    if !webview2::is_installed() {
-        webview2::offer_install();
-        return;
-    }
-    
     dioxus::LaunchBuilder::desktop()
         .with_cfg(Config::new()
             .with_window(WindowBuilder::new()

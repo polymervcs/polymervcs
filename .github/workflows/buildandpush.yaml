@@ -192,3 +192,65 @@ jobs:
           path: dist/cmd-arch/*.pkg.tar.zst
           if-no-files-found: error
           archive: false
+
+      - name: Build Server - Windows (.exe)
+        shell: bash
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |-
+          rm -rf ./dist/server-windows
+          docker build -f ./docker/windows/Dockerfile \
+            --target server-installer \
+            --build-arg REVISION=${{ github.run_number }} \
+            --build-arg REQUIRE_SIGNING=1 \
+            --build-arg AZURE_SIGNING_ENDPOINT \
+            --build-arg AZURE_SIGNING_ACCOUNT \
+            --build-arg AZURE_SIGNING_PROFILE \
+            --secret id=AZURE_TENANT_ID,env=AZURE_TENANT_ID \
+            --secret id=AZURE_CLIENT_ID,env=AZURE_CLIENT_ID \
+            --secret id=AZURE_CLIENT_SECRET,env=AZURE_CLIENT_SECRET \
+            --output type=local,dest=./dist/server-windows \
+            .
+
+      - name: Upload Server - Windows (.exe)
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/server-windows/*.exe
+          if-no-files-found: error
+          archive: false
+
+      - name: Build GUI + CMD - Windows (.exe)
+        shell: bash
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+        run: |-
+          rm -rf ./dist/client-windows
+          docker build -f ./docker/windows/Dockerfile \
+            --target client-installer \
+            --build-arg REVISION=${{ github.run_number }} \
+            --build-arg REQUIRE_SIGNING=1 \
+            --build-arg AZURE_SIGNING_ENDPOINT \
+            --build-arg AZURE_SIGNING_ACCOUNT \
+            --build-arg AZURE_SIGNING_PROFILE \
+            --secret id=AZURE_TENANT_ID,env=AZURE_TENANT_ID \
+            --secret id=AZURE_CLIENT_ID,env=AZURE_CLIENT_ID \
+            --secret id=AZURE_CLIENT_SECRET,env=AZURE_CLIENT_SECRET \
+            --output type=local,dest=./dist/client-windows \
+            .
+
+      - name: Upload GUI + CMD - Windows (.exe)
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/client-windows/*.exe
+          if-no-files-found: error
+          archive: false
