@@ -39,7 +39,7 @@ pub const WORKSPACE_LOCK_PATH: &str = "WORKSPACE_LOCK";
 pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MAX_BLOBS_PER_REQUEST: usize = 1000;
 #[cfg(feature = "non-wasm")]
-const LATEST_RELEASE_URL: &str = "https://polymervcs.com/api/v1/releases/latest";
+const LATEST_RELEASE_URL: &str = "https://polymervcs.com/api/v1/releases/latest.json";
 
 #[cfg(feature = "non-wasm")]
 pub(crate) const BLOBS_DIR: &str = "blobs";
