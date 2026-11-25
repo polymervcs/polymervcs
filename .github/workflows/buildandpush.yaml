@@ -11,16 +11,31 @@ env:
 
 jobs:
   push_to_ghcr:
+    name: push_to_ghcr (${{ matrix.os }})
     permissions:
       contents: 'read'
       packages: 'write'
 
-    runs-on: [self-hosted, Linux]
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: 'linux'
+            platform: [self-hosted, Linux]
+          - os: 'macos'
+            platform: [self-hosted, macOS, ARM64]
+    runs-on: ${{ matrix.platform }}
+    concurrency:
+      group: ${{ matrix.os == 'macos' && 'macos-build' || format('{0}-{1}', matrix.os, github.run_id) }}
+    env:
+      TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:27.2'
+      VM: 'polymervcs-${{ github.run_id }}-${{ github.run_attempt }}'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Docker Auth
+        if: matrix.os == 'linux'
         id: docker-auth
         uses: 'docker/login-action@v4'
         with:
@@ -29,6 +44,7 @@ jobs:
           password: '${{ secrets.GITHUB_TOKEN }}'
 
       - name: Build and Push Container
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           IMAGE="${{ env.REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/${{ env.IMAGE_NAME }}"
@@ -41,6 +57,7 @@ jobs:
           docker push "${IMAGE}:latest"
 
       - name: Build Server - Linux (.deb)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/server-deb
@@ -51,6 +68,7 @@ jobs:
             .
 
       - name: Upload Server - Linux (.deb)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/server-deb/*.deb
@@ -58,6 +76,7 @@ jobs:
           archive: false
 
       - name: Build Server - Linux (.rpm)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/server-rpm
@@ -68,6 +87,7 @@ jobs:
             .
 
       - name: Upload Server - Linux (.rpm)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/server-rpm/*.rpm
@@ -75,6 +95,7 @@ jobs:
           archive: false
 
       - name: Build Server - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/server-arch
@@ -85,6 +106,7 @@ jobs:
             .
 
       - name: Upload Server - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/server-arch/*.pkg.tar.zst
@@ -92,6 +114,7 @@ jobs:
           archive: false
 
       - name: Build GUI - Linux (.deb)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/gui-deb
@@ -102,6 +125,7 @@ jobs:
             .
 
       - name: Upload GUI - Linux (.deb)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/gui-deb/*.deb
@@ -109,6 +133,7 @@ jobs:
           archive: false
 
       - name: Build GUI - Linux (.rpm)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/gui-rpm
@@ -119,6 +144,7 @@ jobs:
             .
 
       - name: Upload GUI - Linux (.rpm)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/gui-rpm/*.rpm
@@ -126,6 +152,7 @@ jobs:
           archive: false
 
       - name: Build GUI - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/gui-arch
@@ -136,6 +163,7 @@ jobs:
             .
 
       - name: Upload GUI - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/gui-arch/*.pkg.tar.zst
@@ -143,6 +171,7 @@ jobs:
           archive: false
 
       - name: Build CMD - Linux (.deb)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/cmd-deb
@@ -153,6 +182,7 @@ jobs:
             .
 
       - name: Upload CMD - Linux (.deb)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/cmd-deb/*.deb
@@ -160,6 +190,7 @@ jobs:
           archive: false
 
       - name: Build CMD - Linux (.rpm)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/cmd-rpm
@@ -170,6 +201,7 @@ jobs:
             .
 
       - name: Upload CMD - Linux (.rpm)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/cmd-rpm/*.rpm
@@ -177,6 +209,7 @@ jobs:
           archive: false
 
       - name: Build CMD - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           rm -rf ./dist/cmd-arch
@@ -187,6 +220,7 @@ jobs:
             .
 
       - name: Upload CMD - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/cmd-arch/*.pkg.tar.zst
@@ -194,6 +228,7 @@ jobs:
           archive: false
 
       - name: Build Server - Windows (.exe)
+        if: matrix.os == 'linux'
         shell: bash
         env:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -218,6 +253,7 @@ jobs:
             .
 
       - name: Upload Server - Windows (.exe)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/server-windows/*.exe
@@ -225,6 +261,7 @@ jobs:
           archive: false
 
       - name: Build GUI + CMD - Windows (.exe)
+        if: matrix.os == 'linux'
         shell: bash
         env:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -249,30 +286,15 @@ jobs:
             .
 
       - name: Upload GUI + CMD - Windows (.exe)
+        if: matrix.os == 'linux'
         uses: actions/upload-artifact@v7
         with:
           path: dist/client-windows/*.exe
           if-no-files-found: error
           archive: false
 
-  # Builds, signs and notarizes the macOS installers natively, in a throwaway Tart VM on the Mac runner's host.
-  # packaging/macos/ci.sh does the work inside the VM.
-  macos:
-    permissions:
-      contents: 'read'
-
-    runs-on: [self-hosted, macOS, ARM64]
-    # Builds share the cache folder, and cargo's file locks don't hold across VMs.
-    concurrency:
-      group: macos-build
-    env:
-      TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:27.2'
-      VM: 'polymervcs-${{ github.run_id }}-${{ github.run_attempt }}'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
       - name: Start VM
+        if: matrix.os == 'macos'
         shell: bash
         run: |-
           export PATH="/opt/homebrew/bin:$PATH"
@@ -297,6 +319,7 @@ jobs:
           exit 1
 
       - name: Build GUI + CMD and Server - macOS (.pkg)
+        if: matrix.os == 'macos'
         shell: bash
         env:
           APPLE_APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
@@ -319,6 +342,7 @@ jobs:
           } | tart exec -i "$VM" /bin/bash -s
 
       - name: Upload Server - macOS (.pkg)
+        if: matrix.os == 'macos'
         uses: actions/upload-artifact@v7
         with:
           path: dist/macos/polymervcs-server-*.pkg
@@ -326,6 +350,7 @@ jobs:
           archive: false
 
       - name: Upload GUI + CMD - macOS (.pkg)
+        if: matrix.os == 'macos'
         uses: actions/upload-artifact@v7
         with:
           path: dist/macos/polymervcs-[0-9]*.pkg
@@ -333,7 +358,7 @@ jobs:
           archive: false
 
       - name: Delete VM
-        if: always()
+        if: always() && matrix.os == 'macos'
         shell: bash
         run: |-
           export PATH="/opt/homebrew/bin:$PATH"
