@@ -45,6 +45,7 @@ fi
 rustup toolchain install stable --profile minimal --no-self-update
 rustup default stable
 rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
+rustup component add llvm-tools
 if ! dx --version 2>/dev/null | grep -q " $dioxus_cli_version "; then
     cargo install --locked --force --version "$dioxus_cli_version" dioxus-cli
 fi
