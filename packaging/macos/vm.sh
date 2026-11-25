@@ -4,7 +4,7 @@
 # Usage: vm.sh server|client, or vm.sh clean to delete VMs that earlier runs left behind.
 # Once the VM is ready, the signing secrets, APPLE_APPLICATION_P12, APPLE_INSTALLER_P12, their _PASSWORD secrets and
 # APPLE_NOTARY_API_KEY, are written into it as files for sign.sh and notarize.sh. REVISION and REQUIRE_SIGNING are
-# passed on to ci.sh.
+# passed on to ci.sh, along with the name of the cache disk's volume.
 # The host has room for only one VM, so any VM an earlier run left behind is deleted before a new one is made.
 set -euo pipefail
 prefix=polymervcs-ci-
@@ -39,14 +39,24 @@ esac
 
 clean
 vm=$prefix$product
-cache=$HOME/.cache/polymervcs-macos
+# The Rust toolchain, the cargo registry and the target folder are kept on this disk image, which every VM gets as a
+# second disk. A shared folder can't hold them: the host keeps a file open for each file the VM reads through one, and
+# runs out of files partway through the cargo registry.
+cache=$HOME/.cache/polymervcs-macos.asif
+cache_volume=polymervcs-cache
 out=$PWD/dist/$product-macos
 log=${RUNNER_TEMP:-/tmp}/$vm.log
 rm -rf "$out"
-mkdir -p "$out" "$cache"
+mkdir -p "$out" "${cache%/*}"
+if [ ! -e "$cache" ]; then
+    # ASIF images are sparse, so the image only grows as the VMs fill it.
+    diskutil image create blank --format ASIF --size 100G --volumeName "$cache_volume" "$cache"
+fi
 
 tart clone "${TART_IMAGE:?}" "$vm"
 cleanup() {
+    # tart stop may cut the VM off before it has written everything to the cache disk.
+    tart exec "$vm" /bin/sync 2> /dev/null || true
     tart stop "$vm" 2> /dev/null || true
     # tart run exits once the VM has stopped, which frees its memory before the next VM starts.
     wait || true
@@ -56,7 +66,7 @@ trap cleanup EXIT
 tart set "$vm" --cpu "$(sysctl -n hw.ncpu)" --memory "$(( $(sysctl -n hw.memsize) / 1048576 * 3 / 4 ))"
 tart run "$vm" --no-graphics --no-audio --no-clipboard \
     --dir="src:$PWD:ro" \
-    --dir="cache:$cache" \
+    --disk="$cache" \
     --dir="out:$out" \
     > "$log" 2>&1 &
 ready=0
@@ -93,5 +103,5 @@ if [ -n "${APPLE_NOTARY_API_KEY:-}" ]; then
     printf '%s' "$APPLE_NOTARY_API_KEY" | inject notary-api-key.json
 fi
 
-tart exec "$vm" /usr/bin/env APPLE_SIGNING_DIR="$signing" REVISION="${REVISION:-1}" \
+tart exec "$vm" /usr/bin/env CACHE_VOLUME="$cache_volume" APPLE_SIGNING_DIR="$signing" REVISION="${REVISION:-1}" \
     REQUIRE_SIGNING="${REQUIRE_SIGNING:-0}" /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh" "$product"
