@@ -14,6 +14,7 @@ use dioxus::prelude::*;
 use crate::localconfig::use_local_config_provider;
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
+const ALLO_FONT: Asset = asset!("/assets/allo-font", AssetOptions::folder());
 
 // TODO: Support light & dark themes
 const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
@@ -28,7 +29,7 @@ fn main() {
             .with_background_color(BACKGROUND_COLOR)
         )
         .with_background_color(BACKGROUND_COLOR)
-        .with_custom_head(format!(r#"<link rel="stylesheet" href="{TAILWIND_CSS}">"#));
+        .with_custom_head(format!(r#"<link rel="stylesheet" href="{ALLO_FONT}/allo.css"><link rel="stylesheet" href="{TAILWIND_CSS}">"#));
     // macOS keeps the default menu bar, since its menus are what give the app Cmd+Q and the cut, copy and paste keys.
     #[cfg(not(target_os = "macos"))]
     let config = config.with_menu(None);
