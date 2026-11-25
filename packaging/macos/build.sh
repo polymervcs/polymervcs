@@ -1,23 +1,12 @@
 #!/bin/sh
-# Cross-compiles one macOS app for arm64 and x86_64 with osxcross, and joins each pair into a universal binary in
-# dist/ for package.sh. Run it from the workspace root.
+# Builds one macOS app for arm64 and x86_64 on a Mac with Xcode, and joins each pair into a universal binary in dist/
+# for package.sh. Run it from the workspace root.
 # Usage: build.sh server|client
 set -eu
-eval "$(osxcross-conf)"
-darwin=$OSXCROSS_TARGET
-
-export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="aarch64-apple-$darwin-clang"
-export CC_aarch64_apple_darwin="aarch64-apple-$darwin-clang"
-export CXX_aarch64_apple_darwin="aarch64-apple-$darwin-clang++"
-export AR_aarch64_apple_darwin="aarch64-apple-$darwin-ar"
-export CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER="x86_64-apple-$darwin-clang"
-export CC_x86_64_apple_darwin="x86_64-apple-$darwin-clang"
-export CXX_x86_64_apple_darwin="x86_64-apple-$darwin-clang++"
-export AR_x86_64_apple_darwin="x86_64-apple-$darwin-ar"
 
 # Usage: universal <output> <aarch64 binary> <x86_64 binary>
 universal() {
-    "aarch64-apple-$darwin-lipo" -create -output "$1" "$2" "$3"
+    lipo -create -output "$1" "$2" "$3"
 }
 
 case "${1:-}" in

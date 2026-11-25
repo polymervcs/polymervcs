@@ -15,7 +15,7 @@ jobs:
       contents: 'read'
       packages: 'write'
 
-    runs-on: self-hosted
+    runs-on: [self-hosted, Linux]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -255,7 +255,48 @@ jobs:
           if-no-files-found: error
           archive: false
 
-      - name: Build Server - macOS (.pkg)
+  # Builds, signs and notarizes the macOS installers natively, in a throwaway Tart VM on the Mac runner's host.
+  # packaging/macos/ci.sh does the work inside the VM.
+  macos:
+    permissions:
+      contents: 'read'
+
+    runs-on: [self-hosted, macOS, ARM64]
+    # Builds share the cache folder, and cargo's file locks don't hold across VMs.
+    concurrency:
+      group: macos-build
+    env:
+      TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:27.2'
+      VM: 'polymervcs-${{ github.run_id }}-${{ github.run_attempt }}'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Start VM
+        shell: bash
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          cache="$HOME/.cache/polymervcs-macos"
+          rm -rf ./dist/macos
+          mkdir -p ./dist/macos "$cache"
+          tart clone "$TART_IMAGE" "$VM"
+          tart set "$VM" --cpu "$(sysctl -n hw.ncpu)" --memory "$(( $(sysctl -n hw.memsize) / 1048576 * 3 / 4 ))"
+          nohup tart run "$VM" --no-graphics --no-audio --no-clipboard \
+            --dir="src:$GITHUB_WORKSPACE:ro" \
+            --dir="cache:$cache" \
+            --dir="out:$GITHUB_WORKSPACE/dist/macos" \
+            > "$RUNNER_TEMP/tart.log" 2>&1 &
+          for _ in $(seq 150); do
+            if tart exec "$VM" true 2> /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "The VM's guest agent didn't answer" >&2
+          cat "$RUNNER_TEMP/tart.log" >&2
+          exit 1
+
+      - name: Build GUI + CMD and Server - macOS (.pkg)
         shell: bash
         env:
           APPLE_APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
@@ -263,52 +304,38 @@ jobs:
           APPLE_INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_P12 }}
           APPLE_INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
           APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
+          REVISION: ${{ github.run_number }}
+          REQUIRE_SIGNING: '1'
+        # The secrets reach the VM on tart exec's standard input, so they're never written to disk or put in a command
+        # line.
         run: |-
-          rm -rf ./dist/server-macos
-          docker build -f ./docker/macos/Dockerfile \
-            --target server-installer \
-            --build-arg REVISION=${{ github.run_number }} \
-            --build-arg REQUIRE_SIGNING=1 \
-            --secret id=APPLE_APPLICATION_P12,env=APPLE_APPLICATION_P12 \
-            --secret id=APPLE_APPLICATION_P12_PASSWORD,env=APPLE_APPLICATION_P12_PASSWORD \
-            --secret id=APPLE_INSTALLER_P12,env=APPLE_INSTALLER_P12 \
-            --secret id=APPLE_INSTALLER_P12_PASSWORD,env=APPLE_INSTALLER_P12_PASSWORD \
-            --secret id=APPLE_NOTARY_API_KEY,env=APPLE_NOTARY_API_KEY \
-            --output type=local,dest=./dist/server-macos \
-            .
+          export PATH="/opt/homebrew/bin:$PATH"
+          {
+            for name in APPLE_APPLICATION_P12 APPLE_APPLICATION_P12_PASSWORD APPLE_INSTALLER_P12 \
+                APPLE_INSTALLER_P12_PASSWORD APPLE_NOTARY_API_KEY REVISION REQUIRE_SIGNING; do
+              printf 'export %s=%q\n' "$name" "${!name}"
+            done
+            echo 'exec /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh"'
+          } | tart exec -i "$VM" /bin/bash -s
 
       - name: Upload Server - macOS (.pkg)
         uses: actions/upload-artifact@v7
         with:
-          path: dist/server-macos/*.pkg
+          path: dist/macos/polymervcs-server-*.pkg
           if-no-files-found: error
           archive: false
-
-      - name: Build GUI + CMD - macOS (.pkg)
-        shell: bash
-        env:
-          APPLE_APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
-          APPLE_APPLICATION_P12_PASSWORD: ${{ secrets.APPLE_APPLICATION_P12_PASSWORD }}
-          APPLE_INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_P12 }}
-          APPLE_INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
-          APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
-        run: |-
-          rm -rf ./dist/client-macos
-          docker build -f ./docker/macos/Dockerfile \
-            --target client-installer \
-            --build-arg REVISION=${{ github.run_number }} \
-            --build-arg REQUIRE_SIGNING=1 \
-            --secret id=APPLE_APPLICATION_P12,env=APPLE_APPLICATION_P12 \
-            --secret id=APPLE_APPLICATION_P12_PASSWORD,env=APPLE_APPLICATION_P12_PASSWORD \
-            --secret id=APPLE_INSTALLER_P12,env=APPLE_INSTALLER_P12 \
-            --secret id=APPLE_INSTALLER_P12_PASSWORD,env=APPLE_INSTALLER_P12_PASSWORD \
-            --secret id=APPLE_NOTARY_API_KEY,env=APPLE_NOTARY_API_KEY \
-            --output type=local,dest=./dist/client-macos \
-            .
 
       - name: Upload GUI + CMD - macOS (.pkg)
         uses: actions/upload-artifact@v7
         with:
-          path: dist/client-macos/*.pkg
+          path: dist/macos/polymervcs-[0-9]*.pkg
           if-no-files-found: error
           archive: false
+
+      - name: Delete VM
+        if: always()
+        shell: bash
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          tart stop "$VM" 2> /dev/null || true
+          tart delete "$VM" 2> /dev/null || true
