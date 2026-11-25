@@ -2,23 +2,22 @@
 # Signs macOS code with a Developer ID Application certificate, or a .pkg with a Developer ID Installer certificate.
 # Signatures get a secure timestamp from Apple, and code gets the hardened runtime, as notarization requires.
 # Usage: sign.sh code|installer <path> [<codesign option>...]
-# The certificate is a base64-encoded .p12 in APPLE_APPLICATION_P12 or APPLE_INSTALLER_P12, with its password in
-# APPLE_APPLICATION_P12_PASSWORD or APPLE_INSTALLER_P12_PASSWORD. Without it, code gets an ad-hoc signature and a .pkg
-# is left unsigned, unless REQUIRE_SIGNING=1.
+# The certificate is application.p12 or installer.p12 in the APPLE_SIGNING_DIR folder, with its password in
+# application.password or installer.password. Without it, code gets an ad-hoc signature and a .pkg is left unsigned,
+# unless REQUIRE_SIGNING=1.
 set -eu
 kind=$1
 path=$2
 shift 2
+signing=${APPLE_SIGNING_DIR:-}
 
 case "$kind" in
 code)
-    p12=${APPLE_APPLICATION_P12:-}
-    password=${APPLE_APPLICATION_P12_PASSWORD:-}
+    name=application
     identity="Developer ID Application"
     ;;
 installer)
-    p12=${APPLE_INSTALLER_P12:-}
-    password=${APPLE_INSTALLER_P12_PASSWORD:-}
+    name=installer
     identity="Developer ID Installer"
     ;;
 *)
@@ -27,7 +26,7 @@ installer)
     ;;
 esac
 
-if [ -z "$p12" ]; then
+if [ -z "$signing" ] || [ ! -e "$signing/$name.p12" ]; then
     if [ "${REQUIRE_SIGNING:-0}" = 1 ]; then
         echo "sign.sh: REQUIRE_SIGNING=1, but there's no $kind signing certificate" >&2
         exit 1
@@ -45,22 +44,22 @@ fi
 # with another one.
 keychain=${TMPDIR:-/tmp}/polymervcs-$kind.keychain-db
 if [ ! -e "$keychain" ]; then
-    secrets=$(mktemp -d)
-    trap 'rm -rf "$secrets"' EXIT
-    printf '%s' "$p12" | base64 --decode > "$secrets/certificate.p12"
+    password=$(cat "$signing/$name.password")
     keychain_password=$(uuidgen)
     security create-keychain -p "$keychain_password" "$keychain"
     # Without a timeout, the keychain stays unlocked.
     security set-keychain-settings "$keychain"
     security unlock-keychain -p "$keychain_password" "$keychain"
-    security import "$secrets/certificate.p12" -k "$keychain" -f pkcs12 -P "$password" \
+    security import "$signing/$name.p12" -k "$keychain" -f pkcs12 -P "$password" \
         -T /usr/bin/codesign -T /usr/bin/productsign
     # This lets codesign and productsign use the private key without a dialog asking for permission.
     security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
     # The .p12 may not hold the intermediate certificates that connect it to Apple's root.
+    certs=$(mktemp -d)
+    trap 'rm -rf "$certs"' EXIT
     for ca in DeveloperIDG2CA DeveloperIDCA; do
-        curl -sSfL -o "$secrets/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer"
-        security import "$secrets/$ca.cer" -k "$keychain"
+        curl -sSfL -o "$certs/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer"
+        security import "$certs/$ca.cer" -k "$keychain"
     done
     # shellcheck disable=SC2046 # the existing keychains' paths are split into separate arguments.
     security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')

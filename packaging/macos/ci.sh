@@ -1,10 +1,12 @@
 #!/bin/bash
-# Runs inside a fresh Tart VM made from a Cirrus Labs Xcode image. It builds, signs and notarizes both macOS
-# installers from the source in the "src" share, then copies them to the "out" share. The Rust toolchain, the cargo
+# Runs inside a new Tart VM that vm.sh made from a Cirrus Labs Xcode image. It builds, signs and notarizes one macOS
+# installer from the source in the "src" share, then copies it to the "out" share. The Rust toolchain, the cargo
 # registry and the target folder are copied in from the "cache" share and saved back to it, so later VMs reuse them.
-# The signing secrets that sign.sh and notarize.sh read come in through the environment, along with REVISION and
-# REQUIRE_SIGNING.
+# vm.sh passes APPLE_SIGNING_DIR, the folder of signing files that sign.sh and notarize.sh read, along with REVISION
+# and REQUIRE_SIGNING.
+# Usage: ci.sh server|client
 set -euo pipefail
+product=${1:?usage: ci.sh server|client}
 shares="/Volumes/My Shared Files"
 export HOME="${HOME:-/Users/$(id -un)}"
 export MACOSX_DEPLOYMENT_TARGET=11.0
@@ -56,10 +58,8 @@ save "$CARGO_HOME" cargo
 # macOS's rsync may be openrsync, which doesn't handle anchored patterns, and the tree has no other folders by these
 # names.
 cd "$src"
-packaging/macos/build.sh server
-packaging/macos/build.sh client
+packaging/macos/build.sh "$product"
 save "$CARGO_HOME" cargo
 save "$src/target" target
-packaging/macos/package.sh server
-packaging/macos/package.sh client
+packaging/macos/package.sh "$product"
 cp dist/installer/*.pkg "$shares/out/"

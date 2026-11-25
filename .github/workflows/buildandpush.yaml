@@ -25,11 +25,11 @@ jobs:
           - os: 'macos'
             platform: [self-hosted, macOS, ARM64]
     runs-on: ${{ matrix.platform }}
+    # The Mac runner has room for only one VM, so macOS jobs never run at the same time.
     concurrency:
       group: ${{ matrix.os == 'macos' && 'macos-build' || format('{0}-{1}', matrix.os, github.run_id) }}
     env:
       TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:27.2'
-      VM: 'polymervcs-${{ github.run_id }}-${{ github.run_attempt }}'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -293,32 +293,8 @@ jobs:
           if-no-files-found: error
           archive: false
 
-      - name: Start VM
-        if: matrix.os == 'macos'
-        shell: bash
-        run: |-
-          export PATH="/opt/homebrew/bin:$PATH"
-          cache="$HOME/.cache/polymervcs-macos"
-          rm -rf ./dist/macos
-          mkdir -p ./dist/macos "$cache"
-          tart clone "$TART_IMAGE" "$VM"
-          tart set "$VM" --cpu "$(sysctl -n hw.ncpu)" --memory "$(( $(sysctl -n hw.memsize) / 1048576 * 3 / 4 ))"
-          nohup tart run "$VM" --no-graphics --no-audio --no-clipboard \
-            --dir="src:$GITHUB_WORKSPACE:ro" \
-            --dir="cache:$cache" \
-            --dir="out:$GITHUB_WORKSPACE/dist/macos" \
-            > "$RUNNER_TEMP/tart.log" 2>&1 &
-          for _ in $(seq 150); do
-            if tart exec "$VM" true 2> /dev/null; then
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "The VM's guest agent didn't answer" >&2
-          cat "$RUNNER_TEMP/tart.log" >&2
-          exit 1
-
-      - name: Build GUI + CMD and Server - macOS (.pkg)
+      # Each macOS installer is built in a VM of its own, which vm.sh deletes before the next one starts.
+      - name: Build Server - macOS (.pkg)
         if: matrix.os == 'macos'
         shell: bash
         env:
@@ -329,38 +305,45 @@ jobs:
           APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
           REVISION: ${{ github.run_number }}
           REQUIRE_SIGNING: '1'
-        # The secrets reach the VM on tart exec's standard input, so they're never written to disk or put in a command
-        # line.
         run: |-
           export PATH="/opt/homebrew/bin:$PATH"
-          {
-            for name in APPLE_APPLICATION_P12 APPLE_APPLICATION_P12_PASSWORD APPLE_INSTALLER_P12 \
-                APPLE_INSTALLER_P12_PASSWORD APPLE_NOTARY_API_KEY REVISION REQUIRE_SIGNING; do
-              printf 'export %s=%q\n' "$name" "${!name}"
-            done
-            echo 'exec /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh"'
-          } | tart exec -i "$VM" /bin/bash -s
+          packaging/macos/vm.sh server
 
       - name: Upload Server - macOS (.pkg)
         if: matrix.os == 'macos'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/macos/polymervcs-server-*.pkg
+          path: dist/server-macos/*.pkg
           if-no-files-found: error
           archive: false
+
+      - name: Build GUI + CMD - macOS (.pkg)
+        if: matrix.os == 'macos'
+        shell: bash
+        env:
+          APPLE_APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
+          APPLE_APPLICATION_P12_PASSWORD: ${{ secrets.APPLE_APPLICATION_P12_PASSWORD }}
+          APPLE_INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_P12 }}
+          APPLE_INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
+          APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
+          REVISION: ${{ github.run_number }}
+          REQUIRE_SIGNING: '1'
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          packaging/macos/vm.sh client
 
       - name: Upload GUI + CMD - macOS (.pkg)
         if: matrix.os == 'macos'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/macos/polymervcs-[0-9]*.pkg
+          path: dist/client-macos/*.pkg
           if-no-files-found: error
           archive: false
 
-      - name: Delete VM
+      # vm.sh deletes its VM when it exits, but not when the runner kills it, such as when the run is cancelled.
+      - name: Delete VMs
         if: always() && matrix.os == 'macos'
         shell: bash
         run: |-
           export PATH="/opt/homebrew/bin:$PATH"
-          tart stop "$VM" 2> /dev/null || true
-          tart delete "$VM" 2> /dev/null || true
+          packaging/macos/vm.sh clean

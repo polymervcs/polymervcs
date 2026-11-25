@@ -1,0 +1,97 @@
+#!/bin/bash
+# Builds, signs and notarizes one macOS installer in a new Tart VM made from TART_IMAGE, puts it in dist/<server or
+# client>-macos, and deletes the VM. Run it from the workspace root on the Mac that hosts the VMs.
+# Usage: vm.sh server|client, or vm.sh clean to delete VMs that earlier runs left behind.
+# Once the VM is ready, the signing secrets, APPLE_APPLICATION_P12, APPLE_INSTALLER_P12, their _PASSWORD secrets and
+# APPLE_NOTARY_API_KEY, are written into it as files for sign.sh and notarize.sh. REVISION and REQUIRE_SIGNING are
+# passed on to ci.sh.
+# The host has room for only one VM, so any VM an earlier run left behind is deleted before a new one is made.
+set -euo pipefail
+prefix=polymervcs-ci-
+
+# Usage: remove <VM name>
+remove() {
+    tart stop "$1" 2> /dev/null || true
+    tart delete "$1" 2> /dev/null || true
+}
+
+clean() {
+    tart list --source local --quiet | while read -r name; do
+        case "$name" in
+        "$prefix"*) remove "$name" ;;
+        esac
+    done
+}
+
+case "${1:-}" in
+server | client)
+    product=$1
+    ;;
+clean)
+    clean
+    exit 0
+    ;;
+*)
+    echo "usage: $0 server|client|clean" >&2
+    exit 2
+    ;;
+esac
+
+clean
+vm=$prefix$product
+cache=$HOME/.cache/polymervcs-macos
+out=$PWD/dist/$product-macos
+log=${RUNNER_TEMP:-/tmp}/$vm.log
+rm -rf "$out"
+mkdir -p "$out" "$cache"
+
+tart clone "${TART_IMAGE:?}" "$vm"
+cleanup() {
+    tart stop "$vm" 2> /dev/null || true
+    # tart run exits once the VM has stopped, which frees its memory before the next VM starts.
+    wait || true
+    tart delete "$vm" 2> /dev/null || true
+}
+trap cleanup EXIT
+tart set "$vm" --cpu "$(sysctl -n hw.ncpu)" --memory "$(( $(sysctl -n hw.memsize) / 1048576 * 3 / 4 ))"
+tart run "$vm" --no-graphics --no-audio --no-clipboard \
+    --dir="src:$PWD:ro" \
+    --dir="cache:$cache" \
+    --dir="out:$out" \
+    > "$log" 2>&1 &
+ready=0
+for _ in $(seq 150); do
+    if tart exec "$vm" true 2> /dev/null; then
+        ready=1
+        break
+    fi
+    sleep 2
+done
+if [ "$ready" = 0 ]; then
+    echo "vm.sh: the VM's guest agent didn't answer" >&2
+    cat "$log" >&2
+    exit 1
+fi
+
+# The signing files go in a folder that only the VM's user can read. They're written from tart exec's standard input,
+# so the secrets never reach the host's disk or a command line.
+signing=$(tart exec "$vm" /usr/bin/mktemp -d)
+# Usage: inject <file name>
+inject() {
+    # shellcheck disable=SC2016 # the VM's sh expands $1, the path after "sh".
+    tart exec -i "$vm" /bin/sh -c 'cat > "$1"' sh "$signing/$1"
+}
+if [ -n "${APPLE_APPLICATION_P12:-}" ]; then
+    printf '%s' "$APPLE_APPLICATION_P12" | base64 --decode | inject application.p12
+    printf '%s' "${APPLE_APPLICATION_P12_PASSWORD:-}" | inject application.password
+fi
+if [ -n "${APPLE_INSTALLER_P12:-}" ]; then
+    printf '%s' "$APPLE_INSTALLER_P12" | base64 --decode | inject installer.p12
+    printf '%s' "${APPLE_INSTALLER_P12_PASSWORD:-}" | inject installer.password
+fi
+if [ -n "${APPLE_NOTARY_API_KEY:-}" ]; then
+    printf '%s' "$APPLE_NOTARY_API_KEY" | inject notary-api-key.json
+fi
+
+tart exec "$vm" /usr/bin/env APPLE_SIGNING_DIR="$signing" REVISION="${REVISION:-1}" \
+    REQUIRE_SIGNING="${REQUIRE_SIGNING:-0}" /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh" "$product"
