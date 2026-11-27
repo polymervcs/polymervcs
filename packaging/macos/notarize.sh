@@ -20,15 +20,24 @@ fi
 
 secrets=$(mktemp -d)
 trap 'rm -rf "$secrets"' EXIT
-plutil -extract private_key raw -o "$secrets/api-key.p8" "$key"
+{
+    echo "-----BEGIN PRIVATE KEY-----"
+    plutil -extract private_key raw -o - "$key" | tr -d '\n' | fold -w 64
+    echo
+    echo "-----END PRIVATE KEY-----"
+} > "$secrets/api-key.p8"
 set -- --key "$secrets/api-key.p8" \
     --key-id "$(plutil -extract key_id raw -o - "$key")" \
     --issuer "$(plutil -extract issuer_id raw -o - "$key")"
 
 # The submission's status is checked below, so that the log can be shown when Apple rejects it.
 xcrun notarytool submit "$pkg" "$@" --wait --timeout 30m --output-format json > "$secrets/submission.json" || true
+if ! status=$(plutil -extract status raw -o - "$secrets/submission.json" 2> /dev/null); then
+    echo "notarize.sh: notarytool didn't submit $pkg" >&2
+    cat "$secrets/submission.json" >&2
+    exit 1
+fi
 id=$(plutil -extract id raw -o - "$secrets/submission.json")
-status=$(plutil -extract status raw -o - "$secrets/submission.json")
 if [ "$status" != Accepted ]; then
     echo "notarize.sh: notarization of $pkg finished as $status" >&2
     xcrun notarytool log "$id" "$@" >&2 || true
