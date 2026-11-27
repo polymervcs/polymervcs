@@ -40,6 +40,66 @@ if [ -z "$signing" ] || [ ! -e "$signing/$name.p12" ]; then
     exec codesign --force --sign - "$@" "$path"
 fi
 
+# Temporary diagnostics for "The specified item already exists in the keychain" from security import. They show
+# certificates and the hashes of public keys, never a private key.
+
+# Usage: describe <.p12 file>
+# Shows each item's bag attributes, then a certificate's subject, issuer, serial number and fingerprint, or the SHA-256
+# of a private key's public key.
+describe() {
+    {
+        /usr/bin/openssl pkcs12 -in "$1" -passin env:P12_PASSWORD -nokeys 2> /dev/null
+        /usr/bin/openssl pkcs12 -in "$1" -passin env:P12_PASSWORD -nocerts -nodes 2> /dev/null
+    } | awk '
+        /^-----BEGIN / { fflush(); cmd = "sed -n 1p" }
+        /^-----BEGIN CERTIFICATE/ { cmd = "/usr/bin/openssl x509 -noout -serial -fingerprint -sha256" }
+        /^-----BEGIN .*PRIVATE KEY/ { cmd = "/usr/bin/openssl pkey -pubout | /usr/bin/openssl dgst -sha256" }
+        cmd { print | cmd }
+        !cmd { print }
+        /^-----END / { close(cmd); cmd = "" }
+    '
+}
+
+# Usage: try_import <description> <file> [<security import option>...]
+# Imports the file into a new keychain of its own.
+try_import() {
+    scratch=$work/diagnostics.keychain-db
+    security create-keychain -p diagnostics "$scratch"
+    security unlock-keychain -p diagnostics "$scratch"
+    printf '%s: ' "$1"
+    file=$2
+    shift 2
+    security import "$file" -k "$scratch" "$@" 2>&1
+    security delete-keychain "$scratch"
+}
+
+diagnose() (
+    set +e
+    echo "sign.sh: diagnostics:"
+    echo "macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion)), $(/usr/bin/openssl version), TMPDIR=${TMPDIR:-}"
+    echo "Keychain search list:"
+    security list-keychains -d user
+    echo "$name.p12 as given:"
+    describe "$signing/$name.p12"
+    echo "$name.p12 as rebuilt:"
+    describe "$work/$name.p12"
+    echo "What the failed import left in $keychain:"
+    security dump-keychain "$keychain"
+    echo "Imports into new keychains:"
+    curl -sSfL -o "$work/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+    try_import "Apple's Developer ID G2 CA certificate" "$work/DeveloperIDG2CA.cer"
+    try_import "the rebuilt .p12 again" "$work/$name.p12" -f pkcs12 -P "$P12_PASSWORD" \
+        -T /usr/bin/codesign -T /usr/bin/productsign
+    try_import "the rebuilt .p12 without -T" "$work/$name.p12" -f pkcs12 -P "$P12_PASSWORD"
+    try_import "the .p12 as given" "$signing/$name.p12" -f pkcs12 -P "$P12_PASSWORD"
+    /usr/bin/openssl pkcs12 -in "$work/$name.p12" -passin env:P12_PASSWORD -nocerts -nodes 2> /dev/null |
+        /usr/bin/openssl pkcs12 -export -nocerts -passout env:P12_PASSWORD -out "$work/key.p12"
+    try_import "the rebuilt .p12's private key alone" "$work/key.p12" -f pkcs12 -P "$P12_PASSWORD"
+    /usr/bin/openssl pkcs12 -in "$work/$name.p12" -passin env:P12_PASSWORD -nokeys 2> /dev/null |
+        /usr/bin/openssl pkcs12 -export -nokeys -passout env:P12_PASSWORD -out "$work/certificates.p12"
+    try_import "the rebuilt .p12's certificates alone" "$work/certificates.p12" -f pkcs12 -P "$P12_PASSWORD"
+)
+
 # Each certificate goes in a keychain of its own, made the first time it's needed, so its identity can't be confused
 # with another one.
 keychain=${TMPDIR:-/tmp}/polymervcs-$kind.keychain-db
@@ -65,8 +125,11 @@ if [ ! -e "$keychain" ]; then
     # Without a timeout, the keychain stays unlocked.
     security set-keychain-settings "$keychain"
     security unlock-keychain -p "$keychain_password" "$keychain"
-    security import "$work/$name.p12" -k "$keychain" -f pkcs12 -P "$P12_PASSWORD" \
-        -T /usr/bin/codesign -T /usr/bin/productsign
+    if ! security import "$work/$name.p12" -k "$keychain" -f pkcs12 -P "$P12_PASSWORD" \
+        -T /usr/bin/codesign -T /usr/bin/productsign; then
+        diagnose >&2
+        exit 1
+    fi
     # This lets codesign and productsign use the private key without a dialog asking for permission.
     security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
     # The .p12 may not hold the intermediate certificates that connect it to Apple's root.
