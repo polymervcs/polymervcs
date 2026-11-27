@@ -44,22 +44,35 @@ fi
 # with another one.
 keychain=${TMPDIR:-/tmp}/polymervcs-$kind.keychain-db
 if [ ! -e "$keychain" ]; then
-    password=$(cat "$signing/$name.password")
+    P12_PASSWORD=$(cat "$signing/$name.password")
+    export P12_PASSWORD
     keychain_password=$(uuidgen)
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    # security import fails with "The specified item already exists in the keychain" if the .p12 holds an item twice,
+    # or holds one of the intermediate certificates imported below. So the .p12 is rebuilt with only the private key
+    # and its own certificate, once each. macOS's own openssl writes a .p12 that security can read.
+    {
+        /usr/bin/openssl pkcs12 -in "$signing/$name.p12" -passin env:P12_PASSWORD -nocerts -nodes
+        /usr/bin/openssl pkcs12 -in "$signing/$name.p12" -passin env:P12_PASSWORD -clcerts -nokeys
+    } > "$work/identity.pem"
+    awk '/^-----BEGIN /{pem = ""} {pem = pem $0 "\n"} /^-----END / && !seen[pem]++ {printf "%s", pem}' \
+        "$work/identity.pem" > "$work/unique.pem"
+    rm "$work/identity.pem"
+    /usr/bin/openssl pkcs12 -export -in "$work/unique.pem" -passout env:P12_PASSWORD -out "$work/$name.p12"
+    rm "$work/unique.pem"
     security create-keychain -p "$keychain_password" "$keychain"
     # Without a timeout, the keychain stays unlocked.
     security set-keychain-settings "$keychain"
     security unlock-keychain -p "$keychain_password" "$keychain"
-    security import "$signing/$name.p12" -k "$keychain" -f pkcs12 -P "$password" \
+    security import "$work/$name.p12" -k "$keychain" -f pkcs12 -P "$P12_PASSWORD" \
         -T /usr/bin/codesign -T /usr/bin/productsign
     # This lets codesign and productsign use the private key without a dialog asking for permission.
     security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
     # The .p12 may not hold the intermediate certificates that connect it to Apple's root.
-    certs=$(mktemp -d)
-    trap 'rm -rf "$certs"' EXIT
     for ca in DeveloperIDG2CA DeveloperIDCA; do
-        curl -sSfL -o "$certs/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer"
-        security import "$certs/$ca.cer" -k "$keychain"
+        curl -sSfL -o "$work/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer"
+        security import "$work/$ca.cer" -k "$keychain"
     done
     # shellcheck disable=SC2046 # the existing keychains' paths are split into separate arguments.
     security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')

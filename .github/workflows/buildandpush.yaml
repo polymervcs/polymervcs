@@ -293,8 +293,8 @@ jobs:
           if-no-files-found: error
           archive: false
 
-      # Each macOS installer is built in a VM of its own, which vm.sh deletes before the next one starts.
-      - name: Build Server - macOS (.pkg)
+      # Both macOS installers are built in one VM, which vm.sh deletes when it's done.
+      - name: Build GUI + CMD and Server - macOS (.pkg)
         if: matrix.os == 'macos'
         shell: bash
         env:
@@ -307,36 +307,21 @@ jobs:
           REQUIRE_SIGNING: '1'
         run: |-
           export PATH="/opt/homebrew/bin:$PATH"
-          packaging/macos/vm.sh server
+          packaging/macos/vm.sh server client
 
       - name: Upload Server - macOS (.pkg)
         if: matrix.os == 'macos'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/server-macos/*.pkg
+          path: dist/macos/polymervcs-server-*.pkg
           if-no-files-found: error
           archive: false
-
-      - name: Build GUI + CMD - macOS (.pkg)
-        if: matrix.os == 'macos'
-        shell: bash
-        env:
-          APPLE_APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
-          APPLE_APPLICATION_P12_PASSWORD: ${{ secrets.APPLE_APPLICATION_P12_PASSWORD }}
-          APPLE_INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_P12 }}
-          APPLE_INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
-          APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
-          REVISION: ${{ github.run_number }}
-          REQUIRE_SIGNING: '1'
-        run: |-
-          export PATH="/opt/homebrew/bin:$PATH"
-          packaging/macos/vm.sh client
 
       - name: Upload GUI + CMD - macOS (.pkg)
         if: matrix.os == 'macos'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/client-macos/*.pkg
+          path: dist/macos/polymervcs-[0-9]*.pkg
           if-no-files-found: error
           archive: false
 

@@ -1,12 +1,12 @@
 #!/bin/bash
-# Runs inside a new Tart VM that vm.sh made from a Cirrus Labs Xcode image. It builds, signs and notarizes one macOS
-# installer from the source in the "src" share, then copies it to the "out" share. The Rust toolchain, the cargo
-# registry and the target folder are kept on the cache disk that vm.sh attaches, so later VMs reuse them.
+# Runs inside a new Tart VM that vm.sh made from a Cirrus Labs Xcode image. It builds, signs and notarizes the macOS
+# installers it's given from the source in the "src" share, then copies them to the "out" share. The Rust toolchain,
+# the cargo registry and the target folder are kept on the cache disk that vm.sh attaches, so later VMs reuse them.
 # vm.sh passes CACHE_VOLUME, the name of the cache disk's volume, and APPLE_SIGNING_DIR, the folder of signing files
 # that sign.sh and notarize.sh read, along with REVISION and REQUIRE_SIGNING.
-# Usage: ci.sh server|client
+# Usage: ci.sh server|client...
 set -euo pipefail
-product=${1:?usage: ci.sh server|client}
+: "${1:?usage: ci.sh server|client...}"
 shares="/Volumes/My Shared Files"
 cache=/Volumes/${CACHE_VOLUME:?}
 export HOME="${HOME:-/Users/$(id -un)}"
@@ -48,6 +48,8 @@ if ! dx --version 2>/dev/null | grep -q " $dioxus_cli_version "; then
 fi
 
 cd "$src"
-packaging/macos/build.sh "$product"
-packaging/macos/package.sh "$product"
+for product in "$@"; do
+    packaging/macos/build.sh "$product"
+    packaging/macos/package.sh "$product"
+done
 cp dist/installer/*.pkg "$shares/out/"

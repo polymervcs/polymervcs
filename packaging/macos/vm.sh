@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds, signs and notarizes one macOS installer in a new Tart VM made from TART_IMAGE, puts it in dist/<server or
-# client>-macos, and deletes the VM. Run it from the workspace root on the Mac that hosts the VMs.
-# Usage: vm.sh server|client, or vm.sh clean to delete VMs that earlier runs left behind.
+# Builds, signs and notarizes the macOS installers it's given in one new Tart VM made from TART_IMAGE, puts them in
+# dist/macos, and deletes the VM. Run it from the workspace root on the Mac that hosts the VMs.
+# Usage: vm.sh server client (or just one of them), or vm.sh clean to delete VMs that earlier runs left behind.
 # Once the VM is ready, the signing secrets, APPLE_APPLICATION_P12, APPLE_INSTALLER_P12, their _PASSWORD secrets and
 # APPLE_NOTARY_API_KEY, are written into it as files for sign.sh and notarize.sh. REVISION and REQUIRE_SIGNING are
 # passed on to ci.sh, along with the name of the cache disk's volume.
@@ -23,28 +23,29 @@ clean() {
     done
 }
 
-case "${1:-}" in
-server | client)
-    product=$1
-    ;;
-clean)
+if [ "${1:-}" = clean ]; then
     clean
     exit 0
-    ;;
-*)
-    echo "usage: $0 server|client|clean" >&2
-    exit 2
-    ;;
-esac
+fi
+# With no arguments, this checks a single empty one, so the usage is shown.
+for product in "${@:-}"; do
+    case "$product" in
+    server | client) ;;
+    *)
+        echo "usage: $0 server|client... or $0 clean" >&2
+        exit 2
+        ;;
+    esac
+done
 
 clean
-vm=$prefix$product
+vm=${prefix}build
 # The Rust toolchain, the cargo registry and the target folder are kept on this disk image, which every VM gets as a
 # second disk. A shared folder can't hold them: the host keeps a file open for each file the VM reads through one, and
 # runs out of files partway through the cargo registry.
 cache=$HOME/.cache/polymervcs-macos.asif
 cache_volume=polymervcs-cache
-out=$PWD/dist/$product-macos
+out=$PWD/dist/macos
 log=${RUNNER_TEMP:-/tmp}/$vm.log
 rm -rf "$out"
 mkdir -p "$out" "${cache%/*}"
@@ -104,4 +105,4 @@ if [ -n "${APPLE_NOTARY_API_KEY:-}" ]; then
 fi
 
 tart exec "$vm" /usr/bin/env CACHE_VOLUME="$cache_volume" APPLE_SIGNING_DIR="$signing" REVISION="${REVISION:-1}" \
-    REQUIRE_SIGNING="${REQUIRE_SIGNING:-0}" /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh" "$product"
+    REQUIRE_SIGNING="${REQUIRE_SIGNING:-0}" /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh" "$@"
