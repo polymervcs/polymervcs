@@ -227,6 +227,13 @@ jobs:
           if-no-files-found: error
           archive: false
 
+      - name: Compile Server - Windows
+        if: matrix.os == 'linux'
+        shell: bash
+        run: |-
+          docker build -f ./docker/windows/Dockerfile --target shawl --output type=cacheonly .
+          docker build -f ./docker/windows/Dockerfile --target server-build --output type=cacheonly .
+
       - name: Build Server - Windows (.exe)
         if: matrix.os == 'linux'
         shell: bash
@@ -259,6 +266,12 @@ jobs:
           path: dist/server-windows/*.exe
           if-no-files-found: error
           archive: false
+
+      - name: Compile GUI + CMD - Windows
+        if: matrix.os == 'linux'
+        shell: bash
+        run: |-
+          docker build -f ./docker/windows/Dockerfile --target client-build --output type=cacheonly .
 
       - name: Build GUI + CMD - Windows (.exe)
         if: matrix.os == 'linux'
