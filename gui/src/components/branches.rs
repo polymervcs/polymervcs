@@ -126,7 +126,7 @@ fn branch_context_menu(
                         class: "px-4 py-1 hover:bg-primary",
                         index: 1usize,
                         value: "".to_string(),
-                        on_select: move |_| {  },
+                        on_select: move |_| send_workspace_msg.call(Message::RenameBranch { branch }),
                         "Rename Branch"
                     }
                 }

@@ -4,17 +4,20 @@ use dioxus::prelude::*;
 #[component]
 pub fn CreateBranchFromCommit(
     server_url: ReadSignal<ServerUrl>,
-    operation: ReadSignal<String>,
     branch: ReadSignal<Branch>,
     commit: ReadSignal<Commit>,
-    mut name: Signal<String>,
-    mut switch_to_branch: Signal<bool>,
     has_pending_changes: bool,
-    on_confirm: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>, bool), ()>,
-) -> Element {    
+    on_confirm: Action<(ReadSignal<Commit>, String, bool), ()>,
+) -> Element {
+    let mut name = use_signal(String::new);
+    let mut switch_to_branch = use_signal(|| true);
+
     rsx! {
-        form { 
-            onsubmit: move |_| on_confirm.call(operation, commit, name, *switch_to_branch.read() && !has_pending_changes),
+        form {
+            onsubmit: move |e| {
+                e.prevent_default();
+                on_confirm.call(commit, name.cloned(), *switch_to_branch.read() && !has_pending_changes);
+            },
             div {
                 class: "grid grid-cols-12 w-full max-w-full gap-6",
                 label {
@@ -55,7 +58,8 @@ pub fn CreateBranchFromCommit(
                 }
                 input {
                     r#type: "text",
-                    onchange: move |e| { name.set(e.value()); },
+                    value: "{name.read()}",
+                    oninput: move |e| { name.set(e.value()); },
                     class: "label col-span-9",
                     placeholder: "Branch Name",
                 }

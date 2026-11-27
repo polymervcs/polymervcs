@@ -3,11 +3,11 @@ use dioxus::prelude::*;
 
 #[component]
 pub fn EditCommitMessage(
-    operation: ReadSignal<String>,
     commit: ReadSignal<Commit>,
-    new_message: Signal<String>,
-    on_confirm: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
+    on_confirm: Action<(ReadSignal<Commit>, String), ()>,
 ) -> Element {
+    let mut new_message = use_signal(String::new);
+
     rsx! { 
         div { class: "flex flex-col gap-4",
             p { class: "text-xs opacity-70", "Was: \"{(&*commit.read()).message}\"" }
@@ -21,7 +21,7 @@ pub fn EditCommitMessage(
                 class: "btn btn-primary self-end",
                 r#type: "button",
                 disabled: new_message.read().trim().is_empty(),
-                onclick: move |_| { on_confirm.call(operation, commit, new_message) },
+                onclick: move |_| { on_confirm.call(commit, new_message.cloned()) },
                 "Save"
             }
         }

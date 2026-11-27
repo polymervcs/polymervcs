@@ -26,16 +26,17 @@ pub(crate) enum ComponentState {
     ApplyMerge,
     CancelMerge,
     Commit,
-    CreateBranchFromBranch { branch: ReadSignal<Branch>, name: Signal<String>, switch_to_branch: Signal<bool> },
-    CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch>, name: Signal<String>, switch_to_branch: Signal<bool> },
+    CreateBranchFromBranch { branch: ReadSignal<Branch> },
+    CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
     DeleteCommit{ commit: ReadSignal<Commit> },
     DeletingCommit,
     DiffInExternalTool,
-    EditCommitMessage{ commit: ReadSignal<Commit>, new_message: Signal<String>, },
+    EditCommitMessage{ commit: ReadSignal<Commit> },
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool,
     Refresh,
-    RenameBranch { branch: ReadSignal<Branch>, new_name: Signal<String> },
+    RenameBranch { branch: ReadSignal<Branch> },
+    RenamingBranch,
     ResolveConflicts,
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
@@ -63,7 +64,6 @@ pub(crate) enum Message {
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool { paths: Vec<String> },
     Refresh,
-    #[allow(dead_code)] // Nothing sends this yet; the branch context menu's "Rename Branch" item is still a no-op
     RenameBranch { branch: ReadSignal<Branch> },
     ResolveConflicts { paths: Vec<String>, resolution: ConflictResolution },
     SwitchToBranch{ branch: ReadSignal<Branch> },
@@ -513,10 +513,10 @@ pub fn workspace(
                 on_cancel_merge.call();
             },
             Message::CreateBranchFromBranch { branch } => {
-                component_state.set(ComponentState::CreateBranchFromBranch { branch, name: use_signal(|| String::new()), switch_to_branch: use_signal(|| true) });
+                component_state.set(ComponentState::CreateBranchFromBranch { branch });
             },
             Message::CreateBranchFromCommit { commit, branch } => {
-                component_state.set(ComponentState::CreateBranchFromCommit { commit, branch, name: use_signal(|| String::new()), switch_to_branch: use_signal(|| true) });
+                component_state.set(ComponentState::CreateBranchFromCommit { commit, branch });
             },
             Message::Commit { message } => {
                 component_state.set(ComponentState::Commit);
@@ -538,7 +538,7 @@ pub fn workspace(
                 on_diff_merged_in_external_tool.call(paths);
             },
             Message::EditCommitMessage { commit } => {
-                component_state.set(ComponentState::EditCommitMessage { commit, new_message: use_signal(|| String::new()) });
+                component_state.set(ComponentState::EditCommitMessage { commit });
             },
             Message::MergeFromCommit { commit } => {
                 component_state.set(ComponentState::MergeFromCommit { commit });
@@ -553,7 +553,7 @@ pub fn workspace(
                 on_refresh.call();
             },
             Message::RenameBranch { branch } => {
-                component_state.set(ComponentState::RenameBranch { branch, new_name: use_signal(|| String::new()) });
+                component_state.set(ComponentState::RenameBranch { branch });
             },
             Message::ResolveConflicts { paths, resolution } => {
                 component_state.set(ComponentState::ResolveConflicts);
@@ -604,22 +604,24 @@ pub fn workspace(
         //worspace_op_tx.send(Message::CreateBranchFromCommit { name: () })
     };
 
-    let on_edit_commit_message = use_action(move |operation, commit: ReadSignal<Commit>, message: Signal<String>| async move {
-        match edit_commit_message(&((&*commit.read())).commit_id, &*message.read(), &*workspace_dir.read()).await {
+    let edit_commit_message_operation = use_signal(|| "Editing Commit Message...".to_string());
+    let on_edit_commit_message = use_action(move |commit: ReadSignal<Commit>, message: String| async move {
+        match edit_commit_message(&((&*commit.read())).commit_id, &message, &*workspace_dir.read()).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
                 workspace_resource.restart();
             },
             Err(err) => {
                 debug!("Error Editing Commit Message: {:?}", &err);
-                component_state.set(ComponentState::Error{ operation, err: err.into() });
+                component_state.set(ComponentState::Error{ operation: edit_commit_message_operation.into(), err: err.into() });
             },
         };
         Ok::<(), CapturedError>(())
     });
 
-    let on_create_branch_from_branch = use_action(move |operation, parent_branch: ReadSignal<Branch>, new_name: Signal<String>, switch_to_branch: bool| async move {
-        match branch(&Parent::Branch((&*parent_branch.read()).branch_id), &*new_name.read(), &*workspace_dir.read()).await {
+    let create_branch_from_branch_operation = use_signal(|| "Creating Branch from Branch...".to_string());
+    let on_create_branch_from_branch = use_action(move |parent_branch: ReadSignal<Branch>, new_name: String, switch_to_branch: bool| async move {
+        match branch(&Parent::Branch((&*parent_branch.read()).branch_id), &new_name, &*workspace_dir.read()).await {
             Ok(branch_id) => {
                 if switch_to_branch {
                     // on_switch clears the state and restarts the workspace resource once it's done.
@@ -631,16 +633,17 @@ pub fn workspace(
                 }
             },
             Err(err) => {
-                debug!("Error Renaming Branch {:?}", &err);
-                component_state.set(ComponentState::Error{ operation, err: err.into() });
+                debug!("Error Creating Branch {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: create_branch_from_branch_operation.into(), err: err.into() });
             },
         }
         
         Ok::<(), CapturedError>(())
     });
 
-    let on_create_branch_from_commit = use_action(move |operation, commit: ReadSignal<Commit>, new_name: Signal<String>, switch_to_branch: bool| async move {
-        match branch(&Parent::Commit((&*commit.read()).commit_id), &*new_name.read(), &*workspace_dir.read()).await {
+    let create_branch_from_commit_operation = use_signal(|| "Creating Branch from Commit...".to_string());
+    let on_create_branch_from_commit = use_action(move |commit: ReadSignal<Commit>, new_name: String, switch_to_branch: bool| async move {
+        match branch(&Parent::Commit((&*commit.read()).commit_id), &new_name, &*workspace_dir.read()).await {
             Ok(branch_id) => {
                 if switch_to_branch {
                     // on_switch clears the state and restarts the workspace resource once it's done.
@@ -652,23 +655,25 @@ pub fn workspace(
                 }
             },
             Err(err) => {
-                debug!("Error Renaming Branch {:?}", &err);
-                component_state.set(ComponentState::Error{ operation, err: err.into() });
+                debug!("Error Creating Branch {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: create_branch_from_commit_operation.into(), err: err.into() });
             },
         }
         
         Ok::<(), CapturedError>(())
     });
 
-    let on_rename_branch = use_action(move |operation, branch: ReadSignal<Branch>, new_name: Signal<String>| async move {
-        match rename_branch(&(&*branch.read()).branch_id, &*new_name.read(), &*workspace_dir.read()).await {
+    let rename_branch_operation = use_signal(|| "Renaming Branch".to_string());
+    let on_rename_branch = use_action(move |branch: ReadSignal<Branch>, new_name: String| async move {
+        component_state.set(ComponentState::RenamingBranch);
+        match rename_branch(&(&*branch.read()).branch_id, &new_name, &*workspace_dir.read()).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
                 workspace_resource.restart();
             },
             Err(err) => {
                 debug!("Error Renaming Branch {:?}", &err);
-                component_state.set(ComponentState::Error{ operation, err: err.into() });
+                component_state.set(ComponentState::Error{ operation: rename_branch_operation.into(), err: err.into() });
             },
         };
         Ok::<(), CapturedError>(())
@@ -958,10 +963,10 @@ fn get_modal(
     has_pending_changes: bool,
     working_parent_commit_id: Option<CommitId>,
     on_delete_commit: Action<(ReadSignal<Commit>,), ()>,
-    on_edit_commit_message: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>), ()>,
-    on_create_branch_from_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>, bool), ()>,
-    on_create_branch_from_commit: Action<(ReadSignal<String>, ReadSignal<Commit>, Signal<String>, bool), ()>,
-    on_rename_branch: Action<(ReadSignal<String>, ReadSignal<Branch>, Signal<String>), ()>,
+    on_edit_commit_message: Action<(ReadSignal<Commit>, String), ()>,
+    on_create_branch_from_branch: Action<(ReadSignal<Branch>, String, bool), ()>,
+    on_create_branch_from_commit: Action<(ReadSignal<Commit>, String, bool), ()>,
+    on_rename_branch: Action<(ReadSignal<Branch>, String), ()>,
 ) -> Element {
     match &*component_state.read() {
         ComponentState::None => rsx! {},
@@ -980,35 +985,29 @@ fn get_modal(
                 operation: "Committing".to_string(),
             },
         },
-        ComponentState::CreateBranchFromBranch { branch, name, switch_to_branch } => rsx! {
+        ComponentState::CreateBranchFromBranch { branch } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
                 header: rsx! { "Create Branch from Branch" },
                 body: rsx! {
                     CreateBranchFromBranch {
                         server_url,
-                        operation: use_signal(|| "Creating Branch from Branch...".to_string()),
                         branch: *branch,
-                        name: *name,
-                        switch_to_branch: *switch_to_branch,
                         has_pending_changes,
                         on_confirm: on_create_branch_from_branch,
                     }
                 },
             }
         },
-        ComponentState::CreateBranchFromCommit { commit, branch, name, switch_to_branch } => rsx! {
+        ComponentState::CreateBranchFromCommit { commit, branch } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
                 header: rsx! { "Create Branch From Commit" },
                 body: rsx! {
                     CreateBranchFromCommit {
                         server_url,
-                        operation: use_signal(|| "Creating Branch from Commit...".to_string()),
                         branch: *branch,
                         commit: *commit,
-                        name: *name,
-                        switch_to_branch: *switch_to_branch,
                         has_pending_changes,
                         on_confirm: on_create_branch_from_commit,
                     }
@@ -1039,15 +1038,13 @@ fn get_modal(
                 operation: "Opening Diff Tool".to_string(),
             },
         },
-        ComponentState::EditCommitMessage { commit, new_message } => rsx! {
+        ComponentState::EditCommitMessage { commit } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
                 header: rsx! { "Edit Commit Message" },
                 body: rsx! {
                     EditCommitMessage {
-                        operation: use_signal(|| "Editing Commit Message...".to_string()),
                         commit: *commit,
-                        new_message: *new_message,
                         on_confirm: on_edit_commit_message,
                     }
                 },
@@ -1068,19 +1065,22 @@ fn get_modal(
                 operation: "Refreshing".to_string(),
             },
         },
-        ComponentState::RenameBranch{ branch, new_name } => rsx! {
+        ComponentState::RenameBranch{ branch } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
                 header: rsx! { "Rename Branch" },
                 body: rsx! {
                     RenameBranch {
-                        operation: use_signal(|| "Renaming Branch...".to_string()),
                         branch: *branch,
                         on_confirm: on_rename_branch,
-                        new_name: *new_name,
                     }
                 },
             }
+        },
+        ComponentState::RenamingBranch => rsx! {
+            OperationModal {
+                operation: "Renaming Branch".to_string(),
+            },
         },
         ComponentState::ResolveConflicts => rsx! {
             OperationModal {
