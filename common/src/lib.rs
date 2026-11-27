@@ -138,10 +138,13 @@ pub async fn snapshot_db(workspace_dir: &PathBuf, snapshot_path: &PathBuf) -> Re
 
 #[cfg(feature = "non-wasm")]
 pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error>{
-    Ok(toasty::Db::builder()
+    let workspace_db = toasty::Db::builder()
         .models(workspace_models())
         .build(Turso::file(&workspace_db_path(workspace_dir)))
-        .await?)
+        .await?;
+    // Also hides workspaces made before it was hidden, or copied without its hidden attribute
+    hide_root_dir(workspace_dir);
+    Ok(workspace_db)
 }
 
 #[cfg(feature = "non-wasm")]
@@ -187,6 +190,23 @@ pub fn full_path(workspace_dir: &PathBuf, file_path: &String) -> PathBuf {
 pub fn root_dir(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
 }
+
+// Its leading dot hides it on Linux and macOS, but Windows goes by the hidden attribute. Failing to set it, like on
+// a drive that doesn't support it, leaves the workspace working.
+#[cfg(all(feature = "non-wasm", windows))]
+pub fn hide_root_dir(workspace_dir: &PathBuf) {
+    let root_dir = root_dir(workspace_dir);
+    let hidden = hf::is_hidden(&root_dir).and_then(|hidden| match hidden {
+        true => Ok(()),
+        false => hf::hide(&root_dir),
+    });
+    if let Err(err) = hidden {
+        dioxus::prelude::warn!("Couldn't hide {}: {err}", root_dir.display());
+    }
+}
+
+#[cfg(all(feature = "non-wasm", not(windows)))]
+pub fn hide_root_dir(_workspace_dir: &PathBuf) {}
 
 #[cfg(feature = "non-wasm")]
 pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
