@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::find_branches_and_display_data, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::Branch, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -10,7 +10,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     components::{
-        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, deletecommit::DeleteCommit, editcommitmessage::EditCommitMessage, merge::Merge, modals::{
+        branches::Branches, branchexplorer::BranchExplorer, commits::Commits, createbranchfrombranch::CreateBranchFromBranch, createbranchfromcommit::CreateBranchFromCommit, deletebranch::DeleteBranch, deletecommit::DeleteCommit, editcommitmessage::EditCommitMessage, merge::Merge, modals::{
             modal::Modal,
             operationmodal::{
                 OperationErrorModal,
@@ -28,7 +28,9 @@ pub(crate) enum ComponentState {
     Commit,
     CreateBranchFromBranch { branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
+    DeleteBranch { branch: ReadSignal<Branch>, blocker: Option<String> },
     DeleteCommit{ commit: ReadSignal<Commit> },
+    DeletingBranch,
     DeletingCommit,
     DiffInExternalTool,
     EditCommitMessage{ commit: ReadSignal<Commit> },
@@ -56,6 +58,7 @@ pub(crate) enum Message {
     CreateBranchFromBranch{ branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
     Commit{ message: Signal<String> },
+    DeleteBranch { branch: ReadSignal<Branch> },
     DeleteCommit{ commit: ReadSignal<Commit> },
     DiffCommitInExternalTool { commit_id: CommitId, paths: Vec<String> },
     DiffInExternalTool { paths: Vec<String>, base: DiffBase },
@@ -95,6 +98,8 @@ pub(crate) struct WorkspaceResult {
     pub pending_files_result: PendingFilesResult,
     pub find_commits_and_display_data: FindCommitsAndDisplayData,
     pub branches_display_data: Vec<BranchDisplayData>,
+    // Only the branches that can't be deleted, with the reason
+    pub branch_delete_blockers: HashMap<BranchId, String>,
 }
 
 #[component]
@@ -151,6 +156,7 @@ pub fn workspace(
 
         let find_commits_and_display_data = find_commits_and_display_data(&*workspace_dir.read()).await?;
         let branches_display_data = find_branches_and_display_data(&*workspace_dir.read()).await?;
+        let branch_delete_blockers = find_branch_delete_blockers(&mut db, &workspace.working_parent).await?;
 
         Ok::<WorkspaceResult, CapturedError>(WorkspaceResult {
             workspace,
@@ -161,6 +167,7 @@ pub fn workspace(
             pending_files_result,
             find_commits_and_display_data,
             branches_display_data,
+            branch_delete_blockers,
         })
     })?;
 
@@ -522,6 +529,10 @@ pub fn workspace(
                 component_state.set(ComponentState::Commit);
                 on_commit.call(message);
             },
+            Message::DeleteBranch { branch } => {
+                let blocker = workspace_store.branch_delete_blockers().read().get(&(&*branch.read()).branch_id).cloned();
+                component_state.set(ComponentState::DeleteBranch { branch, blocker });
+            },
             Message::DeleteCommit { commit } => {
                 component_state.set(ComponentState::DeleteCommit { commit });
             },
@@ -679,6 +690,24 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let delete_branch_operation = use_signal(|| "Deleting Branch".to_string());
+    let on_delete_branch = use_action(move |branch: ReadSignal<Branch>| async move {
+        component_state.set(ComponentState::DeletingBranch);
+        match delete_branch(&(&*branch.read()).branch_id, &*workspace_dir.read()).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                debug!("Error Deleting Branch {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: delete_branch_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+
+        Ok::<(), CapturedError>(())
+    });
+
     let has_pending_changes = !workspace_store.pending_files_result().all_files().read().is_empty();
     let working_parent_commit_id = workspace_store.parent_commit().read().as_ref().map(|commit| commit.commit_id);
 
@@ -687,6 +716,7 @@ pub fn workspace(
         component_state,
         has_pending_changes,
         working_parent_commit_id,
+        on_delete_branch,
         on_delete_commit,
         on_edit_commit_message,
         on_create_branch_from_branch,
@@ -962,6 +992,7 @@ fn get_modal(
     mut component_state: Store<ComponentState>,
     has_pending_changes: bool,
     working_parent_commit_id: Option<CommitId>,
+    on_delete_branch: Action<(ReadSignal<Branch>,), ()>,
     on_delete_commit: Action<(ReadSignal<Commit>,), ()>,
     on_edit_commit_message: Action<(ReadSignal<Commit>, String), ()>,
     on_create_branch_from_branch: Action<(ReadSignal<Branch>, String, bool), ()>,
@@ -1014,6 +1045,19 @@ fn get_modal(
                 },
             }
         },
+        ComponentState::DeleteBranch { branch, blocker } => rsx! {
+            Modal {
+                onclose: move || component_state.set(ComponentState::None),
+                header: rsx! { "Delete Branch" },
+                body: rsx! {
+                    DeleteBranch {
+                        branch: *branch,
+                        blocker: blocker.clone(),
+                        on_confirm: on_delete_branch,
+                    }
+                },
+            }
+        },
         ComponentState::DeleteCommit { commit } => rsx! {
             Modal {
                 onclose: move || component_state.set(ComponentState::None),
@@ -1027,6 +1071,11 @@ fn get_modal(
                     }
                 },
             }
+        },
+        ComponentState::DeletingBranch => rsx! {
+            OperationModal {
+                operation: "Deleting Branch".to_string(),
+            },
         },
         ComponentState::DeletingCommit => rsx! {
             OperationModal {

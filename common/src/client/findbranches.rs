@@ -1,8 +1,8 @@
-use std::path::PathBuf;
+use std::{collections::HashMap, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{client::{BranchDisplayData, refresh::ensure_fresh_session}, db::{branch::Branch, repository::RepositoryId}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{client::{BranchDisplayData, branch::get_branch_delete_blocker, refresh::ensure_fresh_session}, db::{branch::{Branch, BranchId}, onetomany::branchparents::Parent, repository::RepositoryId}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct FindBranchesArgs {
@@ -26,4 +26,15 @@ pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<V
     Ok(branches.iter().map(|b| {
         BranchDisplayData { branch: b.clone() }
     }).collect())
+}
+
+pub async fn find_branch_delete_blockers(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<HashMap<BranchId, String>, anyhow::Error> {
+    let mut blockers = HashMap::new();
+    for branch in Branch::all().exec(db).await? {
+        if let Some(blocker) = get_branch_delete_blocker(db, working_parent, &branch.branch_id).await? {
+            blockers.insert(branch.branch_id, blocker.to_string());
+        }
+    }
+
+    Ok(blockers)
 }

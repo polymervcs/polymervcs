@@ -129,6 +129,13 @@ fn branch_context_menu(
                         on_select: move |_| send_workspace_msg.call(Message::RenameBranch { branch }),
                         "Rename Branch"
                     }
+                    ContextMenuItem {
+                        class: "px-4 py-1 hover:bg-primary",
+                        index: 2usize,
+                        value: "".to_string(),
+                        on_select: move |_| send_workspace_msg.call(Message::DeleteBranch { branch }),
+                        "Delete Branch"
+                    }
                 }
             }
         }

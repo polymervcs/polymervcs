@@ -7,7 +7,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::{db::user::UserId};
 
-use super::{commit::{Commit, CommitId}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
+use super::{commit::{Commit, CommitId}, manytomany::lockruledestinations::LockRuleDestinations, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
 pub struct BranchId(pub Uuid);
@@ -76,6 +76,30 @@ impl BranchId {
         // Commits on a branch can't share a parent, so only its latest isn't the parent of another
         let parent_commit_ids = commits.iter().filter_map(|c| c.parent_commit_id).collect::<HashSet<_>>();
         Ok(commits.into_iter().find(|c| !parent_commit_ids.contains(&c.commit_id)))
+    }
+
+    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<&'static str>, anyhow::Error> {
+        if BranchParents::filter_by_branch_id(self).first().exec(db).await?.is_none() {
+            return Ok(Some("The root branch can't be deleted"));
+        }
+
+        if BranchCommits::filter_by_branch_id(self).first().exec(db).await?.is_some() {
+            return Ok(Some("This branch has commits and cannot be deleted"));
+        }
+
+        let has_child_branches = BranchParents::filter(BranchParents::fields().parent().branch().matches(|parent| parent.inner().eq(self)))
+            .first()
+            .exec(db).await?
+            .is_some();
+        if has_child_branches {
+            return Ok(Some("This branch has child branches and cannot be deleted"));
+        }
+
+        if LockRuleDestinations::filter_by_branch_id(self).first().exec(db).await?.is_some() {
+            return Ok(Some("Lock rules apply to this branch, so it must be removed from them before it can be deleted"));
+        }
+
+        Ok(None)
     }
 }
 

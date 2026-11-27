@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch}, manytomany::lockruledestinations::LockRuleDestinations, user::UserId, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}}};
+use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch}, user::UserId, onetomany::branchparents::{BranchParents, Parent}}};
 use crate::db::op::revision::bump_revision;
 
 pub async fn create_branch(db: &mut toasty::Db, user: User, name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
@@ -52,21 +52,11 @@ pub async fn delete_branch(db: &mut dyn toasty::Executor, branch_id: BranchId) -
             return Err(anyhow::anyhow!("Branch {:?} does not exist", branch_id));
         }
 
-        if BranchCommits::filter_by_branch_id(&branch_id).first().exec(&mut tx).await?.is_some() {
-            return Err(HttpError::new(StatusCode::CONFLICT, "This branch has commits and cannot be deleted").into());
-        }
-
-        // It has no commits (checked above), so any child must branch off the branch itself.
-        let has_children = BranchParents::filter(BranchParents::fields().parent().branch().matches(|parent| parent.inner().eq(&branch_id)))
-            .first()
-            .exec(&mut tx).await?
-            .is_some();
-        if has_children {
-            return Err(HttpError::new(StatusCode::CONFLICT, "This branch has child branches and cannot be deleted").into());
+        if let Some(blocker) = branch_id.get_delete_blocker(&mut tx).await? {
+            return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
         }
 
         BranchParents::filter_by_branch_id(&branch_id).delete().exec(&mut tx).await?;
-        LockRuleDestinations::filter_by_branch_id(&branch_id).delete().exec(&mut tx).await?;
         Branch::filter_by_branch_id(&branch_id).delete().exec(&mut tx).await?;
         toasty::create!(DeletedBranch {
             branch_id,
@@ -105,7 +95,7 @@ pub async fn rename_branch(db: &mut dyn toasty::Executor, branch_id: BranchId, n
 
 #[cfg(test)]
 mod tests {
-    use common::{db::{blobsize::BlobSize, commit::{Commit, CommitId}, file::FileId, repository::{Repository, RepositoryId}, user::UserId}, db_models};
+    use common::{db::{blobsize::BlobSize, commit::{Commit, CommitId}, file::FileId, onetomany::branchcommits::BranchCommits, repository::{Repository, RepositoryId}, user::UserId}, db_models};
     use toasty_driver_turso::Turso;
 
     use super::*;
