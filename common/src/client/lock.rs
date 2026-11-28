@@ -2,7 +2,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::loginsession::LoginSession, client::{ServerErrorMessage, refresh::ensure_fresh_session}, db::{branch::{Branch, BranchId}, commit::CommitId, filepath::FilePath, lock::{Lock, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
+use crate::{auth::loginsession::LoginSession, client::{ServerErrorMessage, refresh::ensure_fresh_session}, db::{branch::{Branch, BranchId}, commit::CommitId, filepath::FilePath, lock::{Lock, LockDisplayData, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileLock {
@@ -195,32 +195,9 @@ async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: V
         .json().await?)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LockDisplayData {
-    pub lock: Lock,
-    pub destination_full_branch_name: String,
-    pub holder_full_branch_name: String,
-}
-
 pub async fn find_locks(workspace_dir: &PathBuf) -> Result<Vec<LockDisplayData>, anyhow::Error> {
     let workspace = get_workspace(&mut open_workspace_db(workspace_dir).await?).await?;
     let login_session = ensure_fresh_session(&mut LocalConfig::read(&LocalConfig::path())?, &workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
-
-    let mut branch_names = HashMap::new();
-    let mut locks = vec![];
-    for lock in Lock::all().exec(&mut db).await? {
-        let mut full_name = async |branch_id: BranchId| -> Result<String, anyhow::Error> {
-            if let Some(name) = branch_names.get(&branch_id) { return Ok(String::clone(name)); }
-            let name = branch_id.get_full_branch_name(&mut db).await?;
-            branch_names.insert(branch_id, name.clone());
-            Ok(name)
-        };
-        let destination_full_branch_name = full_name(lock.destination_branch_id).await?;
-        let holder_full_branch_name = full_name(lock.holder_branch_id).await?;
-        locks.push(LockDisplayData { lock, destination_full_branch_name, holder_full_branch_name });
-    }
-    locks.sort_by(|a, b| a.lock.file_path.cmp(&b.lock.file_path).then_with(|| a.destination_full_branch_name.cmp(&b.destination_full_branch_name)));
-
-    Ok(locks)
+    LockDisplayData::get_all(&mut db).await
 }

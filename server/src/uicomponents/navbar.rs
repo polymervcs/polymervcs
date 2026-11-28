@@ -40,6 +40,11 @@ pub fn Navbar() -> Element {
         _ => false,
     });
 
+    let can_view_locks = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::LockList),
+        _ => false,
+    });
+
     let signed_in_as =use_memo(move || login_session.get().map(|login_session| login_session.user.email));
 
     // Only a newer version is ever shown; failed checks are treated as nothing to show
@@ -99,6 +104,16 @@ pub fn Navbar() -> Element {
                             class: "h-[1.25em]",
                         }
                         "Lock Rules"
+                    }
+                }
+                if *can_view_locks.read() {
+                    Link {
+                        class: "btn btn-ghost",
+                        to: Router::Locks {},
+                        LockClosed {
+                            class: "h-[1.25em]",
+                        }
+                        "File Locks"
                     }
                 }
                 if let Some(email) = &*signed_in_as.read() {

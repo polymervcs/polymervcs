@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 #[cfg(feature = "server")]
 use common::auth::IAuth;
-use common::db::{commit::CommitId, lock::{Lock, LockId}, onetomany::branchparents::Parent};
+use common::db::{commit::CommitId, lock::{Lock, LockDisplayData, LockId}, onetomany::branchparents::Parent};
 #[cfg(feature = "server")]
 use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
 use dioxus::prelude::*;
@@ -19,6 +19,16 @@ use crate::{db::op::lock::{get_lock_owners, get_locks, lock_files, release_locks
 pub(crate) async fn get_all_locks() -> Result<Vec<Lock>, anyhow::Error> {
     auth.authorize_list_locks(&bearer).await?;
     get_locks(&mut db).await
+}
+
+#[get("/api/v1/locks/details",
+    Extension(auth): Extension<ServerAuth>,
+    Extension(mut db): Extension<toasty::Db>,
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
+)]
+pub(crate) async fn get_all_lock_details() -> Result<Vec<LockDisplayData>, anyhow::Error> {
+    auth.authorize_list_locks(&bearer).await?;
+    LockDisplayData::get_all(&mut db).await
 }
 
 #[post("/api/v1/locks",
