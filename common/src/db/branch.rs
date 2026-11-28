@@ -29,14 +29,17 @@ impl BranchId {
     }
 
     pub async fn get_parent_commit(&self, db: &mut dyn toasty::Executor) -> Result<Option<Commit>, anyhow::Error> {
-        let Some(branch_parent) = BranchParents::filter_by_branch_id(self).first().exec(db).await? else {
-            return Ok(None);
-        };
+        let mut branch_id = *self;
+        loop {
+            let Some(branch_parent) = BranchParents::filter_by_branch_id(&branch_id).first().exec(db).await? else {
+                return Ok(None);
+            };
 
-        Ok(match branch_parent.parent {
-            Parent::Branch(_) => None,
-            Parent::Commit(commit_id) => Commit::filter_by_commit_id(&commit_id).first().exec(db).await?
-        })
+            match branch_parent.parent {
+                Parent::Branch(parent_branch_id) => branch_id = parent_branch_id,
+                Parent::Commit(commit_id) => return Ok(Commit::filter_by_commit_id(&commit_id).first().exec(db).await?),
+            }
+        }
     }
 
     pub fn get_full_branch_name<'a>(&'a self, db: &'a mut dyn toasty::Executor) -> Pin<Box<dyn Future<Output = Result<String, anyhow::Error>> + Send + 'a>> {

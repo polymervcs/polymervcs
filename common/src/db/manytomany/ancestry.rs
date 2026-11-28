@@ -47,7 +47,7 @@ impl Ancestry {
         get_at_path_inner(db, &mut hierarchy, root).await
     }
 
-    // The root of the commit a workspace is working from, or None if its branch has no commits yet
+    // The root of the commit a workspace is working from, or None if neither its branch nor any it was created from has commits yet
     pub async fn get_working_root(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Ancestry>, anyhow::Error> {
         let commit = match working_parent {
             Parent::Branch(branch_id) => branch_id.get_parent_commit(db).await?,
