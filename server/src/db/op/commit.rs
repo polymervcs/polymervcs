@@ -23,7 +23,7 @@ use common::{
         user::UserId,
     },
 };
-use crate::db::op::revision::bump_revision;
+use crate::db::op::{lock::apply_commit_locks, revision::bump_revision};
 
 pub async fn get_commit_creator(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<UserId>, anyhow::Error> {
     Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?.map(|commit| commit.user_id))
@@ -101,8 +101,8 @@ pub async fn read_meta(stream: &mut ChunkedByteStream) -> Result<CommitMeta, any
 }
 
 pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Result<CommitArgs, anyhow::Error> {
-    let CommitMeta { message, parent, merge, root_file_id, renames } = meta;
-    let mut commit_args = CommitArgs { message, parent, merge, root_file_id, renames, ..CommitArgs::default() };
+    let CommitMeta { message, workspace_name, parent, merge, root_file_id, renames } = meta;
+    let mut commit_args = CommitArgs { message, workspace_name, parent, merge, root_file_id, renames, ..CommitArgs::default() };
 
     while let Some(frame) = next_frame(stream).await? {
         match frame {
@@ -163,7 +163,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
         // Stamped here rather than by the client so that displayed times don't depend on client clocks
         let creation_time = jiff::Timestamp::now();
 
-        toasty::create!(Commit {
+        let commit = toasty::create!(Commit {
             commit_id,
             creation_time,
             revision,
@@ -227,6 +227,8 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             }).exec(&mut tx).await?;
         }
 
+        apply_commit_locks(&mut tx, &user.id, &commit_args.workspace_name, &parent_branch, &commit, parent_root_file_id, revision).await?;
+
         toasty::update!(repo {
             commit_count: repo.commit_count + 1,
         }).exec(&mut tx).await?;
@@ -289,6 +291,7 @@ mod chunked_byte_stream_tests {
     fn meta_frame() -> Bytes {
         encode_commit_frame(CommitFrame::Meta(CommitMeta {
             message: String::new(),
+            workspace_name: String::new(),
             parent: Parent::default(),
             merge: None,
             root_file_id: common::db::file::FileId::default(),

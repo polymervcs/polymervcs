@@ -8,6 +8,8 @@ pub mod diff;
 pub mod file;
 pub mod lock;
 pub mod lockrule;
+#[cfg(feature = "non-wasm")]
+pub mod lockrulematcher;
 pub mod filepath;
 pub mod repository;
 pub mod user;

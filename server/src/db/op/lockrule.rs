@@ -1,41 +1,12 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use dioxus::prelude::*;
 
-use common::db::{branch::{Branch, BranchId}, lockrule::{LockRule, LockRuleDestination, LockRuleDetails, LockRuleId}, manytomany::lockruledestinations::LockRuleDestinations};
-use crate::db::op::revision::take_write_lock;
+use common::db::{branch::{Branch, BranchId}, lockrule::{LockRule, LockRuleDestination, LockRuleDetails, LockRuleId}, lockrulematcher::LockRuleMatcher, manytomany::lockruledestinations::LockRuleDestinations};
+use crate::db::op::revision::bump_revision;
 
 pub async fn get_lock_rules(db: &mut dyn toasty::Executor) -> Result<Vec<LockRuleDetails>, anyhow::Error> {
-    let branch_names: HashMap<BranchId, String> = get_lock_rule_branches(db).await?
-        .into_iter()
-        .map(|destination| (destination.branch_id, destination.full_branch_name))
-        .collect();
-    let lock_rule_destinations = LockRuleDestinations::all().exec(db).await?;
-
-    let mut lock_rules: Vec<LockRuleDetails> = LockRule::all().exec(db).await?
-        .into_iter()
-        .map(|lock_rule| {
-            let mut destinations: Vec<LockRuleDestination> = lock_rule_destinations.iter()
-                .filter(|destination| destination.lock_rule_id == lock_rule.lock_rule_id)
-                .filter_map(|destination| branch_names.get(&destination.branch_id).map(|full_branch_name| LockRuleDestination {
-                    branch_id: destination.branch_id,
-                    full_branch_name: full_branch_name.clone(),
-                }))
-                .collect();
-            destinations.sort_by(|a, b| a.full_branch_name.cmp(&b.full_branch_name));
-
-            LockRuleDetails {
-                lock_rule_id: lock_rule.lock_rule_id,
-                destinations,
-                excluded_branches: lock_rule.excluded_branches,
-                pattern: lock_rule.pattern,
-            }
-        })
-        .collect();
-
-    lock_rules.sort_by(|a, b| a.lock_rule_id.0.cmp(&b.lock_rule_id.0));
-
-    Ok(lock_rules)
+    LockRuleDetails::get_all(db).await
 }
 
 pub async fn get_lock_rule_branches(db: &mut dyn toasty::Executor) -> Result<Vec<LockRuleDestination>, anyhow::Error> {
@@ -69,7 +40,8 @@ pub async fn create_lock_rules(db: &mut dyn toasty::Executor, patterns: Vec<Stri
     let mut lock_rule_ids = vec![];
     let mut tx = db.transaction().await?;
     {
-        take_write_lock(&mut tx).await?;
+        // Clients sync lock rules, to know which files need locks
+        bump_revision(&mut tx).await?;
         check_destinations_exist(&mut tx, &destinations).await?;
 
         for (index, pattern) in patterns.into_iter().enumerate() {
@@ -103,7 +75,7 @@ pub async fn update_lock_rule(db: &mut dyn toasty::Executor, lock_rule_id: LockR
 
     let mut tx = db.transaction().await?;
     {
-        take_write_lock(&mut tx).await?;
+        bump_revision(&mut tx).await?;
 
         if LockRule::filter_by_lock_rule_id(&lock_rule_id).first().exec(&mut tx).await?.is_none() {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That lock rule no longer exists").into());
@@ -131,7 +103,7 @@ pub async fn update_lock_rule(db: &mut dyn toasty::Executor, lock_rule_id: LockR
 pub async fn delete_lock_rule(db: &mut dyn toasty::Executor, lock_rule_id: LockRuleId) -> Result<(), anyhow::Error> {
     let mut tx = db.transaction().await?;
     {
-        take_write_lock(&mut tx).await?;
+        bump_revision(&mut tx).await?;
 
         if LockRule::filter_by_lock_rule_id(&lock_rule_id).first().exec(&mut tx).await?.is_none() {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That lock rule no longer exists").into());
@@ -146,8 +118,11 @@ pub async fn delete_lock_rule(db: &mut dyn toasty::Executor, lock_rule_id: LockR
 }
 
 fn validate_pattern(pattern: &str) -> Result<(), anyhow::Error> {
-    LockRule::validate_pattern(pattern)
-        .map_err(|reason| HttpError::new(StatusCode::BAD_REQUEST, format!("\"{pattern}\": {reason}")).into())
+    if let Err(reason) = LockRule::validate_pattern(pattern) {
+        return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("\"{pattern}\": {reason}")).into());
+    }
+    LockRuleMatcher::check_pattern(pattern)
+        .map_err(|err| HttpError::new(StatusCode::BAD_REQUEST, format!("\"{pattern}\": {}", err.kind())).into())
 }
 
 fn validate_branches(destinations: Vec<BranchId>, excluded_branches: Vec<String>) -> Result<(HashSet<BranchId>, Vec<String>), anyhow::Error> {
@@ -163,6 +138,9 @@ fn validate_branches(destinations: Vec<BranchId>, excluded_branches: Vec<String>
     for excluded_branch in &excluded_branches {
         if let Err(reason) = LockRule::validate_excluded_branch(excluded_branch) {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("Excluded branch \"{excluded_branch}\": {reason}")).into());
+        }
+        if let Err(err) = LockRuleMatcher::check_excluded_branch(excluded_branch) {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("Excluded branch \"{excluded_branch}\": {}", err.kind())).into());
         }
     }
 

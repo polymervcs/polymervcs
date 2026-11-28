@@ -239,6 +239,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         login_session: &LoginSession,
         server_url: &ServerUrl,
         message: &String,
+        workspace_name: &String,
         working_parent: &Parent,
         active_merge: &Option<ActiveMerge>,
         new_root_file_id: &FileId,
@@ -254,6 +255,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
         let meta_frame = CommitFrame::Meta(CommitMeta {
             message: message.clone(),
+            workspace_name: workspace_name.clone(),
             parent: working_parent.clone(),
             merge: active_merge.as_ref().map(|active_merge| *active_merge.from_commit_id()),
             root_file_id: *new_root_file_id,
@@ -418,6 +420,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             &login_session,
             &workspace.server_url,
             &message,
+            &workspace.name,
             &workspace.working_parent,
             &workspace.active_merge,
             &new_root_file_id,

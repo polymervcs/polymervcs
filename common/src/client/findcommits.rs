@@ -1,6 +1,6 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
-use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData, refresh::ensure_fresh_session}, db::{branch::Branch, commit::{Commit, CommitId}, commitchange::CommitChange, diff::TreeChanges}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
+use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData, refresh::ensure_fresh_session}, db::{branch::Branch, commit::{Commit, CommitId}, commitchange::CommitChange, diff::TreeChanges, lock::Lock}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
 
 pub async fn find_commits<'a>(workspace_dir: &PathBuf) -> Result<Vec<Commit>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -62,11 +62,17 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
         .map(|b| (b.branch_id.clone(), b))
         .collect::<HashMap<_, _>>();
 
+    let lock_holder_commit_ids = Lock::all().exec(&mut db).await?
+        .into_iter()
+        .filter_map(|lock| lock.holder_commit_id)
+        .collect::<HashSet<_>>();
+
     Ok(FindCommitsAndDisplayData {
         commits: commit_display_data,
         branches: branch_lookup,
         branch_parents,
         branch_full_names,
+        lock_holder_commit_ids,
     })
 }
 

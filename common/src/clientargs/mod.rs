@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Deserialize};
 
-use crate::db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitId}, commitchange::CommitChange, committedfile::CommittedFile, diff::Rename, file::FileId, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository};
+use crate::db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitId}, commitchange::CommitChange, committedfile::CommittedFile, diff::Rename, file::FileId, filepath::FilePath, lock::{Lock, LockId}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SyncResponse {
@@ -17,13 +17,17 @@ pub struct SyncResponse {
     pub ancestries: Vec<Ancestry>,
     pub commit_changes: Vec<CommitChange>,
     pub locks: Vec<Lock>,
+    pub lock_rules: Vec<LockRule>,
+    pub lock_rule_destinations: Vec<LockRuleDestinations>,
     pub deleted_branches: Vec<BranchId>,
     pub deleted_commits: Vec<CommitId>,
+    pub deleted_locks: Vec<LockId>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub struct CommitArgs {
     pub message: String,
+    pub workspace_name: String,
     pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,
@@ -38,6 +42,7 @@ pub struct CommitArgs {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CommitMeta {
     pub message: String,
+    pub workspace_name: String,
     pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,

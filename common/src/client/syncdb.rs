@@ -7,7 +7,7 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::CommitChange, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::CommitChange, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
@@ -53,6 +53,12 @@ async fn find_deleted_rows(db: &mut Db, response: &mut SyncResponse) -> Result<(
     response.deleted_commits = Commit::all().exec(db).await?.into_iter()
         .map(|commit| commit.commit_id)
         .filter(|commit_id| !sent_commits.contains(commit_id))
+        .collect();
+
+    let sent_locks = response.locks.iter().map(|lock| lock.lock_id).collect::<HashSet<_>>();
+    response.deleted_locks = Lock::all().exec(db).await?.into_iter()
+        .map(|lock| lock.lock_id)
+        .filter(|lock_id| !sent_locks.contains(lock_id))
         .collect();
 
     Ok(())
@@ -301,12 +307,38 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
             .exec(&mut tx).await?;
         }
     
+        for deleted_lock_id in response.deleted_locks {
+            Lock::filter_by_lock_id(&deleted_lock_id).delete().exec(&mut tx).await?;
+        }
+
         for lock in response.locks {
             Lock::upsert_by_lock_id(lock.lock_id)
-                .creation_time(lock.creation_time)
                 .file_path(lock.file_path)
+                .destination_branch_id(lock.destination_branch_id)
+                .holder_branch_id(lock.holder_branch_id)
+                .holder_commit_id(lock.holder_commit_id)
                 .lock_type(lock.lock_type)
+                .user_id(lock.user_id)
+                .workspace_name(lock.workspace_name)
+                .creation_time(lock.creation_time)
+                .revision(lock.revision)
             .exec(&mut tx).await?;
+        }
+
+        LockRuleDestinations::all().delete().exec(&mut tx).await?;
+        LockRule::all().delete().exec(&mut tx).await?;
+        for lock_rule in response.lock_rules {
+            toasty::create!(LockRule {
+                lock_rule_id: lock_rule.lock_rule_id,
+                excluded_branches: lock_rule.excluded_branches,
+                pattern: lock_rule.pattern,
+            }).exec(&mut tx).await?;
+        }
+        for destination in response.lock_rule_destinations {
+            toasty::create!(LockRuleDestinations {
+                lock_rule_id: destination.lock_rule_id,
+                branch_id: destination.branch_id,
+            }).exec(&mut tx).await?;
         }
     }
     tx.commit().await?;    

@@ -2,7 +2,7 @@ pub(crate) mod op;
 
 use std::{path::PathBuf, time::Duration};
 
-use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch}, commit::DeletedCommit, repository::{Repository, RepositoryId}, user::UserId}, db_models, server_db_dir, server_db_path};
+use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch}, commit::DeletedCommit, lock::DeletedLock, repository::{Repository, RepositoryId}, user::UserId}, db_models, server_db_dir, server_db_path};
 use dioxus::prelude::*;
 use toasty_driver_turso::Turso;
 
@@ -71,7 +71,10 @@ async fn clear_expired_deletions(db: &mut dyn toasty::Executor) -> Result<(), an
 
     let expired_branches = DeletedBranch::filter(DeletedBranch::fields().time().le(&cutoff)).exec(&mut tx).await?;
     let expired_commits = DeletedCommit::filter(DeletedCommit::fields().time().le(&cutoff)).exec(&mut tx).await?;
-    let expired_revisions = expired_branches.iter().map(|deleted| deleted.revision).chain(expired_commits.iter().map(|deleted| deleted.revision));
+    let expired_locks = DeletedLock::filter(DeletedLock::fields().time().le(&cutoff)).exec(&mut tx).await?;
+    let expired_revisions = expired_branches.iter().map(|deleted| deleted.revision)
+        .chain(expired_commits.iter().map(|deleted| deleted.revision))
+        .chain(expired_locks.iter().map(|deleted| deleted.revision));
 
     let Some(pruned_revision) = expired_revisions.max() else {
         // Nothing changed, so clients shouldn't be told there's something to sync
@@ -85,6 +88,7 @@ async fn clear_expired_deletions(db: &mut dyn toasty::Executor) -> Result<(), an
         .await?;
     DeletedBranch::filter(DeletedBranch::fields().time().le(&cutoff)).delete().exec(&mut tx).await?;
     DeletedCommit::filter(DeletedCommit::fields().time().le(&cutoff)).delete().exec(&mut tx).await?;
+    DeletedLock::filter(DeletedLock::fields().time().le(&cutoff)).delete().exec(&mut tx).await?;
     tx.commit().await?;
 
     Ok(())

@@ -1,4 +1,4 @@
-use common::{clientargs::SyncResponse, db::{branch::{Branch, BranchId, DeletedBranch}, commit::{Commit, CommitId, DeletedCommit}, commitchange::CommitChange, committedfile::CommittedFile, lock::Lock, manytomany::ancestry::Ancestry, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::{Repository, RepositoryId}}};
+use common::{clientargs::SyncResponse, db::{branch::{Branch, BranchId, DeletedBranch}, commit::{Commit, CommitId, DeletedCommit}, commitchange::CommitChange, committedfile::CommittedFile, lock::{DeletedLock, Lock, LockId}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, filepath::FilePath, repository::{Repository, RepositoryId}}};
 
 pub async fn sync(db: &mut dyn toasty::Executor, since_revision: u64) -> Result<SyncResponse, anyhow::Error> {
     // Everything is read from one snapshot, so the revision sent covers exactly the rows sent with it
@@ -23,10 +23,9 @@ pub async fn sync(db: &mut dyn toasty::Executor, since_revision: u64) -> Result<
         CommitChange::filter(CommitChange::fields().revision().gt(&since_revision)),
     )).exec(&mut tx).await?;
 
-    // Locks have no delete/release path in the codebase yet, so there's no way
-    // for a client to learn about a released lock via a delta; just send the
-    // full (small) table every time instead of solving that speculatively.
-    let locks = Lock::all().exec(&mut tx).await?;
+    let locks = Lock::filter(Lock::fields().revision().gt(&since_revision)).exec(&mut tx).await?;
+    let lock_rules = LockRule::all().exec(&mut tx).await?;
+    let lock_rule_destinations = LockRuleDestinations::all().exec(&mut tx).await?;
 
     let deleted_branches: Vec<BranchId> = DeletedBranch::filter(DeletedBranch::fields().revision().gt(&since_revision))
         .exec(&mut tx).await?
@@ -36,7 +35,11 @@ pub async fn sync(db: &mut dyn toasty::Executor, since_revision: u64) -> Result<
         .exec(&mut tx).await?
         .into_iter().map(|deleted| deleted.commit_id).collect();
 
+    let deleted_locks: Vec<LockId> = DeletedLock::filter(DeletedLock::fields().revision().gt(&since_revision))
+        .exec(&mut tx).await?
+        .into_iter().map(|deleted| deleted.lock_id).collect();
+
     tx.commit().await?;
 
-    Ok(SyncResponse { repository, full_resync, branches, commits, branch_commits, branch_parents, committed_files, file_paths, ancestries, commit_changes, locks, deleted_branches, deleted_commits })
+    Ok(SyncResponse { repository, full_resync, branches, commits, branch_commits, branch_parents, committed_files, file_paths, ancestries, commit_changes, locks, lock_rules, lock_rule_destinations, deleted_branches, deleted_commits, deleted_locks })
 }

@@ -76,6 +76,10 @@ pub fn get_permission_name(permission_type: &PermissionType) -> &'static str {
         PermissionType::BlobDownload => "Download files",
         PermissionType::MergeStart => "Start merges",
         PermissionType::Merge => "Merge",
+        PermissionType::LockList => "List file locks",
+        PermissionType::LockCreate => "Lock files",
+        PermissionType::LockRelease => "Release and remove any file lock",
+        PermissionType::LockReleaseOwn => "Release and remove own file locks",
         PermissionType::LockRuleList => "List lock rules",
         PermissionType::LockRuleEdit => "Edit lock rules",
     }

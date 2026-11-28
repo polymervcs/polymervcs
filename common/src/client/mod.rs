@@ -70,6 +70,7 @@ pub struct FindCommitsAndDisplayData {
     pub branches: HashMap<BranchId, Branch>,
     pub branch_parents: HashMap<BranchId, BranchParentDisplayData>,
     pub branch_full_names: HashMap<BranchId, String>,
+    pub lock_holder_commit_ids: HashSet<CommitId>,
 }
 
 impl FindCommitsAndDisplayData {
@@ -90,6 +91,7 @@ impl FindCommitsAndDisplayData {
             .filter(|cdd| !parents_on_branch.contains(&(cdd.branch.branch_id, cdd.commit.commit_id)))
             .map(|cdd| cdd.commit.commit_id)
             .filter(|commit_id| !built_on.contains(commit_id))
+            .filter(|commit_id| !self.lock_holder_commit_ids.contains(commit_id))
             .collect()
     }
 }

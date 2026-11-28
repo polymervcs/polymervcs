@@ -7,7 +7,7 @@ use uuid::{NoContext, Timestamp, Uuid};
 
 use crate::{db::user::UserId};
 
-use super::{commit::{Commit, CommitId}, manytomany::lockruledestinations::LockRuleDestinations, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
+use super::{commit::{Commit, CommitId}, lock::Lock, manytomany::lockruledestinations::LockRuleDestinations, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
 pub struct BranchId(pub Uuid);
@@ -100,6 +100,14 @@ impl BranchId {
 
         if LockRuleDestinations::filter_by_branch_id(self).first().exec(db).await?.is_some() {
             return Ok(Some("Lock rules apply to this branch, so it must be removed from them before it can be deleted"));
+        }
+
+        let has_locks = Lock::filter(Lock::fields().holder_branch_id().eq(self).or(Lock::fields().destination_branch_id().eq(self)))
+            .first()
+            .exec(db).await?
+            .is_some();
+        if has_locks {
+            return Ok(Some("Files are locked on or toward this branch, so their locks must be removed before it can be deleted"));
         }
 
         Ok(None)

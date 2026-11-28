@@ -1,7 +1,9 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use super::{branch::BranchId, manytomany::lockruledestinations::LockRuleDestinations};
+use super::{branch::{Branch, BranchId}, manytomany::lockruledestinations::LockRuleDestinations};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Embed)]
 pub struct LockRuleId(pub Uuid);
@@ -113,4 +115,42 @@ pub struct LockRuleDetails {
     pub destinations: Vec<LockRuleDestination>,
     pub excluded_branches: Vec<String>,
     pub pattern: String,
+}
+
+impl LockRuleDetails {
+    pub async fn get_all(db: &mut dyn toasty::Executor) -> Result<Vec<LockRuleDetails>, anyhow::Error> {
+        let lock_rules = LockRule::all().exec(db).await?;
+        if lock_rules.is_empty() { return Ok(vec![]); }
+
+        let mut branch_names = HashMap::new();
+        for branch in Branch::all().exec(db).await? {
+            branch_names.insert(branch.branch_id, branch.branch_id.get_full_branch_name(db).await?);
+        }
+        let lock_rule_destinations = LockRuleDestinations::all().exec(db).await?;
+
+        let mut lock_rules: Vec<LockRuleDetails> = lock_rules
+            .into_iter()
+            .map(|lock_rule| {
+                let mut destinations: Vec<LockRuleDestination> = lock_rule_destinations.iter()
+                    .filter(|destination| destination.lock_rule_id == lock_rule.lock_rule_id)
+                    .filter_map(|destination| branch_names.get(&destination.branch_id).map(|full_branch_name| LockRuleDestination {
+                        branch_id: destination.branch_id,
+                        full_branch_name: full_branch_name.clone(),
+                    }))
+                    .collect();
+                destinations.sort_by(|a, b| a.full_branch_name.cmp(&b.full_branch_name));
+
+                LockRuleDetails {
+                    lock_rule_id: lock_rule.lock_rule_id,
+                    destinations,
+                    excluded_branches: lock_rule.excluded_branches,
+                    pattern: lock_rule.pattern,
+                }
+            })
+            .collect();
+
+        lock_rules.sort_by(|a, b| a.lock_rule_id.0.cmp(&b.lock_rule_id.0));
+
+        Ok(lock_rules)
+    }
 }

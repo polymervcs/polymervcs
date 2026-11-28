@@ -7,6 +7,7 @@ pub mod blobs;
 pub mod branch;
 pub mod commit;
 pub mod invite;
+pub mod locks;
 pub mod lockrules;
 pub mod merge;
 pub mod permissions;

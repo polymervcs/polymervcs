@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{branch::Branch, file::FileId, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, user::UserId};
+use super::{branch::Branch, file::FileId, lock::Lock, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, user::UserId};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, PartialOrd, Eq, Ord, Hash, toasty::Embed)]
 pub struct CommitId(pub u64);
@@ -46,6 +46,10 @@ impl CommitId {
 
         if Commit::filter(Commit::fields().merge_from_commit_id().eq(Some(*self))).first().exec(db).await?.is_some() {
             return Ok(Some("This commit has been merged from and cannot be deleted"));
+        }
+
+        if Lock::filter(Lock::fields().holder_commit_id().eq(Some(*self))).first().exec(db).await?.is_some() {
+            return Ok(Some("File locks are retained by this commit, so they must be removed before it can be deleted"));
         }
 
         Ok(None)

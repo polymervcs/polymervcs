@@ -113,6 +113,30 @@ pub async fn find_changes(db: &mut dyn toasty::Executor, from_dir_id: Option<Fil
     })
 }
 
+pub async fn find_entries(db: &mut dyn toasty::Executor, root_dir_id: Option<FileId>, paths: &HashSet<String>) -> Result<HashMap<String, FileEntry>, anyhow::Error> {
+    let folders = paths.iter().flat_map(|path| FilePath::parent_paths(path)).collect::<HashSet<_>>();
+    let mut found = HashMap::new();
+    let mut dir_ids = vec![root_dir_id];
+    while let Some(dir_id) = dir_ids.pop() {
+        for (path, ancestry) in get_children_by_path(db, dir_id).await? {
+            if folders.contains(path.as_str()) {
+                dir_ids.push(Some(ancestry.child_file_id));
+            }
+            if paths.contains(&path) {
+                found.insert(ancestry.child_file_id, path);
+            }
+        }
+    }
+
+    let mut entries = get_entries(db, found.keys().copied().collect()).await?;
+    found.into_iter()
+        .map(|(file_id, path)| match entries.remove(&file_id) {
+            Some(entry) => Ok((path, entry)),
+            None => Err(anyhow::anyhow!("CommittedFile {:?} not found", file_id)),
+        })
+        .collect()
+}
+
 // Works through a list of directories rather than recursing, since the server runs this on every commit and a deeply
 // nested tree would otherwise overflow the stack
 async fn collect_changes(db: &mut dyn toasty::Executor, found: &mut FoundChanges, from_dir_id: Option<FileId>, to_dir_id: Option<FileId>) -> Result<(), anyhow::Error> {

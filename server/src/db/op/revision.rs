@@ -22,11 +22,6 @@ pub async fn bump_revision(tx: &mut toasty::Transaction<'_>) -> Result<Repositor
     Ok(repository)
 }
 
-// The same, for writes to tables clients don't sync: they have nothing new to fetch, so the revision stays.
-pub async fn take_write_lock(tx: &mut toasty::Transaction<'_>) -> Result<(), anyhow::Error> {
-    exec_taking_write_lock(tx, "UPDATE repositories SET revision = revision").await
-}
-
 async fn exec_taking_write_lock(tx: &mut toasty::Transaction<'_>, sql: &str) -> Result<(), anyhow::Error> {
     let deadline = Instant::now() + WRITE_LOCK_TIMEOUT;
     let mut delay = Duration::from_millis(1);

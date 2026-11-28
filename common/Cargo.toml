@@ -31,6 +31,7 @@ filetime = { workspace = true, optional = true }
 fs2 = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 gix-ignore = { workspace = true, optional = true }
+globset = { workspace = true, optional = true }
 hf = { workspace = true, optional = true }
 itertools = { workspace = true, optional = true }
 jiff = { workspace = true }
@@ -82,6 +83,7 @@ non-wasm = [
     "dep:filetime",
     "dep:futures-util",
     "dep:gix-ignore",
+    "dep:globset",
     "dep:hf",
     "dep:notify",
     "dep:path-slash",
