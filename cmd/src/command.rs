@@ -15,7 +15,16 @@ pub enum Command {
     Commit { message: String },
     CreateWorkspace { server_url: String, name: String },
     Find(FindArgs),
-    Lock { file_name: String },
+    Lock {
+        #[arg(required = true)]
+        paths: Vec<String>,
+    },
+    Locks {
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        mine: bool,
+    },
     Signout,
     MergeFromBranch { branch_name: String },
     MergeResolve,
@@ -23,5 +32,11 @@ pub enum Command {
     Signin { server_url: String, email: String, password: String },
     Status,
     Switch { branch_name: String },
+    Unlock {
+        #[arg(required = true)]
+        paths: Vec<String>,
+        #[arg(long)]
+        remove: bool,
+    },
     Update,
 }

@@ -5,6 +5,7 @@ pub mod findbranches;
 pub mod findcommits;
 pub mod findusers;
 pub mod heartbeat;
+pub mod lock;
 pub mod merge;
 pub mod mergeresolve;
 pub mod refresh;

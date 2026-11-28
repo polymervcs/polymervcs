@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}, undo::undo}, workspace::Workspace}, workspace_exists, workspace_relative_path};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}, workspace_exists, workspace_relative_path};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -34,9 +34,11 @@ pub(crate) enum ComponentState {
     DeletingCommit,
     DiffInExternalTool,
     EditCommitMessage{ commit: ReadSignal<Commit> },
+    LockFiles,
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool,
     Refresh,
+    ReleaseLocks,
     RenameBranch { branch: ReadSignal<Branch> },
     RenamingBranch,
     ResolveConflicts,
@@ -64,9 +66,11 @@ pub(crate) enum Message {
     DiffInExternalTool { paths: Vec<String>, base: DiffBase },
     DiffMergedInExternalTool { paths: Vec<String> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
+    LockFiles { paths: Vec<String> },
     MergeFromCommit{ commit: ReadSignal<Commit> },
     MergeInExternalTool { paths: Vec<String> },
     Refresh,
+    ReleaseLocks { paths: Vec<String> },
     RenameBranch { branch: ReadSignal<Branch> },
     ResolveConflicts { paths: Vec<String>, resolution: ConflictResolution },
     SwitchToBranch{ branch: ReadSignal<Branch> },
@@ -100,6 +104,7 @@ pub(crate) struct WorkspaceResult {
     pub branches_display_data: Vec<BranchDisplayData>,
     // Only the branches that can't be deleted, with the reason
     pub branch_delete_blockers: HashMap<BranchId, String>,
+    pub file_locks: HashMap<String, FileLock>,
 }
 
 #[component]
@@ -157,6 +162,8 @@ pub fn workspace(
         let find_commits_and_display_data = find_commits_and_display_data(&*workspace_dir.read()).await?;
         let branches_display_data = find_branches_and_display_data(&*workspace_dir.read()).await?;
         let branch_delete_blockers = find_branch_delete_blockers(&mut db, &workspace.working_parent).await?;
+        let pending_file_paths = pending_files_result.all_files.iter().filter(|pending_file| !pending_file.is_dir).map(|pending_file| pending_file.path.clone());
+        let file_locks = find_file_locks(&mut db, &workspace.working_parent, pending_file_paths).await?;
 
         Ok::<WorkspaceResult, CapturedError>(WorkspaceResult {
             workspace,
@@ -168,6 +175,7 @@ pub fn workspace(
             find_commits_and_display_data,
             branches_display_data,
             branch_delete_blockers,
+            file_locks,
         })
     })?;
 
@@ -185,12 +193,9 @@ pub fn workspace(
     let mut workspace_store = use_store(|| workspace_resource.cloned());
     use_effect(move || workspace_store.set(workspace_resource.cloned()));
 
-    // Only spawn once; spawning on every render would stack up another watcher per render.
-    let mut watcher_task = use_signal(|| Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
-
+    let mut lock_warnings = use_signal(Vec::<(String, String)>::new);
+    let mut watcher_task = use_signal(|| Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
     let mut component_state = use_store(|| ComponentState::None);
-
-    // The tab radios' `checked` follows this rather than the browser, so the selected tab can be changed from code.
     let mut selected_tab = use_signal(|| WorkspaceTab::PendingChanges);
 
     let commit_operation = use_signal(|| "Committing".to_string());
@@ -228,7 +233,7 @@ pub fn workspace(
         };
         
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
         
         Ok::<(), CapturedError>(())
     });
@@ -239,7 +244,7 @@ pub fn workspace(
             task.cancel();
         }
 
-        match undo(workspace_dir.cloned()).await {
+        match undo_releasing_locks(workspace_dir.cloned()).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
             },
@@ -250,7 +255,50 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+
+        Ok::<(), CapturedError>(())
+    });
+
+    let lock_files_operation = use_signal(|| "Locking Files".to_string());
+    let mut on_lock_files = use_action(move |paths: Vec<String>| async move {
+        match lock_files(&*workspace_dir.read(), paths.clone()).await {
+            Ok(_) => {
+                lock_warnings.write().retain(|(path, _)| !paths.contains(path));
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Locking Files: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: lock_files_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
+
+        Ok::<(), CapturedError>(())
+    });
+
+    let release_locks_operation = use_signal(|| "Releasing Locks".to_string());
+    let mut on_release_locks = use_action(move |paths: Vec<String>| async move {
+        let lock_ids = {
+            let result = workspace_store.read();
+            paths.iter()
+                .filter_map(|path| result.file_locks.get(path))
+                .filter(|file_lock| file_lock.is_locked_by(&result.workspace))
+                .filter_map(|file_lock| file_lock.lock.as_ref().map(|lock| lock.lock_id))
+                .collect::<Vec<_>>()
+        };
+        match release_locks(&*workspace_dir.read(), lock_ids, false).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+            },
+            Err(err) => {
+                error!("Error Releasing Locks: {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: release_locks_operation.into(), err: err.into() });
+            },
+        };
+
+        workspace_resource.restart();
 
         Ok::<(), CapturedError>(())
     });
@@ -291,7 +339,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
 
         Ok::<(), CapturedError>(())
     });
@@ -316,7 +364,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
 
         Ok::<(), CapturedError>(())
     });
@@ -338,7 +386,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
 
         Ok::<(), CapturedError>(())
     });
@@ -361,7 +409,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
 
         Ok::<(), CapturedError>(())
     });
@@ -378,7 +426,7 @@ pub fn workspace(
                         task.cancel();
                     }
                     let result = resolve_conflict_with_merge_tool_output(&dir, &merge_tool_output).await;
-                    watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+                    watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
                     result
                 },
                 Err(err) => Err(err),
@@ -500,7 +548,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
 
         Ok::<(), CapturedError>(())
     });
@@ -559,9 +607,17 @@ pub fn workspace(
                 component_state.set(ComponentState::MergeInExternalTool);
                 on_merge_in_external_tool.call(paths);
             },
+            Message::LockFiles { paths } => {
+                component_state.set(ComponentState::LockFiles);
+                on_lock_files.call(paths);
+            },
             Message::Refresh => {
                 component_state.set(ComponentState::Refresh);
                 on_refresh.call();
+            },
+            Message::ReleaseLocks { paths } => {
+                component_state.set(ComponentState::ReleaseLocks);
+                on_release_locks.call(paths);
             },
             Message::RenameBranch { branch } => {
                 component_state.set(ComponentState::RenameBranch { branch });
@@ -778,6 +834,9 @@ pub fn workspace(
                             workspace_view,
                             workspace: workspace_store.workspace(),
                             merge_from_branch_full_name: workspace_store.merge_from_branch_full_name(),
+                            file_locks: workspace_store.file_locks(),
+                            lock_warnings,
+                            user_emails_by_id,
                         }
                     },
                     input {
@@ -861,6 +920,7 @@ pub fn workspace(
 fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
     mut workspace_resource: Loader<WorkspaceResult>,
+    mut lock_warnings: Signal<Vec<(String, String)>>,
 ) -> Task {
     spawn(async move {
         #[inline(always)]
@@ -883,7 +943,8 @@ fn spawn_workspace_watcher(
                 EventKind::Modify(modify_kind) => {
                     //debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
                     match modify_kind {
-                        ModifyKind::Any => {
+                        // Windows reports content changes as Any, Linux and kqueue as Data
+                        ModifyKind::Any | ModifyKind::Data(_) => {
                             let _ = change_file(&workspace_dir, &file_path).await;
                         },
                         ModifyKind::Name(rename_mode) => {
@@ -964,6 +1025,7 @@ fn spawn_workspace_watcher(
         
         let in_progress_rename = Signal::new(None);
         while let Some(ev) = rx.recv().await {
+            let mut changed_paths = vec![];
             for file_path in &ev.paths {
                 let is_rename_to = matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::To)));
                 let renamed_from = if is_rename_to { in_progress_rename.peek().clone() } else { None };
@@ -977,7 +1039,17 @@ fn spawn_workspace_watcher(
                     if let Some(folder) = ignore_rules_folder(&path) {
                         let _ = refresh_ignored(&watcher_workspace_dir, &folder).await;
                     }
+                    changed_paths.push(path);
                 }
+            }
+            if !changed_paths.is_empty() {
+                let failed = match auto_lock(&watcher_workspace_dir, changed_paths.clone()).await {
+                    Ok(failed) => failed,
+                    Err(err) => vec![(changed_paths.join(", "), err.to_string())],
+                };
+                let mut lock_warnings = lock_warnings.write();
+                lock_warnings.retain(|(path, _)| !changed_paths.contains(path) && !failed.iter().any(|(failed_path, _)| failed_path == path));
+                lock_warnings.extend(failed);
             }
             if ev.paths.len() > 0 {
                 info!("Post-handing-file: Restarting workspace");
@@ -1107,6 +1179,16 @@ fn get_modal(
         ComponentState::MergeInExternalTool => rsx! {
             OperationModal {
                 operation: "Merging in External Tool".to_string(),
+            },
+        },
+        ComponentState::LockFiles => rsx! {
+            OperationModal {
+                operation: "Locking Files".to_string(),
+            },
+        },
+        ComponentState::ReleaseLocks => rsx! {
+            OperationModal {
+                operation: "Releasing Locks".to_string(),
             },
         },
         ComponentState::Refresh => rsx! {

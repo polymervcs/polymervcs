@@ -1,8 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use common::{localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
+use common::{client::lock::FileLock, db::user::UserId, localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
 use commonui::components::icons::arrowpath::ArrowPath;
-use dioxus::prelude::*;
+use dioxus::{fullstack::Loader, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use crate::{components::{mergedchanges::MergedChanges, pendingitemgroup::pending_item_group, select::{Select, use_selection}}, views::workspace::{Message, SendWorkspaceMsg}};
@@ -25,6 +25,9 @@ pub fn PendingChanges(
     workspace_view: Store<WorkspaceViewState>,
     workspace: ReadSignal<Workspace>,
     merge_from_branch_full_name: ReadSignal<Option<String>>,
+    file_locks: ReadSignal<HashMap<String, FileLock>>,
+    mut lock_warnings: Signal<Vec<(String, String)>>,
+    user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let mut pending_comment = use_signal(|| String::new());
 
@@ -76,6 +79,25 @@ pub fn PendingChanges(
                     "Undo"
                 },
             },
+            if !lock_warnings.read().is_empty() {
+                div { role: "alert", class: "alert alert-warning flex flex-col items-stretch gap-1",
+                    div { class: "flex flex-row items-center",
+                        span { class: "font-medium", "Some changed files couldn't be locked" }
+                        button {
+                            class: "btn btn-ghost btn-xs ml-auto",
+                            onclick: move |_| lock_warnings.write().clear(),
+                            "Dismiss"
+                        }
+                    }
+                    ul { class: "text-sm",
+                        for (path, reason) in lock_warnings.read().iter() {
+                            li { key: "{path}",
+                                if reason.contains(path.as_str()) { "{reason}" } else { "{path}: {reason}" }
+                            }
+                        }
+                    }
+                }
+            }
             textarea {
                 class: "textarea textarea-info w-full border-primary border-2 rounded-lg",
                 placeholder: "Comment",
@@ -89,6 +111,9 @@ pub fn PendingChanges(
                     keys: pending_paths,
                     selection,
                     selected_merged_paths,
+                    file_locks,
+                    workspace,
+                    user_emails_by_id,
                     group_name: "Changed items".to_string(),
                     badge_class: "badge-info".to_string(),
                     badge_letter: "C".to_string(),
@@ -101,6 +126,9 @@ pub fn PendingChanges(
                     keys: pending_paths,
                     selection,
                     selected_merged_paths,
+                    file_locks,
+                    workspace,
+                    user_emails_by_id,
                     group_name: "Added items".to_string(),
                     badge_class: "badge-primary".to_string(),
                     badge_letter: "A".to_string(),
@@ -113,6 +141,9 @@ pub fn PendingChanges(
                     keys: pending_paths,
                     selection,
                     selected_merged_paths,
+                    file_locks,
+                    workspace,
+                    user_emails_by_id,
                     group_name: "Deleted items".to_string(),
                     badge_class: "badge-error".to_string(),
                     badge_letter: "D".to_string(),
@@ -125,6 +156,9 @@ pub fn PendingChanges(
                     keys: pending_paths,
                     selection,
                     selected_merged_paths,
+                    file_locks,
+                    workspace,
+                    user_emails_by_id,
                     group_name: "Renamed items".to_string(),
                     badge_class: "badge-secondary".to_string(),
                     badge_letter: "R".to_string(),

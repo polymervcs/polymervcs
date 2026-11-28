@@ -1,12 +1,13 @@
 mod command;
 mod find;
 
-use std::path::PathBuf;
+use std::{collections::HashMap, path::{Component, PathBuf}};
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch_from_working_parent, commit::commit, findbranches::find_branches, findcommits::find_commits, merge::merge_from_branch, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, check_for_update, current_dir, localconfig::localconfig::LocalConfig, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::branch_from_working_parent, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{LockDisplayData, find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, workspace::create_workspace}, check_for_update, current_dir, db::lock::LockType, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{pending::refresh_pending, status::status, switch::switch}};
 use find::FindCommands;
+use path_slash::PathExt;
 use validator::Validate;
 
 #[tokio::main]
@@ -56,8 +57,34 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
                 Ok(())
             },
         }},
-        Command::Lock { file_name: _ } => {
-            todo!()
+        Command::Lock { paths } => {
+            let paths = workspace_paths(&current_dir, paths)?;
+            lock_files(&current_dir, paths).await.map(|_| ())
+        },
+        Command::Locks { all, mine } => {
+            let workspace = get_workspace(&mut open_workspace_db(&current_dir).await?).await?;
+            let locks = find_locks(&current_dir).await?;
+            let user_emails = find_users(&current_dir).await
+                .map(|users| users.into_iter().map(|user| (user.id, user.email)).collect::<HashMap<_, _>>())
+                .unwrap_or_default();
+
+            let mut shown = 0;
+            for LockDisplayData { lock, destination_full_branch_name, holder_full_branch_name } in locks {
+                if !all && lock.lock_type != LockType::Locked { continue; }
+                if mine && lock.user_id != workspace.user_id { continue; }
+                let status = match lock.lock_type {
+                    LockType::Locked => "Locked",
+                    LockType::Retained => "Retained",
+                };
+                let user = user_emails.get(&lock.user_id).cloned().unwrap_or_else(|| lock.user_id.0.to_string());
+                println!("\t{status}\t{}\ttoward {destination_full_branch_name}\ton {holder_full_branch_name}\t{user} ({})\t{:.0}", lock.file_path, lock.workspace_name, lock.creation_time);
+                shown += 1;
+            }
+            if shown == 0 {
+                println!("\nNo file locks");
+            }
+
+            Ok(())
         },
         Command::Signout => {
             signout_from_workspace(&current_dir).await
@@ -112,6 +139,11 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
         Command::Switch { branch_name } => {             
             switch( &branch_name, &current_dir).await
         },
+        Command::Unlock { paths, remove } => {
+            let paths = workspace_paths(&current_dir, paths)?;
+            let lock_ids = find_locks_for_paths(&current_dir, paths).await?.into_iter().map(|lock| lock.lock_id).collect();
+            release_locks(&current_dir, lock_ids, remove).await
+        },
         Command::Update => {
             match check_for_update().await? {
                 Some(latest) => println!("A new version of pvcs is available: {latest} (current version: {})", env!("CARGO_PKG_VERSION")),
@@ -120,4 +152,23 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
             Ok(())
         },
     }
+}
+
+fn workspace_paths(workspace_dir: &PathBuf, paths: Vec<String>) -> Result<Vec<String>, anyhow::Error> {
+    paths.into_iter()
+        .map(|path| {
+            let mut absolute_path = PathBuf::new();
+            for component in workspace_dir.join(&path).components() {
+                match component {
+                    Component::CurDir => {},
+                    Component::ParentDir => { absolute_path.pop(); },
+                    component => absolute_path.push(component),
+                }
+            }
+            match absolute_path.strip_prefix(workspace_dir) {
+                Ok(relative_path) if !relative_path.as_os_str().is_empty() => Ok(String::from(relative_path.to_slash_lossy())),
+                _ => Err(anyhow::anyhow!("{path} isn't in the workspace")),
+            }
+        })
+        .collect()
 }

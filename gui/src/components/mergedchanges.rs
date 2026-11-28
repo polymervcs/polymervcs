@@ -128,7 +128,7 @@ fn MergedItem(
                     }
                     // The menu sits inside the row, so clicking an item would also click the row and change the selection
                     div { onclick: move |e| e.stop_propagation(),
-                        ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
+                        ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal", z_index: "10",
                             ContextMenuItem {
                                 class: diff_class,
                                 index: 0usize,

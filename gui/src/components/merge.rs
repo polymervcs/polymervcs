@@ -124,7 +124,7 @@ fn ConflictRow(
                         { path }
                     }
                     div { onclick: move |e| e.stop_propagation(),
-                        ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal",
+                        ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal", z_index: "10",
                             ContextMenuItem {
                                 class: "px-4 py-1 hover:bg-primary",
                                 index: 0usize,

@@ -60,7 +60,16 @@ pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspac
 
         for LockTarget { path, destination, lock } in targets {
             match lock {
-                Some(lock) if lock.lock_type == LockType::Locked => lock_ids.push(lock.lock_id),
+                Some(lock) if lock.lock_type == LockType::Locked => {
+                    if lock.holder_branch_id != branch.branch_id || lock.workspace_name != workspace_name {
+                        Lock::update_by_lock_id(&lock.lock_id)
+                            .holder_branch_id(branch.branch_id)
+                            .workspace_name(workspace_name.clone())
+                            .revision(revision)
+                            .exec(&mut tx).await?;
+                    }
+                    lock_ids.push(lock.lock_id);
+                },
                 Some(lock) => {
                     Lock::update_by_lock_id(&lock.lock_id)
                         .lock_type(LockType::Locked)
@@ -250,7 +259,7 @@ async fn check_can_lock(tx: &mut toasty::Transaction<'_>, user_id: &UserId, targ
             },
             _ => target.destination.full_branch_name.clone(),
         };
-        return Err(HttpError::new(StatusCode::CONFLICT, format!("{} has a newer version on {newer_on}. Merge it in before changing the file", target.path)).into());
+        return Err(HttpError::new(StatusCode::CONFLICT, format!("{} can only be changed from its latest version, which is on {newer_on}", target.path)).into());
     }
 
     Ok(())
