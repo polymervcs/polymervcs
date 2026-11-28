@@ -6,6 +6,5 @@ pub mod pending;
 pub mod refreshignored;
 pub mod renamefile;
 pub mod status;
-pub mod switch;
 pub mod shouldupdatedb;
 pub mod undo;

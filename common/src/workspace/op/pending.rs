@@ -1,10 +1,10 @@
-use std::{collections::HashSet, fs, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, fs, path::PathBuf};
 
 use fastcdc::v2020::StreamCDC;
 use filetime::FileTime;
 use path_slash::PathBufExt;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}}, workspace_absolute_path};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}}, workspace_absolute_path};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file, refreshignored::remove_ignored_pending};
 
@@ -38,6 +38,7 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
 
     let merged_files = workspace.merged_files();
     let mut committed_paths = HashSet::new();
+    let mut committed_file_ids = HashMap::new();
     if let Some(commit) = &working_commit {
         let mut decendents = vec![];
         Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents, true).await?;
@@ -45,7 +46,10 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
             let path = ancestry.file_path().exec(&mut db).await?;
             match MergedFile::get(merged_files, &path.path) {
                 MergedPath::Merged(MergedFile { entry: None, .. }) | MergedPath::InDeletedFolder => continue,
-                MergedPath::Merged(_) | MergedPath::Unmerged => committed_paths.insert(PathBuf::from(path.path)),
+                MergedPath::Merged(_) | MergedPath::Unmerged => {
+                    committed_file_ids.insert(PathBuf::from(&path.path), ancestry.child_file_id);
+                    committed_paths.insert(PathBuf::from(path.path))
+                },
             };
         }
     }
@@ -91,7 +95,13 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
                 MergedPath::InDeletedFolder | MergedPath::Unmerged => {
                     let modified_time = FileTime::from_last_modification_time(&meta);
                     let modified_time = jiff::Timestamp::new(modified_time.seconds(), modified_time.nanoseconds() as i32).unwrap();
-                    modified_time > commit.creation_time
+                    modified_time > commit.creation_time && match committed_file_ids.get(path) {
+                        Some(file_id) => match CommittedFile::get_by_file_id(&mut db, file_id).await?.entry.0 {
+                            FileEntry::File(blob_ids) => get_blob_ids(&absolute_path, &blob_size)? != blob_ids,
+                            FileEntry::Directory => true,
+                        },
+                        None => true,
+                    }
                 },
             };
             if is_changed {

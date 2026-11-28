@@ -17,6 +17,35 @@ impl std::fmt::Display for SwitchHasPendingChangesError {
 impl std::error::Error for SwitchHasPendingChangesError {}
 
 pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let (mut workspace_db, mut db, from) = open_for_switch(workspace_dir).await?;
+
+    let to = match to {
+        Parent::Branch(branch_id) => {
+            if Branch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.is_none() {
+                return Err(anyhow::anyhow!("Branch {} not found", branch_id));
+            }
+            Branch::get_latest_working_parent(&mut db, branch_id).await?
+        },
+        Parent::Commit(commit_id) => Parent::Commit(*commit_id),
+    };
+
+    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &from, to, workspace_dir).await?;
+    refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
+}
+
+pub async fn switch_to_branch_name(full_branch_name: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let (mut workspace_db, mut db, from) = open_for_switch(workspace_dir).await?;
+
+    let Some(branch) = Branch::get_from_full_branch_name(&mut db, full_branch_name).await? else {
+        return Err(anyhow::anyhow!("Branch {} not found", full_branch_name));
+    };
+    let to = Branch::get_latest_working_parent(&mut db, &branch.branch_id).await?;
+
+    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &from, to, workspace_dir).await?;
+    refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
+}
+
+async fn open_for_switch(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::Db, Parent), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
 
@@ -29,20 +58,9 @@ pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::
 
     let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
-    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+    let db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
-    let to = match to {
-        Parent::Branch(branch_id) => {
-            if Branch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.is_none() {
-                return Err(anyhow::anyhow!("Branch {} not found", branch_id));
-            }
-            Branch::get_latest_working_parent(&mut db, branch_id).await?
-        },
-        Parent::Commit(commit_id) => Parent::Commit(*commit_id),
-    };
-
-    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, to, workspace_dir).await?;
-    refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
+    Ok((workspace_db, db, workspace.working_parent))
 }
 
 // Rewrites the workspace's files from `from`'s commit to `to`'s and makes `to` the working parent. Unlike
