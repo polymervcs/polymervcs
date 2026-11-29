@@ -54,7 +54,9 @@ if [ ! -e "$cache" ]; then
     diskutil image create blank --format ASIF --size 100G --volumeName "$cache_volume" "$cache"
 fi
 
-tart clone "${TART_IMAGE:?}" "$vm"
+# tart clone only pulls an image it doesn't have yet, so this fetches the newest one behind TART_IMAGE's tag.
+tart pull "${TART_IMAGE:?}"
+tart clone "$TART_IMAGE" "$vm"
 cleanup() {
     # tart stop may cut the VM off before it has written everything to the cache disk.
     tart exec "$vm" /bin/sync 2> /dev/null || true

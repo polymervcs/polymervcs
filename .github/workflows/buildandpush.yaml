@@ -32,7 +32,7 @@ jobs:
     concurrency:
       group: ${{ (matrix.os == 'macos' || matrix.os == 'windows') && format('{0}-build', matrix.os) || format('{0}-{1}', matrix.os, github.run_id) }}
     env:
-      TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:27.2'
+      TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:latest'
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -52,6 +52,7 @@ jobs:
         run: |-
           IMAGE="${{ env.REGISTRY }}/${GITHUB_REPOSITORY_OWNER,,}/${{ env.IMAGE_NAME }}"
           docker build -f ./docker/server/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             -t "${IMAGE}:${{ github.sha }}" \
             -t "${IMAGE}:latest" \
             --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
@@ -65,6 +66,7 @@ jobs:
         run: |-
           rm -rf ./dist/server-deb
           docker build -f ./docker/server/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target deb \
             --build-arg DEB_REVISION=${{ github.run_number }} \
             --output type=local,dest=./dist/server-deb \
@@ -84,6 +86,7 @@ jobs:
         run: |-
           rm -rf ./dist/server-rpm
           docker build -f ./docker/server/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target rpm \
             --build-arg RPM_RELEASE=${{ github.run_number }} \
             --output type=local,dest=./dist/server-rpm \
@@ -103,6 +106,7 @@ jobs:
         run: |-
           rm -rf ./dist/server-arch
           docker build -f ./docker/server/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target arch \
             --build-arg PKGREL=${{ github.run_number }} \
             --output type=local,dest=./dist/server-arch \
@@ -122,6 +126,7 @@ jobs:
         run: |-
           rm -rf ./dist/gui-deb
           docker build -f ./docker/gui/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target deb \
             --build-arg DEB_REVISION=${{ github.run_number }} \
             --output type=local,dest=./dist/gui-deb \
@@ -141,6 +146,7 @@ jobs:
         run: |-
           rm -rf ./dist/gui-rpm
           docker build -f ./docker/gui/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target rpm \
             --build-arg RPM_RELEASE=${{ github.run_number }} \
             --output type=local,dest=./dist/gui-rpm \
@@ -160,6 +166,7 @@ jobs:
         run: |-
           rm -rf ./dist/gui-arch
           docker build -f ./docker/gui/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target arch \
             --build-arg PKGREL=${{ github.run_number }} \
             --output type=local,dest=./dist/gui-arch \
@@ -179,6 +186,7 @@ jobs:
         run: |-
           rm -rf ./dist/cmd-deb
           docker build -f ./docker/cmd/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target deb \
             --build-arg DEB_REVISION=${{ github.run_number }} \
             --output type=local,dest=./dist/cmd-deb \
@@ -198,6 +206,7 @@ jobs:
         run: |-
           rm -rf ./dist/cmd-rpm
           docker build -f ./docker/cmd/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target rpm \
             --build-arg RPM_RELEASE=${{ github.run_number }} \
             --output type=local,dest=./dist/cmd-rpm \
@@ -217,6 +226,7 @@ jobs:
         run: |-
           rm -rf ./dist/cmd-arch
           docker build -f ./docker/cmd/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
             --target arch \
             --build-arg PKGREL=${{ github.run_number }} \
             --output type=local,dest=./dist/cmd-arch \

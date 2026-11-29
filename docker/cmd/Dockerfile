@@ -1,18 +1,17 @@
 # syntax=docker/dockerfile:1
 
 # Builds the pvcs command-line client's Linux packages. It's a static musl binary, so they install on any distro.
-FROM rust:1-trixie AS builder
-ARG CARGO_BINSTALL_VERSION=1.27.0
-ARG CARGO_DEB_VERSION=3.8.0
-ARG CARGO_GENERATE_RPM_VERSION=0.21.1
+FROM rust:latest AS builder
+# A new REFRESH value, such as CI's run ID, makes the steps below fetch the latest tools instead of reusing cached
+# layers.
+ARG REFRESH
 
 RUN apt-get update
 RUN apt-get install -y --no-install-recommends musl-tools
 RUN rustup target add "$(uname -m)-unknown-linux-musl"
-RUN curl -sSfL "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
+RUN curl -sSfL "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
     | tar -xz -C /usr/local/cargo/bin cargo-binstall
-RUN cargo binstall --no-confirm --locked --disable-telemetry \
-    "cargo-deb@${CARGO_DEB_VERSION}" "cargo-generate-rpm@${CARGO_GENERATE_RPM_VERSION}"
+RUN cargo binstall --no-confirm --locked --disable-telemetry cargo-deb cargo-generate-rpm
 
 WORKDIR /app
 COPY . .

@@ -1,18 +1,21 @@
 # syntax=docker/dockerfile:1
 
-FROM rust:1-trixie AS builder
-ARG DIOXUS_CLI_VERSION=0.7.10
-ARG CARGO_BINSTALL_VERSION=1.27.0
+FROM rust:latest AS builder
+# A new REFRESH value, such as CI's run ID, makes the steps below fetch the latest tools instead of reusing cached
+# layers.
+ARG REFRESH
 
 RUN apt-get update
 RUN apt-get install -y --no-install-recommends musl-tools
 RUN rustup target add wasm32-unknown-unknown "$(uname -m)-unknown-linux-musl"
-RUN curl -sSfL "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
+RUN curl -sSfL "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
     | tar -xz -C /usr/local/cargo/bin cargo-binstall
-# dx has to match the project's pinned dioxus version, so install that release instead of the latest.
-RUN cargo binstall --no-confirm --locked --disable-telemetry "dioxus-cli@${DIOXUS_CLI_VERSION}"
 
 WORKDIR /app
+COPY Cargo.lock ./
+# dx has to match the project's dioxus version, so install the release that Cargo.lock has instead of the latest.
+RUN cargo binstall --no-confirm --locked --disable-telemetry \
+    "dioxus-cli@$(awk -F'"' '$0 == "name = \"dioxus\"" { getline; print $2 }' Cargo.lock)"
 COPY . .
 
 RUN --mount=type=cache,target=/app/target rm -rf /app/target/dx/pvcsserver/release/web
@@ -27,9 +30,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 # Build with `--target deb --output type=local,dest=<dir>` to get the server .deb.
 FROM builder AS deb-builder
-ARG CARGO_DEB_VERSION=3.8.0
 ARG DEB_REVISION=1
-RUN cargo binstall --no-confirm --locked --disable-telemetry "cargo-deb@${CARGO_DEB_VERSION}"
+RUN cargo binstall --no-confirm --locked --disable-telemetry cargo-deb
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo deb --package server --no-build --target "$(uname -m)-unknown-linux-musl" \
@@ -40,9 +42,8 @@ COPY --from=deb-builder /deb/ /
 
 # Build with `--target rpm --output type=local,dest=<dir>` to get the server .rpm.
 FROM builder AS rpm-builder
-ARG CARGO_GENERATE_RPM_VERSION=0.21.1
 ARG RPM_RELEASE=1
-RUN cargo binstall --no-confirm --locked --disable-telemetry "cargo-generate-rpm@${CARGO_GENERATE_RPM_VERSION}"
+RUN cargo binstall --no-confirm --locked --disable-telemetry cargo-generate-rpm
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     mkdir /rpm && cargo generate-rpm --package server --target "$(uname -m)-unknown-linux-musl" \
@@ -67,6 +68,7 @@ FROM scratch AS arch
 COPY --from=arch-builder /home/builder/*.pkg.tar.zst /
 
 FROM alpine:latest AS runtime
+ARG REFRESH
 RUN apk add --no-cache ca-certificates
 
 WORKDIR /app

@@ -15,8 +15,6 @@ export RUSTUP_HOME="$cache/rustup"
 export CARGO_HOME="$cache/cargo"
 export PATH="$CARGO_HOME/bin:$PATH"
 src="$HOME/src"
-# dx has to match the project's pinned dioxus version, so install that release instead of the latest.
-dioxus_cli_version=0.7.10
 
 # The shares are mounted shortly after the guest logs in.
 for _ in $(seq 60); do
@@ -39,10 +37,12 @@ xcodebuild -version
 if [ ! -e "$CARGO_HOME/env" ]; then
     curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
 fi
-rustup toolchain install stable --profile minimal --no-self-update
+rustup toolchain install stable --profile minimal
 rustup default stable
 rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
 rustup component add llvm-tools
+# dx has to match the project's dioxus version, so install the release that Cargo.lock has instead of the latest.
+dioxus_cli_version=$(awk -F'"' '$0 == "name = \"dioxus\"" { getline; print $2 }' "$src/Cargo.lock")
 if ! dx --version 2>/dev/null | grep -q " $dioxus_cli_version "; then
     cargo install --locked --force --version "$dioxus_cli_version" dioxus-cli
 fi
