@@ -58,6 +58,7 @@ pub fn get_permission_name(permission_type: &PermissionType) -> &'static str {
         PermissionType::UserCreate => "Invite users",
         PermissionType::UserDelete => "Remove users",
         PermissionType::UserResetPassword => "Reset user passwords",
+        PermissionType::UserEditRole => "Change user roles",
         PermissionType::UserList => "List users",
         PermissionType::PermissionList => "List permissions",
         PermissionType::RoleList => "List roles",

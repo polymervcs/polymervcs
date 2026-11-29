@@ -85,4 +85,5 @@ pub trait IAuth {
     fn get_all_users(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<User>, anyhow::Error>> + Send;
     fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
     fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
 }

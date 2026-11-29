@@ -90,4 +90,5 @@ impl IAuth for Auth {
     async fn get_all_users(&self, bearer: &Authorization<Bearer>) -> Result<Vec<User>, anyhow::Error>;
     async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<Invite, anyhow::Error>;
     async fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error>;
+    async fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> Result<Role, anyhow::Error>;
 }

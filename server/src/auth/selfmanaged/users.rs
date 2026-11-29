@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, validation::email::Email}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{ROLE_ADMIN_ID, Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -207,6 +207,117 @@ impl<'a> DeleteUser<DeleteUserReady<'a>> {
     }
 }
 
+struct SetUserRole<S> { state: S }
+struct SetUserRoleIsAuthenticated<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId }
+struct SetUserRoleHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
+struct SetUserRoleIsNotSelf<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
+struct SetUserRoleUserExists<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
+struct SetUserRoleRoleExists<'a> { auth: &'a SelfManaged, role_id: RoleId, edited_by: User, user: User, old_role: Role }
+struct SetUserRoleKeepsAnAdmin<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
+struct SetUserRoleReady<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
+
+impl<'a> SetUserRole<SetUserRoleIsAuthenticated<'a>> {
+    pub fn new(auth: &'a SelfManaged, user_id: UserId, role_id: RoleId) -> Self {
+        Self { state: SetUserRoleIsAuthenticated { auth, user_id, role_id } }
+    }
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<SetUserRole<SetUserRoleHasPermission<'a>>, anyhow::Error> {
+        let Self { state: SetUserRoleIsAuthenticated { auth, user_id, role_id } } = self;
+        let (edited_by, _) = auth.authenticate(bearer).await?;
+        Ok(SetUserRole { state: SetUserRoleHasPermission { auth, user_id, role_id, edited_by } })
+    }
+}
+
+impl<'a> SetUserRole<SetUserRoleHasPermission<'a>> {
+    pub async fn check_has_permission_to(self) -> Result<SetUserRole<SetUserRoleIsNotSelf<'a>>, anyhow::Error> {
+        let Self { state: SetUserRoleHasPermission { auth, user_id, role_id, edited_by } } = self;
+        auth.check_permission_to(&edited_by.id, &[PermissionType::UserEditRole].into()).await?;
+        Ok(SetUserRole { state: SetUserRoleIsNotSelf { auth, user_id, role_id, edited_by } })
+    }
+}
+
+impl<'a> SetUserRole<SetUserRoleIsNotSelf<'a>> {
+    pub fn check_is_not_self(self) -> Result<SetUserRole<SetUserRoleUserExists<'a>>, anyhow::Error> {
+        let Self { state: SetUserRoleIsNotSelf { auth, user_id, role_id, edited_by } } = self;
+
+        if edited_by.id == user_id {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, "You cannot change your own role").into());
+        }
+
+        Ok(SetUserRole { state: SetUserRoleUserExists { auth, user_id, role_id, edited_by } })
+    }
+}
+
+impl<'a> SetUserRole<SetUserRoleUserExists<'a>> {
+    pub async fn check_user_exists(self) -> Result<SetUserRole<SetUserRoleRoleExists<'a>>, anyhow::Error> {
+        let Self { state: SetUserRoleUserExists { auth, user_id, role_id, edited_by } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        let Some(user) = User::filter_by_id(user_id).first().exec(&mut auth_db).await? else {
+            return Err(HttpError::new(StatusCode::NOT_FOUND, "That user no longer exists").into());
+        };
+        let Some(old_role) = User::filter_by_id(user_id).role().first().exec(&mut auth_db).await? else {
+            return Err(HttpError::new(StatusCode::NOT_FOUND, "That user no longer exists").into());
+        };
+
+        Ok(SetUserRole { state: SetUserRoleRoleExists { auth, role_id, edited_by, user, old_role } })
+    }
+}
+
+impl<'a> SetUserRole<SetUserRoleRoleExists<'a>> {
+    pub async fn check_role_exists(self) -> Result<SetUserRole<SetUserRoleKeepsAnAdmin<'a>>, anyhow::Error> {
+        let Self { state: SetUserRoleRoleExists { auth, role_id, edited_by, user, old_role } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        let Some(new_role) = Role::filter_by_id(&role_id).first().exec(&mut auth_db).await? else {
+            return Err(HttpError::new(StatusCode::NOT_FOUND, "That role no longer exists").into());
+        };
+
+        Ok(SetUserRole { state: SetUserRoleKeepsAnAdmin { auth, edited_by, user, old_role, new_role } })
+    }
+}
+
+impl<'a> SetUserRole<SetUserRoleKeepsAnAdmin<'a>> {
+    pub async fn check_keeps_an_admin(self) -> Result<SetUserRole<SetUserRoleReady<'a>>, anyhow::Error> {
+        let Self { state: SetUserRoleKeepsAnAdmin { auth, edited_by, user, old_role, new_role } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        if old_role.id == ROLE_ADMIN_ID && new_role.id != ROLE_ADMIN_ID {
+            // Invited admins don't count, since they may never accept
+            let other_admins = UserRole::filter_by_role_id(&ROLE_ADMIN_ID)
+                .select(UserRole::fields().user())
+                .exec(&mut auth_db).await?
+                .into_iter()
+                .filter(|admin| admin.id != user.id && admin.confirmed_at.is_some())
+                .count();
+
+            if other_admins == 0 {
+                return Err(HttpError::new(StatusCode::CONFLICT, "The server needs at least one active admin").into());
+            }
+        }
+
+        Ok(SetUserRole { state: SetUserRoleReady { auth, edited_by, user, old_role, new_role } })
+    }
+}
+
+impl<'a> SetUserRole<SetUserRoleReady<'a>> {
+    pub async fn set_user_role(self) -> Result<Role, anyhow::Error> {
+        let Self { state: SetUserRoleReady { auth, edited_by, user, old_role, new_role } } = self;
+        let mut auth_db = auth.auth_db.clone();
+
+        if old_role.id == new_role.id {
+            return Ok(new_role);
+        }
+
+        // Updated in place, since deleting the UserRole would cascade to the user it belongs to
+        toasty::update!(UserRole::filter_by_user_id(user.id) { role_id: new_role.id.clone() })
+            .exec(&mut auth_db).await?;
+
+        info!("{} moved {} from the {} role to {}", edited_by.email, user.email, old_role.name, new_role.name);
+
+        Ok(new_role)
+    }
+}
+
 impl SelfManaged {
     pub(crate) async fn get_all_users(&self, bearer: &Authorization<Bearer>) -> Result<Vec<User>, anyhow::Error> {
         GetAllUsers::new(self)
@@ -232,5 +343,16 @@ impl SelfManaged {
             .check_is_not_self().await?
             .check_user_exists().await?
             .delete_user().await
+    }
+
+    pub(crate) async fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> Result<Role, anyhow::Error> {
+        SetUserRole::new(self, user_id, role_id)
+            .check_is_authenticated(bearer).await?
+            .check_has_permission_to().await?
+            .check_is_not_self()?
+            .check_user_exists().await?
+            .check_role_exists().await?
+            .check_keeps_an_admin().await?
+            .set_user_role().await
     }
 }

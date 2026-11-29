@@ -1,9 +1,11 @@
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, invite::Invite, linkdelivery::LinkDelivery, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role}, validation::email::Email}, db::user::UserId};
+use std::collections::HashMap;
+
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, invite::Invite, linkdelivery::LinkDelivery, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role, RoleId}, validation::email::Email}, db::user::UserId};
 use dioxus::prelude::*;
 
 use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, key::Key, link::Link, mail::Mail, trash::Trash}};
 
-use crate::{api::protected::{invite::post_resend_invite, passwordreset::{post_force_password_reset, post_send_password_reset}, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, resetform::reset_form}};
+use crate::{api::protected::{invite::post_resend_invite, passwordreset::{post_force_password_reset, post_send_password_reset}, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, patch_user_role, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, resetform::reset_form}};
 
 const INVITE_FORM_ID: &str = "invite-form";
 
@@ -43,6 +45,8 @@ pub fn Users() -> Element {
     let mut component_state = use_signal(|| ComponentState::None);    
     let mut pending_delete = use_signal(|| Option::<UserRow>::None);
     let mut pending_reset = use_signal(|| Option::<UserRow>::None);
+    // Roles picked but not yet saved, so a failed change snaps back to the saved role
+    let mut role_drafts = use_signal(HashMap::<UserId, RoleId>::new);
 
     let mut all_users = use_resource(move || async move {
         get_all_users().await
@@ -80,6 +84,14 @@ pub fn Users() -> Element {
     let can_add = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserCreate));
     let can_remove = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserDelete));
     let can_reset = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserResetPassword));
+    let can_edit_role = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserEditRole));
+
+    let sorted_roles = use_memo(move || {
+        let Some(Ok(roles)) = &*all_roles.read() else { return vec![]; };
+        let mut roles: Vec<Role> = roles.values().cloned().collect();
+        roles.sort_by(|a, b| a.name.cmp(&b.name));
+        roles
+    });
 
     let rows = use_memo(move || {
         let Some(Ok(users)) = &*all_users.read() else { return vec![]; };
@@ -140,6 +152,31 @@ pub fn Users() -> Element {
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
         }
     };
+
+    let onchangerole = move |user: UserRow, role_id: String| async move {
+        let Some(role) = sorted_roles.read().iter().find(|role| role.id.to_string() == role_id).cloned() else { return; };
+
+        role_drafts.write().insert(user.id, role.id.clone());
+        component_state.set(ComponentState::Working);
+
+        match patch_user_role(user.id, role.id).await {
+            Ok(role) => {
+                info!("Moved {} to the {} role", user.email, role.name);
+                component_state.set(ComponentState::None);
+                all_user_roles.restart();
+            },
+            Err(err) => {
+                role_drafts.write().remove(&user.id);
+                component_state.set(ComponentState::Failed(err.to_string()));
+            },
+        }
+    };
+
+    // Drop drafts once the reloaded roles have caught up with them
+    use_effect(move || {
+        let Some(Ok(user_roles)) = &*all_user_roles.read() else { return; };
+        role_drafts.write().retain(|user_id, role_id| user_roles.get(user_id).map(|role| &role.id) != Some(role_id));
+    });
 
     let mut onconfirmreset = move |forced: bool| async move {
         let Some(user) = pending_reset.cloned() else { return; };
@@ -262,7 +299,29 @@ pub fn Users() -> Element {
                                      tr {
                                         key: "{row.id}",
                                         td { "{row.email}" }
-                                        td { "{row.role.name}" }
+                                        td {
+                                            if *can_edit_role.read() && !row.is_self {
+                                                select {
+                                                    class: "select select-sm w-auto",
+                                                    "aria-label": "Role for {row.email}",
+                                                    disabled: *component_state.read() == ComponentState::Working,
+                                                    onchange: {
+                                                        let row = row.clone();
+                                                        move |e: Event<FormData>| onchangerole(row.clone(), e.value())
+                                                    },
+                                                    for role in &*sorted_roles.read() {
+                                                        option {
+                                                            key: "{role.id}",
+                                                            value: "{role.id}",
+                                                            selected: role_drafts.read().get(&row.id).unwrap_or(&row.role.id) == &role.id,
+                                                            "{role.name}"
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                "{row.role.name}"
+                                            }
+                                        }
                                         td { "{row.created_at}" }
                                         td {
                                             if row.confirmed {

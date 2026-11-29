@@ -30,6 +30,7 @@ pub enum PermissionType {
     UserCreate,
     UserDelete,
     UserResetPassword,
+    UserEditRole,
     UserList,
     PermissionList,
     RoleList,
