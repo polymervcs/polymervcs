@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId};
+use common::{auth::{validate_password, INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -59,7 +59,7 @@ impl AcceptInvite<AcceptInviteIsPasswordValid> {
         let Self { state: AcceptInviteIsPasswordValid { auth_db, invite, user } } = self;
 
         let password = Password { password: password.to_string() };
-        if password.validate().is_err() {
+        if password.validate().is_err() || validate_password(&password.password).is_err() {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
         }
 

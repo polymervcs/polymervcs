@@ -359,14 +359,14 @@ pub fn RolePermissions() -> Element {
                         button {
                             class: "btn btn-submit",
                             r#type: "button",
-                            disabled: changed || working,
+                            disabled: !changed || working,
                             onclick: onsave,
                             "Save changes"
                         }
                         button {
                             class: "btn btn-ghost",
                             r#type: "button",
-                            disabled: changed || working,
+                            disabled: !changed || working,
                             onclick: ondiscard,
                             "Discard"
                         }

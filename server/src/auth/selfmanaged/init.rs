@@ -1,4 +1,4 @@
-use common::{auth::{role::{ROLE_ADMIN_ID, Role}, user::User, validation::{email::Email, password::Password}}, db::user::UserId};
+use common::{auth::{validate_password, role::{ROLE_ADMIN_ID, Role}, user::User, validation::{email::Email, password::Password}}, db::user::UserId};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 use validator::Validate;
@@ -42,7 +42,7 @@ impl<'a> Init<InitIsPasswordValid<'a>> {
     pub async fn check_password_valid(self, password: &str) -> Result<Init<InitInitializeServer<'a>>, anyhow::Error> {
         let Self { state: InitIsPasswordValid { auth, email } }  = self;
         let password = Password { password: password.to_string() };
-        if password.validate().is_err() {
+        if password.validate().is_err() || validate_password(&password.password).is_err() {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
         }
 
