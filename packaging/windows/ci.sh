@@ -1,0 +1,56 @@
+#!/bin/bash
+# Runs inside the Windows container that container.ps1 starts, in the Visual Studio environment that ci.cmd sets up. It
+# builds and signs the Windows installers it's given from the source in C:\src, then copies them to C:\out, using the
+# Rust toolchain and dx in the image. The source is copied onto the cache volume next to its target folder, and the
+# cargo registry is kept there too, so later containers reuse them.
+# container.ps1 passes REVISION and REQUIRE_SIGNING, and the Azure settings that sign.sh reads.
+# Usage: ci.sh server|client...
+set -euo pipefail
+: "${1:?usage: ci.sh server|client...}"
+cache=C:/cache
+src=$cache/src
+# The toolchain's rustup and cargo are in the image's CARGO_HOME, on PATH. Pointing CARGO_HOME at the volume moves
+# only the registry there.
+export CARGO_HOME=$cache/cargo
+# aws-lc-sys then uses the NASM objects that ship in the crate, so NASM doesn't have to be installed.
+export AWS_LC_SYS_PREBUILT_NASM=1
+
+# The tree has no other folders by the excluded names.
+mkdir -p "$src"
+find "$src" -mindepth 1 -maxdepth 1 ! -name target -exec rm -rf {} +
+tar -C C:/src --exclude=.git --exclude=target --exclude=dist --exclude=node_modules -cf - . | tar -C "$src" -xf -
+
+rustc --version
+dx --version
+# The server ships with the newest shawl.
+SHAWL_VERSION=$(cargo search shawl --limit 5 | sed -n 's/^shawl = "\([^"]*\)".*/\1/p')
+export SHAWL_VERSION
+: "${SHAWL_VERSION:?couldn't find shawl's newest version on crates.io}"
+
+cd "$src"
+# Setup unpacks NSIS's plugin DLLs to a temp folder, where Smart App Control can block unsigned ones.
+packaging/windows/sign.sh "PolymerVCS Setup" C:/NSIS/Plugins/x86-unicode/*.dll
+for product in "$@"; do
+    packaging/windows/build.sh "$product"
+    case "$product" in
+    server)
+        # shawl runs the server as a Windows service. It's built once for each version and kept on the cache volume.
+        shawl=$cache/shawl-$SHAWL_VERSION
+        if [ ! -e "$shawl" ]; then
+            packaging/windows/build.sh shawl
+            rm -rf "$shawl.partial"
+            cp -a dist/shawl "$shawl.partial"
+            mv "$shawl.partial" "$shawl"
+        fi
+        cp "$shawl/bin/shawl.exe" dist/server/
+        cp "$shawl/LICENSE" dist/server/shawl-LICENSE
+        cp C:/simplesc/License.txt dist/server/simplesc-LICENSE
+        ;;
+    client)
+        # Microsoft signed it, so it isn't signed again.
+        cp C:/webview2/MicrosoftEdgeWebview2Setup.exe dist/client/
+        ;;
+    esac
+    packaging/windows/package.sh "$product"
+done
+cp dist/installer/*.exe C:/out/

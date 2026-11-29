@@ -29,9 +29,10 @@ VIAddVersionKey FileDescription "${PRODUCT} Setup"
 VIAddVersionKey CompanyName "${PUBLISHER}"
 VIAddVersionKey LegalCopyright "Copyright ${PUBLISHER}"
 
-; Signs the uninstaller before it's packed into the installer, then the installer once it's written.
-!uninstfinalize '"${__FILEDIR__}/sign.sh" "${PRODUCT} Uninstaller" "%1"' = 0
-!finalize '"${__FILEDIR__}/sign.sh" "${PRODUCT} Setup" "%1"' = 0
+; Signs the uninstaller before it's packed into the installer, then the installer once it's written. makensis runs
+; these through cmd, which can't run sign.sh itself.
+!uninstfinalize 'bash "${__FILEDIR__}/sign.sh" "${PRODUCT} Uninstaller" "%1"' = 0
+!finalize 'bash "${__FILEDIR__}/sign.sh" "${PRODUCT} Setup" "%1"' = 0
 
 !macro CheckSystem
     ${IfNot} ${RunningX64}

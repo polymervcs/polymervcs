@@ -1,128 +1,89 @@
-# syntax=docker/dockerfile:1
+# escape=`
 
-# Cross-compiles the Windows x64 apps and builds their NSIS installers. cargo-xwin downloads Microsoft's MSVC CRT and
-# Windows SDK, accepting their licence.
-FROM rust:1-trixie AS toolchain
-ARG DIOXUS_CLI_VERSION=0.7.10
-ARG CARGO_BINSTALL_VERSION=1.27.0
-ARG CARGO_XWIN_VERSION=0.23.1
-ARG JSIGN_VERSION=7.6
-ARG JSIGN_SHA256=0fef4c11fde986d04134bd59d9bb241226170c84fd14c5285811ca27ee0c6dbc
-# The author's own upload of SimpleSC 1.30, which includes its source.
+# The toolchain for building the Windows x64 apps and their NSIS installers natively, in a Windows container on the
+# self-hosted Windows runner. packaging/windows/container.ps1 builds it and runs packaging/windows/ci.sh in a container
+# made from it. Visual Studio Build Tools are installed under Microsoft's licence.
+# Windows builds use the legacy builder, which has no cache or secret mounts, so the build itself happens in ci.sh.
+# Build it through container.ps1, which looks up the newest release of each tool and passes its download as build
+# arguments. Each ARG is declared just before it's used, so a new release only rebuilds its own steps and the ones after
+# them, and the tools that change most often come last.
+FROM mcr.microsoft.com/dotnet/framework/runtime:4.8.1-windowsservercore-ltsc2025
+
+SHELL ["powershell", "-NoLogo", "-NoProfile", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+
+ENV RUSTUP_HOME=C:\rustup CARGO_HOME=C:\cargo
+RUN New-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem -Name LongPathsEnabled -Value 1 -PropertyType DWord -Force
+# makensis runs sign.sh through cmd, so bash has to be on the system PATH, not just in bash's own.
+RUN [Environment]::SetEnvironmentVariable('Path', [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';C:\Git\bin;C:\NSIS;C:\dx;C:\cargo\bin', 'Machine')
+
+# The bootstrapper always installs the newest Build Tools, so VS_VERSION is only there to rebuild this when there's a
+# new release. Microsoft publishes no hash for it, so its signature is checked instead.
+ARG VS_VERSION
+RUN curl.exe -sSfL --create-dirs -o C:\downloads\vs_buildtools.exe https://aka.ms/vs/stable/vs_buildtools.exe
+RUN $s = Get-AuthenticodeSignature C:\downloads\vs_buildtools.exe; if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') { throw 'vs_buildtools.exe: no valid Microsoft signature' }
+# PowerShell doesn't wait for GUI programs such as setup, so each installer goes through Start-Process -Wait.
+# 3010 means it installed and wants a restart, which a container doesn't need. The workload's recommended Windows SDK
+# brings the SignTool that sign.sh uses.
+RUN $p = Start-Process C:\downloads\vs_buildtools.exe -Wait -PassThru -ArgumentList '--quiet --wait --norestart --nocache --installPath C:\BuildTools --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended'; if ($p.ExitCode -notin 0, 3010) { throw ('vs_buildtools.exe failed with exit code ' + $p.ExitCode) }
+
+# The hash comes from winget's manifest, since SourceForge publishes only SHA-1 and MD5 ones.
+ARG NSIS_URL
+ARG NSIS_SHA256
+RUN curl.exe -sSfL -o C:\downloads\nsis.exe $env:NSIS_URL
+RUN if ((Get-FileHash C:\downloads\nsis.exe -Algorithm SHA256).Hash -ne $env:NSIS_SHA256) { throw 'nsis.exe: SHA-256 mismatch' }
+RUN $p = Start-Process C:\downloads\nsis.exe -Wait -PassThru -ArgumentList '/S /D=C:\NSIS'; if ($p.ExitCode -ne 0) { throw ('NSIS setup failed with exit code ' + $p.ExitCode) }
+
+# The author's own upload of SimpleSC 1.30, which includes its source. It's the last release, so it's pinned here.
 ARG SIMPLESC_URL=https://nsis.sourceforge.io/mediawiki/images/e/ef/NSIS_Simple_Service_Plugin_Unicode_1.30.zip
 ARG SIMPLESC_SHA256=58a58f257fc5906e3a0215f67ae7a72f468a8d7d7d3019065423eb704fbfaf66
+RUN curl.exe -sSfL -o C:\downloads\simplesc.zip $env:SIMPLESC_URL
+RUN if ((Get-FileHash C:\downloads\simplesc.zip -Algorithm SHA256).Hash -ne $env:SIMPLESC_SHA256) { throw 'simplesc.zip: SHA-256 mismatch' }
+RUN New-Item -ItemType Directory C:\simplesc
+RUN tar.exe -xf C:\downloads\simplesc.zip -C C:\simplesc SimpleSC.dll License.txt
+RUN Copy-Item C:\simplesc\SimpleSC.dll C:\NSIS\Plugins\x86-unicode\
 
-RUN apt-get update
-RUN apt-get install -y --no-install-recommends clang lld llvm cmake ninja-build nasm nsis unzip default-jre-headless
-RUN rustup target add wasm32-unknown-unknown x86_64-pc-windows-msvc
-RUN curl -sSfL "https://github.com/cargo-bins/cargo-binstall/releases/download/v${CARGO_BINSTALL_VERSION}/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
-    | tar -xz -C /usr/local/cargo/bin cargo-binstall
-# dx has to match the project's pinned dioxus version, so install that release instead of the latest.
-RUN cargo binstall --no-confirm --locked --disable-telemetry "dioxus-cli@${DIOXUS_CLI_VERSION}" "cargo-xwin@${CARGO_XWIN_VERSION}"
-RUN cargo xwin cache xwin
-# Build scripts run rc.exe when targeting MSVC: turso_sdk_kit's finds it on PATH, and winres (shawl's) looks in /
-# when it isn't running on Windows.
-RUN ln -s /usr/bin/llvm-rc /usr/local/bin/rc.exe
-RUN ln -s /usr/bin/llvm-rc /rc.exe
-RUN curl -sSfL -o /tmp/jsign.deb "https://github.com/ebourg/jsign/releases/download/${JSIGN_VERSION}/jsign_${JSIGN_VERSION}_all.deb"
-RUN echo "${JSIGN_SHA256}  /tmp/jsign.deb" | sha256sum -c -
-RUN apt-get install -y --no-install-recommends /tmp/jsign.deb
-RUN curl -sSfL -o /tmp/simplesc.zip "${SIMPLESC_URL}"
-RUN echo "${SIMPLESC_SHA256}  /tmp/simplesc.zip" | sha256sum -c -
-RUN unzip -j -d /usr/share/nsis/Plugins/x86-unicode /tmp/simplesc.zip SimpleSC.dll
-RUN unzip -j -d /usr/share/doc/simplesc /tmp/simplesc.zip License.txt
-WORKDIR /app
+# container.ps1 takes dx's version from the project's dioxus in Cargo.lock, since the two have to match.
+ARG DX_URL
+ARG DX_SHA256
+RUN curl.exe -sSfL -o C:\downloads\dx.zip $env:DX_URL
+RUN if ((Get-FileHash C:\downloads\dx.zip -Algorithm SHA256).Hash -ne $env:DX_SHA256) { throw 'dx.zip: SHA-256 mismatch' }
+RUN New-Item -ItemType Directory C:\dx
+RUN tar.exe -xf C:\downloads\dx.zip -C C:\dx dx.exe
 
-# shawl runs the server as a Windows service.
-FROM toolchain AS shawl
-ARG SHAWL_VERSION=1.9.0
-COPY .cargo/ .cargo/
-COPY packaging/windows/build.sh packaging/windows/
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    packaging/windows/build.sh shawl
+# rustup-init needs the Build Tools above. ci.sh keeps the cargo registry on the cache volume instead of in CARGO_HOME.
+ARG RUSTUP_INIT_URL
+ARG RUSTUP_INIT_SHA256
+ARG RUST_VERSION
+RUN curl.exe -sSfL -o C:\downloads\rustup-init.exe $env:RUSTUP_INIT_URL
+RUN if ((Get-FileHash C:\downloads\rustup-init.exe -Algorithm SHA256).Hash -ne $env:RUSTUP_INIT_SHA256) { throw 'rustup-init.exe: SHA-256 mismatch' }
+RUN C:\downloads\rustup-init.exe -y --no-modify-path --profile minimal --default-toolchain $env:RUST_VERSION --target wasm32-unknown-unknown --component llvm-tools
+
+# Git for Windows provides the bash that runs ci.sh and the other packaging scripts.
+ARG GIT_URL
+ARG GIT_SHA256
+RUN curl.exe -sSfL -o C:\downloads\git.exe $env:GIT_URL
+RUN if ((Get-FileHash C:\downloads\git.exe -Algorithm SHA256).Hash -ne $env:GIT_SHA256) { throw 'git.exe: SHA-256 mismatch' }
+RUN $p = Start-Process C:\downloads\git.exe -Wait -PassThru -ArgumentList '/VERYSILENT /NORESTART /NOCANCEL /SP- /SUPPRESSMSGBOXES /DIR=C:\Git'; if ($p.ExitCode -ne 0) { throw ('Git setup failed with exit code ' + $p.ExitCode) }
+
+# Microsoft's Artifact Signing dlib, which SignTool loads to sign through Azure. It carries its own Visual C++ runtime,
+# and runs on .NET 10 or any later .NET, which is installed below.
+ARG ARTIFACT_SIGNING_URL
+ARG ARTIFACT_SIGNING_SHA512
+RUN curl.exe -sSfL -o C:\downloads\artifactsigning.zip $env:ARTIFACT_SIGNING_URL
+RUN if ((Get-FileHash C:\downloads\artifactsigning.zip -Algorithm SHA512).Hash -ne $env:ARTIFACT_SIGNING_SHA512) { throw 'artifactsigning.zip: SHA-512 mismatch' }
+RUN New-Item -ItemType Directory C:\ArtifactSigning
+RUN tar.exe -xf C:\downloads\artifactsigning.zip -C C:\ArtifactSigning
 
 # Microsoft's WebView2 Runtime bootstrapper, which the client's setup runs when the runtime is missing. It always
-# installs the latest runtime, so pinning it doesn't pin the runtime.
-FROM toolchain AS webview2
-ARG WEBVIEW2_BOOTSTRAPPER_URL=https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/068be74d-a831-494f-8f57-c173756d5a33/MicrosoftEdgeWebview2Setup.exe
-ARG WEBVIEW2_BOOTSTRAPPER_SHA256=cf2f2445fef0c5c14e372045f84998771eeb8bb01d59be4afd00692fa160082e
-RUN curl -sSfL --create-dirs -o /webview2/MicrosoftEdgeWebview2Setup.exe "${WEBVIEW2_BOOTSTRAPPER_URL}"
-RUN echo "${WEBVIEW2_BOOTSTRAPPER_SHA256}  /webview2/MicrosoftEdgeWebview2Setup.exe" | sha256sum -c -
+# installs the newest runtime. Microsoft publishes no hash for it, so its signature is checked instead.
+ARG WEBVIEW2_BOOTSTRAPPER_URL
+RUN curl.exe -sSfL --create-dirs -o C:\webview2\MicrosoftEdgeWebview2Setup.exe $env:WEBVIEW2_BOOTSTRAPPER_URL
+RUN $s = Get-AuthenticodeSignature C:\webview2\MicrosoftEdgeWebview2Setup.exe; if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') { throw 'MicrosoftEdgeWebview2Setup.exe: no valid Microsoft signature' }
 
-FROM toolchain AS builder
-COPY . .
-
-FROM builder AS server-build
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,id=windows-target,target=/app/target \
-    --mount=type=cache,target=/root/.local/share/dioxus \
-    packaging/windows/build.sh server
-
-FROM builder AS client-build
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,id=windows-target,target=/app/target \
-    --mount=type=cache,target=/root/.local/share/dioxus \
-    packaging/windows/build.sh client
-
-# The stages below sign with Azure Artifact Signing when given the AZURE_TENANT_ID, AZURE_CLIENT_ID and
-# AZURE_CLIENT_SECRET secrets, and otherwise leave everything unsigned unless REQUIRE_SIGNING=1. BuildKit leaves
-# secrets out of its cache keys, so pass REQUIRE_SIGNING=1 whenever signing, or an unsigned cached build gets reused.
-
-# Setup unpacks NSIS's plugin DLLs to a temp folder, where Smart App Control can block unsigned ones. They only change
-# with the toolchain, so this stage stays cached and they're signed once.
-FROM toolchain AS nsis
-ARG REQUIRE_SIGNING=0
-ARG AZURE_SIGNING_ENDPOINT
-ARG AZURE_SIGNING_ACCOUNT
-ARG AZURE_SIGNING_PROFILE
-COPY packaging/windows/sign.sh packaging/windows/
-RUN --mount=type=secret,id=AZURE_TENANT_ID,env=AZURE_TENANT_ID \
-    --mount=type=secret,id=AZURE_CLIENT_ID,env=AZURE_CLIENT_ID \
-    --mount=type=secret,id=AZURE_CLIENT_SECRET,env=AZURE_CLIENT_SECRET \
-    packaging/windows/sign.sh "PolymerVCS Setup" /usr/share/nsis/Plugins/x86-unicode/*.dll
-
-FROM nsis AS server-installer-builder
-ARG REVISION=1
-ARG REQUIRE_SIGNING=0
-ARG AZURE_SIGNING_ENDPOINT
-ARG AZURE_SIGNING_ACCOUNT
-ARG AZURE_SIGNING_PROFILE
-COPY Cargo.toml ./
-COPY server/assets/favicon.ico server/assets/
-COPY packaging/windows/ packaging/windows/
-COPY --from=server-build /app/dist/server/ dist/server/
-COPY --from=shawl /app/dist/shawl/bin/shawl.exe dist/server/
-COPY --from=shawl /app/dist/shawl/LICENSE dist/server/shawl-LICENSE
-COPY --from=toolchain /usr/share/doc/simplesc/License.txt dist/server/simplesc-LICENSE
-RUN --mount=type=secret,id=AZURE_TENANT_ID,env=AZURE_TENANT_ID \
-    --mount=type=secret,id=AZURE_CLIENT_ID,env=AZURE_CLIENT_ID \
-    --mount=type=secret,id=AZURE_CLIENT_SECRET,env=AZURE_CLIENT_SECRET \
-    packaging/windows/package.sh server
-
-# Build with `--target server-installer --output type=local,dest=<dir>` to get the server installer.
-FROM scratch AS server-installer
-COPY --from=server-installer-builder /app/dist/installer/ /
-
-FROM nsis AS client-installer-builder
-ARG REVISION=1
-ARG REQUIRE_SIGNING=0
-ARG AZURE_SIGNING_ENDPOINT
-ARG AZURE_SIGNING_ACCOUNT
-ARG AZURE_SIGNING_PROFILE
-COPY Cargo.toml ./
-COPY gui/assets/favicon.ico gui/assets/
-COPY packaging/windows/ packaging/windows/
-COPY --from=client-build /app/dist/client/ dist/client/
-# Microsoft signed it, so it isn't signed again.
-COPY --from=webview2 /webview2/MicrosoftEdgeWebview2Setup.exe dist/client/
-RUN --mount=type=secret,id=AZURE_TENANT_ID,env=AZURE_TENANT_ID \
-    --mount=type=secret,id=AZURE_CLIENT_ID,env=AZURE_CLIENT_ID \
-    --mount=type=secret,id=AZURE_CLIENT_SECRET,env=AZURE_CLIENT_SECRET \
-    packaging/windows/package.sh client
-
-# Build with `--target client-installer --output type=local,dest=<dir>` to get the GUI and CLI installer.
-FROM scratch AS client-installer
-COPY --from=client-installer-builder /app/dist/installer/ /
+# The dlib looks for .NET in its default folder.
+ARG DOTNET_URL
+ARG DOTNET_SHA512
+RUN curl.exe -sSfL -o C:\downloads\dotnet.zip $env:DOTNET_URL
+RUN if ((Get-FileHash C:\downloads\dotnet.zip -Algorithm SHA512).Hash -ne $env:DOTNET_SHA512) { throw 'dotnet.zip: SHA-512 mismatch' }
+RUN New-Item -ItemType Directory 'C:\Program Files\dotnet'
+RUN tar.exe -xf C:\downloads\dotnet.zip -C 'C:\Program Files\dotnet'

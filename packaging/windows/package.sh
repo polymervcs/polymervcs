@@ -1,8 +1,16 @@
 #!/bin/sh
-# Signs a Windows app that build.sh put in dist/, then builds and signs its NSIS installer into dist/installer.
-# Run it from the workspace root.
+# Signs a Windows app that build.sh put in dist/, then builds and signs its NSIS installer into dist/installer. Like
+# build.sh, it only runs on Windows. Run it from the workspace root.
 # Usage: package.sh server|client
 set -eu
+
+case "$(uname -s)" in
+MINGW* | MSYS*) ;;
+*)
+    echo "package.sh: Windows installers are only built on Windows" >&2
+    exit 1
+    ;;
+esac
 version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml)
 revision=${REVISION:-1}
 

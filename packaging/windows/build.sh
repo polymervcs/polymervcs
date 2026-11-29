@@ -1,12 +1,17 @@
 #!/bin/sh
-# Cross-compiles one Windows x64 app into dist/ for package.sh. Run it from the workspace root.
+# Builds one Windows x64 app into dist/ for package.sh. Windows apps are only built on Windows, in the Windows runner's
+# container, where ci.sh runs this from the workspace root in a Visual Studio x64 environment.
 # Usage: build.sh server|client|shawl
 set -eu
 target=x86_64-pc-windows-msvc
 
-eval "$(cargo xwin env --target "$target")"
-# cargo xwin env exports an empty RUSTFLAGS, which would make cargo ignore .cargo/config.toml's +crt-static.
-unset RUSTFLAGS
+case "$(uname -s)" in
+MINGW* | MSYS*) ;;
+*)
+    echo "build.sh: Windows apps are only built on Windows" >&2
+    exit 1
+    ;;
+esac
 
 case "${1:-}" in
 server)

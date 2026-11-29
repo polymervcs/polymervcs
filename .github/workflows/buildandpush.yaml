@@ -24,10 +24,13 @@ jobs:
             platform: [self-hosted, Linux]
           - os: 'macos'
             platform: [self-hosted, macOS, ARM64]
+          - os: 'windows'
+            platform: [self-hosted, Windows, X64]
     runs-on: ${{ matrix.platform }}
-    # The Mac runner has room for only one VM, so macOS jobs never run at the same time.
+    # The Mac runner has room for only one VM, and Windows builds share one cache volume, so neither runs two jobs at
+    # once.
     concurrency:
-      group: ${{ matrix.os == 'macos' && 'macos-build' || format('{0}-{1}', matrix.os, github.run_id) }}
+      group: ${{ (matrix.os == 'macos' || matrix.os == 'windows') && format('{0}-build', matrix.os) || format('{0}-{1}', matrix.os, github.run_id) }}
     env:
       TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:27.2'
     steps:
@@ -227,16 +230,10 @@ jobs:
           if-no-files-found: error
           archive: false
 
-      - name: Compile Server - Windows
-        if: matrix.os == 'linux'
-        shell: bash
-        run: |-
-          docker build -f ./docker/windows/Dockerfile --target shawl --output type=cacheonly .
-          docker build -f ./docker/windows/Dockerfile --target server-build --output type=cacheonly .
-
-      - name: Build Server - Windows (.exe)
-        if: matrix.os == 'linux'
-        shell: bash
+      # Both Windows installers are built in one container, which container.ps1 deletes when it's done.
+      - name: Build GUI + CMD and Server - Windows (.exe)
+        if: matrix.os == 'windows'
+        shell: cmd
         env:
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -244,67 +241,32 @@ jobs:
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
           AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
           AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-        run: |-
-          rm -rf ./dist/server-windows
-          docker build -f ./docker/windows/Dockerfile \
-            --target server-installer \
-            --build-arg REVISION=${{ github.run_number }} \
-            --build-arg REQUIRE_SIGNING=1 \
-            --build-arg AZURE_SIGNING_ENDPOINT \
-            --build-arg AZURE_SIGNING_ACCOUNT \
-            --build-arg AZURE_SIGNING_PROFILE \
-            --secret id=AZURE_TENANT_ID,env=AZURE_TENANT_ID \
-            --secret id=AZURE_CLIENT_ID,env=AZURE_CLIENT_ID \
-            --secret id=AZURE_CLIENT_SECRET,env=AZURE_CLIENT_SECRET \
-            --output type=local,dest=./dist/server-windows \
-            .
+          REVISION: ${{ github.run_number }}
+          REQUIRE_SIGNING: '1'
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 server client
 
       - name: Upload Server - Windows (.exe)
-        if: matrix.os == 'linux'
+        if: matrix.os == 'windows'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/server-windows/*.exe
+          path: dist/windows/polymervcs-server-*.exe
           if-no-files-found: error
           archive: false
-
-      - name: Compile GUI + CMD - Windows
-        if: matrix.os == 'linux'
-        shell: bash
-        run: |-
-          docker build -f ./docker/windows/Dockerfile --target client-build --output type=cacheonly .
-
-      - name: Build GUI + CMD - Windows (.exe)
-        if: matrix.os == 'linux'
-        shell: bash
-        env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
-          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
-          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
-        run: |-
-          rm -rf ./dist/client-windows
-          docker build -f ./docker/windows/Dockerfile \
-            --target client-installer \
-            --build-arg REVISION=${{ github.run_number }} \
-            --build-arg REQUIRE_SIGNING=1 \
-            --build-arg AZURE_SIGNING_ENDPOINT \
-            --build-arg AZURE_SIGNING_ACCOUNT \
-            --build-arg AZURE_SIGNING_PROFILE \
-            --secret id=AZURE_TENANT_ID,env=AZURE_TENANT_ID \
-            --secret id=AZURE_CLIENT_ID,env=AZURE_CLIENT_ID \
-            --secret id=AZURE_CLIENT_SECRET,env=AZURE_CLIENT_SECRET \
-            --output type=local,dest=./dist/client-windows \
-            .
 
       - name: Upload GUI + CMD - Windows (.exe)
-        if: matrix.os == 'linux'
+        if: matrix.os == 'windows'
         uses: actions/upload-artifact@v7
         with:
-          path: dist/client-windows/*.exe
+          path: dist/windows/polymervcs-[0-9]*.exe
           if-no-files-found: error
           archive: false
+
+      # container.ps1 deletes its container when it exits, but not when the runner kills it, such as when the run is
+      # cancelled.
+      - name: Delete Containers
+        if: always() && matrix.os == 'windows'
+        shell: cmd
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 clean
 
       # Both macOS installers are built in one VM, which vm.sh deletes when it's done.
       - name: Build GUI + CMD and Server - macOS (.pkg)
