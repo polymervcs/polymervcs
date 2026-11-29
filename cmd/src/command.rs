@@ -14,6 +14,7 @@ pub enum Command {
     Branch { name: String, },
     Commit { message: String },
     CreateWorkspace { server_url: String, name: String },
+    DeleteBranch { branch_name: String },
     Find(FindArgs),
     Lock {
         #[arg(required = true)]
@@ -29,6 +30,7 @@ pub enum Command {
     MergeFromBranch { branch_name: String },
     MergeResolve,
     RefreshPending,
+    RenameBranch { branch_name: String, new_name: String },
     Signin { server_url: String, email: String, password: String },
     Status,
     Switch { branch_name: String },

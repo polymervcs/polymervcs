@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{client::{ServerErrorMessage, refresh::ensure_fresh_session}, db::{branch::BranchId, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
+use crate::{client::{ServerErrorMessage, refresh::ensure_fresh_session}, db::{branch::{Branch, BranchId}, onetomany::branchparents::Parent, user::UserId}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
 
 pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -122,4 +122,27 @@ pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &PathBuf) -> Res
     download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     Ok(())
+}
+
+pub async fn rename_branch_name(full_branch_name: &str, name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let branch_id = find_branch_id(full_branch_name, workspace_dir).await?;
+    rename_branch(&branch_id, name, workspace_dir).await
+}
+
+pub async fn delete_branch_name(full_branch_name: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    let branch_id = find_branch_id(full_branch_name, workspace_dir).await?;
+    delete_branch(&branch_id, workspace_dir).await
+}
+
+async fn find_branch_id(full_branch_name: &str, workspace_dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let workspace = get_workspace(&mut workspace_db).await?;
+    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
+    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+
+    match Branch::get_from_full_branch_name(&mut db, full_branch_name).await? {
+        Some(branch) => Ok(branch.branch_id),
+        None => Err(anyhow::anyhow!("Branch {} not found", full_branch_name)),
+    }
 }
