@@ -213,6 +213,17 @@ impl SelfManaged {
         }
     }
 
+    pub(crate) async fn has_permissions_of_role(&self, user: &User, role_id: &RoleId) -> Result<bool, anyhow::Error> {
+        let mut auth_db = self.auth_db.clone();
+
+        let role_permission_types: HashSet<PermissionType> = Role::filter_by_id(role_id).permissions()
+            .select(Permission::fields().permission_type())
+            .exec(&mut auth_db).await?
+            .into_iter().collect();
+
+        Ok(role_permission_types.is_empty() || self.check_permission_to(&user.id, &role_permission_types).await.is_ok())
+    }
+
     pub(crate) async fn check_permission_to_any_or_own(&self, user_id: &UserId, created_by: Option<&UserId>, any: PermissionType, own: PermissionType) -> Result<(), anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
 

@@ -213,6 +213,7 @@ struct SetUserRoleHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, ro
 struct SetUserRoleIsNotSelf<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
 struct SetUserRoleUserExists<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
 struct SetUserRoleRoleExists<'a> { auth: &'a SelfManaged, role_id: RoleId, edited_by: User, user: User, old_role: Role }
+struct SetUserRoleOutranks<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
 struct SetUserRoleKeepsAnAdmin<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
 struct SetUserRoleReady<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
 
@@ -264,13 +265,29 @@ impl<'a> SetUserRole<SetUserRoleUserExists<'a>> {
 }
 
 impl<'a> SetUserRole<SetUserRoleRoleExists<'a>> {
-    pub async fn check_role_exists(self) -> Result<SetUserRole<SetUserRoleKeepsAnAdmin<'a>>, anyhow::Error> {
+    pub async fn check_role_exists(self) -> Result<SetUserRole<SetUserRoleOutranks<'a>>, anyhow::Error> {
         let Self { state: SetUserRoleRoleExists { auth, role_id, edited_by, user, old_role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
         let Some(new_role) = Role::filter_by_id(&role_id).first().exec(&mut auth_db).await? else {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That role no longer exists").into());
         };
+
+        Ok(SetUserRole { state: SetUserRoleOutranks { auth, edited_by, user, old_role, new_role } })
+    }
+}
+
+impl<'a> SetUserRole<SetUserRoleOutranks<'a>> {
+    // Like password resets, only allow it when neither role can do anything the editor can't already do.
+    pub async fn check_outranks_roles(self) -> Result<SetUserRole<SetUserRoleKeepsAnAdmin<'a>>, anyhow::Error> {
+        let Self { state: SetUserRoleOutranks { auth, edited_by, user, old_role, new_role } } = self;
+
+        if !auth.has_permissions_of_role(&edited_by, &old_role.id).await? {
+            return Err(HttpError::new(StatusCode::FORBIDDEN, "You cannot change the role of a user with permissions you do not have").into());
+        }
+        if !auth.has_permissions_of_role(&edited_by, &new_role.id).await? {
+            return Err(HttpError::new(StatusCode::FORBIDDEN, "You cannot give a user a role with permissions you do not have").into());
+        }
 
         Ok(SetUserRole { state: SetUserRoleKeepsAnAdmin { auth, edited_by, user, old_role, new_role } })
     }
@@ -352,6 +369,7 @@ impl SelfManaged {
             .check_is_not_self()?
             .check_user_exists().await?
             .check_role_exists().await?
+            .check_outranks_roles().await?
             .check_keeps_an_admin().await?
             .set_user_role().await
     }
