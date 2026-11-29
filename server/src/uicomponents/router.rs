@@ -3,13 +3,15 @@ use dioxus::prelude::*;
 use crate::api::init::get_needs_init;
 use crate::uicomponents::hooks::uselocalstorageloginsession::set_bearer_headers;
 use crate::uicomponents::hooks::{uselocalstorageloginsession::{use_local_storage_login_session}, useloginsessionrefresher::{refresh_if_expiring, use_login_session_refresher}};
-use crate::uicomponents::{routes::{home::Home, init::Init, invite::Invite, lockrules::LockRules, locks::Locks, rolepermissions::RolePermissions, signin::Signin, users::Users}, navbar::Navbar};
+use crate::uicomponents::{routes::{home::Home, init::Init, invite::Invite, lockrules::LockRules, locks::Locks, resetpassword::ResetPassword, rolepermissions::RolePermissions, signin::Signin, users::Users}, navbar::Navbar};
 
 #[derive(Debug, Clone, Routable, PartialEq, Eq)]
 #[rustfmt::skip]
 pub enum Router {
     #[route("/invite/:token")]
     Invite { token: String },
+    #[route("/resetpassword/:token")]
+    ResetPassword { token: String },
     #[layout(ForceRedirect)]
     #[route("/init")]
     Init,

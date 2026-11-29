@@ -10,6 +10,7 @@ pub mod invite;
 pub mod locks;
 pub mod lockrules;
 pub mod merge;
+pub mod passwordreset;
 pub mod permissions;
 pub mod refresh;
 pub mod revision;

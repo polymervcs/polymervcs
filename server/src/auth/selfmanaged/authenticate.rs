@@ -43,6 +43,11 @@ impl Authenticate<AuthenticateUserExists> {
             return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some(MESSAGE.into())}.into());
         };
 
+        // Users who haven't (re)chosen a password, such as after a forced reset, can't do anything yet
+        if user.confirmed_at.is_none() {
+            return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some(MESSAGE.into())}.into());
+        }
+
         Ok((user, session))
     }
 }

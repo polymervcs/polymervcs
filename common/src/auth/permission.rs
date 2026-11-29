@@ -29,6 +29,7 @@ pub enum PermissionType {
     LockRuleEdit,
     UserCreate,
     UserDelete,
+    UserResetPassword,
     UserList,
     PermissionList,
     RoleList,

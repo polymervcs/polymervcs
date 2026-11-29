@@ -2,7 +2,10 @@ pub mod validation;
 
 pub mod invite;
 pub mod invitetoken;
+pub mod linkdelivery;
 pub mod loginsession;
+pub mod passwordreset;
+pub mod passwordresettoken;
 pub mod permission;
 pub mod refreshtoken;
 pub mod requiredclaims;
@@ -19,11 +22,12 @@ use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
 
-use crate::{auth::{invite::Invite, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User}, db::user::UserId};
+use crate::{auth::{invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
 pub const INVITE_TOKEN_TTL: Duration = Duration::from_hours(24 * 7);
+pub const PASSWORD_RESET_TOKEN_TTL: Duration = Duration::from_hours(24);
 
 pub const CLIENT_REFRESH_CHECK_INTERVAL: Duration = Duration::from_mins(5);
 
@@ -60,6 +64,9 @@ pub trait IAuth {
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
+    fn reset_password(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
+    fn send_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<PasswordReset, anyhow::Error>> + Send;
+    fn force_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
     fn signin(&self, email: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn signout(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;

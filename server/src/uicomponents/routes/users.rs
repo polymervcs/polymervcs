@@ -1,9 +1,9 @@
-use common::{auth::{INVITE_TOKEN_TTL, invite::{Invite, InviteDelivery}, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role}, validation::email::Email}, db::user::UserId};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, invite::Invite, linkdelivery::LinkDelivery, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role}, validation::email::Email}, db::user::UserId};
 use dioxus::prelude::*;
 
-use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, link::Link, mail::Mail, trash::Trash}};
+use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, key::Key, link::Link, mail::Mail, trash::Trash}};
 
-use crate::{api::protected::{invite::post_resend_invite, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, resetform::reset_form}};
+use crate::{api::protected::{invite::post_resend_invite, passwordreset::{post_force_password_reset, post_send_password_reset}, permissions::get_permissions_for_all_users, roles::{get_all_roles, get_roles_for_all_users}, users::{delete_user, get_all_users, put_create_user}}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, resetform::reset_form}};
 
 const INVITE_FORM_ID: &str = "invite-form";
 
@@ -12,7 +12,16 @@ enum ComponentState {
     None,
     Working,
     Invited(Invite),
+    ResetSent(ResetSent),
     Failed(String),
+}
+
+#[derive(Debug, PartialEq)]
+struct ResetSent {
+    email: String,
+    delivery: LinkDelivery,
+    // A forced reset locks the user out and reuses the invite flow
+    forced: bool,
 }
 
 /// A user as it is shown in the table, so the markup stays free of formatting.
@@ -33,6 +42,7 @@ pub fn Users() -> Element {
 
     let mut component_state = use_signal(|| ComponentState::None);    
     let mut pending_delete = use_signal(|| Option::<UserRow>::None);
+    let mut pending_reset = use_signal(|| Option::<UserRow>::None);
 
     let mut all_users = use_resource(move || async move {
         get_all_users().await
@@ -69,6 +79,7 @@ pub fn Users() -> Element {
 
     let can_add = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserCreate));
     let can_remove = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserDelete));
+    let can_reset = use_memo(move || (&*current_user_permissions.read()).contains(&PermissionType::UserResetPassword));
 
     let rows = use_memo(move || {
         let Some(Ok(users)) = &*all_users.read() else { return vec![]; };
@@ -90,6 +101,7 @@ pub fn Users() -> Element {
     
     let mut role_id = use_signal(|| ROLE_DEVELOPER_ID);
     let invite_ttl_days = INVITE_TOKEN_TTL.as_secs() / (60 * 60 * 24);
+    let password_reset_ttl_hours = PASSWORD_RESET_TOKEN_TTL.as_secs() / (60 * 60);
     
 
     let onsubmit = move |e: Event<FormData>| async move {
@@ -129,6 +141,31 @@ pub fn Users() -> Element {
         }
     };
 
+    let mut onconfirmreset = move |forced: bool| async move {
+        let Some(user) = pending_reset.cloned() else { return; };
+
+        pending_reset.set(None);
+        component_state.set(ComponentState::Working);
+
+        let result = match forced {
+            false => post_send_password_reset(user.id).await
+                .map(|reset| ResetSent { email: reset.user.email, delivery: reset.delivery, forced }),
+            true => post_force_password_reset(user.id).await
+                .map(|invite| ResetSent { email: invite.user.email, delivery: invite.delivery, forced }),
+        };
+
+        match result {
+            Ok(sent) => {
+                info!("Started a {} password reset for {}", if forced { "forced" } else { "" }, user.email);
+                component_state.set(ComponentState::ResetSent(sent));
+                if forced {
+                    all_users.restart();
+                }
+            },
+            Err(err) => component_state.set(ComponentState::Failed(err.to_string())),
+        }
+    };
+
     rsx! {
         div {
             class: "bg-base-100 w-full",
@@ -150,6 +187,47 @@ pub fn Users() -> Element {
                         div {
                             class: "alert alert-success", role: "alert",
                             span { "An invite is on its way to {invite.user.email}" },
+                        }
+                    }
+                }
+                if let ComponentState::ResetSent(reset) = &*component_state.read() {
+                    if reset.forced {
+                        div {
+                            class: "alert alert-info", role: "alert",
+                            span { "{reset.email} has been signed out everywhere, and can't use the server until they choose a new password." },
+                        }
+                    }
+                    if let Some(link) = reset.delivery.unsent_link() {
+                        div {
+                            class: "alert alert-warning flex flex-col items-stretch gap-3", role: "alert",
+                            span {
+                                if let LinkDelivery::NoMailer { .. } = reset.delivery {
+                                    "Email is not set up on this server, so no password reset was sent to {reset.email}. "
+                                } else {
+                                    "The password reset email to {reset.email} could not be sent. "
+                                }
+                                if reset.forced {
+                                    "Share this link with them instead. It can be used once, and expires in {invite_ttl_days} days."
+                                } else {
+                                    "Share this link with them instead. It can be used once, and expires in {password_reset_ttl_hours} hours."
+                                }
+                            }
+                            label {
+                                class: "input w-full text-base-content",
+                                Link { class: "h-[1em] opacity-50" }
+                                input {
+                                    class: "w-full",
+                                    r#type: "text",
+                                    readonly: true,
+                                    "aria-label": "Password reset link for {reset.email}",
+                                    value: "{link}",
+                                }
+                            }
+                        }
+                    } else {
+                        div {
+                            class: "alert alert-success", role: "alert",
+                            span { "A password reset link is on its way to {reset.email}" },
                         }
                     }
                 }
@@ -219,6 +297,19 @@ pub fn Users() -> Element {
                                                         }
                                                     },
                                                     ArrowPath { class: "h-[1.25em]" }
+                                                }
+                                            }
+                                            if *can_reset.read() && row.confirmed && !row.is_self {
+                                                button {
+                                                    class: "btn btn-ghost btn-sm",
+                                                    r#type: "button",
+                                                    title: "Reset password",
+                                                    "aria-label": "Reset the password for {row.email}",
+                                                    onclick: {
+                                                        let row = row.clone();
+                                                        move |_| pending_reset.set(Some(row.clone()))
+                                                    },
+                                                    Key { class: "h-[1.25em]" }
                                                 }
                                             }
                                             if *can_remove.read() && !row.is_self {
@@ -297,7 +388,7 @@ pub fn Users() -> Element {
                                     div {
                                         class: "alert alert-warning flex flex-col items-stretch gap-3 mt-2", role: "alert",
                                         span {
-                                            if let InviteDelivery::NoMailer { .. } = invite.delivery {
+                                            if let LinkDelivery::NoMailer { .. } = invite.delivery {
                                                 "Email is not set up on this server, so no invite was sent to {invite.user.email}. "
                                             } else {
                                                 "The invite email to {invite.user.email} could not be sent. "
@@ -318,6 +409,48 @@ pub fn Users() -> Element {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        if let Some(user) = &*pending_reset.read() {
+            div {
+                class: "modal modal-open", role: "dialog",
+                div {
+                    class: "modal-box",
+                    h3 {
+                        class: "text-lg font-bold",
+                        "Reset password"
+                    }
+                    p {
+                        class: "pt-4",
+                        "Send reset link: {user.email} gets a single use link to choose a new password. Their current password keeps working until they do, and choosing one signs them out everywhere."
+                    }
+                    p {
+                        class: "py-4",
+                        "Force reset: {user.email} is signed out everywhere right away, their current password stops working, and they can't use the server until they choose a new one from the link they're sent."
+                    }
+                    div {
+                        class: "modal-action",
+                        button {
+                            class: "btn btn-ghost",
+                            r#type: "button",
+                            onclick: move |_| pending_reset.set(None),
+                            "Cancel"
+                        }
+                        button {
+                            class: "btn btn-error",
+                            r#type: "button",
+                            onclick: move |_| onconfirmreset(true),
+                            "Force reset"
+                        }
+                        button {
+                            class: "btn btn-primary",
+                            r#type: "button",
+                            onclick: move |_| onconfirmreset(false),
+                            "Send reset link"
                         }
                     }
                 }

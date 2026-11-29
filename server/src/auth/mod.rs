@@ -3,7 +3,7 @@ pub(crate) mod selfmanaged;
 
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::Arc};
 
-use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
+use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use semver::Version;
@@ -69,6 +69,9 @@ impl IAuth for Auth {
     async fn needs_init(&self) -> Result<bool, anyhow::Error>;
     async fn accept_invite(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;
     async fn resend_invite(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<Invite, anyhow::Error>;
+    async fn reset_password(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;
+    async fn send_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<PasswordReset, anyhow::Error>;
+    async fn force_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<Invite, anyhow::Error>;
     async fn signin(&self, email: String, password: String) -> Result<LoginSession, anyhow::Error>;
     async fn signout(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> Result<LoginSession, anyhow::Error>;

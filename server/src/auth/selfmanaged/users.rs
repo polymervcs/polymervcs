@@ -110,7 +110,7 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
 
         let now = Timestamp::now();
         let user_id = UserId::new(&now);
-        let token = SelfManaged::new_invite_token();
+        let token = SelfManaged::new_link_token();
 
         let mut tx = auth_db.transaction().await?;
         let user: User = {
@@ -127,7 +127,7 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
                 },
             }).exec(&mut tx).await?;
             toasty::create!(InviteToken {
-                encrypted_token: SelfManaged::hash_invite_token(&token),
+                encrypted_token: SelfManaged::hash_link_token(&token),
                 user_id,
                 created_at: now,
                 expires_at: now + INVITE_TOKEN_TTL,

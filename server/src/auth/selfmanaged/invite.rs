@@ -19,7 +19,7 @@ impl<'a> AcceptInvite<AcceptInviteTokenExists<'a>> {
     pub async fn check_invite_token_exists(self, token: &str) -> Result<AcceptInvite<AcceptInviteIsNotExpired>, anyhow::Error> {
         let Self { state: AcceptInviteTokenExists { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
-        let encrypted_token = SelfManaged::hash_invite_token(token);
+        let encrypted_token = SelfManaged::hash_link_token(token);
 
         let Some(invite) = InviteToken::filter_by_encrypted_token(encrypted_token).first().exec(&mut auth_db).await? else {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "This invite link is not valid").into());
@@ -148,10 +148,10 @@ impl<'a> ResendInvite<ResendInviteReady<'a>> {
 
         let mut auth_db = auth.auth_db.clone();
         let now = Timestamp::now();
-        let token = SelfManaged::new_invite_token();
+        let token = SelfManaged::new_link_token();
 
         let invite = toasty::create!(InviteToken {
-            encrypted_token: SelfManaged::hash_invite_token(&token),
+            encrypted_token: SelfManaged::hash_link_token(&token),
             user_id: user.id.clone(),
             created_at: now,
             expires_at: now + INVITE_TOKEN_TTL,

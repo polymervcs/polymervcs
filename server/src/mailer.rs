@@ -25,6 +25,12 @@ Sign in with this email address and the password you chose during setup.
 const INVITE_SUBJECT: &str =
 "You have been invited to a PolymerVCS Server";
 
+const FORCED_PASSWORD_RESET_SUBJECT: &str =
+"Your PolymerVCS password has been reset";
+
+const PASSWORD_RESET_SUBJECT: &str =
+"Reset your PolymerVCS password";
+
 #[derive(Debug)]
 pub(crate) struct Mailer {
     transport: AsyncSmtpTransport<Tokio1Executor>,
@@ -69,6 +75,38 @@ If you were not expecting this invitation you can ignore this email.
 -PVCS");
 
         self.send(to, INVITE_SUBJECT, &body).await
+    }
+
+    pub(crate) async fn send_password_reset(&self, to: &str, reset_url: &str, expires_in_hours: i64) -> Result<(), anyhow::Error> {
+        let body = format!(
+"An administrator of your PolymerVCS Server has started a password reset for your account.
+
+Open the link below to choose a new password:
+
+{reset_url}
+
+The link can only be used once, and expires in {expires_in_hours} hours. Your current password keeps working until you choose a new one, and choosing one signs you out everywhere else.
+
+If you were not expecting this you can ignore this email, or let your administrator know.
+
+-PVCS");
+
+        self.send(to, PASSWORD_RESET_SUBJECT, &body).await
+    }
+
+    pub(crate) async fn send_forced_password_reset(&self, to: &str, reset_url: &str, expires_in_days: i64) -> Result<(), anyhow::Error> {
+        let body = format!(
+"An administrator of your PolymerVCS Server has reset your password, and signed you out everywhere.
+
+Open the link below to choose a new password. You cannot use the server until you do:
+
+{reset_url}
+
+The link can only be used once, and expires in {expires_in_days} days.
+
+-PVCS");
+
+        self.send(to, FORCED_PASSWORD_RESET_SUBJECT, &body).await
     }
 
     pub(crate) async fn send_update_available(&self, to: &str, server_url: &Url, latest: &Version) -> Result<(), anyhow::Error> {

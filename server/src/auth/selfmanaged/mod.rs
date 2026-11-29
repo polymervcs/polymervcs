@@ -8,6 +8,7 @@ pub(crate) mod lastupdated;
 pub(crate) mod lock;
 pub(crate) mod lockrule;
 pub(crate) mod merge;
+pub(crate) mod passwordreset;
 pub(crate) mod permissions;
 pub(crate) mod refresh;
 pub(crate) mod role;
@@ -19,7 +20,7 @@ pub(crate) mod users;
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
-use common::{auth::{INVITE_TOKEN_TTL, REFRESH_TOKEN_TTL, invite::InviteDelivery, invitetoken::InviteToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric, server_auth_db_path, server_auth_dir, server_auth_secret_path};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, random_alphanumeric, server_auth_db_path, server_auth_dir, server_auth_secret_path};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
@@ -34,6 +35,7 @@ use crate::{auth::SelfManaged, mailer::build_mailer, serverconfig::smtpconfig::S
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
         InviteToken,
+        PasswordResetToken,
         Permission,
         RefreshToken,
         Role,
@@ -48,7 +50,7 @@ const AAL1: &str = "aal1";
 const TOKEN_ISSUER: &str = "PolymerVCS Server";
 const TOKEN_AUDIENCE: &str = "authenticated";
 const REFRESH_TOKEN_LENGTH: usize = 128;
-const INVITE_TOKEN_LENGTH: usize = 32;
+const LINK_TOKEN_LENGTH: usize = 32;
 
 impl SelfManaged {
     // `shutdown` stops this auth's background tasks.
@@ -137,27 +139,62 @@ impl SelfManaged {
         Ok(self.base_url.join(&format!("/invite/{token}"))?)
     }
 
-    fn new_invite_token() -> String {
-        random_alphanumeric(INVITE_TOKEN_LENGTH)
+    fn password_reset_url(&self, token: &str) -> Result<Url, anyhow::Error> {
+        Ok(self.base_url.join(&format!("/resetpassword/{token}"))?)
     }
 
-    // Invite tokens are looked up by their hash, so it has to be unsalted; bcrypt's random salt would never match.
+    // Used for both invite and password reset links
+    fn new_link_token() -> String {
+        random_alphanumeric(LINK_TOKEN_LENGTH)
+    }
+
+    // Link tokens are looked up by their hash, so it has to be unsalted; bcrypt's random salt would never match.
     // A fast hash is fine since the tokens are long and random rather than guessable passwords.
-    fn hash_invite_token(token: &str) -> String {
+    fn hash_link_token(token: &str) -> String {
         blake3::hash(token.as_bytes()).to_hex().to_string()
     }
 
-    async fn deliver_invite(&self, user: &User, token: &str) -> Result<InviteDelivery, anyhow::Error> {
+    async fn deliver_invite(&self, user: &User, token: &str) -> Result<LinkDelivery, anyhow::Error> {
         let link = self.invite_url(token)?.to_string();
         let Some(mailer) = &self.mailer else {
             warn!("SMTP is not configured, skipping the invite email to {}", user.email);
-            return Ok(InviteDelivery::NoMailer { link });
+            return Ok(LinkDelivery::NoMailer { link });
         };
         match mailer.send_invite(&user.email, &link, Self::invite_ttl_days()).await {
-            Ok(()) => Ok(InviteDelivery::Emailed),
+            Ok(()) => Ok(LinkDelivery::Emailed),
             Err(err) => {
                 error!("Could not send an invite to {}: {err:?}", user.email);
-                Ok(InviteDelivery::EmailFailed { link })
+                Ok(LinkDelivery::EmailFailed { link })
+            },
+        }
+    }
+
+    async fn deliver_forced_password_reset(&self, user: &User, token: &str) -> Result<LinkDelivery, anyhow::Error> {
+        let link = self.invite_url(token)?.to_string();
+        let Some(mailer) = &self.mailer else {
+            warn!("SMTP is not configured, skipping the forced password reset email to {}", user.email);
+            return Ok(LinkDelivery::NoMailer { link });
+        };
+        match mailer.send_forced_password_reset(&user.email, &link, Self::invite_ttl_days()).await {
+            Ok(()) => Ok(LinkDelivery::Emailed),
+            Err(err) => {
+                error!("Could not send a forced password reset to {}: {err:?}", user.email);
+                Ok(LinkDelivery::EmailFailed { link })
+            },
+        }
+    }
+
+    async fn deliver_password_reset(&self, user: &User, token: &str) -> Result<LinkDelivery, anyhow::Error> {
+        let link = self.password_reset_url(token)?.to_string();
+        let Some(mailer) = &self.mailer else {
+            warn!("SMTP is not configured, skipping the password reset email to {}", user.email);
+            return Ok(LinkDelivery::NoMailer { link });
+        };
+        match mailer.send_password_reset(&user.email, &link, Self::password_reset_ttl_hours()).await {
+            Ok(()) => Ok(LinkDelivery::Emailed),
+            Err(err) => {
+                error!("Could not send a password reset to {}: {err:?}", user.email);
+                Ok(LinkDelivery::EmailFailed { link })
             },
         }
     }
@@ -166,11 +203,18 @@ impl SelfManaged {
         (INVITE_TOKEN_TTL.as_secs() / (60 * 60 * 24)) as i64
     }
 
+    fn password_reset_ttl_hours() -> i64 {
+        (PASSWORD_RESET_TOKEN_TTL.as_secs() / (60 * 60)) as i64
+    }
+
     async fn purge_user(&self, user_id: UserId) -> Result<(), anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
         let mut tx = auth_db.transaction().await?;
         {
             InviteToken::filter_by_user_id(user_id)
+                .delete()
+                .exec(&mut tx).await?;
+            PasswordResetToken::filter_by_user_id(user_id)
                 .delete()
                 .exec(&mut tx).await?;
             RefreshToken::filter(RefreshToken::fields().user_id().eq(user_id))
@@ -283,6 +327,10 @@ impl SelfManaged {
                 .exec(auth_db).await?;
 
             InviteToken::filter(InviteToken::fields().expires_at().le(now))
+                .delete()
+                .exec(auth_db).await?;
+
+            PasswordResetToken::filter(PasswordResetToken::fields().expires_at().le(now))
                 .delete()
                 .exec(auth_db).await?;
 
