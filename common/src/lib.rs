@@ -234,6 +234,13 @@ pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR).to_slash_lossy()))
 }
 
+// rustls is built with ring only, and reqwest panics when it builds a client before a provider is installed.
+// Called first thing in every binary.
+#[cfg(feature = "non-wasm")]
+pub fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
 #[cfg(feature = "server")]
 pub fn server_dir() -> PathBuf {
     let home_dir = dirs::home_dir().expect("Failed to find the home folder for the server's data");

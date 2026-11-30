@@ -10,6 +10,8 @@ mod uicomponents;
 #[cfg(feature = "server")]
 mod blobstorage;
 #[cfg(feature = "server")]
+mod certs;
+#[cfg(feature = "server")]
 mod mailer;
 #[cfg(feature = "server")]
 mod serverstate;
@@ -27,6 +29,7 @@ fn main() {
     {
         use dioxus::logger::{tracing::{Level, info}, init};
 
+        common::install_crypto_provider();
         init(Level::INFO).expect("logger failed to init");
         info!("Starting Polymer VCS Server");
         crate::serve::launch();

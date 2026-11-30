@@ -20,6 +20,7 @@ const ALLO_FONT: Asset = asset!("/assets/allo-font", AssetOptions::folder());
 const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
 
 fn main() {
+    common::install_crypto_provider();
     dioxus::logger::init(Level::INFO).expect("failed to init logger");
     let config = Config::new()
         .with_window(WindowBuilder::new()

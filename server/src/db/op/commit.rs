@@ -253,6 +253,12 @@ mod chunked_byte_stream_tests {
 
     use super::*;
 
+    // main installs the crypto provider that reqwest needs, which tests skip.
+    fn client() -> reqwest::Client {
+        common::install_crypto_provider();
+        reqwest::Client::new()
+    }
+
     async fn spawn_echo_server() -> std::net::SocketAddr {
         async fn echo(mut stream: ChunkedByteStream) -> String {
             let mut frame_count = 0usize;
@@ -312,7 +318,7 @@ mod chunked_byte_stream_tests {
 
         let framed = blob_frame(vec![0xABu8; 8 * 1024 * 1024]);
         let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(framed)]);
-        let response = reqwest::Client::new()
+        let response = client()
             .post(format!("http://{addr}/echo"))
             .header("Content-Type", CborEncoding::stream_content_type())
             .body(reqwest::Body::wrap_stream(body))
@@ -330,7 +336,7 @@ mod chunked_byte_stream_tests {
 
         let framed = blob_frame(vec![0xABu8; 64]);
         let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(framed)]);
-        let response = reqwest::Client::new()
+        let response = client()
             .post(format!("http://{addr}/echo"))
             .header("Content-Type", CborEncoding::stream_content_type())
             .body(reqwest::Body::wrap_stream(body))
@@ -367,7 +373,7 @@ mod chunked_byte_stream_tests {
         let blob_bytes = vec![0xCDu8; 8 * 1024 * 1024];
         let framed = blob_frame(blob_bytes.clone());
         let body = futures_util::stream::iter(vec![Ok::<_, std::io::Error>(meta_frame()), Ok(framed)]);
-        let response = reqwest::Client::new()
+        let response = client()
             .post(format!("http://{addr}/echo"))
             .header("Content-Type", CborEncoding::stream_content_type())
             .body(reqwest::Body::wrap_stream(body))

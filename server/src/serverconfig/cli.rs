@@ -13,6 +13,13 @@ pub(crate) struct Cli {
 
     #[arg(long)]
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_domain: Option<String>,
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tls_port: Option<u16>,
+
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub login_type: Option<LoginType>,
 
     #[arg(long)]

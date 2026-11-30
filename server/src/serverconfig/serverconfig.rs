@@ -9,7 +9,7 @@ use common::server_dir;
 use notify::{RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
-use url::Url;
+use url::{Host, Url};
 
 use crate::serverconfig::{cli::Cli, logintype::LoginType, s3config::S3, smtpconfig::SMTP};
 
@@ -18,6 +18,8 @@ use crate::serverconfig::{cli::Cli, logintype::LoginType, s3config::S3, smtpconf
 #[serde(default)]
 pub(crate) struct ServerConfig {
     pub port: u16,
+    pub tls_domain: Option<String>,
+    pub tls_port: u16,
     pub login_type: LoginType,
     pub base_url: Url,
     pub smtp: Option<SMTP>,
@@ -28,6 +30,8 @@ impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             port: 3000,
+            tls_domain: None,
+            tls_port: 443,
             login_type: LoginType::default(),
             base_url: Url::parse("http://localhost").unwrap(),
             smtp: None,
@@ -100,8 +104,18 @@ impl ServerConfig {
         Ok(())
     }
 
+    // HTTPS is served on tls_port with a certificate, otherwise HTTP on port.
+    pub fn listen_port(&self) -> u16 {
+        if self.tls_domain.is_some() { self.tls_port } else { self.port }
+    }
+
     // The URL clients reach this server at.
     pub fn public_url(&self) -> Url {
+        // TLS-ALPN-01 challenges only reach port 443, whatever tls_port is mapped from.
+        if let Some(domain) = &self.tls_domain {
+            // `validate` checked the domain.
+            return Url::parse(&format!("https://{domain}")).unwrap();
+        }
         let mut url = self.base_url.clone();
         // `validate` checked that base_url can take a port.
         let _ = url.set_port(Some(self.port));
@@ -112,7 +126,27 @@ impl ServerConfig {
         if self.base_url.clone().set_port(None).is_err() {
             return Err(ValidationError::custom(format!("base_url {} must be an http(s) URL with a host", self.base_url)));
         }
+        if let Some(domain) = &self.tls_domain && !Self::is_cert_domain(domain) {
+            return Err(ValidationError::custom(format!("tls_domain {domain} must be a single domain name, without wildcards")));
+        }
         Ok(())
+    }
+
+    // A non-wildcard domain name, as `normalize_domain` leaves it. Host::parse lets through characters like `*` and `,`.
+    fn is_cert_domain(domain: &str) -> bool {
+        matches!(Host::parse(domain), Ok(Host::Domain(parsed)) if parsed == domain)
+            && domain.contains('.')
+            && !domain.ends_with(".localhost")
+            && domain.split('.').all(|label| !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+    }
+
+    // Lowercases and punycode-encodes a domain name. IP addresses and wildcards are left for `validate` to reject.
+    fn normalize_domain(domain: &str) -> String {
+        let domain = domain.trim().trim_end_matches('.');
+        match Host::parse(domain) {
+            Ok(Host::Domain(domain)) => domain,
+            _ => domain.to_owned(),
+        }
     }
 
     fn write(&self, config_path: &PathBuf) -> Result<(), anyhow::Error> {
@@ -146,6 +180,8 @@ impl TryFrom<Cli> for ServerConfig {
 
         let config = ServerConfig {
             port: cli.port.unwrap_or(defaults.port),
+            tls_domain: cli.tls_domain.map(|domain| Self::normalize_domain(&domain)).filter(|domain| !domain.is_empty()),
+            tls_port: cli.tls_port.unwrap_or(defaults.tls_port),
             login_type: cli.login_type.unwrap_or(defaults.login_type),
             base_url,
             smtp: SMTP::new(cli.smtp_server_url, cli.smtp_username, cli.smtp_password),
@@ -166,6 +202,8 @@ impl From<ServerConfig> for Cli {
             .unwrap_or_default();
         Cli {
             port: Some(config.port),
+            tls_domain: config.tls_domain,
+            tls_port: Some(config.tls_port),
             login_type: Some(config.login_type),
             base_url: Some(config.base_url),
             smtp_server_url,

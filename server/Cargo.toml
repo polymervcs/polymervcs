@@ -52,6 +52,7 @@ commonui = { workspace = true }
 
 axum = { workspace = true, optional = true }
 axum_typed_multipart = { workspace = true, optional = true }
+axum-server = { workspace = true, optional = true }
 anyhow = { workspace = true }
 bytes = { workspace = true }
 bcrypt = { workspace = true, optional = true }
@@ -78,6 +79,7 @@ notify = { workspace = true, features = ["macos_kqueue"], optional = true }
 object_store = { workspace = true, optional = true }
 path-slash = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["multipart"], optional = true }
+rustls-acme = { workspace = true, optional = true }
 semver = { workspace = true, features = ["serde"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -101,6 +103,7 @@ server = [
     "common/server",
     "commonui/server",
     "dep:axum",
+    "dep:axum-server",
     "dep:bcrypt",
     "dep:blake3",
     "dep:clap",
@@ -116,6 +119,7 @@ server = [
     "dep:object_store",
     "dep:path-slash",
     "dep:reqwest",
+    "dep:rustls-acme",
     "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",

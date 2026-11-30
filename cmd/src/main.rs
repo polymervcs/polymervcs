@@ -12,6 +12,7 @@ use validator::Validate;
 
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
+    common::install_crypto_provider();
     let subscriber = tracing_subscriber::FmtSubscriber::new();
     tracing::subscriber::set_global_default(subscriber).expect("Could not create global tracing subscriber");
 

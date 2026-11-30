@@ -7,7 +7,7 @@ use tokio::{net::TcpListener, sync::{mpsc, watch}};
 use tokio_util::sync::CancellationToken;
 use tower_http::compression::CompressionLayer;
 
-use crate::{auth::Auth, blobstorage::build_blob_storage, db::open_server_db, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
+use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, serve_https}, db::open_server_db, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
 
 pub(crate) fn launch() {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("Failed to start the async runtime");
@@ -33,22 +33,30 @@ async fn run() {
 
     loop {
         let next = tokio::select! {
-            () = serve(services.clone(), running.port) => return,
+            () = serve(services.clone(), running.listen_port()) => return,
             next = next_services(&config, &running, &server_dir, &db, &mut changed_rx) => next,
         };
         // Dropping the old server's future above closed its listener and connections.
         shutdown.cancel();
         (running, services, shutdown) = next;
         auth_tx.send_replace(services.auth.clone());
-        info!("Server config changed, restarted the server on port {}", running.port);
+        info!("Server config changed, restarted the server on port {}", running.listen_port());
     }
 }
 
+// Serves HTTPS with the managed certificate, or HTTP without one.
 async fn serve(services: Services, port: u16) {
     // The server listens on all interfaces.
     let address = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), port);
-    // Called again on every hot-patch, so it only builds the router.
-    dioxus::server::serve_router(move || Box::pin(std::future::ready(Ok::<_, anyhow::Error>(services.router()))) as _, address).await;
+    match services.tls.clone() {
+        // dx's hot-patching only works over HTTP, through serve_router.
+        Some(tls) => {
+            info!("Serving HTTPS on port {port}");
+            serve_https(address, tls, services.router()).await.unwrap_or_else(|err| panic!("Failed to serve HTTPS on {address}: {err}"));
+        },
+        // Called again on every hot-patch, so it only builds the router.
+        None => dioxus::server::serve_router(move || Box::pin(std::future::ready(Ok::<_, anyhow::Error>(services.router()))) as _, address).await,
+    }
 }
 
 // Waits for a changed config that starts cleanly. One that doesn't is logged, and the server keeps running as it is.
@@ -61,9 +69,9 @@ async fn next_services(config: &HotswapConfig<ServerConfig>, running: &ServerCon
         if *next == *running {
             continue;
         }
-        if next.port != running.port {
-            if let Err(err) = TcpListener::bind((Ipv4Addr::UNSPECIFIED, next.port)).await {
-                error!("Not restarting the server, port {} isn't available: {err}", next.port);
+        if next.listen_port() != running.listen_port() {
+            if let Err(err) = TcpListener::bind((Ipv4Addr::UNSPECIFIED, next.listen_port())).await {
+                error!("Not restarting the server, port {} isn't available: {err}", next.listen_port());
                 continue;
             }
         }
@@ -85,16 +93,23 @@ struct Services {
     db: toasty::Db,
     blob_storage: ServerBlobStorage,
     server_dir: PathBuf,
+    // With a certificate, HTTPS is served instead of HTTP.
+    tls: Option<Tls>,
 }
 
 impl Services {
     // `shutdown` stops the background tasks these start.
     async fn new(config: &ServerConfig, server_dir: &PathBuf, db: &toasty::Db, shutdown: &CancellationToken) -> Result<Self, anyhow::Error> {
+        let tls = match &config.tls_domain {
+            Some(domain) => Some(manage_cert(server_dir, domain, config.tls_port, shutdown).await),
+            None => None,
+        };
         Ok(Self {
             auth: Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), shutdown).await?,
             db: db.clone(),
             blob_storage: build_blob_storage(server_dir, &config.s3).await?,
             server_dir: server_dir.clone(),
+            tls,
         })
     }
 
