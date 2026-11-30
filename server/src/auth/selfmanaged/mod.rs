@@ -28,7 +28,7 @@ use toasty::{Db, Executor};
 use toasty_driver_turso::Turso;
 use tokio::spawn;
 use tokio_util::sync::CancellationToken;
-use url::Url;
+use url::{Host, Url};
 
 use crate::{auth::SelfManaged, mailer::build_mailer, serverconfig::smtpconfig::SMTP};
 
@@ -63,6 +63,10 @@ impl SelfManaged {
         let dec = DecodingKey::from_secret(auth_secret.as_bytes());
         let enc = EncodingKey::from_secret(auth_secret.as_bytes());
         let mailer = match smtp {
+            Some(_) if !Self::has_domain(base_url) => {
+                warn!("base_url {base_url} is not a domain name, no emails will be sent");
+                None
+            },
             Some(smtp) => Some(Arc::new(build_mailer(smtp)?)),
             None => {
                 warn!("SMTP Server config is not defined, no emails will be sent");
@@ -82,6 +86,16 @@ impl SelfManaged {
             base_url: base_url.clone(),
         })
     }
+    fn has_domain(base_url: &Url) -> bool {
+        match base_url.host() {
+            Some(Host::Domain(domain)) => {
+                let domain = domain.trim_end_matches('.');
+                domain != "localhost" && !domain.ends_with(".localhost")
+            },
+            _ => false,
+        }
+    }
+
     async fn open_auth_secret(auth_secret_path: &PathBuf, auth_db: &mut Db) -> Result<String, anyhow::Error>{
         if !tokio::fs::try_exists(auth_secret_path).await? {
             info!("Auth Secret does not exist (anymore?). Purging all current Sessions and RefreshTokens.");
