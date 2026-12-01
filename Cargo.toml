@@ -78,7 +78,6 @@ toasty = { version = "0.11.0", features = ["serde", "jiff"] }
 toasty-driver-turso = { version = "0.11.0" }
 tokio = { version = "1.54.1", features = ["full"] }
 tokio-retry = { version = "0.3.2" }
-tokio-util = { version = "0.7.20", features = ["io", "codec"] }
 tower-http = { version = "0.7.1", features = ["compression-zstd"] }
 tracing = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.23" }

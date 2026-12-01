@@ -27,7 +27,6 @@ use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
 use toasty::{Db, Executor};
 use toasty_driver_turso::Turso;
 use tokio::spawn;
-use tokio_util::sync::CancellationToken;
 use url::{Host, Url};
 
 use crate::{auth::SelfManaged, mailer::build_mailer, serverconfig::smtpconfig::SMTP};
@@ -53,8 +52,7 @@ const REFRESH_TOKEN_LENGTH: usize = 128;
 const LINK_TOKEN_LENGTH: usize = 32;
 
 impl SelfManaged {
-    // `shutdown` stops this auth's background tasks.
-    pub(crate) async fn new(server_dir: &PathBuf, smtp: &Option<SMTP>, base_url: &Url, shutdown: &CancellationToken) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &PathBuf, smtp: &Option<SMTP>, base_url: &Url) -> Result<Self, anyhow::Error> {
         info!("SelfManaged Auth initializing");
         let mut auth_db = Self::open_auth_db(server_dir).await?;
         Self::init_default_roles_and_permissions(&mut auth_db).await?;
@@ -74,7 +72,7 @@ impl SelfManaged {
             },
         };
         
-        Self::spawn_clear_expired(auth_db.clone(), shutdown.clone());
+        Self::spawn_clear_expired(auth_db.clone());
         
         info!("SelfManaged Auth initialized");
         Ok(Self {
@@ -320,7 +318,7 @@ impl SelfManaged {
         Ok(())
     }
 
-    fn spawn_clear_expired(mut auth_db: Db, shutdown: CancellationToken) {
+    fn spawn_clear_expired(mut auth_db: Db) {
         async fn inner(auth_db: &mut Db) -> Result<(), anyhow::Error> {
             debug!("Clearning expired sessions and tokens");
             let now = jiff::Timestamp::now();
@@ -351,13 +349,13 @@ impl SelfManaged {
             Ok(())
         }
 
-        spawn(shutdown.run_until_cancelled_owned(async move {
+        spawn(async move {
             loop {
                 if let Err(err) = inner(&mut auth_db).await {
                     error!("{err}");
                 }
                 tokio::time::sleep(Duration::from_secs(60)).await;
             }
-        }));
+        });
     }
 }

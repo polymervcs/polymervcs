@@ -6,7 +6,6 @@ use dioxus::logger::tracing::{debug, error, info};
 use futures_util::StreamExt;
 use rustls_acme::{AcmeConfig, AcmeState, Event, EventOk, UseChallenge, acme::ACME_TLS_ALPN_NAME, caches::DirCache, rustls::ServerConfig};
 use tokio::{net::TcpListener, sync::{Notify, watch}, time::{Instant, interval_at}};
-use tokio_util::sync::CancellationToken;
 use tower_http::set_header::SetResponseHeaderLayer;
 use url::Url;
 
@@ -32,9 +31,9 @@ pub(crate) struct Tls {
     bound: Arc<Notify>,
 }
 
-// Gets the certificate for `domain` from Let's Encrypt once `serve_https` listens on the TLS port, and keeps it renewed
-// until `shutdown`. With the staging server, it only reports whether getting a certificate on `tls_port` worked, then exits.
-pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16, shutdown: &CancellationToken) -> Tls {
+// Gets the certificate for `domain` from Let's Encrypt once `serve_https` listens on the TLS port, and keeps it renewed.
+// With the staging server, it only reports whether getting a certificate on `tls_port` worked, then exits.
+pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16) -> Tls {
     let production = std::env::var_os(LETS_ENCRYPT_ENV).is_some();
     let cache_dir = server_dir.join(CERT_DIR);
     let state = acme_state(domain, &cache_dir, production);
@@ -42,7 +41,7 @@ pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16, 
         test_staging(state, domain, tls_port).await
     }
     let tls = Tls::new(&state);
-    tokio::spawn(keep_cert(state, domain.to_owned(), cache_dir, tls.clone(), shutdown.clone()));
+    tokio::spawn(keep_cert(state, domain.to_owned(), cache_dir, tls.clone()));
     tls
 }
 
@@ -119,16 +118,12 @@ fn server_config(state: &AcmeState<io::Error>) -> ServerConfig {
     config
 }
 
-async fn keep_cert(mut state: AcmeState<io::Error>, domain: String, cache_dir: PathBuf, tls: Tls, shutdown: CancellationToken) {
-    tokio::select! {
-        () = shutdown.cancelled() => return,
-        () = tls.bound.notified() => {},
-    }
+async fn keep_cert(mut state: AcmeState<io::Error>, domain: String, cache_dir: PathBuf, tls: Tls) {
+    tls.bound.notified().await;
     let mut sleep_check = interval_at(Instant::now() + SLEEP_CHECK, SLEEP_CHECK);
     let mut checked = (Instant::now(), SystemTime::now());
     loop {
         tokio::select! {
-            () = shutdown.cancelled() => return,
             _ = sleep_check.tick() => {
                 let now = (Instant::now(), SystemTime::now());
                 // Wall-clock time passes during a sleep, but the timers' monotonic time doesn't.

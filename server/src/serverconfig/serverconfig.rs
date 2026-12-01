@@ -1,14 +1,11 @@
-use std::{ffi::OsStr, fs, io::Write, path::{Path, PathBuf}, time::Duration};
+use std::{fs, io::{self, Write}, path::PathBuf};
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use clap::Parser;
-use dioxus::logger::tracing::{error, warn};
+use dioxus::logger::tracing::warn;
 use figment::{Figment, providers::{Env, Serialized}};
-use hotswap_config::prelude::{HotswapConfig, ValidationError};
 use common::{auth::validation::serverurl::needs_tls, server_dir};
-use notify::{RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
-use tokio::sync::mpsc;
 use url::{Host, Url};
 
 use crate::serverconfig::{cli::Cli, logintype::LoginType, s3config::S3, smtpconfig::SMTP};
@@ -45,63 +42,25 @@ impl ServerConfig {
         server_dir().join("config.json")
     }
 
-    // Valid environment and CLI arguments are saved over the config, which is then read back.
-    // Environment variables override the saved config, and CLI arguments override both.
-    // The result reloads whenever the file changes; a change that doesn't parse or validate is ignored.
-    pub async fn load() -> Result<HotswapConfig<Self>, anyhow::Error> {
+    // Environment variables override the saved config, and CLI arguments override both. The result is saved over it.
+    pub fn load() -> Result<Self, anyhow::Error> {
         // Parsed first so --help and --version work even when the saved config doesn't load.
         let args = Cli::parse();
         let config_path = Self::path();
-        if !config_path.try_exists()? {
-            Self::default().write(&config_path)?;
-        }
-        let config = HotswapConfig::builder()
-            .with_file(&config_path)
-            .with_validation(Self::validate)
-            .build::<Self>()
-            .await
-            .with_context(|| format!("Failed to read server config {}", config_path.display()))?;
+        let saved = match fs::read_to_string(&config_path) {
+            Ok(saved) => serde_json::from_str(&saved).with_context(|| format!("Failed to read server config {}", config_path.display()))?,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => Self::default(),
+            Err(err) => return Err(err).with_context(|| format!("Failed to read server config {}", config_path.display())),
+        };
 
         let cli: Cli = Figment::new()
-            .merge(Serialized::defaults(Cli::from(Self::clone(&config.get()))))
+            .merge(Serialized::defaults(Cli::from(saved)))
             .merge(Env::raw())
             .merge(Serialized::defaults(args))
             .extract()?;
-        Self::try_from(cli)?.write(&config_path)?;
-        config.reload().await.with_context(|| format!("Failed to read server config {}", config_path.display()))?;
-        Self::watch(config.clone(), &config_path)?;
+        let config = Self::try_from(cli)?;
+        config.write(&config_path)?;
         Ok(config)
-    }
-
-    // hotswap-config's own watcher follows the file itself, and stops seeing changes once an editor replaces the
-    // file on save, so the folder is watched instead.
-    fn watch(config: HotswapConfig<Self>, config_path: &Path) -> Result<(), anyhow::Error> {
-        let (changed_tx, mut changed_rx) = mpsc::unbounded_channel();
-        let file_name = config_path.file_name().map(OsStr::to_os_string);
-        let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-            if let Ok(event) = event
-                && (event.kind.is_create() || event.kind.is_modify() || event.kind.is_remove())
-                && event.paths.iter().any(|path| path.file_name() == file_name.as_deref())
-            {
-                let _ = changed_tx.send(());
-            }
-        })?;
-        let folder = config_path.parent().context("The server config path has no folder")?;
-        watcher.watch(folder, RecursiveMode::NonRecursive).with_context(|| format!("Failed to watch {}", folder.display()))?;
-
-        tokio::spawn(async move {
-            // Watching stops when the watcher is dropped.
-            let _watcher = watcher;
-            while changed_rx.recv().await.is_some() {
-                // Editors save in several steps, so let them finish.
-                tokio::time::sleep(Duration::from_millis(500)).await;
-                while changed_rx.try_recv().is_ok() {}
-                if let Err(err) = config.reload().await {
-                    error!("Ignoring the changed server config: {err}");
-                }
-            }
-        });
-        Ok(())
     }
 
     // HTTPS is served on tls_port with a certificate, otherwise HTTP on port.
@@ -123,16 +82,16 @@ impl ServerConfig {
         url
     }
 
-    fn validate(&self) -> Result<(), ValidationError> {
+    fn validate(&self) -> Result<(), anyhow::Error> {
         if self.base_url.clone().set_port(None).is_err() {
-            return Err(ValidationError::custom(format!("base_url {} must be an http(s) URL with a host", self.base_url)));
+            bail!("base_url {} must be an http(s) URL with a host", self.base_url);
         }
         if let Some(domain) = &self.tls_domain && !Self::is_cert_domain(domain) {
-            return Err(ValidationError::custom(format!("tls_domain {domain} must be a single domain name, without wildcards")));
+            bail!("tls_domain {domain} must be a single domain name, without wildcards");
         }
         // Domain names are only served over TLS.
         if self.tls_domain.is_none() && self.base_url.host().is_some_and(|host| needs_tls(&host)) {
-            return Err(ValidationError::custom(format!("base_url {} is a domain name, which needs TLS: set tls_domain to it, or use the server's IP address", self.base_url)));
+            bail!("base_url {} is a domain name, which needs TLS: set tls_domain to it, or use the server's IP address", self.base_url);
         }
         Ok(())
     }
