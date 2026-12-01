@@ -5,7 +5,7 @@ use clap::Parser;
 use dioxus::logger::tracing::{error, warn};
 use figment::{Figment, providers::{Env, Serialized}};
 use hotswap_config::prelude::{HotswapConfig, ValidationError};
-use common::server_dir;
+use common::{auth::validation::serverurl::needs_tls, server_dir};
 use notify::{RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -117,8 +117,9 @@ impl ServerConfig {
             return Url::parse(&format!("https://{domain}")).unwrap();
         }
         let mut url = self.base_url.clone();
-        // `validate` checked that base_url can take a port.
+        // `validate` checked that base_url can take a port, and is an IP address, which is never served over TLS.
         let _ = url.set_port(Some(self.port));
+        let _ = url.set_scheme("http");
         url
     }
 
@@ -128,6 +129,10 @@ impl ServerConfig {
         }
         if let Some(domain) = &self.tls_domain && !Self::is_cert_domain(domain) {
             return Err(ValidationError::custom(format!("tls_domain {domain} must be a single domain name, without wildcards")));
+        }
+        // Domain names are only served over TLS.
+        if self.tls_domain.is_none() && self.base_url.host().is_some_and(|host| needs_tls(&host)) {
+            return Err(ValidationError::custom(format!("base_url {} is a domain name, which needs TLS: set tls_domain to it, or use the server's IP address", self.base_url)));
         }
         Ok(())
     }

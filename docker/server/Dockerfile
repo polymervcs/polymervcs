@@ -78,4 +78,5 @@ COPY --from=builder /app/dist/server/server ./pvcsserver
 
 EXPOSE 3000
 EXPOSE 443
+EXPOSE 443/udp
 CMD ["./pvcsserver"]

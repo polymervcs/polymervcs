@@ -70,6 +70,9 @@ hotswap-config = { workspace = true, optional = true }
 getrandom03 = { workspace = true }
 getrandom04 = { workspace = true }
 gloo-storage = { workspace = true }
+h3 = { workspace = true, optional = true }
+h3-axum = { workspace = true, optional = true }
+h3-quinn = { workspace = true, optional = true }
 itertools = { workspace = true }
 jiff = { workspace = true, features = ["js"] }
 jsonwebtoken = { workspace = true, optional = true }
@@ -78,6 +81,7 @@ mimalloc = { workspace = true, optional = true }
 notify = { workspace = true, features = ["macos_kqueue"], optional = true }
 object_store = { workspace = true, optional = true }
 path-slash = { workspace = true, optional = true }
+quinn = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["multipart"], optional = true }
 rustls-acme = { workspace = true, optional = true }
 semver = { workspace = true, features = ["serde"] }
@@ -88,7 +92,7 @@ toasty = { workspace = true }
 toasty-driver-turso = { workspace = true, features = ["jiff"], optional = true }
 tokio = { workspace = true, optional = true }
 tokio-util = { workspace = true, optional = true }
-tower-http = { workspace = true, optional = true }
+tower-http = { workspace = true, features = ["set-header"], optional = true }
 url = { workspace = true, optional = true }
 uuid = { workspace = true }
 validator = { workspace = true }
@@ -111,6 +115,9 @@ server = [
     "dep:dirs",
     "dep:figment",
     "dep:futures-util",
+    "dep:h3",
+    "dep:h3-axum",
+    "dep:h3-quinn",
     "dep:hotswap-config",
     "dep:jsonwebtoken",
     "dep:lettre",
@@ -118,6 +125,7 @@ server = [
     "dep:notify",
     "dep:object_store",
     "dep:path-slash",
+    "dep:quinn",
     "dep:reqwest",
     "dep:rustls-acme",
     "toasty/turso",

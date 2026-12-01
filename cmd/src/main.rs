@@ -35,10 +35,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
             commit(&message, &current_dir).await.map(|_| ())
         },
         Command::CreateWorkspace { server_url, name } => {
-            let server_url = ServerUrl { server_url };
-            if server_url.validate().is_err() {
-                return Err(anyhow::anyhow!("Server URL is invalid"))
-            };
+            let server_url = ServerUrl::new(&server_url)?;
             create_workspace(&server_url, &name, &current_dir,).await
         },
         Command::DeleteBranch { branch_name } => {
@@ -106,10 +103,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
             rename_branch_name(&branch_name, &new_name, &current_dir).await
         },
         Command::Signin{ server_url, email, password } => {
-            let server_url = ServerUrl { server_url };
-            if server_url.validate().is_err() {
-                return Err(anyhow::anyhow!("Server URL is invalid"))
-            };
+            let server_url = ServerUrl::new(&server_url)?;
 
             let email = Email { email };
             if email.validate().is_err() {

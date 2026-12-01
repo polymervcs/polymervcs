@@ -1,12 +1,16 @@
-use std::{io, net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}, sync::Arc, time::{Duration, SystemTime}};
+use std::{convert::Infallible, io, net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}, sync::Arc, time::{Duration, SystemTime}};
 
-use axum::Router;
+use axum::{Router, http::{HeaderValue, Uri, header::STRICT_TRANSPORT_SECURITY}, response::Redirect};
 use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use dioxus::logger::tracing::{debug, error, info};
 use futures_util::StreamExt;
 use rustls_acme::{AcmeConfig, AcmeState, Event, EventOk, UseChallenge, acme::ACME_TLS_ALPN_NAME, caches::DirCache, rustls::ServerConfig};
-use tokio::{net::TcpListener, sync::Notify, time::{Instant, interval_at}};
+use tokio::{net::TcpListener, sync::{Notify, watch}, time::{Instant, interval_at}};
 use tokio_util::sync::CancellationToken;
+use tower_http::set_header::SetResponseHeaderLayer;
+use url::Url;
+
+use crate::http3;
 
 const CERT_DIR: &str = "cert";
 const LETS_ENCRYPT_ENV: &str = "LETS_ENCRYPT_PRODUCTION";
@@ -14,11 +18,16 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const SLEEP_CHECK: Duration = Duration::from_secs(60 * 60);
 const SLEEP_TOLERANCE: Duration = Duration::from_secs(60);
 const CERT_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
+// Browsers that have seen it go straight to HTTPS for a year, even from an http:// link, which is safe since domain
+// names are only ever served over TLS. Subdomains aren't covered, since they may be served by something else.
+const HSTS: &str = "max-age=31536000";
 
 // Serves the certificate that rustls-acme keeps, and answers its TLS-ALPN-01 challenges.
 #[derive(Clone)]
 pub(crate) struct Tls {
     config: RustlsConfig,
+    // HTTP/3's QUIC endpoint takes each new certificate from here.
+    quic: watch::Sender<quinn::ServerConfig>,
     // Notified once the TLS port is bound, so no challenge is triggered before something can answer it.
     bound: Arc<Notify>,
 }
@@ -45,26 +54,69 @@ fn acme_state(domain: &str, cache_dir: &Path, production: bool) -> AcmeState<io:
         .state()
 }
 
-// Serves `router` over HTTPS on `address`, which also answers the TLS-ALPN-01 challenges.
+// Serves `router` over HTTP/3 on UDP `address`, which is what pvcs clients use, and over HTTPS on the same TCP port,
+// which browsers start on and which answers the TLS-ALPN-01 challenges.
 pub(crate) async fn serve_https(address: SocketAddr, tls: Tls, router: Router) -> io::Result<()> {
     let listener = TcpListener::bind(address).await?.into_std()?;
     tls.bound.notify_one();
-    let acceptor = RustlsAcceptor::new(tls.config).handshake_timeout(HANDSHAKE_TIMEOUT);
-    axum_server::from_tcp(listener)?.acceptor(acceptor).serve(router.into_make_service()).await
+    let acceptor = RustlsAcceptor::new(tls.config.clone()).handshake_timeout(HANDSHAKE_TIMEOUT);
+    let router = router.layer(SetResponseHeaderLayer::if_not_present(STRICT_TRANSPORT_SECURITY, HeaderValue::from_static(HSTS)));
+    let mut quic_configs = tls.quic.subscribe();
+    let quic_config = quic_configs.borrow_and_update().clone();
+    let endpoint = http3::bind(address, quic_config).await
+        .map_err(|err| io::Error::new(err.kind(), format!("UDP port {} for HTTP/3 isn't available: {err}", address.port())))?;
+    let https = axum_server::from_tcp(listener)?.acceptor(acceptor).serve(http3::advertise(router.clone()).into_make_service());
+    tokio::select! {
+        result = https => result,
+        () = http3::serve(endpoint, quic_configs, router) => Ok(()),
+    }
+}
+
+// Answers plain HTTP on `address` only with a redirect to the same path on `public_url`, so clients that still have an
+// http:// URL move to HTTPS before sending anything else. HTTPS keeps serving without the port.
+pub(crate) async fn redirect_to_https(address: SocketAddr, public_url: Url) -> Infallible {
+    match TcpListener::bind(address).await {
+        Ok(listener) => {
+            let redirect = Router::new().fallback(move |uri: Uri| std::future::ready(Redirect::permanent(https_url(&public_url, &uri).as_str())));
+            if let Err(err) = axum::serve(listener, redirect).await {
+                error!("Stopped redirecting HTTP on port {} to HTTPS: {err}", address.port());
+            }
+        },
+        Err(err) => error!("Not redirecting HTTP on port {} to HTTPS, it isn't available: {err}", address.port()),
+    }
+    std::future::pending().await
+}
+
+fn https_url(public_url: &Url, uri: &Uri) -> Url {
+    let mut url = public_url.clone();
+    url.set_path(uri.path());
+    url.set_query(uri.query());
+    url
 }
 
 impl Tls {
     fn new(state: &AcmeState<io::Error>) -> Self {
-        Self { config: RustlsConfig::from_config(server_config(state)), bound: Arc::new(Notify::new()) }
+        let config = server_config(state);
+        Self {
+            config: RustlsConfig::from_config(Arc::new(config.clone())),
+            quic: watch::Sender::new(http3::quic_config(config)),
+            bound: Arc::new(Notify::new()),
+        }
+    }
+
+    fn reload(&self, state: &AcmeState<io::Error>) {
+        let config = server_config(state);
+        self.config.reload_from_config(Arc::new(config.clone()));
+        self.quic.send_replace(http3::quic_config(config));
     }
 }
 
-fn server_config(state: &AcmeState<io::Error>) -> Arc<ServerConfig> {
+fn server_config(state: &AcmeState<io::Error>) -> ServerConfig {
     // rustls-acme's resolver hands out the challenge certificate when acme-tls/1 is offered. The validation then
     // disconnects, so the HTTP server never sees a request on it.
     let mut config = ServerConfig::builder().with_no_client_auth().with_cert_resolver(state.resolver());
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec(), ACME_TLS_ALPN_NAME.to_vec()];
-    Arc::new(config)
+    config
 }
 
 async fn keep_cert(mut state: AcmeState<io::Error>, domain: String, cache_dir: PathBuf, tls: Tls, shutdown: CancellationToken) {
@@ -88,7 +140,7 @@ async fn keep_cert(mut state: AcmeState<io::Error>, domain: String, cache_dir: P
                     if let Ok(Some(event)) = tokio::time::timeout(CERT_LOAD_TIMEOUT, state.next()).await {
                         log_event(&domain, event);
                     }
-                    tls.config.reload_from_config(server_config(&state));
+                    tls.reload(&state);
                 }
             },
             Some(event) = state.next() => log_event(&domain, event),

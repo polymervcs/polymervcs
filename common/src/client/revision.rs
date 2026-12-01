@@ -1,11 +1,11 @@
-use crate::{auth::validation::serverurl::ServerUrl, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, client::transport::{SendToServer, client}, REQUEST_TIMEOUT};
 
 pub async fn revision(server_url: &ServerUrl, bearer_token: &String) -> Result<u64, anyhow::Error> {
-    Ok(reqwest::Client::new()
+    Ok(client()
         .get(server_url.extend(&["api", "v1", "revision"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(bearer_token)
-        .send().await?
+        .send_to_server().await?
         .error_for_status()?
         .json().await?
     )

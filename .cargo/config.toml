@@ -1,2 +1,7 @@
 [target.'cfg(all(windows, target_env = "msvc"))']
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# reqwest's HTTP/3 support is unstable and only compiles with this flag. Matches every target, and joins with the
+# entry above, since any target rustflags make cargo ignore build.rustflags.
+[target.'cfg(all())']
+rustflags = ["--cfg", "reqwest_unstable"]

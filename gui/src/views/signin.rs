@@ -1,4 +1,4 @@
-use common::{auth::loginsession::LoginSession, localconfig::localconfig::*, workspace_exists};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl as AuthServerUrl}, localconfig::localconfig::*, workspace_exists};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
@@ -35,7 +35,9 @@ pub fn signin() -> Element {
     let mut selected_workspace = use_signal(|| None::<RecentWorkspace>);
     // Only opened while the server url still matches the selected workspace's, so editing the url away from it deselects it.
     let workspace_to_open = use_memo(move || {
-        selected_workspace.read().clone().filter(|recent_workspace| recent_workspace.server_url == *server_url.read())
+        let typed = AuthServerUrl::new(&server_url.read().server_url).ok();
+        selected_workspace.read().clone()
+            .filter(|recent_workspace| typed.is_some() && AuthServerUrl::new(&recent_workspace.server_url.server_url).ok() == typed)
     });
 
     let onselect_workspace = move |recent_workspace: RecentWorkspace| {
@@ -57,7 +59,7 @@ pub fn signin() -> Element {
             if *has_any_validation_errors.read() { return ;}
 
             // Read up front, so selecting another workspace while signing in doesn't change where this sign in leads.
-            let server_url = server_url.cloned();
+            let Ok(server_url) = AuthServerUrl::new(&server_url.read().server_url) else { return; };
             let workspace_to_open = workspace_to_open.cloned();
 
             component_state.set(ComponentState::SigningIn);

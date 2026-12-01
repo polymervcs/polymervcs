@@ -1,13 +1,14 @@
 use std::{net::{Ipv4Addr, SocketAddr}, path::PathBuf, sync::Arc};
 
-use common::server_dir;
-use dioxus::{prelude::*, server::axum::{Extension, Router}};
+use common::{auth::validation::serverurl::needs_tls, server_dir};
+use dioxus::{prelude::*, server::axum::{Extension, Router, extract::Request, http::header::HOST, middleware::{self, Next}, response::{IntoResponse, Response}}};
 use hotswap_config::prelude::HotswapConfig;
-use tokio::{net::TcpListener, sync::{mpsc, watch}};
+use tokio::{net::{TcpListener, UdpSocket}, sync::{mpsc, watch}};
 use tokio_util::sync::CancellationToken;
 use tower_http::compression::CompressionLayer;
+use url::Url;
 
-use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, serve_https}, db::open_server_db, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
+use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
 
 pub(crate) fn launch() {
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("Failed to start the async runtime");
@@ -33,7 +34,7 @@ async fn run() {
 
     loop {
         let next = tokio::select! {
-            () = serve(services.clone(), running.listen_port()) => return,
+            () = serve(services.clone(), &running) => return,
             next = next_services(&config, &running, &server_dir, &db, &mut changed_rx) => next,
         };
         // Dropping the old server's future above closed its listener and connections.
@@ -44,18 +45,29 @@ async fn run() {
     }
 }
 
-// Serves HTTPS with the managed certificate, or HTTP without one.
-async fn serve(services: Services, port: u16) {
+// Serves HTTPS with the managed certificate, with the HTTP port only redirecting to it, or HTTP without one.
+async fn serve(services: Services, config: &ServerConfig) {
     // The server listens on all interfaces.
-    let address = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), port);
+    let address = SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), config.listen_port());
     match services.tls.clone() {
         // dx's hot-patching only works over HTTP, through serve_router.
         Some(tls) => {
-            info!("Serving HTTPS on port {port}");
-            serve_https(address, tls, services.router()).await.unwrap_or_else(|err| panic!("Failed to serve HTTPS on {address}: {err}"));
+            info!("Serving HTTP/3 and HTTPS on port {}", address.port());
+            let https = serve_https(address, tls, services.router());
+            let redirect = async {
+                if config.port == config.tls_port {
+                    return std::future::pending().await;
+                }
+                info!("Redirecting HTTP on port {} to HTTPS", config.port);
+                redirect_to_https(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), config.port), config.public_url()).await
+            };
+            tokio::select! {
+                result = https => result.unwrap_or_else(|err| panic!("Failed to serve HTTPS on {address}: {err}")),
+                never = redirect => match never {},
+            }
         },
         // Called again on every hot-patch, so it only builds the router.
-        None => dioxus::server::serve_router(move || Box::pin(std::future::ready(Ok::<_, anyhow::Error>(services.router()))) as _, address).await,
+        None => dioxus::server::serve_router(move || Box::pin(std::future::ready(Ok::<_, anyhow::Error>(services.router().layer(middleware::from_fn(ip_hosts_only))))) as _, address).await,
     }
 }
 
@@ -75,6 +87,13 @@ async fn next_services(config: &HotswapConfig<ServerConfig>, running: &ServerCon
                 continue;
             }
         }
+        // HTTP/3 needs the UDP port too, unless the running server already holds it.
+        if next.tls_domain.is_some() && (running.tls_domain.is_none() || next.listen_port() != running.listen_port()) {
+            if let Err(err) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, next.listen_port())).await {
+                error!("Not restarting the server, UDP port {} for HTTP/3 isn't available: {err}", next.listen_port());
+                continue;
+            }
+        }
         let shutdown = CancellationToken::new();
         match Services::new(&next, server_dir, db, &shutdown).await {
             Ok(services) => return (next, services, shutdown),
@@ -84,6 +103,15 @@ async fn next_services(config: &HotswapConfig<ServerConfig>, running: &ServerCon
             }
         }
     }
+}
+
+// Without TLS, the server is only reached by IP address, since domain names are always served over TLS.
+async fn ip_hosts_only(request: Request, next: Next) -> Response {
+    let url = request.headers().get(HOST).and_then(|host| host.to_str().ok()).and_then(|host| Url::parse(&format!("http://{host}")).ok());
+    if let Some(host) = url.as_ref().and_then(Url::host) && needs_tls(&host) {
+        return (StatusCode::MISDIRECTED_REQUEST, "This server has no TLS, so it's only reached by IP address").into_response();
+    }
+    next.run(request).await
 }
 
 // What the routes share. Rebuilt on every restart, apart from the server db.

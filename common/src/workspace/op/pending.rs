@@ -309,7 +309,7 @@ mod tests {
             active_merge: None,
             user_id: UserId::default(),
             name: "Workspace",
-            server_url: ServerUrl { server_url: "http://localhost".to_string() },
+            server_url: ServerUrl { server_url: "localhost".to_string() },
             working_parent: Parent::Commit(CommitId(1)),
         }).exec(&mut workspace_db).await.unwrap();
 

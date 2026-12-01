@@ -41,7 +41,7 @@ path-slash = { workspace = true, optional = true }
 postcard = { workspace = true }
 predicates = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
-reqwest = { workspace = true, features = ["rustls-no-provider", "stream", "zstd"], optional = true }
+reqwest = { workspace = true, features = ["http3", "rustls-no-provider", "stream", "zstd"], optional = true }
 rustls = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_bytes = { workspace = true }

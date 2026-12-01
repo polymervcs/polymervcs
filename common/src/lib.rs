@@ -362,7 +362,7 @@ pub fn random_alphanumeric(len: usize) -> String {
 
 #[cfg(feature = "non-wasm")]
 pub async fn check_for_update() -> Result<Option<Version>, anyhow::Error> {
-    let latest = reqwest::Client::new()
+    let latest = crate::client::transport::client()
         .get(LATEST_RELEASE_URL)
         .timeout(REQUEST_TIMEOUT)
         .send().await?

@@ -12,6 +12,8 @@ mod blobstorage;
 #[cfg(feature = "server")]
 mod certs;
 #[cfg(feature = "server")]
+mod http3;
+#[cfg(feature = "server")]
 mod mailer;
 #[cfg(feature = "server")]
 mod serverstate;

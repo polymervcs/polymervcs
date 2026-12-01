@@ -12,7 +12,7 @@ WorkingDirectory=/var/lib/polymervcs-server
 # The dynamic user's home is /, which ProtectSystem makes read-only, so the state directory is used as home instead.
 Environment=HOME=/var/lib/polymervcs-server
 ExecStart=/usr/lib/polymervcs-server/pvcsserver
-# Lets the dynamic user answer TLS-ALPN-01 challenges on port 443.
+# Lets the dynamic user serve HTTPS and HTTP/3 on port 443, where TLS-ALPN-01 challenges arrive.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 NoNewPrivileges=yes

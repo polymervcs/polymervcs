@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -295,12 +295,12 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         let commit_url = server_url.extend(&["api", "v1", "commit"])?;
         debug!("commit(): commit_url: {}", commit_url.extended_server_url);
 
-        Ok(match reqwest::Client::new()
+        Ok(match client()
             .post(commit_url.extended_server_url)
             .bearer_auth(&login_session.access_token)
             .header(reqwest::header::CONTENT_TYPE, CborEncoding::stream_content_type())
             .body(reqwest::Body::wrap_stream(body))
-            .send().await?
+            .send_to_server().await?
             // Refusals, like files locked by someone else, say why
             .error_for_status_with_message().await?
             .json::<CommitId>().await {
@@ -478,11 +478,11 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &String, workspa
     let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
 
-    reqwest::Client::new()
+    client()
         .patch(workspace.server_url.extend(&["api", "v1", "commit", "message"])?.extended_server_url)
         .bearer_auth(&bearer_token)
         .json(&EditCommitMessageArgs { commit_id: *commit_id, message: message.clone() })
-        .send().await?
+        .send_to_server().await?
         .error_for_status()?;
 
     download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
@@ -517,10 +517,10 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &PathBuf) -> Res
 
     let commit_id_segment = commit_id.to_string();
     let result = async {
-        reqwest::Client::new()
+        client()
             .delete(workspace.server_url.extend(&["api", "v1", "commit", commit_id_segment.as_str()])?.extended_server_url)
             .bearer_auth(&bearer_token)
-            .send().await?
+            .send_to_server().await?
             .error_for_status_with_message().await?;
         Ok::<(), anyhow::Error>(())
     }.await;

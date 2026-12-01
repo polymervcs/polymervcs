@@ -2,7 +2,7 @@ use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::loginsession::LoginSession, client::{ServerErrorMessage, refresh::ensure_fresh_session}, db::{branch::{Branch, BranchId}, commit::CommitId, filepath::FilePath, lock::{Lock, LockDisplayData, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
+use crate::{auth::loginsession::LoginSession, client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchId}, commit::CommitId, filepath::FilePath, lock::{Lock, LockDisplayData, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent}, get_workspace, localconfig::localconfig::LocalConfig, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileLock {
@@ -64,12 +64,12 @@ pub async fn release_locks(workspace_dir: &PathBuf, lock_ids: Vec<LockId>, remov
     let workspace = get_workspace(&mut open_workspace_db(workspace_dir).await?).await?;
     let login_session = ensure_fresh_session(&mut LocalConfig::read(&LocalConfig::path())?, &workspace.server_url).await?;
 
-    reqwest::Client::new()
+    client()
         .post(workspace.server_url.extend(&["api", "v1", "locks", if remove { "remove" } else { "release" }])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&login_session.access_token)
         .json(&ReleaseLocksArgs { lock_ids })
-        .send().await?
+        .send_to_server().await?
         .error_for_status_with_message().await?;
 
     download_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
@@ -180,7 +180,7 @@ async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: V
         workspace_name: String,
     }
 
-    Ok(reqwest::Client::new()
+    Ok(client()
         .post(workspace.server_url.extend(&["api", "v1", "locks"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&login_session.access_token)
@@ -190,7 +190,7 @@ async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: V
             merge_from: (*workspace.active_merge).as_ref().map(|active_merge| *active_merge.from_commit_id()),
             workspace_name: workspace.name.clone(),
         })
-        .send().await?
+        .send_to_server().await?
         .error_for_status_with_message().await?
         .json().await?)
 }

@@ -14,6 +14,7 @@ pub mod signin;
 pub mod signout;
 pub mod switch;
 pub mod syncdb;
+pub(crate) mod transport;
 pub mod workspace;
 
 use std::collections::{HashMap, HashSet};

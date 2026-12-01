@@ -7,7 +7,7 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::CommitChange, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::CommitChange, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
@@ -151,7 +151,7 @@ async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, b
         .post(server_url.extend(&["api", "v1", "blobs"])?.extended_server_url)
         .bearer_auth(bearer_token)
         .json(&BlobIdsArgs { blob_ids })
-        .send().await?
+        .send_to_server().await?
         .error_for_status()?
         .bytes_stream();
 
@@ -201,12 +201,12 @@ async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since_revision
         since_revision: u64,
     }
 
-    let frame = reqwest::Client::new()
+    let frame = client()
         .post(server_url.extend(&["api", "v1", "sync"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(bearer_token)
         .json(&SyncArgs { since_revision })
-        .send().await?
+        .send_to_server().await?
         .error_for_status()?
         .bytes().await?;
 

@@ -26,9 +26,11 @@ pub fn ServerUrl(
                 }
                 input {
                     class: "w-full input p-0",
-                    r#type: "url",
+                    r#type: "text",
                     name: "server url",
-                    placeholder: "Server URL",
+                    placeholder: "Server address",
+                    autocapitalize: "off",
+                    spellcheck: false,
                     required: true,
                     // Bound so the url can also be filled in without typing it.
                     value: "{server_url.read().server_url}",
@@ -42,7 +44,7 @@ pub fn ServerUrl(
             }
             div {
                 class: "validator-hint hidden m-0",
-                "Enter a valid url",
+                "Enter a domain name, or an IP address for a server without TLS",
             }
         }
     }

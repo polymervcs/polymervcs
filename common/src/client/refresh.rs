@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::{auth::{CLIENT_REFRESH_CHECK_INTERVAL, loginsession::LoginSession, validation::serverurl::ServerUrl}, localconfig::localconfig::LocalConfig, REQUEST_TIMEOUT};
+use crate::{auth::{CLIENT_REFRESH_CHECK_INTERVAL, loginsession::LoginSession, validation::serverurl::ServerUrl}, client::transport::{SendToServer, client}, localconfig::localconfig::LocalConfig, REQUEST_TIMEOUT};
 
 /// Exchanges a refresh token (plus the access token it was issued alongside, which the
 /// server matches it against) for a new `LoginSession`. Mirrors the request `post_refresh`
@@ -12,12 +12,12 @@ pub async fn refresh(server_url: &ServerUrl, access_token: &str, refresh_token: 
         refresh_token: String,
     }
 
-    Ok(reqwest::Client::new()
+    Ok(client()
         .post(server_url.extend(&["api", "v1", "refresh"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(access_token)
         .json(&RefreshArgs { refresh_token: refresh_token.to_owned() })
-        .send().await?
+        .send_to_server().await?
         .error_for_status()?
         .json::<LoginSession>().await?)
 }
