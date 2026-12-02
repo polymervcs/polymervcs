@@ -2,7 +2,7 @@ use clap::Parser;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::serverconfig::logintype::LoginType;
+use crate::serverconfig::{letsencrypt::LetsEncrypt, logintype::LoginType};
 
 #[derive(Debug, Default, Parser, Serialize, Deserialize)]
 #[command(name = "pvcsserver", version, about, long_about = None)]
@@ -17,6 +17,9 @@ pub(crate) struct Cli {
     #[arg(long)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tls_port: Option<u16>,
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lets_encrypt: Option<LetsEncrypt>,
 
     #[arg(long)]
     #[serde(skip_serializing_if = "Option::is_none")]

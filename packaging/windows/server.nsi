@@ -18,7 +18,7 @@ Var ServiceExists
 !define MUI_ICON "../../server/assets/favicon.ico"
 !define MUI_UNICON "../../server/assets/favicon.ico"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_TEXT "${PRODUCT} runs as the ${SERVICE} Windows service, on port 3000 unless its config says otherwise.$\r$\n$\r$\nIts config, databases and logs are in $DataDir. It reloads config.json there whenever that changes."
+!define MUI_FINISHPAGE_TEXT "${PRODUCT} runs as the ${SERVICE} Windows service, on port 3000 unless its config says otherwise.$\r$\n$\r$\nIts config, databases and logs are in $DataDir. Restart the service after changing config.json there."
 !define MUI_COMPONENTSPAGE_NODESC
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY

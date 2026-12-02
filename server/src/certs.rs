@@ -9,10 +9,9 @@ use tokio::{net::TcpListener, sync::{Notify, watch}, time::{Instant, interval_at
 use tower_http::set_header::SetResponseHeaderLayer;
 use url::Url;
 
-use crate::http3;
+use crate::{http3, serverconfig::letsencrypt::LetsEncrypt};
 
 const CERT_DIR: &str = "cert";
-const LETS_ENCRYPT_ENV: &str = "LETS_ENCRYPT_PRODUCTION";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const SLEEP_CHECK: Duration = Duration::from_secs(60 * 60);
 const SLEEP_TOLERANCE: Duration = Duration::from_secs(60);
@@ -33,8 +32,8 @@ pub(crate) struct Tls {
 
 // Gets the certificate for `domain` from Let's Encrypt once `serve_https` listens on the TLS port, and keeps it renewed.
 // With the staging server, it only reports whether getting a certificate on `tls_port` worked, then exits.
-pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16) -> Tls {
-    let production = std::env::var_os(LETS_ENCRYPT_ENV).is_some();
+pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16, lets_encrypt: LetsEncrypt) -> Tls {
+    let production = lets_encrypt == LetsEncrypt::Production;
     let cache_dir = server_dir.join(CERT_DIR);
     let state = acme_state(domain, &cache_dir, production);
     if !production {
@@ -155,7 +154,7 @@ fn log_event(domain: &str, event: Event<io::Error, io::Error>) {
 
 // Answers the challenge on `tls_port` until the new certificate is saved, then exits with whether that worked.
 async fn test_staging(mut state: AcmeState<io::Error>, domain: &str, tls_port: u16) -> ! {
-    info!("Getting a TLS certificate for {domain} from Let's Encrypt staging, set {LETS_ENCRYPT_ENV} to use production");
+    info!("Getting a TLS certificate for {domain} from Let's Encrypt staging, set lets_encrypt to Production in the config to use production");
     let tls = Tls::new(&state);
     let serving = serve_https(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), tls_port), tls, Router::new());
     tokio::pin!(serving);
