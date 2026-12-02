@@ -1,15 +1,16 @@
 use std::{convert::Infallible, io, net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}, sync::Arc, time::{Duration, SystemTime}};
 
+use anyhow::Context;
 use axum::{Router, http::{HeaderValue, Uri, header::STRICT_TRANSPORT_SECURITY}, response::Redirect};
 use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
 use dioxus::logger::tracing::{debug, error, info};
 use futures_util::StreamExt;
-use rustls_acme::{AcmeConfig, AcmeState, Event, EventOk, UseChallenge, acme::ACME_TLS_ALPN_NAME, caches::DirCache, rustls::ServerConfig};
+use rustls_acme::{AcmeConfig, AcmeState, Event, EventOk, UseChallenge, acme::ACME_TLS_ALPN_NAME, caches::DirCache, rustls::{ServerConfig, pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject}}};
 use tokio::{net::TcpListener, sync::{Notify, watch}, time::{Instant, interval_at}};
 use tower_http::set_header::SetResponseHeaderLayer;
 use url::Url;
 
-use crate::{http3, serverconfig::letsencrypt::LetsEncrypt};
+use crate::{http3, serverconfig::tlstype::TLSType};
 
 const CERT_DIR: &str = "cert";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -20,7 +21,7 @@ const CERT_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
 // names are only ever served over TLS. Subdomains aren't covered, since they may be served by something else.
 const HSTS: &str = "max-age=31536000";
 
-// Serves the certificate that rustls-acme keeps, and answers its TLS-ALPN-01 challenges.
+// Serves the certificate, which with Let's Encrypt is the one rustls-acme keeps, answering its TLS-ALPN-01 challenges.
 #[derive(Clone)]
 pub(crate) struct Tls {
     config: RustlsConfig,
@@ -32,16 +33,36 @@ pub(crate) struct Tls {
 
 // Gets the certificate for `domain` from Let's Encrypt once `serve_https` listens on the TLS port, and keeps it renewed.
 // With the staging server, it only reports whether getting a certificate on `tls_port` worked, then exits.
-pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16, lets_encrypt: LetsEncrypt) -> Tls {
-    let production = lets_encrypt == LetsEncrypt::Production;
-    let cache_dir = server_dir.join(CERT_DIR);
-    let state = acme_state(domain, &cache_dir, production);
+// With a custom certificate, it's loaded from the cert folder.
+pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16, tls_type: TLSType) -> Result<Tls, anyhow::Error> {
+    let cert_dir = server_dir.join(CERT_DIR);
+    let production = match tls_type {
+        TLSType::Custom => return load_custom_cert(&cert_dir, domain),
+        TLSType::LetsEncryptStaging => false,
+        TLSType::LetsEncryptProduction => true,
+    };
+    let state = acme_state(domain, &cert_dir, production);
     if !production {
         test_staging(state, domain, tls_port).await
     }
-    let tls = Tls::new(&state);
-    tokio::spawn(keep_cert(state, domain.to_owned(), cache_dir, tls.clone()));
-    tls
+    let tls = Tls::new(acme_server_config(&state));
+    tokio::spawn(keep_cert(state, domain.to_owned(), cert_dir, tls.clone()));
+    Ok(tls)
+}
+
+fn load_custom_cert(cert_dir: &Path, domain: &str) -> Result<Tls, anyhow::Error> {
+    let cert_path = cert_dir.join(format!("{domain}.crt"));
+    let key_path = cert_dir.join(format!("{domain}.key"));
+    let certs = CertificateDer::pem_file_iter(&cert_path)
+        .and_then(|certs| certs.collect::<Result<Vec<_>, _>>())
+        .with_context(|| format!("Failed to read the TLS certificate {}", cert_path.display()))?;
+    let key = PrivateKeyDer::from_pem_file(&key_path)
+        .with_context(|| format!("Failed to read the TLS key {}", key_path.display()))?;
+    let mut config = ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key)
+        .with_context(|| format!("Failed to use the TLS certificate {} with the key {}", cert_path.display(), key_path.display()))?;
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    info!("Loaded the TLS certificate for {domain} from {}", cert_path.display());
+    Ok(Tls::new(config))
 }
 
 fn acme_state(domain: &str, cache_dir: &Path, production: bool) -> AcmeState<io::Error> {
@@ -93,8 +114,7 @@ fn https_url(public_url: &Url, uri: &Uri) -> Url {
 }
 
 impl Tls {
-    fn new(state: &AcmeState<io::Error>) -> Self {
-        let config = server_config(state);
+    fn new(config: ServerConfig) -> Self {
         Self {
             config: RustlsConfig::from_config(Arc::new(config.clone())),
             quic: watch::Sender::new(http3::quic_config(config)),
@@ -103,13 +123,13 @@ impl Tls {
     }
 
     fn reload(&self, state: &AcmeState<io::Error>) {
-        let config = server_config(state);
+        let config = acme_server_config(state);
         self.config.reload_from_config(Arc::new(config.clone()));
         self.quic.send_replace(http3::quic_config(config));
     }
 }
 
-fn server_config(state: &AcmeState<io::Error>) -> ServerConfig {
+fn acme_server_config(state: &AcmeState<io::Error>) -> ServerConfig {
     // rustls-acme's resolver hands out the challenge certificate when acme-tls/1 is offered. The validation then
     // disconnects, so the HTTP server never sees a request on it.
     let mut config = ServerConfig::builder().with_no_client_auth().with_cert_resolver(state.resolver());
@@ -154,8 +174,8 @@ fn log_event(domain: &str, event: Event<io::Error, io::Error>) {
 
 // Answers the challenge on `tls_port` until the new certificate is saved, then exits with whether that worked.
 async fn test_staging(mut state: AcmeState<io::Error>, domain: &str, tls_port: u16) -> ! {
-    info!("Getting a TLS certificate for {domain} from Let's Encrypt staging, set lets_encrypt to Production in the config to use production");
-    let tls = Tls::new(&state);
+    info!("Getting a TLS certificate for {domain} from Let's Encrypt staging, set tls_type to LetsEncryptProduction in the config to use production");
+    let tls = Tls::new(acme_server_config(&state));
     let serving = serve_https(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), tls_port), tls, Router::new());
     tokio::pin!(serving);
     let result = loop {

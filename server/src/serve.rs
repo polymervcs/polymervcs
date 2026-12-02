@@ -70,7 +70,7 @@ struct Services {
 impl Services {
     async fn new(config: &ServerConfig, server_dir: &PathBuf, db: &toasty::Db) -> Result<Self, anyhow::Error> {
         let tls = match &config.tls_domain {
-            Some(domain) => Some(manage_cert(server_dir, domain, config.tls_port, config.lets_encrypt).await),
+            Some(domain) => Some(manage_cert(server_dir, domain, config.tls_port, config.tls_type).await?),
             None => None,
         };
         Ok(Self {

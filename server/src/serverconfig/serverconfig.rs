@@ -8,7 +8,7 @@ use common::{auth::validation::serverurl::needs_tls, server_dir};
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
-use crate::serverconfig::{cli::Cli, letsencrypt::LetsEncrypt, logintype::LoginType, s3config::S3, smtpconfig::SMTP};
+use crate::serverconfig::{cli::Cli, tlstype::TLSType, logintype::LoginType, s3config::S3, smtpconfig::SMTP};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 // Fields missing from the saved config take their defaults.
@@ -17,7 +17,7 @@ pub(crate) struct ServerConfig {
     pub port: u16,
     pub tls_domain: Option<String>,
     pub tls_port: u16,
-    pub lets_encrypt: LetsEncrypt,
+    pub tls_type: TLSType,
     pub login_type: LoginType,
     pub base_url: Url,
     pub smtp: Option<SMTP>,
@@ -30,7 +30,7 @@ impl Default for ServerConfig {
             port: 3000,
             tls_domain: None,
             tls_port: 443,
-            lets_encrypt: LetsEncrypt::default(),
+            tls_type: TLSType::default(),
             login_type: LoginType::default(),
             base_url: Url::parse("http://localhost").unwrap(),
             smtp: None,
@@ -55,14 +55,19 @@ impl ServerConfig {
             Err(err) => return Err(err).with_context(|| format!("Failed to read server config {}", config_path.display())),
         };
 
+        let config = Self::merge(saved, args)?;
+        config.write(&config_path)?;
+        Ok(config)
+    }
+
+    // Layers environment variables over `saved`, then `args` over both.
+    fn merge(saved: Self, args: Cli) -> Result<Self, anyhow::Error> {
         let cli: Cli = Figment::new()
             .merge(Serialized::defaults(Cli::from(saved)))
             .merge(Env::raw())
             .merge(Serialized::defaults(args))
             .extract()?;
-        let config = Self::try_from(cli)?;
-        config.write(&config_path)?;
-        Ok(config)
+        Self::try_from(cli)
     }
 
     // HTTPS is served on tls_port with a certificate, otherwise HTTP on port.
@@ -148,7 +153,7 @@ impl TryFrom<Cli> for ServerConfig {
             port: cli.port.unwrap_or(defaults.port),
             tls_domain: cli.tls_domain.map(|domain| Self::normalize_domain(&domain)).filter(|domain| !domain.is_empty()),
             tls_port: cli.tls_port.unwrap_or(defaults.tls_port),
-            lets_encrypt: cli.lets_encrypt.unwrap_or(defaults.lets_encrypt),
+            tls_type: cli.tls_type.unwrap_or(defaults.tls_type),
             login_type: cli.login_type.unwrap_or(defaults.login_type),
             base_url,
             smtp: SMTP::new(cli.smtp_server_url, cli.smtp_username, cli.smtp_password),
@@ -171,7 +176,7 @@ impl From<ServerConfig> for Cli {
             port: Some(config.port),
             tls_domain: config.tls_domain,
             tls_port: Some(config.tls_port),
-            lets_encrypt: Some(config.lets_encrypt),
+            tls_type: Some(config.tls_type),
             login_type: Some(config.login_type),
             base_url: Some(config.base_url),
             smtp_server_url,
