@@ -1,22 +1,25 @@
-use std::{convert::Infallible, io, net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}, sync::Arc, time::{Duration, SystemTime}};
+use std::{convert::Infallible, fs, io, net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}, sync::Arc, time::{Duration, SystemTime}};
 
 use anyhow::Context;
 use axum::{Router, http::{HeaderValue, Uri, header::STRICT_TRANSPORT_SECURITY}, response::Redirect};
 use axum_server::tls_rustls::{RustlsAcceptor, RustlsConfig};
-use dioxus::logger::tracing::{debug, error, info};
+use dioxus::logger::tracing::{debug, error, info, warn};
 use futures_util::StreamExt;
-use rustls_acme::{AcmeConfig, AcmeState, Event, EventOk, UseChallenge, acme::ACME_TLS_ALPN_NAME, caches::DirCache, rustls::{ServerConfig, pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject}}};
+use rustls_acme::{AcmeConfig, AcmeState, Event, EventOk, UseChallenge, acme::ACME_TLS_ALPN_NAME, caches::DirCache, rustls::{self, ServerConfig, pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject}}};
 use tokio::{net::TcpListener, sync::{Notify, watch}, time::{Instant, interval_at}};
 use tower_http::set_header::SetResponseHeaderLayer;
 use url::Url;
 
-use crate::{http3, serverconfig::tlstype::TLSType};
+use crate::{http3, serverconfig::{certwardenconfig::CertWarden, tlstype::TLSType}};
 
 const CERT_DIR: &str = "cert";
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const SLEEP_CHECK: Duration = Duration::from_secs(60 * 60);
 const SLEEP_TOLERANCE: Duration = Duration::from_secs(60);
 const CERT_LOAD_TIMEOUT: Duration = Duration::from_secs(10);
+const CERT_WARDEN_CHECK: Duration = Duration::from_secs(60 * 60);
+const CERT_WARDEN_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const CERT_WARDEN_TIMEOUT: Duration = Duration::from_secs(30);
 // Browsers that have seen it go straight to HTTPS for a year, even from an http:// link, which is safe since domain
 // names are only ever served over TLS. Subdomains aren't covered, since they may be served by something else.
 const HSTS: &str = "max-age=31536000";
@@ -33,11 +36,16 @@ pub(crate) struct Tls {
 
 // Gets the certificate for `domain` from Let's Encrypt once `serve_https` listens on the TLS port, and keeps it renewed.
 // With the staging server, it only reports whether getting a certificate on `tls_port` worked, then exits.
-// With a custom certificate, it's loaded from the cert folder.
-pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16, tls_type: TLSType) -> Result<Tls, anyhow::Error> {
+// With a custom certificate, it's loaded from the cert folder. With Cert Warden, it's downloaded from there, and checked
+// for renewals.
+pub(crate) async fn manage_cert(server_dir: &Path, domain: &str, tls_port: u16, tls_type: TLSType, cert_warden: Option<&CertWarden>) -> Result<Tls, anyhow::Error> {
     let cert_dir = server_dir.join(CERT_DIR);
     let production = match tls_type {
         TLSType::Custom => return load_custom_cert(&cert_dir, domain),
+        TLSType::CertWarden => {
+            let cert_warden = cert_warden.context("tls_type CertWarden needs the cert_warden_* settings")?;
+            return load_cert_warden_cert(&cert_dir, domain, cert_warden).await;
+        },
         TLSType::LetsEncryptStaging => false,
         TLSType::LetsEncryptProduction => true,
     };
@@ -58,11 +66,117 @@ fn load_custom_cert(cert_dir: &Path, domain: &str) -> Result<Tls, anyhow::Error>
         .with_context(|| format!("Failed to read the TLS certificate {}", cert_path.display()))?;
     let key = PrivateKeyDer::from_pem_file(&key_path)
         .with_context(|| format!("Failed to read the TLS key {}", key_path.display()))?;
-    let mut config = ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key)
+    let config = cert_server_config(certs, key)
         .with_context(|| format!("Failed to use the TLS certificate {} with the key {}", cert_path.display(), key_path.display()))?;
-    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     info!("Loaded the TLS certificate for {domain} from {}", cert_path.display());
     Ok(Tls::new(config))
+}
+
+// Serves the first of `certs`, followed by its chain, which also checks that `key` is its private key.
+fn cert_server_config(certs: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> Result<ServerConfig, rustls::Error> {
+    let mut config = ServerConfig::builder().with_no_client_auth().with_single_cert(certs, key)?;
+    config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    Ok(config)
+}
+
+// Downloads the certificate from Cert Warden, then checks it for renewals. A copy is kept in the cert folder, which is
+// served when Cert Warden can't be reached at startup.
+async fn load_cert_warden_cert(cert_dir: &Path, domain: &str, cert_warden: &CertWarden) -> Result<Tls, anyhow::Error> {
+    if cert_warden.url.scheme() == "http" {
+        warn!("Downloading the TLS private key for {domain} from Cert Warden over plain HTTP; use its HTTPS port unless it's on a private network");
+    }
+    let client = reqwest::Client::builder()
+        .connect_timeout(CERT_WARDEN_CONNECT_TIMEOUT)
+        .timeout(CERT_WARDEN_TIMEOUT)
+        .build()
+        .context("Failed to build the HTTP client for Cert Warden")?;
+    let stored_path = cert_dir.join(format!("{domain}.certwarden.pem"));
+    let (pem, config) = match download_cert_warden_cert(&client, cert_warden, domain).await {
+        Ok(downloaded) => {
+            info!("Downloaded the TLS certificate for {domain} from Cert Warden");
+            store_cert_warden_cert(&stored_path, &downloaded.0);
+            downloaded
+        },
+        Err(err) => {
+            let stored = fs::read(&stored_path).ok().and_then(|pem| Some((pem_server_config(&pem).ok()?, pem)));
+            let Some((config, pem)) = stored else {
+                return Err(err.context(format!("Failed to download the TLS certificate for {domain} from Cert Warden, and none is stored in {}", stored_path.display())));
+            };
+            warn!("Serving the stored TLS certificate for {domain} until Cert Warden can be reached: {err:#}");
+            (pem, config)
+        },
+    };
+    let tls = Tls::new(config);
+    tokio::spawn(keep_cert_warden_cert(client, cert_warden.clone(), domain.to_owned(), stored_path, pem, tls.clone()));
+    Ok(tls)
+}
+
+// Downloads the private key, certificate and chain as one PEM, returning it with the config that serves it.
+async fn download_cert_warden_cert(client: &reqwest::Client, cert_warden: &CertWarden, domain: &str) -> Result<(Vec<u8>, ServerConfig), anyhow::Error> {
+    let mut url = cert_warden.url.clone();
+    // `CertWarden::new` checked that the URL can have a path.
+    url.path_segments_mut().expect("cert_warden_url can't have a path")
+        .pop_if_empty()
+        .extend(["certwarden", "api", "v1", "download", "privatecertchains", cert_warden.cert_name.as_deref().unwrap_or(domain)]);
+    // The combined download takes both keys, joined by a dot.
+    let mut api_keys = HeaderValue::try_from(format!("{}.{}", cert_warden.cert_api_key, cert_warden.key_api_key))
+        .context("The Cert Warden API keys can't be sent in a header")?;
+    api_keys.set_sensitive(true);
+    let pem = client.get(url.clone()).header("X-API-Key", api_keys)
+        .send().await?
+        .error_for_status()?
+        .bytes().await?
+        .to_vec();
+    let config = pem_server_config(&pem).with_context(|| format!("Cert Warden sent an unusable TLS certificate from {url}"))?;
+    Ok((pem, config))
+}
+
+// Serves the certificate and chain in `pem`, with the private key that's also in it.
+fn pem_server_config(pem: &[u8]) -> Result<ServerConfig, anyhow::Error> {
+    let certs = CertificateDer::pem_slice_iter(pem).collect::<Result<Vec<_>, _>>().context("Failed to read its certificates")?;
+    if certs.is_empty() {
+        anyhow::bail!("It has no certificate");
+    }
+    let key = PrivateKeyDer::from_pem_slice(pem).context("Failed to read its private key")?;
+    Ok(cert_server_config(certs, key)?)
+}
+
+// Written to a temporary file first, so a failed write never leaves a broken copy. Only the server can read it, since
+// it holds the private key.
+fn store_cert_warden_cert(path: &Path, pem: &[u8]) {
+    let temp_path = path.with_extension("pem.tmp");
+    let stored = (|| {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        io::Write::write_all(&mut options.open(&temp_path)?, pem)?;
+        fs::rename(&temp_path, path)
+    })();
+    if let Err(err) = stored {
+        error!("Failed to store the TLS certificate from Cert Warden in {}: {err}", path.display());
+    }
+}
+
+// Serves each new certificate Cert Warden has, once it's renewed.
+async fn keep_cert_warden_cert(client: reqwest::Client, cert_warden: CertWarden, domain: String, stored_path: PathBuf, mut pem: Vec<u8>, tls: Tls) {
+    let mut checks = interval_at(Instant::now() + CERT_WARDEN_CHECK, CERT_WARDEN_CHECK);
+    loop {
+        checks.tick().await;
+        match download_cert_warden_cert(&client, &cert_warden, &domain).await {
+            Ok((new_pem, _)) if new_pem == pem => debug!("The TLS certificate for {domain} from Cert Warden hasn't changed"),
+            Ok((new_pem, config)) => {
+                tls.set_config(config);
+                store_cert_warden_cert(&stored_path, &new_pem);
+                pem = new_pem;
+                info!("Received a new TLS certificate for {domain} from Cert Warden");
+            },
+            Err(err) => error!("Failed to check Cert Warden for a new TLS certificate for {domain}: {err:#}"),
+        }
+    }
 }
 
 fn acme_state(domain: &str, cache_dir: &Path, production: bool) -> AcmeState<io::Error> {
@@ -123,7 +237,11 @@ impl Tls {
     }
 
     fn reload(&self, state: &AcmeState<io::Error>) {
-        let config = acme_server_config(state);
+        self.set_config(acme_server_config(state));
+    }
+
+    // New connections, over HTTPS and HTTP/3, get `config`'s certificate.
+    fn set_config(&self, config: ServerConfig) {
         self.config.reload_from_config(Arc::new(config.clone()));
         self.quic.send_replace(http3::quic_config(config));
     }

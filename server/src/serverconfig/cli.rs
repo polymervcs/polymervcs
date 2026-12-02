@@ -23,6 +23,19 @@ pub(crate) struct Cli {
 
     #[arg(long)]
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub cert_warden_url: Option<Url>,
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cert_warden_cert_name: Option<String>,
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cert_warden_cert_api_key: Option<String>,
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cert_warden_key_api_key: Option<String>,
+
+    #[arg(long)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub login_type: Option<LoginType>,
 
     #[arg(long)]

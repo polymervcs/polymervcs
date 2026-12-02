@@ -8,7 +8,7 @@ use common::{auth::validation::serverurl::needs_tls, server_dir};
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 
-use crate::serverconfig::{cli::Cli, tlstype::TLSType, logintype::LoginType, s3config::S3, smtpconfig::SMTP};
+use crate::serverconfig::{certwardenconfig::CertWarden, cli::Cli, tlstype::TLSType, logintype::LoginType, s3config::S3, smtpconfig::SMTP};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 // Fields missing from the saved config take their defaults.
@@ -18,6 +18,7 @@ pub(crate) struct ServerConfig {
     pub tls_domain: Option<String>,
     pub tls_port: u16,
     pub tls_type: TLSType,
+    pub cert_warden: Option<CertWarden>,
     pub login_type: LoginType,
     pub base_url: Url,
     pub smtp: Option<SMTP>,
@@ -31,6 +32,7 @@ impl Default for ServerConfig {
             tls_domain: None,
             tls_port: 443,
             tls_type: TLSType::default(),
+            cert_warden: None,
             login_type: LoginType::default(),
             base_url: Url::parse("http://localhost").unwrap(),
             smtp: None,
@@ -96,6 +98,9 @@ impl ServerConfig {
         if let Some(domain) = &self.tls_domain && !Self::is_cert_domain(domain) {
             bail!("tls_domain {domain} must be a single domain name, without wildcards");
         }
+        if self.tls_domain.is_some() && self.tls_type == TLSType::CertWarden && self.cert_warden.is_none() {
+            bail!("tls_type CertWarden needs cert_warden_url, cert_warden_cert_api_key and cert_warden_key_api_key");
+        }
         // Domain names are only served over TLS.
         if self.tls_domain.is_none() && self.base_url.host().is_some_and(|host| needs_tls(&host)) {
             bail!("base_url {} is a domain name, which needs TLS: set tls_domain to it, or use the server's IP address", self.base_url);
@@ -127,7 +132,7 @@ impl ServerConfig {
         let config_str = serde_json::to_string_pretty(self)?;
         let mut options = fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
-        // May hold SMTP/S3 secrets.
+        // May hold SMTP/S3/Cert Warden secrets.
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         options.open(config_path)
@@ -154,6 +159,7 @@ impl TryFrom<Cli> for ServerConfig {
             tls_domain: cli.tls_domain.map(|domain| Self::normalize_domain(&domain)).filter(|domain| !domain.is_empty()),
             tls_port: cli.tls_port.unwrap_or(defaults.tls_port),
             tls_type: cli.tls_type.unwrap_or(defaults.tls_type),
+            cert_warden: CertWarden::new(cli.cert_warden_url, cli.cert_warden_cert_name, cli.cert_warden_cert_api_key, cli.cert_warden_key_api_key)?,
             login_type: cli.login_type.unwrap_or(defaults.login_type),
             base_url,
             smtp: SMTP::new(cli.smtp_server_url, cli.smtp_username, cli.smtp_password),
@@ -172,11 +178,18 @@ impl From<ServerConfig> for Cli {
         let (s3_endpoint, s3_bucket_name, s3_access_key_id, s3_secret_access_key, s3_region, s3_prefix) = config.s3
             .map(|s3| (Some(s3.endpoint), Some(s3.bucket_name), Some(s3.access_key_id), Some(s3.secret_access_key), s3.region, s3.prefix))
             .unwrap_or_default();
+        let (cert_warden_url, cert_warden_cert_name, cert_warden_cert_api_key, cert_warden_key_api_key) = config.cert_warden
+            .map(|cert_warden| (Some(cert_warden.url), cert_warden.cert_name, Some(cert_warden.cert_api_key), Some(cert_warden.key_api_key)))
+            .unwrap_or_default();
         Cli {
             port: Some(config.port),
             tls_domain: config.tls_domain,
             tls_port: Some(config.tls_port),
             tls_type: Some(config.tls_type),
+            cert_warden_url,
+            cert_warden_cert_name,
+            cert_warden_cert_api_key,
+            cert_warden_key_api_key,
             login_type: Some(config.login_type),
             base_url: Some(config.base_url),
             smtp_server_url,

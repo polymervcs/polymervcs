@@ -1,3 +1,4 @@
+pub(crate) mod certwardenconfig;
 pub(crate) mod cli;
 pub(crate) mod tlstype;
 pub(crate) mod logintype;
