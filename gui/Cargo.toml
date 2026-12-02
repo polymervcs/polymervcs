@@ -20,8 +20,8 @@ extended-description = "Desktop client for the PolymerVCS version control system
 assets = [
     ["../dist/gui/pvcsgui", "usr/lib/polymervcs-gui/", "755"],
     ["../dist/gui/assets/**/*", "usr/lib/polymervcs-gui/assets/", "644"],
-    ["../packaging/linux/polymervcs-gui.desktop", "usr/share/applications/", "644"],
-    ["../packaging/linux/polymervcs-gui.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["../packaging/linux/pvcsgui.desktop", "usr/share/applications/", "644"],
+    ["../packaging/linux/pvcsgui.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
 ]
 
 [package.metadata.generate-rpm]
@@ -32,8 +32,8 @@ post_uninstall_script = "../packaging/rpm/gui_post_uninstall.sh"
 assets = [
     { source = "../dist/gui/pvcsgui", dest = "/usr/lib/polymervcs-gui/pvcsgui", mode = "755" },
     { source = "../dist/gui/assets/**/*", dest = "/usr/lib/polymervcs-gui/assets/", mode = "644" },
-    { source = "../packaging/linux/polymervcs-gui.desktop", dest = "/usr/share/applications/polymervcs-gui.desktop", mode = "644" },
-    { source = "../packaging/linux/polymervcs-gui.png", dest = "/usr/share/icons/hicolor/256x256/apps/polymervcs-gui.png", mode = "644" },
+    { source = "../packaging/linux/pvcsgui.desktop", dest = "/usr/share/applications/pvcsgui.desktop", mode = "644" },
+    { source = "../packaging/linux/pvcsgui.png", dest = "/usr/share/icons/hicolor/256x256/apps/pvcsgui.png", mode = "644" },
 ]
 
 [[bin]]
@@ -59,6 +59,9 @@ tokio = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 validator = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+glib = { workspace = true }
 
 [features]
 default = ["desktop"]

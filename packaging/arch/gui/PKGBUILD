@@ -16,6 +16,6 @@ package() {
     cd "$startdir/dist/gui"
     install -Dm755 pvcsgui "$pkgdir/usr/lib/polymervcs-gui/pvcsgui"
     find assets -type f -exec install -Dm644 {} "$pkgdir/usr/lib/polymervcs-gui/{}" \;
-    install -Dm644 "$startdir/packaging/linux/polymervcs-gui.desktop" "$pkgdir/usr/share/applications/polymervcs-gui.desktop"
-    install -Dm644 "$startdir/packaging/linux/polymervcs-gui.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/polymervcs-gui.png"
+    install -Dm644 "$startdir/packaging/linux/pvcsgui.desktop" "$pkgdir/usr/share/applications/pvcsgui.desktop"
+    install -Dm644 "$startdir/packaging/linux/pvcsgui.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/pvcsgui.png"
 }

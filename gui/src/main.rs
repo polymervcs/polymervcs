@@ -22,6 +22,11 @@ const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
 fn main() {
     common::install_crypto_provider();
     dioxus::logger::init(Level::INFO).expect("failed to init logger");
+    // GTK uses the program name as the Wayland app id (and X11 WM_CLASS), which desktops match against
+    // .desktop file names to find the window's icon. Must match packaging/linux/pvcsgui.desktop, and the
+    // pvcsgui.desktop that `dx bundle` names after the binary.
+    #[cfg(target_os = "linux")]
+    glib::set_prgname(Some("pvcsgui"));
     let config = Config::new()
         .with_window(WindowBuilder::new()
             .with_resizable(true)

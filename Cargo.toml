@@ -44,6 +44,7 @@ getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
 getrandom03 = { package = "getrandom", version = "0.3", features = ["wasm_js"] }
 getrandom04 = { package = "getrandom", version = "0.4", features = ["wasm_js"] }
 gix-ignore = { version = "0.24.1" }
+glib = { version = "0.18.5" } # Must match the gtk-rs version tao uses
 globset = { version = "0.4.20" }
 gloo-storage = { version = "0.4.0" }
 h3 = { version = "0.0.8" }
@@ -117,6 +118,9 @@ inherits = "dev"
 # the status code they put in their JSON error payload - e.g. the 401 from a wrapped `HttpError` -
 # instead of always responding 500 (dioxus-fullstack src/magic.rs, `MakeAxumError`). See
 # server/src/api/mod.rs's error_status_tests.
+#
+# The vendored dioxus-desktop also uses tao 0.37 instead of 0.34 (vendor/dioxus-desktop-0.7.10/Cargo.toml).
+# tao 0.34 sets its own GTK header bar on Wayland, which stops KWin from drawing the native title bar;
 [patch.crates-io]
 dioxus-fullstack = { path = "vendor/dioxus-fullstack-0.7.10" }
 dioxus-desktop = { path = "vendor/dioxus-desktop-0.7.10" }

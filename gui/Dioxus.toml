@@ -33,3 +33,14 @@ script = []
 # Javascript code file
 # serve: [dev-server] only
 script = []
+
+# Used by `dx bundle`. The identifier matches packaging/macos/client/Info.plist.
+[bundle]
+identifier = "com.polymervcs.gui"
+publisher = "PolymerVCS"
+icon = ["../packaging/linux/pvcsgui.png"]
+short_description = "PolymerVCS GUI Client"
+
+# dx reads this path relative to the directory it runs in, not this file, so run `dx bundle` from the repository root.
+[bundle.deb]
+desktop_template = "packaging/linux/pvcsgui.desktop.hbs"
