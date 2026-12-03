@@ -13,6 +13,7 @@ pub mod role;
 pub mod rolepermission;
 pub mod session;
 pub mod user;
+pub mod userprofile;
 pub mod userrole;
 
 use std::{collections::{HashMap, HashSet}, future::Future, time::Duration};
@@ -22,7 +23,7 @@ use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
 
-use crate::{auth::{invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User}, db::user::UserId};
+use crate::{auth::{invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
@@ -67,6 +68,9 @@ pub trait IAuth {
     fn reset_password(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn send_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<PasswordReset, anyhow::Error>> + Send;
     fn force_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
+    fn can_request_password_reset(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
+    fn request_password_reset(&self, email: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn change_password(&self, bearer: &Authorization<Bearer>, current_password: String, new_password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn signin(&self, email: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
     fn signout(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
@@ -83,6 +87,7 @@ pub trait IAuth {
     fn rename_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId, name: String) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
     fn delete_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn get_all_users(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<User>, anyhow::Error>> + Send;
+    fn get_own_profile(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<UserProfile, anyhow::Error>> + Send;
     fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
     fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;

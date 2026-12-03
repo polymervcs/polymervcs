@@ -1,6 +1,7 @@
 pub(crate) mod authenticate;
 pub(crate) mod blobs;
 pub(crate) mod branch;
+pub(crate) mod changepassword;
 pub(crate) mod commit;
 pub(crate) mod init;
 pub(crate) mod invite;
@@ -10,6 +11,7 @@ pub(crate) mod lockrule;
 pub(crate) mod merge;
 pub(crate) mod passwordreset;
 pub(crate) mod permissions;
+pub(crate) mod profile;
 pub(crate) mod refresh;
 pub(crate) mod role;
 pub(crate) mod signin;
@@ -151,8 +153,8 @@ impl SelfManaged {
         Ok(self.base_url.join(&format!("/invite/{token}"))?)
     }
 
-    fn password_reset_url(&self, token: &str) -> Result<Url, anyhow::Error> {
-        Ok(self.base_url.join(&format!("/resetpassword/{token}"))?)
+    fn password_reset_url(base_url: &Url, token: &str) -> Result<Url, anyhow::Error> {
+        Ok(base_url.join(&format!("/resetpassword/{token}"))?)
     }
 
     // Used for both invite and password reset links
@@ -197,7 +199,7 @@ impl SelfManaged {
     }
 
     async fn deliver_password_reset(&self, user: &User, token: &str) -> Result<LinkDelivery, anyhow::Error> {
-        let link = self.password_reset_url(token)?.to_string();
+        let link = Self::password_reset_url(&self.base_url, token)?.to_string();
         let Some(mailer) = &self.mailer else {
             warn!("SMTP is not configured, skipping the password reset email to {}", user.email);
             return Ok(LinkDelivery::NoMailer { link });
@@ -217,6 +219,33 @@ impl SelfManaged {
 
     fn password_reset_ttl_hours() -> i64 {
         (PASSWORD_RESET_TOKEN_TTL.as_secs() / (60 * 60)) as i64
+    }
+
+    // Used by both password resets and password changes.
+    // Signs the user out everywhere, in case the old password leaked: deleting their Sessions also
+    // invalidates every access token, since authenticate checks the token's Session still exists.
+    async fn set_password_and_sign_out_everywhere(&self, user_id: UserId, password: &str) -> Result<(), anyhow::Error> {
+        let mut auth_db = self.auth_db.clone();
+        let now = jiff::Timestamp::now();
+        let encrypted_password = bcrypt::hash(password, bcrypt::DEFAULT_COST)?;
+
+        let mut tx = auth_db.transaction().await?;
+        {
+            toasty::update!(User::filter_by_id(user_id) {
+                encrypted_password: encrypted_password,
+                updated_at: now,
+            }).exec(&mut tx).await?;
+            PasswordResetToken::filter_by_user_id(user_id)
+                .delete()
+                .exec(&mut tx).await?;
+            RefreshToken::filter(RefreshToken::fields().user_id().eq(user_id))
+                .delete()
+                .exec(&mut tx).await?;
+            Session::filter(Session::fields().user_id().eq(user_id))
+                .delete()
+                .exec(&mut tx).await?;
+        }
+        Ok(tx.commit().await?)
     }
 
     async fn purge_user(&self, user_id: UserId) -> Result<(), anyhow::Error> {

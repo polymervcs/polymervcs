@@ -8,6 +8,10 @@ use crate::components::icons::{eye::Eye, eyeslash::EyeSlash, key::Key};
 pub fn Password(
     password: Signal<AuthPassword>,
     password_visible: Signal<bool>,
+    #[props(default = "Password".to_string())]
+    placeholder: String,
+    #[props(default = "current-password".to_string())]
+    autocomplete: String,
 ) -> Element {
     rsx! {
         fieldset {
@@ -21,7 +25,8 @@ pub fn Password(
                     class: "w-full input p-0",
                     r#type: if *password_visible.read() { "text" } else { "password" },
                     name: "password",
-                    placeholder: "Password",
+                    placeholder: "{placeholder}",
+                    autocomplete: "{autocomplete}",
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();

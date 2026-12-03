@@ -1,3 +1,4 @@
+pub mod forgotpassword;
 pub mod home;
 pub mod init;
 pub mod invite;
@@ -6,4 +7,5 @@ pub mod locks;
 pub mod resetpassword;
 pub mod rolepermissions;
 pub mod signin;
+pub mod user;
 pub mod users;

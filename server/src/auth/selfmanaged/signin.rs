@@ -64,6 +64,9 @@ impl<'a> Signin<SigninReady<'a>> {
 
         let mut tx = auth_db.transaction().await?;
         let (session, refresh_token) = {
+            toasty::update!(User::filter_by_id(user.id) {
+                last_sign_in_at: now,
+            }).exec(&mut tx).await?;
             let session = toasty::create!(Session {
                 user_id: user.id.clone(),
                 created_at: now,

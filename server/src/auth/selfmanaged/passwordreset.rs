@@ -10,8 +10,8 @@ struct ResetPassword<S> { state: S }
 struct ResetPasswordTokenExists<'a> { auth: &'a SelfManaged }
 struct ResetPasswordIsNotExpired { auth_db: toasty::Db, reset: PasswordResetToken }
 struct ResetPasswordUserExists { auth_db: toasty::Db, reset: PasswordResetToken }
-struct ResetPasswordIsPasswordValid { auth_db: toasty::Db, user: User }
-struct ResetPasswordUpdateUser { auth_db: toasty::Db, user: User, password: String }
+struct ResetPasswordIsPasswordValid { user: User }
+struct ResetPasswordUpdateUser { user: User, password: String }
 
 impl<'a> ResetPassword<ResetPasswordTokenExists<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -51,45 +51,27 @@ impl ResetPassword<ResetPasswordUserExists> {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "This password reset link is no longer valid").into());
         };
 
-        Ok(ResetPassword { state: ResetPasswordIsPasswordValid { auth_db, user } })
+        Ok(ResetPassword { state: ResetPasswordIsPasswordValid { user } })
     }
 }
 
 impl ResetPassword<ResetPasswordIsPasswordValid> {
     pub async fn check_password_valid(self, password: &str) -> Result<ResetPassword<ResetPasswordUpdateUser>, anyhow::Error> {
-        let Self { state: ResetPasswordIsPasswordValid { auth_db, user } } = self;
+        let Self { state: ResetPasswordIsPasswordValid { user } } = self;
 
         if validate_password(password).is_err() {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
         }
 
-        Ok(ResetPassword { state: ResetPasswordUpdateUser { auth_db, user, password: password.to_string() } })
+        Ok(ResetPassword { state: ResetPasswordUpdateUser { user, password: password.to_string() } })
     }
 }
 
 impl ResetPassword<ResetPasswordUpdateUser> {
-    pub async fn reset_password(self) -> Result<User, anyhow::Error> {
-        let Self { state: ResetPasswordUpdateUser { mut auth_db, user, password } } = self;
+    pub async fn reset_password(self, auth: &SelfManaged) -> Result<User, anyhow::Error> {
+        let Self { state: ResetPasswordUpdateUser { user, password } } = self;
 
-        let now = Timestamp::now();
-        let mut tx = auth_db.transaction().await?;
-        {
-            toasty::update!(User::filter_by_id(user.id) {
-                encrypted_password: bcrypt::hash(&password, bcrypt::DEFAULT_COST)?,
-                updated_at: now,
-            }).exec(&mut tx).await?;
-            PasswordResetToken::filter_by_user_id(user.id)
-                .delete()
-                .exec(&mut tx).await?;
-            // Sign out everywhere, in case the reset is because the old password leaked
-            RefreshToken::filter(RefreshToken::fields().user_id().eq(user.id))
-                .delete()
-                .exec(&mut tx).await?;
-            Session::filter(Session::fields().user_id().eq(user.id))
-                .delete()
-                .exec(&mut tx).await?;
-        }
-        tx.commit().await?;
+        auth.set_password_and_sign_out_everywhere(user.id, &password).await?;
 
         info!("{} reset their password", user.email);
 
@@ -344,7 +326,7 @@ impl SelfManaged {
             .check_reset_not_expired().await?
             .check_reset_user_exists().await?
             .check_password_valid(&password).await?
-            .reset_password().await?;
+            .reset_password(self).await?;
 
         self.signin(user.email, password).await
     }
@@ -357,5 +339,86 @@ impl SelfManaged {
             .check_is_confirmed().await?
             .check_outranks_user().await?
             .send().await
+    }
+}
+
+// Stops the forgot password form from being used to flood someone's inbox.
+const REQUESTED_PASSWORD_RESET_COOLDOWN: std::time::Duration = std::time::Duration::from_mins(5);
+
+impl SelfManaged {
+    // Without a mailer the link could only be handed back to whoever asked, which would let anyone take over any account.
+    pub(crate) async fn can_request_password_reset(&self) -> Result<bool, anyhow::Error> {
+        Ok(self.mailer.is_some())
+    }
+
+    pub(crate) async fn request_password_reset(&self, email: String) -> Result<(), anyhow::Error> {
+        let Some(mailer) = self.mailer.clone() else {
+            return Err(HttpError::new(StatusCode::SERVICE_UNAVAILABLE, "This server cannot send emails, ask an administrator to reset your password").into());
+        };
+
+        // Done in the background and always answered the same way, so neither the response
+        // nor how long it took reveals whether the email belongs to an account.
+        let auth_db = self.auth_db.clone();
+        let base_url = self.base_url.clone();
+        tokio::spawn(async move {
+            if let Err(err) = Self::send_requested_password_reset(auth_db, mailer, base_url, email).await {
+                error!("Could not send a requested password reset: {err:?}");
+            }
+        });
+
+        Ok(())
+    }
+
+    async fn send_requested_password_reset(mut auth_db: toasty::Db, mailer: std::sync::Arc<crate::mailer::Mailer>, base_url: url::Url, email: String) -> Result<(), anyhow::Error> {
+        let Some(user) = User::filter_by_email(&email).first().exec(&mut auth_db).await? else {
+            info!("Password reset requested for {email}, which has no account");
+            return Ok(());
+        };
+
+        // Unconfirmed users haven't chosen a password yet, they need their invite resent instead
+        if user.confirmed_at.is_none() {
+            info!("Password reset requested for {}, who has not accepted their invite", user.email);
+            return Ok(());
+        }
+
+        let now = Timestamp::now();
+        let recent = PasswordResetToken::filter(
+            PasswordResetToken::fields().user_id().eq(user.id)
+            .and(PasswordResetToken::fields().created_at().gt(now - REQUESTED_PASSWORD_RESET_COOLDOWN)))
+            .first()
+            .exec(&mut auth_db).await?;
+        if recent.is_some() {
+            info!("Password reset requested for {}, but one was sent recently", user.email);
+            return Ok(());
+        }
+
+        let token = Self::new_link_token();
+        let link = Self::password_reset_url(&base_url, &token)?.to_string();
+
+        let mut tx = auth_db.transaction().await?;
+        let reset = {
+            PasswordResetToken::filter_by_user_id(user.id)
+                .delete()
+                .exec(&mut tx).await?;
+            toasty::create!(PasswordResetToken {
+                encrypted_token: Self::hash_link_token(&token),
+                user_id: user.id,
+                created_at: now,
+                expires_at: now + PASSWORD_RESET_TOKEN_TTL,
+            }).exec(&mut tx).await?
+        };
+        tx.commit().await?;
+
+        if let Err(err) = mailer.send_requested_password_reset(&user.email, &link, Self::password_reset_ttl_hours()).await {
+            // Nobody has the link, so don't let it hold up another try
+            PasswordResetToken::filter_by_id(reset.id)
+                .delete()
+                .exec(&mut auth_db).await?;
+            return Err(err);
+        }
+
+        info!("{} requested a password reset", user.email);
+
+        Ok(())
     }
 }

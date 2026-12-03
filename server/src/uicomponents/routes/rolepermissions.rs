@@ -194,7 +194,7 @@ pub fn RolePermissions() -> Element {
         div {
             class: "bg-base-100 w-full",
             div {
-                class: "flex flex-col gap-8 max-w-3xl mx-auto p-8",
+                class: "flex flex-col gap-8 p-8",
                 if let ComponentState::Failed(message) = &*component_state.read() {
                     div {
                         class: "alert alert-error", role: "alert",

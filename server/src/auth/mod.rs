@@ -3,7 +3,7 @@ pub(crate) mod selfmanaged;
 
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::Arc};
 
-use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, }, db::user::UserId,};
+use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile, }, db::user::UserId,};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use semver::Version;
@@ -71,6 +71,9 @@ impl IAuth for Auth {
     async fn reset_password(&self, token: String, password: String) -> Result<LoginSession, anyhow::Error>;
     async fn send_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<PasswordReset, anyhow::Error>;
     async fn force_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<Invite, anyhow::Error>;
+    async fn can_request_password_reset(&self) -> Result<bool, anyhow::Error>;
+    async fn request_password_reset(&self, email: String) -> Result<(), anyhow::Error>;
+    async fn change_password(&self, bearer: &Authorization<Bearer>, current_password: String, new_password: String) -> Result<LoginSession, anyhow::Error>;
     async fn signin(&self, email: String, password: String) -> Result<LoginSession, anyhow::Error>;
     async fn signout(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error>;
     async fn refresh(&self, refresh_token: &str, bearer: &Authorization<Bearer>) -> Result<LoginSession, anyhow::Error>;
@@ -87,6 +90,7 @@ impl IAuth for Auth {
     async fn rename_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId, name: String) -> Result<Role, anyhow::Error>;
     async fn delete_role(&self, bearer: &Authorization<Bearer>, role_id: RoleId) -> Result<(), anyhow::Error>;
     async fn get_all_users(&self, bearer: &Authorization<Bearer>) -> Result<Vec<User>, anyhow::Error>;
+    async fn get_own_profile(&self, bearer: &Authorization<Bearer>) -> Result<UserProfile, anyhow::Error>;
     async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<Invite, anyhow::Error>;
     async fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error>;
     async fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> Result<Role, anyhow::Error>;

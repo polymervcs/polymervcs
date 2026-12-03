@@ -207,7 +207,7 @@ pub fn Users() -> Element {
         div {
             class: "bg-base-100 w-full",
             div {
-                class: "flex flex-col gap-8 max-w-3xl mx-auto p-8",
+                class: "flex flex-col gap-8 p-8",
                 h1 {
                     class: "text-2xl font-title font-bold",
                     "Users"
@@ -331,7 +331,8 @@ pub fn Users() -> Element {
                                             }
                                         }
                                         td {
-                                            class: "text-right",
+                                            // Keeps the action buttons on one row
+                                            class: "text-right whitespace-nowrap",
                                             if *can_add.read() && !row.confirmed {
                                                 button {
                                                     class: "btn btn-ghost btn-sm",

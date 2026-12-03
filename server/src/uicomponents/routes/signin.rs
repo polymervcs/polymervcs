@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}};
 
-use crate::{api::signin::post_signin, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
+use crate::{api::{passwordreset::get_can_request_password_reset, signin::post_signin}, uicomponents::{hooks::uselocalstorageloginsession::use_local_storage_login_session, router::Router}};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -18,6 +18,10 @@ pub fn Signin() -> Element {
 
     let mut component_state = use_signal(|| ComponentState::None);
     
+    // Only offered when the server can email the reset link
+    let can_request_password_reset = use_resource(get_can_request_password_reset);
+    let can_request_password_reset = use_memo(move || matches!(&*can_request_password_reset.read(), Some(Ok(true))));
+
     let email = use_email_signal();
     let password = use_password_signal();
     let mut password_visible = use_password_visible_signal();
@@ -80,6 +84,13 @@ pub fn Signin() -> Element {
                         disabled: &*has_any_validation_errors.read(),
                         "Sign in" 
                     },
+                    if *can_request_password_reset.read() {
+                        Link {
+                            class: "link text-center",
+                            to: Router::ForgotPassword {},
+                            "Forgot your password?"
+                        }
+                    }
                     if let ComponentState::Creating = component_state {
                         div {
                             class: "absolute flex overflow-x-auto items-center justify-center left-16 right-16 -bottom-12",

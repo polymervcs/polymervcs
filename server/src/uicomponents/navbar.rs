@@ -119,8 +119,9 @@ pub fn Navbar() -> Element {
                 if let Some(email) = &*signed_in_as.read() {
                     div {
                         class: "ml-auto flex items-center gap-2",
-                        span {
-                            class: "hidden sm:inline text-sm opacity-70",
+                        Link {
+                            class: "btn btn-ghost",
+                            to: Router::User {},
                             "{email}"
                         }
                         span {

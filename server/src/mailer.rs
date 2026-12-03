@@ -94,6 +94,23 @@ If you were not expecting this you can ignore this email, or let your administra
         self.send(to, PASSWORD_RESET_SUBJECT, &body).await
     }
 
+    pub(crate) async fn send_requested_password_reset(&self, to: &str, reset_url: &str, expires_in_hours: i64) -> Result<(), anyhow::Error> {
+        let body = format!(
+"Someone asked to reset the password for your PolymerVCS account.
+
+Open the link below to choose a new password:
+
+{reset_url}
+
+The link can only be used once, and expires in {expires_in_hours} hours. Your current password keeps working until you choose a new one, and choosing one signs you out everywhere.
+
+If you did not ask for this you can ignore this email, your password has not been changed.
+
+-PVCS");
+
+        self.send(to, PASSWORD_RESET_SUBJECT, &body).await
+    }
+
     pub(crate) async fn send_forced_password_reset(&self, to: &str, reset_url: &str, expires_in_days: i64) -> Result<(), anyhow::Error> {
         let body = format!(
 "An administrator of your PolymerVCS Server has reset your password, and signed you out everywhere.

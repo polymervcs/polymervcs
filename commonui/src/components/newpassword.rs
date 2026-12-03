@@ -9,6 +9,10 @@ pub fn NewPassword(
     new_password: Signal<AuthPassword>,
     new_password_validation: Memo<Result<(), ValidationErrors>>,
     new_password_visible: Signal<bool>,
+    #[props(default = "Password".to_string())]
+    placeholder: String,
+    #[props(default = "new-password".to_string())]
+    autocomplete: String,
 ) -> Element {
     let password_strength = use_memo(move || get_password_strength(&new_password.read().password));
     let password_strength_class = use_memo(move || {
@@ -44,7 +48,8 @@ pub fn NewPassword(
                     class: "w-full input p-0",
                     r#type: if *new_password_visible.read() { "text" } else { "password" },
                     name: "password",
-                    placeholder: "Password",
+                    placeholder: "{placeholder}",
+                    autocomplete: "{autocomplete}",
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();
