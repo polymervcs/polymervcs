@@ -67,14 +67,11 @@ pub enum Command {
         new_name: String,
     },
     /// Sign in to a PolymerVCS server
-    Signin {
-        /// URL of the PolymerVCS server
-        server_url: String,
-        /// Your account's email address
-        email: String,
-        /// Your account's password
-        password: String,
-    },
+    ///
+    /// Asks for the server URL, email and password, except any already set in
+    /// PVCS_SERVER_URL, PVCS_EMAIL and PVCS_PASSWORD. When stdin isn't a terminal,
+    /// the ones still needed are read from its lines in that order.
+    Signin,
     /// Sign out of the workspace's server
     Signout,
     /// Show the workspace's name, current branch and changes

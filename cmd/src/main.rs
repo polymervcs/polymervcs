@@ -1,5 +1,6 @@
 mod command;
 mod find;
+mod signininput;
 
 use std::{collections::HashMap, path::{Component, PathBuf}};
 
@@ -13,7 +14,7 @@ use validator::Validate;
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
     common::install_crypto_provider();
-    let subscriber = tracing_subscriber::FmtSubscriber::new();
+    let subscriber = tracing_subscriber::FmtSubscriber::builder().with_target(false).finish();
     tracing::subscriber::set_global_default(subscriber).expect("Could not create global tracing subscriber");
 
     let current_dir = current_dir()?;
@@ -99,20 +100,23 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
         Command::RenameBranch { branch_name, new_name } => {
             rename_branch_name(&branch_name, &new_name, &current_dir).await
         },
-        Command::Signin{ server_url, email, password } => {
-            let server_url = ServerUrl::new(&server_url)?;
+        Command::Signin => {
+            // Each is checked before the next is asked for, so a typo doesn't cost a password
+            let server_url = signininput::ask(&signininput::SERVER_URL, |server_url| Ok(ServerUrl::new(&server_url)?))?;
 
-            let email = Email { email };
-            if email.validate().is_err() {
-                return Err(anyhow::anyhow!("Email is invalid"))
-            };
+            let email = signininput::ask(&signininput::EMAIL, |email| {
+                let email = Email { email };
+                email.validate().map_err(|_| anyhow::anyhow!("Email is invalid"))?;
+                Ok(email)
+            })?;
 
-            let password = Password { password };
-            if password.validate().is_err() {
-                return Err(anyhow::anyhow!("Password is invalid"))
-            };
+            let password = signininput::ask(&signininput::PASSWORD, |password| {
+                let password = Password { password };
+                password.validate().map_err(|_| anyhow::anyhow!("Password is invalid"))?;
+                Ok(password)
+            })?;
 
-            tracing::info!("siging in");
+            tracing::info!("signing in");
             let login_session = signin(&server_url, &email, &password).await?;
 
             let mut local_config = LocalConfig::read(&LocalConfig::path())?;
