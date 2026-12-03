@@ -87,9 +87,6 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
 
             Ok(())
         },
-        Command::Signout => {
-            signout_from_workspace(&current_dir).await
-        },
         Command::MergeFromBranch { branch_name } => {
             merge_from_branch(&branch_name, &current_dir).await
         },
@@ -124,7 +121,10 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
 
             Ok(())
         },
-        Command::Status => { 
+        Command::Signout => {
+            signout_from_workspace(&current_dir).await
+        },
+        Command::Status => {
             let files = status(&current_dir).await?;
 
             if files.len() > 0 {
