@@ -3,9 +3,8 @@ use std::{collections::HashMap, fs, io::Write, path::PathBuf};
 use anyhow::Context;
 use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
-use serde_json_any_key::*;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, localconfig::root_dir};
+use crate::{auth::validation::serverurl::ServerUrl, localconfig::root_dir};
 
 use super::{difftool::DiffTool, mergetool::MergeTool};
 
@@ -43,10 +42,8 @@ pub enum GuiViewState {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Store)]
 #[serde(default)]
 pub struct LocalConfig {
-   // hotswap-config lowercases these keys, which is fine since `ServerUrl`s compare
-   // case-insensitively.
-   #[serde(default, with = "any_key_map")]
-   pub sessions: HashMap<ServerUrl, LoginSession>,
+   // Sessions are never kept here, only in the OS' keyring (see `client::sessionstore`).
+
    // Most recently opened first.
    #[serde(default)]
    pub workspaces: Vec<PathBuf>,
@@ -106,8 +103,8 @@ impl LocalConfig {
       Ok(file.write_all(config_str.as_bytes())?)
    }
 
-   /// Opens the config for writing, readable and writable by the user only, since it holds
-   /// their sessions' access and refresh tokens. Tightens configs older versions left world-readable.
+   /// Opens the config for writing, readable and writable by the user only, since it lists their
+   /// servers and workspaces. Tightens configs older versions left world-readable, with their tokens in them.
    fn open_private(config_path: &PathBuf) -> Result<fs::File, anyhow::Error> {
       let mut options = fs::OpenOptions::new();
       options.write(true).create(true).truncate(true);
@@ -163,5 +160,16 @@ mod tests {
       assert_eq!(mode(&path), 0o600);
       // Truncated, not overwritten in place
       assert_eq!(LocalConfig::read(&path).unwrap(), LocalConfig::default());
+   }
+
+   #[test]
+   fn sessions_left_by_older_versions_are_ignored_and_not_written_back() {
+      let dir = tempfile::tempdir().unwrap();
+      let path = dir.path().join("config.json");
+      fs::write(&path, "{ \"sessions\": { \"x\": { \"refresh_token\": \"secret\" } }, \"workspaces\": [\"/a\"] }").unwrap();
+      let config = LocalConfig::read(&path).unwrap();
+      assert_eq!(config.workspaces, vec![PathBuf::from("/a")]);
+      config.write(&path).unwrap();
+      assert!(!fs::read_to_string(&path).unwrap().contains("secret"));
    }
 }

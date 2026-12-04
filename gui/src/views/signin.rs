@@ -1,8 +1,8 @@
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl as AuthServerUrl}, localconfig::localconfig::*, workspace_exists};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl as AuthServerUrl}, client::sessionstore::save_session, localconfig::localconfig::*, workspace_exists};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
-use crate::{components::{icons::folder::Folder, recentworkspaces::{RecentWorkspace, RecentWorkspaces, show_workspace, use_recent_workspaces}, settingsbutton::SettingsButton}, localconfig::use_local_config};
+use crate::{SessionsVersion, components::{icons::folder::Folder, recentworkspaces::{RecentWorkspace, RecentWorkspaces, show_workspace, use_recent_workspaces}, settingsbutton::SettingsButton}, localconfig::use_local_config};
 
 #[derive(Debug)]
 enum ComponentState {
@@ -14,6 +14,7 @@ enum ComponentState {
 #[component]
 pub fn signin() -> Element {
     let local_config = use_local_config();
+    let mut sessions_version = use_context::<SessionsVersion>().0;
 
     let mut component_state = use_signal(|| ComponentState::None);
 
@@ -64,19 +65,20 @@ pub fn signin() -> Element {
 
             component_state.set(ComponentState::SigningIn);
 
-            let login_session = match signin(&server_url, &email.cloned(), &password.cloned()).await {
-                Ok(login_session) => {
-                    component_state.set(ComponentState::Result(Ok(login_session.clone())));
-                    login_session
-                },
+            let signed_in = match signin(&server_url, &email.cloned(), &password.cloned()).await {
+                Ok(login_session) => save_session(&server_url, &login_session).await.map(|()| login_session),
+                Err(err) => Err(err),
+            };
+            match signed_in {
+                Ok(login_session) => component_state.set(ComponentState::Result(Ok(login_session))),
                 Err(err) => {
-                    error!("{err}");
+                    error!("{err:#}");
                     component_state.set(ComponentState::Result(Err(err)));
                     return;
                 },
-            };
+            }
 
-            local_config.sessions().write().insert(server_url.clone(), login_session.clone());
+            *sessions_version.write() += 1;
             match workspace_to_open {
                 // Existence is checked again here, since the workspace may have been deleted after the list loaded.
                 Some(recent_workspace) if workspace_exists(&recent_workspace.workspace_dir) => {

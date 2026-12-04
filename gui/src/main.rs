@@ -6,12 +6,12 @@ mod localconfig;
 #[allow(dead_code)] // init_tray() is disabled in app() until Dioxus tray menu events work again
 mod tray;
 
-use common::localconfig::localconfig::*;
+use common::{client::sessionstore::{KeyringLocked, load_session, subscribe_keyring_locked}, localconfig::localconfig::*};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 use dioxus::logger::tracing::Level;
 use dioxus::prelude::*;
 
-use crate::localconfig::use_local_config_provider;
+use crate::{components::modals::modal::Modal, localconfig::use_local_config_provider};
 
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 const ALLO_FONT: Asset = asset!("/assets/allo-font", AssetOptions::folder());
@@ -44,43 +44,108 @@ fn main() {
         .launch(app)
 }
 
+/// Bumped whenever this window saves a session. The keyring can't be watched, so this is how the signed in view
+/// learns a session it found missing is there now.
+#[derive(Clone, Copy)]
+pub struct SessionsVersion(pub Signal<u64>);
+
 #[component]
 fn app() -> Element {
     //crate::tray::init_tray();
     let local_config = use_local_config_provider()?;
+    let mut sessions_version = use_context_provider(|| SessionsVersion(Signal::new(0))).0;
+
+    // Calls that find the keyring locked fail all over the GUI, so they're listened for here, to ask for it to be unlocked.
+    let mut keyring_locked = use_signal(|| false);
+    use_future(move || async move {
+        let mut locked = subscribe_keyring_locked();
+        while locked.changed().await.is_ok() {
+            keyring_locked.set(true);
+        }
+    });
+    // Once unlocked, the session it couldn't be read from before is read again
+    let mut try_again = move || {
+        keyring_locked.set(false);
+        *sessions_version.write() += 1;
+    };
+
+    // Only the server signed in to, so moving between views doesn't read the keyring again
+    let signed_in_server_url = use_memo(move || match &*local_config.gui_state().read() {
+        GuiState::SignedIn(signed_in) => Some(signed_in.server_url.clone()),
+        GuiState::SignedOut => None,
+    });
+    // Paired with the server it was loaded for, so a session isn't shown for another server while it reloads
+    let loaded_session = use_resource(move || {
+        let _ = sessions_version();
+        let server_url = signed_in_server_url();
+        async move {
+            let server_url = server_url?;
+            let session = load_session(&server_url).await.unwrap_or_else(|err| {
+                error!("{err:#}");
+                None
+            });
+            Some((server_url, session))
+        }
+    });
 
     rsx! {
         SuspenseBoundary {
-            fallback: |_| rsx! {
-                div { class: "flex h-screen w-screen",
-                    div { class: "flex flex-row f-full m-auto gap-2",
-                        "Loading..."
-                        span { class: "loading loading-xs loading-spinner text-primary" }
-                    }
-                },
-            },
+            fallback: |_| rsx! { Loading {} },
             match local_config.gui_state().transpose() {
                 GuiStateStoreTransposed::SignedOut => rsx! { views::signin::signin {} },
                 GuiStateStoreTransposed::SignedIn(signed_in) => {
                     let server_url = signed_in.server_url();
-                    let login_session = local_config.sessions().read().get(&*server_url.read()).cloned();
-                    match (login_session, signed_in.gui_view().transpose()) {
-                        (None, _) => rsx! { views::signin::signin {} },
-                        (Some(login_session), GuiViewStateStoreTransposed::Home) => rsx! {
-                            views::home::home {
-                                server_url,
-                                login_session,
+                    match &*loaded_session.read() {
+                        Some(Some((loaded_server_url, login_session))) if *loaded_server_url == *server_url.read() => {
+                            match (login_session.clone(), signed_in.gui_view().transpose()) {
+                                (None, _) => rsx! { views::signin::signin {} },
+                                (Some(login_session), GuiViewStateStoreTransposed::Home) => rsx! {
+                                    views::home::home {
+                                        server_url,
+                                        login_session,
+                                    }
+                                },
+                                (Some(login_session), GuiViewStateStoreTransposed::Workspace(workspace_view)) => rsx! {
+                                    views::workspace::workspace {
+                                        server_url,
+                                        login_session,
+                                        workspace_view,
+                                    }
+                                },
                             }
                         },
-                        (Some(login_session), GuiViewStateStoreTransposed::Workspace(workspace_view)) => rsx! {
-                            views::workspace::workspace {
-                                server_url,
-                                login_session,
-                                workspace_view,
-                            }
-                        },
+                        _ => rsx! { Loading {} },
                     }
                 },
+            }
+        }
+        if keyring_locked() {
+            Modal {
+                onclose: move || try_again(),
+                header: rsx! { "Keyring Locked" },
+                body: rsx! {
+                    div { class: "flex flex-col gap-4",
+                        p { "{KeyringLocked}" }
+                        button {
+                            class: "btn btn-primary self-end",
+                            r#type: "button",
+                            onclick: move |_| try_again(),
+                            "Try Again"
+                        }
+                    }
+                },
+            }
+        }
+    }
+}
+
+#[component]
+fn Loading() -> Element {
+    rsx! {
+        div { class: "flex h-screen w-screen",
+            div { class: "flex flex-row f-full m-auto gap-2",
+                "Loading..."
+                span { class: "loading loading-xs loading-spinner text-primary" }
             }
         }
     }

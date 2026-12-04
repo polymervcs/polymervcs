@@ -62,7 +62,9 @@ pub fn home(
     let onclick_sign_out = move |e: Event<MouseData>| {
         e.stop_propagation();
         async move {
-            let _ = signout(&server_url.cloned(),);
+            if let Err(err) = signout(&server_url.cloned()).await {
+                error!("{err:#}");
+            }
         }
     };
 

@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -312,11 +312,10 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
             })
     }
     
-    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
 
-    let login_session = ensure_fresh_session(&mut local_config, &workspace.server_url).await?;
+    let login_session = ensure_fresh_session(&workspace.server_url).await?;
 
     info!("opening workspace");
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -475,8 +474,7 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &String, workspa
     
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
+    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
 
     client()
         .patch(workspace.server_url.extend(&["api", "v1", "commit", "message"])?.extended_server_url)
@@ -493,8 +491,7 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &String, workspa
 pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
+    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     if let Some(blocker) = commit_id.get_delete_blocker(&mut db).await? {

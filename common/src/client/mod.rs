@@ -10,6 +10,7 @@ pub mod merge;
 pub mod mergeresolve;
 pub mod refresh;
 pub mod revision;
+pub mod sessionstore;
 pub mod signin;
 pub mod signout;
 pub mod switch;

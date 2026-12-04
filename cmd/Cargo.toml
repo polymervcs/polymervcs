@@ -57,5 +57,6 @@ validator = { workspace = true }
 [features]
 default = ["non-wasm"]
 non-wasm = [
+    "common/keyring",
     "common/non-wasm",
 ]

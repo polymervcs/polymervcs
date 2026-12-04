@@ -6,7 +6,7 @@ use std::{collections::HashMap, path::{Component, PathBuf}};
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, check_for_update, current_dir, db::lock::{LockDisplayData, LockType}, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::op::{pending::refresh_pending, status::status}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, check_for_update, current_dir, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, workspace::op::{pending::refresh_pending, status::status}};
 use find::FindCommands;
 use path_slash::PathExt;
 use validator::Validate;
@@ -20,10 +20,16 @@ async fn main() -> Result<(), anyhow::Error> {
     let current_dir = current_dir()?;
     let cli = command::Cli::parse();
 
-    if let Some(command) = cli.command {
-        run_command(command, current_dir).await
-    } else {
-        Err(anyhow::anyhow!("No commands specified"))
+    let Some(command) = cli.command else {
+        return Err(anyhow::anyhow!("No commands specified"));
+    };
+    match run_command(command, current_dir).await {
+        // Only the request to unlock, without the error's usual "Error:" and debug formatting
+        Err(err) if KeyringLocked::caused(&err) => {
+            eprintln!("{KeyringLocked}");
+            std::process::exit(1);
+        },
+        result => result,
     }
 }
 
@@ -119,11 +125,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
             tracing::info!("signing in");
             let login_session = signin(&server_url, &email, &password).await?;
 
-            let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-            local_config.sessions.insert(server_url, login_session);
-            local_config.write(&LocalConfig::path())?;
-
-            Ok(())
+            save_session(&server_url, &login_session).await
         },
         Command::Signout => {
             signout_from_workspace(&current_dir).await

@@ -30,8 +30,7 @@ async fn open_for_merge(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::
     if workspace.active_merge.is_some() {
         return Err(anyhow::anyhow!("Merge already in progress"));
     };
-    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-    let login_session = ensure_fresh_session(&mut local_config, &workspace.server_url).await?;
+    let login_session = ensure_fresh_session(&workspace.server_url).await?;
     authorize_start_merge(&workspace.server_url, &login_session.access_token).await?;
     let db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
 
@@ -232,8 +231,7 @@ pub(super) async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir
     }
     if missing_blob_ids.is_empty() { return Ok(()); }
 
-    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-    let login_session = ensure_fresh_session(&mut local_config, server_url).await?;
+    let login_session = ensure_fresh_session(server_url).await?;
     download_blobs(server_url, &login_session.access_token, workspace_dir, missing_blob_ids).await
 }
 

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use tokio::task::JoinSet;
 
-use crate::{blobs_dir, client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, delete_file_entry, delete_file_entry_except_ignored, get_workspace, localconfig::localconfig::LocalConfig, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+use crate::{blobs_dir, client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, delete_file_entry, delete_file_entry_except_ignored, get_workspace, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]
@@ -56,8 +56,7 @@ async fn open_for_switch(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty:
         return Err(anyhow::anyhow!("Cannot switch while a merge is in progress"));
     }
 
-    let mut local_config = LocalConfig::read(&LocalConfig::path())?;
-    let bearer_token = ensure_fresh_session(&mut local_config, &workspace.server_url).await?.access_token;
+    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
     let db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     Ok((workspace_db, db, workspace.working_parent))
