@@ -56,7 +56,7 @@ Function InstallWebView2
     ${EndIf}
     DetailPrint "Installing the Microsoft Edge WebView2 Runtime..."
     InitPluginsDir
-    File "/oname=$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" "../../dist/client/MicrosoftEdgeWebview2Setup.exe"
+    File "/oname=$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" "..\..\dist\client\MicrosoftEdgeWebview2Setup.exe"
     ${Do}
         ExecWait '"$PLUGINSDIR\MicrosoftEdgeWebview2Setup.exe" /silent /install' $1
         Call GetWebView2Version
@@ -77,12 +77,12 @@ Section
     SetOutPath "$INSTDIR"
     ; Asset file names change between versions, so the old ones go first.
     RMDir /r "$INSTDIR\assets"
-    File "../../dist/client/pvcsgui.exe"
-    File /r "../../dist/client/assets"
-    File "/oname=polymervcs.ico" "../../gui/assets/favicon.ico"
+    File "..\..\dist\client\pvcsgui.exe"
+    File /r "..\..\dist\client\assets"
+    File "/oname=polymervcs.ico" "..\..\gui\assets\favicon.ico"
     ; pvcs gets a folder of its own, so PATH doesn't pick up the uninstaller as well.
     SetOutPath "$INSTDIR\bin"
-    File "../../dist/client/pvcs.exe"
+    File "..\..\dist\client\pvcs.exe"
 
     SetOutPath "$INSTDIR"
     SetShellVarContext all

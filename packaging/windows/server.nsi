@@ -75,13 +75,13 @@ Section
     SetOutPath "$INSTDIR"
     ; Asset file names change between versions, so the old ones go first.
     RMDir /r "$INSTDIR\public"
-    File "/oname=pvcsserver.exe" "../../dist/server/server.exe"
-    File /r "../../dist/server/public"
-    File "../../dist/server/shawl.exe"
-    File "/oname=shawl-license.txt" "../../dist/server/shawl-LICENSE"
+    File "/oname=pvcsserver.exe" "..\..\dist\server\server.exe"
+    File /r "..\..\dist\server\public"
+    File "..\..\dist\server\shawl.exe"
+    File "/oname=shawl-license.txt" "..\..\dist\server\shawl-LICENSE"
     ; Setup uses the SimpleSC plugin, so its licence ships too.
-    File "/oname=simplesc-license.txt" "../../dist/server/simplesc-LICENSE"
-    File "/oname=polymervcs-server.ico" "../../server/assets/favicon.ico"
+    File "/oname=simplesc-license.txt" "..\..\dist\server\simplesc-LICENSE"
+    File "/oname=polymervcs-server.ico" "..\..\server\assets\favicon.ico"
     CreateDirectory "$DataDir"
 
     ${If} $ServiceExists == 0
