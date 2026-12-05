@@ -14,6 +14,9 @@ src=$cache/src
 export CARGO_HOME=$cache/cargo
 # aws-lc-sys then uses the NASM objects that ship in the crate, so NASM doesn't have to be installed.
 export AWS_LC_SYS_PREBUILT_NASM=1
+# Git's bash puts its usr/bin, which has coreutils' link.exe, ahead of the Visual Studio tools on PATH, and rustc takes
+# the first link.exe on PATH in a Visual Studio environment. VsDevCmd.bat sets VCToolsInstallDir, with a trailing \.
+export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="${VCToolsInstallDir:?run ci.sh through ci.cmd}bin\\Hostx64\\x64\\link.exe"
 
 # The tree has no other folders by the excluded names.
 mkdir -p "$src"
