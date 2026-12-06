@@ -58,18 +58,18 @@ jiff = { version = "0.2.38", features = ["serde"] }
 keyring-core = { version = "1.1.0" }
 jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"] }
 linux-keyutils-keyring-store = { version = "1.0.0" }
-lettre = { version = "0.11.23", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-platform-verifier", "web"] }
+lettre = { version = "0.11.23", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier", "web"] }
 mimalloc = { version = "0.1.52" }
 notify = { version = "8.2.1", default-features = false }
-object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "ring"] }
+object_store = { version = "0.14.2", features = ["aws-base", "reqwest", "aws-lc-rs"] }
 path-slash = { version = "0.2.1" }
-quinn = { version = "0.11.12", default-features = false, features = ["rustls-ring", "runtime-tokio"] }
+quinn = { version = "0.11.12", default-features = false, features = ["rustls-aws-lc-rs", "runtime-tokio"] }
 postcard = { version = "1.1.3", default-features = false, features = ["use-std"] }
 predicates = { version = "3.1.4" }
 rand = { version = "0.10.3" }
 rpassword = { version = "7.5.5" }
-rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
-rustls-acme = { version = "0.15.4", default-features = false, features = ["ring", "webpki-roots"] }
+rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
+rustls-acme = { version = "0.15.4", default-features = false, features = ["aws-lc-rs", "webpki-roots"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 secret-service = { version = "5.2.0", features = ["rt-async-io-crypto-rust"] }
 semver = { version = "1.0.28" }
@@ -123,13 +123,13 @@ inherits = "dev"
 # the status code they put in their JSON error payload - e.g. the 401 from a wrapped `HttpError` -
 # instead of always responding 500 (dioxus-fullstack src/magic.rs, `MakeAxumError`).
 #
+# Its reqwest 0.12 dependency also takes `rustls-tls-webpki-roots-no-provider` instead of `rustls-tls`, which
+# builds ring. It uses the aws-lc-rs provider every binary installs (common::install_crypto_provider), so ring
+# stays out of the build (vendor/dioxus-fullstack-0.7.10/Cargo.toml, `dependencies.reqwest`).
+#
 # The vendored dioxus-desktop also uses tao 0.37 instead of 0.34 (vendor/dioxus-desktop-0.7.10/Cargo.toml).
 # tao 0.34 sets its own GTK header bar on Wayland, which stops KWin from drawing the native title bar;
 [patch.crates-io]
 dioxus-fullstack = { path = "vendor/dioxus-fullstack-0.7.10" }
 dioxus-desktop = { path = "vendor/dioxus-desktop-0.7.10" }
 dioxus-server = { path = "vendor/dioxus-server-0.7.10" }
-# reqwest 0.13.5's http3 feature turns on its `rustls` feature, which builds aws-lc-rs. The clients use ring
-# only, so the vendored copy's http3 feature takes `__rustls` and quinn's ring support instead
-# (vendor/reqwest-0.13.5/Cargo.toml, `http3`). Remove this patch once reqwest's http3 works without a provider.
-reqwest = { path = "vendor/reqwest-0.13.5" }
