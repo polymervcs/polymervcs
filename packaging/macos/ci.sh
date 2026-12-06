@@ -31,6 +31,12 @@ fi
 # names.
 rsync -a --delete --exclude .git --exclude target --exclude dist --exclude node_modules "$shares/src/" "$src/"
 mkdir -p "$cache/target"
+# rsync leaves an excluded target in place, and ln puts its link inside a target that's already a folder or a link to
+# one, which once left a link named target in the cache's target folder. Both are removed so the link is made afresh.
+rm -rf "$src/target"
+if [ -L "$cache/target/target" ]; then
+    rm "$cache/target/target"
+fi
 ln -s "$cache/target" "$src/target"
 
 xcodebuild -version
