@@ -5,6 +5,8 @@ pub mod clientargs;
 pub mod db;
 #[cfg(feature = "non-wasm")]
 pub mod localconfig;
+#[cfg(any(test, feature = "test-util"))]
+pub mod testing;
 #[cfg(feature = "non-wasm")]
 pub mod workspace;
 
