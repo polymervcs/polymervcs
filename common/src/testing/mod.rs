@@ -7,6 +7,12 @@
 //! This module is part of the library, not of a test target, so it can't use `common`'s dev-dependencies. A test
 //! library it needs must also be an optional normal dependency that `test-util` turns on.
 
+#[cfg(feature = "non-wasm")]
+pub mod repo;
+
+#[cfg(feature = "non-wasm")]
+pub use repo::{TestRepo, Tree, TreeEntry};
+
 /// Collects `items` into a sorted `Vec`.
 ///
 /// Many results come out of a `HashMap` or `HashSet`, whose iteration order changes from run to run. Sort them with
