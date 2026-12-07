@@ -10,8 +10,27 @@ env:
   IMAGE_NAME: 'polymervcs'
 
 jobs:
+  test:
+    name: test
+    permissions:
+      contents: 'read'
+    runs-on: [self-hosted, Linux]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run Tests
+        shell: bash
+        run: |-
+          docker build -f ./docker/test/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
+            --progress=plain \
+            --output type=cacheonly \
+            .
+
   push_to_ghcr:
     name: push_to_ghcr (${{ matrix.os }})
+    needs: test
     permissions:
       contents: 'read'
       packages: 'write'

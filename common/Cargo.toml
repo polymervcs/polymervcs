@@ -9,7 +9,6 @@ edition = "2024"
 workspace = true
 
 [dependencies]
-assert_fs = { workspace = true, optional = true }
 anyhow = { workspace = true }
 argon2 = { workspace = true, optional = true }
 atomic-take = { workspace = true, optional = true }
@@ -25,7 +24,6 @@ dirs = { workspace = true, optional = true }
 debug_stub_derive = { workspace = true, optional = true }
 duct = { workspace = true, optional = true }
 enum-iterator = { workspace = true }
-fake = { workspace = true, optional = true }
 fastcdc = { workspace = true, optional = true }
 filetime = { workspace = true, optional = true }
 fs2 = { workspace = true, optional = true }
@@ -40,7 +38,6 @@ object_store = { workspace = true, optional = true }
 notify = { workspace = true, features = ["macos_kqueue"], optional = true }
 path-slash = { workspace = true, optional = true }
 postcard = { workspace = true }
-predicates = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["http3", "rustls-no-provider", "stream", "zstd"], optional = true }
 rustls = { workspace = true, optional = true }
@@ -62,6 +59,16 @@ winapi = { workspace = true, optional = true }
 zxcvbn = { workspace = true }
 enum-display = { workspace = true }
 semver = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+assert_fs = { workspace = true }
+fake = { workspace = true }
+insta = { workspace = true }
+predicates = { workspace = true }
+proptest = { workspace = true }
+rstest = { workspace = true }
+tempfile = { workspace = true }
+wiremock = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { workspace = true, optional = true }
@@ -95,12 +102,10 @@ server = [
     "non-wasm",
 ]
 non-wasm = [
-    "dep:assert_fs",
     "dep:bstr",
     "dep:bytes",
     "dep:dirs",
     "dep:duct",
-    "dep:fake",
     "dep:fastcdc",
     "dep:filetime",
     "dep:futures-util",
