@@ -9,9 +9,13 @@
 
 #[cfg(feature = "non-wasm")]
 pub mod repo;
+#[cfg(feature = "non-wasm")]
+pub mod workspace;
 
 #[cfg(feature = "non-wasm")]
 pub use repo::{TestRepo, Tree, TreeEntry};
+#[cfg(feature = "non-wasm")]
+pub use workspace::TestWorkspace;
 
 /// Collects `items` into a sorted `Vec`.
 ///

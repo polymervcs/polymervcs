@@ -1,0 +1,505 @@
+//! `TestWorkspace`, a workspace on disk: a temporary folder with a [`TestRepo`], a workspace database, and the files
+//! of the commit the workspace works from.
+//!
+//! It's laid out like a workspace that `create_workspace` makes: `.pvcs/db/pvcs.db` (the repository),
+//! `.pvcs/workspace.db` (the `Workspace` row and the pending files) and `.pvcs/blobs`. The workspace operations open
+//! them by path from `ws.dir`, so they see what the fixture and its `repo` write. The fixture builds that state itself,
+//! without a server, and writes files without calling the operations that tests check.
+//!
+//! Its file helpers ([`write`](TestWorkspace::write), [`mkdir`](TestWorkspace::mkdir),
+//! [`rename`](TestWorkspace::rename), [`remove`](TestWorkspace::remove)) only change the disk, as a person or an
+//! editor would. They don't record pending changes: a test does that with the operation it checks.
+//!
+//! ```
+//! use common::{testing::{TestWorkspace, Tree}, workspace::op::{addfile::add_file, pending::refresh_pending}};
+//!
+//! # async fn example() -> Result<(), anyhow::Error> {
+//! let ws = TestWorkspace::with_tree(&Tree::new().file("a/b.txt", "b").file("c.txt", "c")).await?;
+//! ws.write("a/b.txt", "changed")?;
+//! ws.mkdir("new")?;
+//! add_file(&ws.dir, &ws.path("new"), "new".to_string()).await?;
+//! refresh_pending(&ws.dir).await?;
+//! assert_eq!(ws.pending().await?, ["a/b.txt: Changed", "new/: Add"]);
+//! # Ok(())
+//! # }
+//! ```
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, anyhow, bail};
+use path_slash::{PathBufExt, PathExt};
+use tempfile::TempDir;
+
+use crate::{
+    PVCS_ROOT_DIR,
+    auth::validation::serverurl::ServerUrl,
+    blobs_dir,
+    create_workspace_db,
+    db::{commit::CommitId, file::FileId, filepath::FilePath, onetomany::branchparents::Parent},
+    get_workspace,
+    open_workspace_db,
+    workspace::{
+        manytomany::pendingfile::{PendingFile, PendingFileType},
+        workspace::{Workspace, WorkspaceId},
+    },
+};
+
+use super::{TestRepo, Tree, TreeEntry};
+
+/// The workspace's server: an address where nothing answers, since tests don't reach a real server. Tests that talk to
+/// a mock server change the `Workspace` row's `server_url`.
+pub const TEST_SERVER_URL: &str = "127.0.0.1:1";
+
+/// A workspace in a temporary folder, deleted when the fixture is dropped.
+pub struct TestWorkspace {
+    /// The workspace folder, which the operations take as `workspace_dir`. Written with `/`, like the folder the command
+    /// line gets from `current_dir`.
+    pub dir: PathBuf,
+    /// The workspace's repository, in `.pvcs/db/pvcs.db`. The operations open that database themselves, so they see
+    /// what's committed with it, and its blobs are in `.pvcs/blobs` for them to read.
+    pub repo: TestRepo,
+    /// Declared last, so the folder is deleted after `repo` has closed the database in it.
+    _temp_dir: TempDir,
+}
+
+impl TestWorkspace {
+    /// A workspace on `main`, which has no commits yet, so it holds no files.
+    pub async fn new() -> Result<Self, anyhow::Error> {
+        let temp_dir = tempfile::tempdir()?;
+        let dir = PathBuf::from(temp_dir.path().to_slash_lossy().into_owned());
+        let repo = TestRepo::in_workspace(&dir).await?;
+        std::fs::create_dir_all(blobs_dir(&dir))?;
+
+        let mut workspace_db = create_workspace_db(&dir).await?;
+        toasty::create!(Workspace {
+            workspace_id: WorkspaceId::default(),
+            name: repo.workspace_name.clone(),
+            user_id: repo.user_id,
+            server_url: ServerUrl::new(TEST_SERVER_URL)?,
+            working_parent: Parent::Branch(repo.main),
+            active_merge: None,
+        }).exec(&mut workspace_db).await?;
+
+        Ok(Self { dir, repo, _temp_dir: temp_dir })
+    }
+
+    /// A workspace on `main` after committing `tree` to it, with the tree's files on disk and no pending changes.
+    pub async fn with_tree(tree: &Tree) -> Result<Self, anyhow::Error> {
+        let mut ws = Self::new().await?;
+        let commit_id = ws.repo.commit(ws.repo.main, tree).await?;
+        ws.reset_to(Parent::Commit(commit_id)).await?;
+        Ok(ws)
+    }
+
+    /// Makes the workspace work from `parent` and be clean: no merge, no pending changes, and on disk exactly the
+    /// tree of the commit `parent` works from (see [`TestRepo::parent_commit_id`]). Everything else in the folder but
+    /// `.pvcs` is deleted, ignored files included.
+    pub async fn reset_to(&mut self, parent: Parent) -> Result<(), anyhow::Error> {
+        let tree = match self.repo.parent_commit_id(&parent).await? {
+            Some(commit_id) => self.repo.tree(commit_id).await?,
+            None => Tree::new(),
+        };
+
+        let mut workspace_db = open_workspace_db(&self.dir).await?;
+        let mut tx = workspace_db.transaction().await?;
+        PendingFile::all().delete().exec(&mut tx).await?;
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .working_parent(parent)
+            .active_merge(Option::None)
+            .exec(&mut tx).await?;
+        tx.commit().await?;
+
+        for entry in std::fs::read_dir(&self.dir)? {
+            let entry = entry?;
+            if entry.file_name() != PVCS_ROOT_DIR {
+                remove_path(&entry.path())?;
+            }
+        }
+        // Sorted by path, so each folder comes before what's in it
+        for (path, entry) in tree.entries() {
+            match entry {
+                TreeEntry::Dir => self.mkdir(path)?,
+                TreeEntry::File(contents) => self.write(path, contents)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// The absolute path of `path` in the workspace, written with `/` as the operations take it.
+    pub fn path(&self, path: &str) -> PathBuf {
+        PathBuf::from(self.dir.join(path).to_slash_lossy().into_owned())
+    }
+
+    /// Writes a file, creating the folders it's in.
+    pub fn write(&self, path: &str, contents: impl AsRef<[u8]>) -> Result<(), anyhow::Error> {
+        let absolute_path = self.path(path);
+        if let Some(parent) = absolute_path.parent() {
+            std::fs::create_dir_all(parent).with_context(|| format!("Couldn't create the folder for {path}"))?;
+        }
+        std::fs::write(&absolute_path, contents).with_context(|| format!("Couldn't write {path}"))
+    }
+
+    /// Creates a folder, and the folders it's in.
+    pub fn mkdir(&self, path: &str) -> Result<(), anyhow::Error> {
+        std::fs::create_dir_all(self.path(path)).with_context(|| format!("Couldn't create the folder {path}"))
+    }
+
+    /// Renames a file or folder, as `std::fs::rename` does: the folder `to` goes in must exist.
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), anyhow::Error> {
+        std::fs::rename(self.path(from), self.path(to)).with_context(|| format!("Couldn't rename {from} to {to}"))
+    }
+
+    /// Deletes a file, or a folder and everything in it.
+    pub fn remove(&self, path: &str) -> Result<(), anyhow::Error> {
+        remove_path(&self.path(path)).with_context(|| format!("Couldn't delete {path}"))
+    }
+
+    /// What's on disk, as a tree: everything in the workspace folder but its `.pvcs` folder. Fails on a symbolic link,
+    /// or a name that isn't UTF-8.
+    pub fn disk_tree(&self) -> Result<Tree, anyhow::Error> {
+        let mut tree = Tree::new();
+        let mut folders = vec![(self.dir.clone(), String::new())];
+        while let Some((absolute_folder, folder)) = folders.pop() {
+            for entry in std::fs::read_dir(&absolute_folder)? {
+                let entry = entry?;
+                let name = entry.file_name().into_string().map_err(|name| anyhow!("{name:?} in {folder:?} isn't UTF-8"))?;
+                if folder.is_empty() && name == PVCS_ROOT_DIR { continue; }
+                let path = match folder.is_empty() {
+                    true => name,
+                    false => format!("{folder}/{name}"),
+                };
+                let file_type = entry.file_type()?;
+                if file_type.is_symlink() {
+                    bail!("{path} is a symbolic link, which disk_tree doesn't read");
+                } else if file_type.is_dir() {
+                    tree = tree.dir(&path);
+                    folders.push((entry.path(), path));
+                } else {
+                    tree = tree.file(&path, std::fs::read(entry.path())?);
+                }
+            }
+        }
+        Ok(tree)
+    }
+
+    /// The `Workspace` row.
+    pub async fn workspace(&self) -> Result<Workspace, anyhow::Error> {
+        get_workspace(&mut open_workspace_db(&self.dir).await?).await
+    }
+
+    /// The commit whose tree the workspace works from: its working parent, or the commit its working parent's branch
+    /// was made from. `None` on a branch that starts from nothing.
+    pub async fn working_commit(&mut self) -> Result<Option<CommitId>, anyhow::Error> {
+        let working_parent = self.workspace().await?.working_parent;
+        self.repo.parent_commit_id(&working_parent).await
+    }
+
+    /// The pending files, sorted by path.
+    pub async fn pending_files(&self) -> Result<Vec<PendingFile>, anyhow::Error> {
+        let mut pending_files = PendingFile::all().exec(&mut open_workspace_db(&self.dir).await?).await?;
+        pending_files.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(pending_files)
+    }
+
+    /// The pending files, sorted by path, each described in a line that's easy to compare and to read in a failed
+    /// assertion. A folder's path ends in `/`. A rename gives the committed path of what was renamed.
+    ///
+    /// ```text
+    /// a.txt: Add
+    /// dir/: Add
+    /// b.txt: Changed (not to be committed)
+    /// c.txt: Renamed from old/c.txt
+    /// d.txt: RenamedAndChanged from d-old.txt
+    /// gone/: Delete
+    /// ```
+    ///
+    /// The `FileId`s of changes and deletes aren't shown: use [`pending_files`](Self::pending_files) to check them.
+    pub async fn pending(&self) -> Result<Vec<String>, anyhow::Error> {
+        let mut db = self.repo.db.clone();
+        let mut lines = vec![];
+        for pending_file in self.pending_files().await? {
+            let slash = if pending_file.is_dir { "/" } else { "" };
+            let kind = match pending_file.pending_file_type {
+                PendingFileType::Add => "Add".to_string(),
+                PendingFileType::Changed { .. } => "Changed".to_string(),
+                PendingFileType::Renamed { renamed_file_id } => {
+                    format!("Renamed from {}{slash}", renamed_from(&mut db, &pending_file.path, renamed_file_id).await?)
+                },
+                PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
+                    format!("RenamedAndChanged from {}{slash}", renamed_from(&mut db, &pending_file.path, renamed_and_changed_file_id).await?)
+                },
+                PendingFileType::Delete { .. } => "Delete".to_string(),
+            };
+            let not_to_be_committed = if pending_file.to_be_committed { "" } else { " (not to be committed)" };
+            lines.push(format!("{}{slash}: {kind}{not_to_be_committed}", pending_file.path));
+        }
+        Ok(lines)
+    }
+}
+
+/// The committed path of the file or folder that `path` was renamed from.
+async fn renamed_from(db: &mut toasty::Db, path: &str, renamed_file_id: FileId) -> Result<String, anyhow::Error> {
+    match FilePath::filter_by_file_id(renamed_file_id).first().exec(db).await? {
+        Some(file_path) => Ok(file_path.path),
+        None => Err(anyhow!("{path} was renamed from {renamed_file_id:?}, which has no FilePath")),
+    }
+}
+
+/// Deletes a file or a symbolic link, or a folder and everything in it.
+fn remove_path(absolute_path: &Path) -> Result<(), std::io::Error> {
+    match std::fs::symlink_metadata(absolute_path)?.is_dir() {
+        true => std::fs::remove_dir_all(absolute_path),
+        false => std::fs::remove_file(absolute_path),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        db::{blob::Blob, file::FileEntry},
+        db_path,
+        testing::repo::TEST_BLOB_SIZE,
+        workspace::{activemerge::ActiveMerge, op::pending::refresh_pending},
+        workspace_absolute_path,
+        workspace_db_path,
+    };
+
+    fn first_tree() -> Tree {
+        Tree::new()
+            .file("a/b.txt", "b")
+            .file("a/c.txt", "c")
+            .file("d/e/f.txt", "f")
+            .file("g.txt", "g")
+            .dir("empty")
+    }
+
+    /// Bytes that `fastcdc` finds chunk boundaries in, unlike a run of one byte.
+    fn varied_bytes(len: u32) -> Vec<u8> {
+        (0..len).map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8).collect()
+    }
+
+    async fn add_pending_file(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType, is_dir: bool, to_be_committed: bool) -> Result<(), anyhow::Error> {
+        toasty::create!(PendingFile {
+            path,
+            pending_file_type,
+            is_dir,
+            to_be_committed,
+            workspace_id: WorkspaceId::default(),
+        }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_new_workspace_is_on_main_and_holds_nothing() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::new().await?;
+
+        for path in [db_path(&ws.dir), workspace_db_path(&ws.dir)] {
+            assert!(path.is_file(), "{} isn't there", path.display());
+        }
+        assert!(blobs_dir(&ws.dir).is_dir());
+
+        let workspace = ws.workspace().await?;
+        assert_eq!(workspace.working_parent, Parent::Branch(ws.repo.main));
+        assert_eq!((workspace.name.as_str(), workspace.user_id), ("Workspace", ws.repo.user_id));
+        assert_eq!(workspace.server_url, ServerUrl::new(TEST_SERVER_URL)?);
+        assert_eq!(*workspace.active_merge, None);
+        assert_eq!(ws.working_commit().await?, None);
+
+        assert_eq!(ws.disk_tree()?, Tree::new());
+        assert!(ws.pending().await?.is_empty());
+
+        refresh_pending(&ws.dir).await?;
+        assert!(ws.pending().await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn paths_are_the_ones_the_operations_use() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::new().await?;
+        assert!(!ws.dir.to_string_lossy().contains('\\'));
+        assert_eq!(ws.path("a/b.txt"), workspace_absolute_path(&ws.dir, &"a/b.txt".to_string()));
+        assert_eq!(ws.path("a/b.txt"), ws.dir.join("a").join("b.txt"));
+        Ok(())
+    }
+
+    // P0.4's "done when"
+    #[tokio::test]
+    async fn a_workspace_built_from_a_commit_has_its_files_and_no_pending_changes() -> Result<(), anyhow::Error> {
+        let tree = first_tree().file("big.bin", varied_bytes(5_000)).file("empty.txt", "").dir("d/empty-inner");
+        let mut ws = TestWorkspace::with_tree(&tree).await?;
+        let commit_id = ws.repo.latest_commit(ws.repo.main).await?;
+        assert!(commit_id.is_some());
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(commit_id.unwrap()));
+        assert_eq!(ws.working_commit().await?, commit_id);
+        assert_eq!(ws.disk_tree()?, tree);
+
+        refresh_pending(&ws.dir).await?;
+        assert!(ws.pending().await?.is_empty(), "{:?}", ws.pending().await?);
+        assert_eq!(ws.disk_tree()?, tree);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_commit_s_blobs_are_in_the_workspace_for_the_operations_to_read() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&Tree::new().file("big.bin", varied_bytes(5_000))).await?;
+        let commit_id = ws.working_commit().await?.ok_or_else(|| anyhow!("No working commit"))?;
+        let file_id = ws.repo.file_ids(commit_id).await?["big.bin"];
+        let entry = crate::db::committedfile::CommittedFile::get_by_file_id(&mut ws.repo.db, file_id).await?.entry.0;
+        let FileEntry::File(blob_ids) = entry else { bail!("big.bin isn't a file") };
+        assert!(blob_ids.len() > 1, "split into {} blobs of at most {} bytes", blob_ids.len(), TEST_BLOB_SIZE.max);
+        for blob_id in blob_ids {
+            assert!(Blob::read(&blob_id, &blobs_dir(&ws.dir)).is_some(), "Blob {blob_id} isn't in .pvcs/blobs");
+        }
+        Ok(())
+    }
+
+    // The fixture's commits are older than any file a test writes (see CLOCK_START), so refresh_pending compares
+    // the contents of every file
+    #[tokio::test]
+    async fn refresh_pending_sees_edits_made_right_after_the_commit() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&first_tree()).await?;
+        ws.write("a/b.txt", "changed")?;
+        ws.write("h.txt", "new")?;
+        ws.remove("g.txt")?;
+
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, ["a/b.txt: Changed", "g.txt: Delete", "h.txt: Add"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn pending_describes_each_kind_of_pending_file() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&first_tree()).await?;
+        let commit_id = ws.working_commit().await?.ok_or_else(|| anyhow!("No working commit"))?;
+        let file_ids = ws.repo.file_ids(commit_id).await?;
+
+        add_pending_file(&ws, "new.txt", PendingFileType::Add, false, true).await?;
+        add_pending_file(&ws, "new-dir", PendingFileType::Add, true, true).await?;
+        add_pending_file(&ws, "a/b.txt", PendingFileType::Changed { changed_file_id: file_ids["a/b.txt"] }, false, false).await?;
+        add_pending_file(&ws, "moved", PendingFileType::Renamed { renamed_file_id: file_ids["d"] }, true, true).await?;
+        add_pending_file(&ws, "moved/e/renamed.txt", PendingFileType::Renamed { renamed_file_id: file_ids["d/e/f.txt"] }, false, true).await?;
+        add_pending_file(&ws, "g2.txt", PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: file_ids["g.txt"] }, false, false).await?;
+        add_pending_file(&ws, "empty", PendingFileType::Delete { delete_file_id: file_ids["empty"] }, true, true).await?;
+        add_pending_file(&ws, "a/c.txt", PendingFileType::Delete { delete_file_id: file_ids["a/c.txt"] }, false, true).await?;
+
+        assert_eq!(ws.pending().await?, [
+            "a/b.txt: Changed (not to be committed)",
+            "a/c.txt: Delete",
+            "empty/: Delete",
+            "g2.txt: RenamedAndChanged from g.txt (not to be committed)",
+            "moved/: Renamed from d/",
+            "moved/e/renamed.txt: Renamed from d/e/f.txt",
+            "new-dir/: Add",
+            "new.txt: Add",
+        ]);
+
+        let paths = ws.pending_files().await?.into_iter().map(|pending_file| pending_file.path).collect::<Vec<_>>();
+        assert_eq!(paths, ["a/b.txt", "a/c.txt", "empty", "g2.txt", "moved", "moved/e/renamed.txt", "new-dir", "new.txt"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn pending_fails_on_a_rename_from_a_file_id_with_no_path() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::new().await?;
+        add_pending_file(&ws, "x.txt", PendingFileType::Renamed { renamed_file_id: FileId::default() }, false, true).await?;
+        let err = ws.pending().await.err().ok_or_else(|| anyhow!("pending() didn't fail"))?;
+        assert!(err.to_string().starts_with("x.txt was renamed from"), "{err}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn reset_to_rewrites_the_disk_and_clears_pending_changes_and_merges() -> Result<(), anyhow::Error> {
+        let tree1 = first_tree();
+        let tree2 = first_tree().file("a/b.txt", "changed").without("d").file("h/i.txt", "i");
+        let mut ws = TestWorkspace::with_tree(&tree1).await?;
+        let main = ws.repo.main;
+        let c1 = ws.repo.latest_commit(main).await?.ok_or_else(|| anyhow!("No commit"))?;
+        let c2 = ws.repo.commit(main, &tree2).await?;
+        let from_c1 = ws.repo.branch("from-c1", Parent::Commit(c1)).await?;
+        let from_nothing = ws.repo.branch("from-nothing", Parent::Branch(main)).await?;
+
+        // Untracked and ignored files, pending changes and a merge, all to be cleared away
+        ws.write(".pvcsignore", "*.log")?;
+        ws.write("a/debug.log", "log")?;
+        ws.write("untracked/x.txt", "x")?;
+        refresh_pending(&ws.dir).await?;
+        assert!(!ws.pending().await?.is_empty());
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id: c2, merged_files: toasty::Json(vec![]) })))
+            .exec(&mut open_workspace_db(&ws.dir).await?).await?;
+
+        ws.reset_to(Parent::Commit(c2)).await?;
+        assert_eq!(ws.disk_tree()?, tree2);
+        assert!(ws.pending().await?.is_empty());
+        let workspace = ws.workspace().await?;
+        assert_eq!((workspace.working_parent, &*workspace.active_merge), (Parent::Commit(c2), &None));
+        refresh_pending(&ws.dir).await?;
+        assert!(ws.pending().await?.is_empty());
+
+        // A branch works from the commit it was made from, or from nothing
+        ws.reset_to(Parent::Branch(from_c1)).await?;
+        assert_eq!(ws.working_commit().await?, Some(c1));
+        assert_eq!(ws.disk_tree()?, tree1);
+        ws.reset_to(Parent::Branch(from_nothing)).await?;
+        assert_eq!(ws.working_commit().await?, None);
+        assert_eq!(ws.disk_tree()?, Tree::new());
+
+        // The workspace's own folder is untouched
+        assert!(db_path(&ws.dir).is_file());
+        assert_eq!(ws.repo.tree(c2).await?, tree2);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_file_helpers_change_only_the_disk() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&first_tree()).await?;
+        ws.write("new/deep/x.txt", "x")?;
+        ws.write("g.txt", "changed")?;
+        ws.mkdir("made/inner")?;
+        ws.rename("a", "renamed")?;
+        ws.rename("renamed/b.txt", "renamed/b2.txt")?;
+        ws.remove("d")?;
+        ws.remove("renamed/c.txt")?;
+
+        assert_eq!(ws.disk_tree()?, Tree::new()
+            .file("g.txt", "changed")
+            .file("new/deep/x.txt", "x")
+            .dir("made/inner")
+            .file("renamed/b2.txt", "b")
+            .dir("empty"));
+        assert!(ws.pending().await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn rename_needs_the_folder_it_moves_to() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&first_tree()).await?;
+        let err = ws.rename("g.txt", "missing/g.txt").err().ok_or_else(|| anyhow!("rename didn't fail"))?;
+        assert_eq!(err.to_string(), "Couldn't rename g.txt to missing/g.txt");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn disk_tree_leaves_out_only_the_workspace_s_own_pvcs_folder() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::new().await?;
+        ws.mkdir("sub/.pvcs")?;
+        ws.write(".pvcs-not/x", "x")?;
+        assert_eq!(ws.disk_tree()?, Tree::new().dir("sub/.pvcs").file(".pvcs-not/x", "x"));
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn disk_tree_refuses_a_symbolic_link() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&first_tree()).await?;
+        std::os::unix::fs::symlink(ws.path("a"), ws.path("link"))?;
+        let err = ws.disk_tree().err().ok_or_else(|| anyhow!("disk_tree didn't fail"))?;
+        assert_eq!(err.to_string(), "link is a symbolic link, which disk_tree doesn't read");
+
+        // remove deletes the link, not what it points to
+        ws.remove("link")?;
+        assert_eq!(ws.disk_tree()?, first_tree());
+        Ok(())
+    }
+}

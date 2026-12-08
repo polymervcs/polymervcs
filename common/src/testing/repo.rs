@@ -40,6 +40,13 @@ use crate::{
 /// The repository's blob size: the smallest `fastcdc` allows, so a file of a few KB is split into several blobs.
 pub const TEST_BLOB_SIZE: BlobSize = BlobSize { min: 64, average: 256, max: 1024 };
 
+/// How far before now the fixture's clock starts. `refresh_pending` only compares a file's contents with its commit
+/// when the file was modified after the commit was created. Starting an hour back makes every file a test writes newer
+/// than every commit the fixture makes, so contents are always compared, however the test orders its writes and
+/// commits and however coarse the file system's times are (a second on HFS+, two on FAT). A test of the
+/// modification-time shortcut itself sets the file's time.
+pub const CLOCK_START: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
+
 /// What's at a path of a [`Tree`].
 #[derive(Clone, PartialEq, Eq)]
 pub enum TreeEntry {
@@ -159,7 +166,8 @@ pub struct TestRepo {
     /// Where blobs are also written as files, for a repository in a workspace.
     blobs_dir: Option<PathBuf>,
     /// The time the next row is created at. Every helper moves it on by a millisecond, so IDs made from it (UUIDv7)
-    /// sort in the order they were created, as the order of lock rules needs.
+    /// sort in the order they were created, as the order of lock rules needs. It starts an hour in the past (see
+    /// [`CLOCK_START`]).
     clock: jiff::Timestamp,
 }
 
@@ -188,7 +196,7 @@ impl TestRepo {
             workspace_name: "Workspace".to_string(),
             blobs: HashMap::new(),
             blobs_dir,
-            clock: jiff::Timestamp::now(),
+            clock: jiff::Timestamp::now() - CLOCK_START,
         };
 
         // As `open_server_db` seeds a new server database
@@ -571,9 +579,10 @@ impl TestRepo {
         }
     }
 
-    /// The commit a commit from `parent` follows: `parent` itself, or for a branch the commit it (or the branch it was
-    /// made from, and so on) was made from.
-    async fn parent_commit_id(&mut self, parent: &Parent) -> Result<Option<CommitId>, anyhow::Error> {
+    /// The commit a commit from `parent` follows, whose tree a workspace working from `parent` has: `parent` itself, or
+    /// for a branch the commit it (or the branch it was made from, and so on) was made from. `None` for a branch that
+    /// starts from nothing.
+    pub async fn parent_commit_id(&mut self, parent: &Parent) -> Result<Option<CommitId>, anyhow::Error> {
         let mut parent = parent.clone();
         loop {
             match parent {
