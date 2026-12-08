@@ -12,3 +12,7 @@ pub(crate) fn split_command(command: &str) -> Option<Vec<String>> {
         shlex::split(command)
     }
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/localconfig/command.rs"]
+mod tests;

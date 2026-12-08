@@ -74,3 +74,7 @@ fn meld_args(files: &DiffToolFiles) -> [OsString; 6] {
         OsString::from(files.new),
     ]
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/localconfig/difftool.rs"]
+mod tests;

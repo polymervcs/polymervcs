@@ -29,3 +29,5 @@ mod serverurl;
 #[cfg(feature = "non-wasm")]
 mod sync;
 mod testing;
+#[cfg(feature = "non-wasm")]
+mod toolcommands;

@@ -107,3 +107,7 @@ fn meld_args(files: &MergeToolFiles) -> [OsString; 12] {
         OsString::from(files.incoming),
     ]
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/localconfig/mergetool.rs"]
+mod tests;
