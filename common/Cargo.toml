@@ -60,6 +60,10 @@ zxcvbn = { workspace = true }
 enum-display = { workspace = true }
 semver = { workspace = true, features = ["serde"] }
 
+[[test]]
+name = "integration"
+path = "../test/common/integration/main.rs"
+
 [dev-dependencies]
 assert_fs = { workspace = true }
 common = { workspace = true, features = ["test-util"] }

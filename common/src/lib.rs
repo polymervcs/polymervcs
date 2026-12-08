@@ -6,6 +6,7 @@ pub mod db;
 #[cfg(feature = "non-wasm")]
 pub mod localconfig;
 #[cfg(any(test, feature = "test-util"))]
+#[path = "../../test/common/support/mod.rs"]
 pub mod testing;
 #[cfg(feature = "non-wasm")]
 pub mod workspace;

@@ -1,4 +1,5 @@
-//! Helpers shared by `common`'s tests: the in-file unit tests and the integration tests in `common/tests/`.
+//! Helpers shared by `common`'s tests: the unit tests in `test/common/unit/` and the integration tests in
+//! `test/common/integration/`. `common/src/lib.rs` includes this folder as `common::testing` with a `#[path]`.
 //!
 //! Compiled only for tests (`cfg(test)`) or with the `test-util` feature. `common`'s own dev-dependency on itself
 //! turns that feature on whenever its tests are built, so integration tests can `use common::testing` without an extra
