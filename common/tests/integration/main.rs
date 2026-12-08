@@ -3,4 +3,6 @@
 
 #[cfg(feature = "keyring")]
 mod home;
+#[cfg(feature = "non-wasm")]
+mod ignore;
 mod testing;

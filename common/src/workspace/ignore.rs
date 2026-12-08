@@ -1,7 +1,9 @@
-use std::{borrow::Cow, collections::HashMap, path::PathBuf};
+use std::{borrow::Cow, collections::HashMap, path::{Path, PathBuf}};
 
 use bstr::BStr;
-use gix_ignore::{glob::{pattern::Case, search::pattern::List}, search::{pattern_matching_relative_path, Ignore as Patterns}};
+use gix_ignore::{glob::search::pattern::List, search::{pattern_matching_relative_path, Ignore as Patterns}};
+// Whether patterns match regardless of case, for `Ignore::with_case`
+pub use gix_ignore::glob::pattern::Case;
 
 use crate::PVCS_ROOT_DIR;
 
@@ -16,13 +18,21 @@ const CASE: Case = if cfg!(any(windows, target_os = "macos")) { Case::Fold } els
 // be re-included. Ignoring never applies to tracked files, so it's only checked for untracked ones.
 pub struct Ignore {
     workspace_dir: PathBuf,
+    // Whether patterns match regardless of case
+    case: Case,
     // Each folder's patterns by its path in the workspace ("" for the root), read when first needed
     lists: HashMap<String, Option<List<Patterns>>>,
 }
 
 impl Ignore {
+    // Matching case the way this platform's file systems usually do
     pub fn new(workspace_dir: &PathBuf) -> Self {
-        Self { workspace_dir: workspace_dir.clone(), lists: HashMap::new() }
+        Self::with_case(workspace_dir, CASE)
+    }
+
+    // Matching case as `case` says, whatever the platform. Lets tests check both on any platform.
+    pub fn with_case(workspace_dir: &Path, case: Case) -> Self {
+        Self { workspace_dir: workspace_dir.to_path_buf(), case, lists: HashMap::new() }
     }
 
     // Whether an untracked `path` is ignored, by its own name or because a folder it's in is
@@ -46,9 +56,10 @@ impl Ignore {
         // Never tracked, like git's own folder
         if is_dir && &path[name_start.unwrap_or(0)..] == PVCS_ROOT_DIR { return true; }
 
+        let case = self.case;
         for folder in parent_paths(&path).chain(std::iter::once("")) {
             let Some(list) = self.list(folder) else { continue; };
-            if let Some(matched) = pattern_matching_relative_path(list, BStr::new(path.as_bytes()), name_start, Some(is_dir), CASE) {
+            if let Some(matched) = pattern_matching_relative_path(list, BStr::new(path.as_bytes()), name_start, Some(is_dir), case) {
                 return !matched.pattern.is_negative();
             }
         }
