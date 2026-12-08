@@ -25,6 +25,8 @@ mod paths;
 mod pendingfile;
 #[cfg(feature = "keyring")]
 mod refresh;
+#[cfg(feature = "non-wasm")]
+mod savedjson;
 mod serverurl;
 #[cfg(feature = "non-wasm")]
 mod sync;
