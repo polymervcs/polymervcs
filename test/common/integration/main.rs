@@ -8,6 +8,8 @@ mod home;
 mod blob;
 mod commitchange;
 #[cfg(feature = "non-wasm")]
+mod deletablecommits;
+#[cfg(feature = "non-wasm")]
 mod ignore;
 mod lockrule;
 #[cfg(feature = "non-wasm")]
