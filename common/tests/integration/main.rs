@@ -5,6 +5,7 @@
 mod home;
 #[cfg(feature = "non-wasm")]
 mod blob;
+mod commitchange;
 #[cfg(feature = "non-wasm")]
 mod ignore;
 mod paths;
