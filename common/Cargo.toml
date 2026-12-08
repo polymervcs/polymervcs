@@ -43,7 +43,6 @@ rustls = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_bytes = { workspace = true }
 serde_json = { workspace = true }
-shlex = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 toasty = { workspace = true }
 toasty-driver-turso = { workspace = true, optional = true }
@@ -74,11 +73,15 @@ rstest = { workspace = true }
 tempfile = { workspace = true }
 wiremock = { workspace = true }
 
+[target.'cfg(not(windows))'.dependencies]
+shlex = { workspace = true, optional = true }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = { workspace = true, optional = true }
+winsplit = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { workspace = true, optional = true }
@@ -127,4 +130,5 @@ non-wasm = [
     "dep:toasty-driver-turso",
     "dep:tokio",
     "dep:tokio-retry",
+    "dep:winsplit",
 ]

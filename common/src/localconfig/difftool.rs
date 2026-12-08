@@ -4,6 +4,8 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
 
+use super::command::split_command;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum DiffTool {
     BeyondCompare,
@@ -37,7 +39,7 @@ impl DiffTool {
             },
             DiffTool::Meld => Command::new("meld").args(meld_args(files)).spawn().context("Couldn't run Meld (meld)"),
             DiffTool::Custom { exec } => {
-                let Some(args) = shlex::split(exec) else {
+                let Some(args) = split_command(exec) else {
                     return Err(anyhow::anyhow!("Couldn't parse the diff tool command {}", exec));
                 };
                 let mut args = args.into_iter().map(|arg| arg

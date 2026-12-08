@@ -4,6 +4,8 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
+use super::command::split_command;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum MergeTool {
     BeyondCompare,
@@ -59,7 +61,7 @@ impl MergeTool {
             // Meld waits for the merge's tab to be closed, even when it hands the merge to an already open window
             MergeTool::Meld => Command::new("meld").args(meld_args(files)).status().await.context("Couldn't run Meld (meld)"),
             MergeTool::Custom { exec } => {
-                let Some(args) = shlex::split(exec) else {
+                let Some(args) = split_command(exec) else {
                     return Err(anyhow::anyhow!("Couldn't parse the merge tool command {}", exec));
                 };
                 let mut args = args.into_iter().map(|arg| arg

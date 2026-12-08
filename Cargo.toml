@@ -94,6 +94,7 @@ uuid = { version = "1.29.0", features = ["fast-rng", "js", "serde", "v7"] }
 validator = { version = "0.21.0", features = ["derive"] }
 windows-native-keyring-store = { version = "1.1.0" }
 winapi = { version = "0.3", features = ["winuser"] }
+winsplit = { version = "0.1.0" }
 wiremock = { version = "0.6.5" }
 zxcvbn = { version = "3.1.1" }
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
