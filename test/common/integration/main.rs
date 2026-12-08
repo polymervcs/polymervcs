@@ -13,6 +13,8 @@ mod lockrule;
 #[cfg(feature = "non-wasm")]
 mod lockrulematcher;
 mod paths;
+#[cfg(feature = "non-wasm")]
+mod pendingfile;
 #[cfg(feature = "keyring")]
 mod refresh;
 mod serverurl;
