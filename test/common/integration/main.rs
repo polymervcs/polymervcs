@@ -10,6 +10,8 @@ mod commitchange;
 #[cfg(feature = "non-wasm")]
 mod ignore;
 mod lockrule;
+#[cfg(feature = "non-wasm")]
+mod lockrulematcher;
 mod paths;
 #[cfg(feature = "keyring")]
 mod refresh;
