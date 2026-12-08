@@ -11,6 +11,8 @@ mod blob;
 mod branch;
 #[cfg(feature = "non-wasm")]
 mod branchdelete;
+#[cfg(feature = "non-wasm")]
+mod branchparent;
 mod commitchange;
 #[cfg(feature = "non-wasm")]
 mod commitdelete;
