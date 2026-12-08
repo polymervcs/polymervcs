@@ -9,6 +9,16 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "non-wasm")]
 const BLOB_FRAME_HEADER_LEN: usize = size_of::<u64>();
 
+/// The most bytes a blob can hold, 16 MiB. Files are cut into blobs by FastCDC, which never makes a chunk bigger than
+/// this (the server creates repositories with a 10 MiB maximum), so [`Blob::decode_frame`] refuses a frame claiming
+/// more rather than buffering it. A literal rather than FastCDC's `MAXIMUM_MAX`, so that a dependency update can't
+/// make blobs already stored too big to download; the assertion below checks FastCDC's chunks still fit.
+#[cfg(feature = "non-wasm")]
+pub const MAX_BLOB_LEN: usize = 16 * 1024 * 1024;
+
+#[cfg(feature = "non-wasm")]
+const _: () = assert!(fastcdc::v2020::MAXIMUM_MAX <= MAX_BLOB_LEN);
+
 #[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct BlobId(blake3::Hash);
 
@@ -31,9 +41,11 @@ impl BlobId {
         [a.to_string(), b.to_string(), c.to_string(), d.to_string(), base64.to_string()]
     }
 
+    /// The blob's key in S3, under `prefix`. Slashes around the prefix are dropped, since object store paths can't
+    /// have empty segments and S3 consoles show a folder as `name/`.
     pub fn s3_path(&self, prefix: &Option<String>) -> String {
         let [a, b, c, d, rest] = self.path_segments();
-        match prefix {
+        match prefix.as_deref().map(|prefix| prefix.trim_matches('/')).filter(|prefix| !prefix.is_empty()) {
             Some(prefix) => format!("{prefix}/{a}/{b}/{c}/{d}/{rest}"),
             None => format!("{a}/{b}/{c}/{d}/{rest}"),
         }
@@ -106,13 +118,23 @@ impl Blob {
         frame.freeze()
     }
 
-    pub fn decode_frame(buf: &mut BytesMut) -> Option<Blob> {
-        let len = u64::from_be_bytes(buf.get(..BLOB_FRAME_HEADER_LEN)?.try_into().ok()?) as usize;
+    /// Takes the first blob off the front of `buf`, which holds frames made by [`Blob::encode_frame`]. Gives
+    /// `Ok(None)`, and leaves `buf` as it was, until the whole frame has arrived. A frame claiming more than
+    /// [`MAX_BLOB_LEN`] bytes is an error as soon as its header arrives, and also leaves `buf` as it was.
+    pub fn decode_frame(buf: &mut BytesMut) -> Result<Option<Blob>, anyhow::Error> {
+        let Some(header) = buf.get(..BLOB_FRAME_HEADER_LEN) else {
+            return Ok(None);
+        };
+        let len = u64::from_be_bytes(header.try_into()?);
+        let len = usize::try_from(len).ok().filter(|&len| len <= MAX_BLOB_LEN).ok_or_else(|| {
+            anyhow::anyhow!("A blob frame says its blob is {len} bytes, but a blob is at most {MAX_BLOB_LEN} bytes")
+        })?;
+        // Can't overflow, as `len` is at most `MAX_BLOB_LEN`.
         if buf.len() < BLOB_FRAME_HEADER_LEN + len {
-            return None;
+            return Ok(None);
         }
         buf.advance(BLOB_FRAME_HEADER_LEN);
         let bytes = buf.split_to(len).to_vec();
-        Some(Blob { blob_id: BlobId::new(&bytes), bytes })
+        Ok(Some(Blob { blob_id: BlobId::new(&bytes), bytes }))
     }
 }

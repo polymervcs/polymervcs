@@ -4,6 +4,8 @@
 #[cfg(feature = "keyring")]
 mod home;
 #[cfg(feature = "non-wasm")]
+mod blob;
+#[cfg(feature = "non-wasm")]
 mod ignore;
 #[cfg(feature = "keyring")]
 mod refresh;

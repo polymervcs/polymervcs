@@ -159,7 +159,7 @@ async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, b
     let mut buf = BytesMut::new();
     while let Some(chunk) = stream.next().await {
         buf.extend_from_slice(&chunk?);
-        while let Some(blob) = Blob::decode_frame(&mut buf) {
+        while let Some(blob) = Blob::decode_frame(&mut buf)? {
             if !remaining_blob_ids.remove(&blob.blob_id) {
                 return Err(anyhow::anyhow!("Received blob {} which wasn't requested, or was corrupted in transit", blob.blob_id));
             }
