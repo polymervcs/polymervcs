@@ -744,7 +744,7 @@ mod tests {
         Ok(())
     }
 
-    // P0.3's "done when"
+    // The fixture's end-to-end check.
     #[tokio::test]
     async fn main_with_two_commits_and_a_child_branch_reads_back_as_written() -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;

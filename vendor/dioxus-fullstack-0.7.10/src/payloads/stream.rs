@@ -277,7 +277,7 @@ impl<T: DeserializeOwned + Serialize + 'static + Send, E: Encoding> FromResponse
     fn from_response(res: ClientResponse) -> impl Future<Output = Result<Self, ServerFnError>> {
         SendWrapper::new(async move {
             Ok(Self {
-                stream: byte_stream_to_client_stream::<E, _, _, _>(res.bytes_stream()),
+                stream: byte_stream_to_client_stream::<E, _, _, _>(res.bytes_stream(), usize::MAX),
                 encoding: PhantomData,
             })
         })
@@ -375,7 +375,7 @@ impl<T: DeserializeOwned + Serialize + 'static + Send, E: Encoding, S> FromReque
             let stream = body.into_data_stream();
 
             Ok(Self {
-                stream: byte_stream_to_client_stream::<E, _, _, _>(stream),
+                stream: byte_stream_to_client_stream::<E, _, _, _>(stream, MAX_REQUEST_FRAME_LEN),
                 encoding: PhantomData,
             })
         }
@@ -495,13 +495,24 @@ pub fn encode_stream_frame<T: Serialize, E: Encoding>(data: T) -> Option<Bytes> 
 // frame when that chunk runs out, as this used to do - silently corrupting any frame split
 // across a chunk boundary), this accumulates a buffer across as many chunks as it takes to see a
 // complete frame, the same way a stateful codec like `tokio_util::codec::Decoder` would.
+//
+// A request body also comes from a client the server can't trust, so `FromRequest` refuses a frame whose header claims
+// more than `MAX_REQUEST_FRAME_LEN` as soon as the header arrives, rather than buffering the body until the frame is
+// complete or the server runs out of memory. Responses aren't limited (`max_payload_len` is `usize::MAX`).
 enum FrameLen {
     Incomplete,
     Malformed,
     Complete(usize),
 }
 
-fn frame_len(data: &[u8]) -> FrameLen {
+/// The largest payload a frame in a streaming request body may have (patched in by polymervcs). polymervcs's only
+/// streaming request is a commit upload, whose largest frames are a blob (at most `common::db::blob::MAX_BLOB_LEN`,
+/// 16 MiB, which CBOR encodes as up to 32 MiB) and a file's list of blob IDs (about 63 bytes each, so a file of about
+/// a million blobs, some 500 GB at the server's average blob size). `server`'s commit tests check the largest blob
+/// fits.
+pub const MAX_REQUEST_FRAME_LEN: usize = 64 * 1024 * 1024;
+
+fn frame_len(data: &[u8], max_payload_len: usize) -> FrameLen {
     if data.len() < 2 {
         return FrameLen::Incomplete;
     }
@@ -541,7 +552,12 @@ fn frame_len(data: &[u8]) -> FrameLen {
         offset += 8;
     }
 
-    let total = offset + payload_len;
+    if payload_len > max_payload_len {
+        return FrameLen::Malformed;
+    }
+    let Some(total) = offset.checked_add(payload_len) else {
+        return FrameLen::Malformed;
+    };
     if data.len() < total {
         FrameLen::Incomplete
     } else {
@@ -551,6 +567,7 @@ fn frame_len(data: &[u8]) -> FrameLen {
 
 fn byte_stream_to_client_stream<E, T, S, E1>(
     stream: S,
+    max_payload_len: usize,
 ) -> Pin<Box<dyn Stream<Item = Result<T, StreamingError>> + Send>>
 where
     S: Stream<Item = Result<Bytes, E1>> + 'static + Send,
@@ -569,13 +586,13 @@ where
         done: false,
     };
 
-    Box::pin(futures::stream::unfold(state, |mut state| async move {
+    Box::pin(futures::stream::unfold(state, move |mut state| async move {
         loop {
             if state.done {
                 return None;
             }
 
-            match frame_len(&state.buf) {
+            match frame_len(&state.buf, max_payload_len) {
                 FrameLen::Complete(total) => {
                     let mut frame = state.buf.split_to(total).freeze();
                     return match decode_stream_frame_multi::<T, E>(&mut frame) {
@@ -705,7 +722,8 @@ fn offset_payload_len(frame: &Bytes) -> Option<Result<(usize, usize), StreamingE
         offset += 8;
     }
 
-    if data.len() < offset + payload_len {
+    // Patched by polymervcs: `offset + payload_len` overflowed for a length near `u64::MAX`.
+    if offset.checked_add(payload_len).is_none_or(|end| data.len() < end) {
         return Some(Err(StreamingError::Decoding));
     }
     Some(Ok((offset, payload_len)))

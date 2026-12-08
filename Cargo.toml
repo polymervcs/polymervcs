@@ -123,6 +123,11 @@ inherits = "dev"
 # frame whose bytes straddle two reads gets corrupted instead of reassembled. Remove this patch
 # once upstream fixes byte_stream_to_client_stream (dioxus-fullstack src/payloads/stream.rs).
 #
+# In the same file, a streaming request body's frame that claims more than `MAX_REQUEST_FRAME_LEN` (64 MiB, sized
+# for a commit's largest frames) is refused as soon as its header arrives, instead of the server buffering the body
+# until it runs out of memory, and a frame length near `u64::MAX` no longer overflows, in requests or responses
+# (tested by `server`'s commit tests and common/tests/integration/sync.rs).
+#
 # Also makes server functions that fail with an `anyhow::Error` (or `CapturedError`) respond with
 # the status code they put in their JSON error payload - e.g. the 401 from a wrapped `HttpError` -
 # instead of always responding 500 (dioxus-fullstack src/magic.rs, `MakeAxumError`).

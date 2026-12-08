@@ -10,4 +10,6 @@ mod ignore;
 #[cfg(feature = "keyring")]
 mod refresh;
 mod serverurl;
+#[cfg(feature = "non-wasm")]
+mod sync;
 mod testing;

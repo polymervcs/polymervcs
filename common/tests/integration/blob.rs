@@ -146,7 +146,7 @@ fn the_largest_frame_waits_for_its_bytes(#[values(0, 100, MAX_BLOB_LEN - 1)] byt
     Ok(())
 }
 
-/// Bug B1: these panicked (in debug builds, adding the header length overflowed; in release builds, `u64::MAX - 7`
+/// These used to panic (in debug builds, adding the header length overflowed; in release builds, `u64::MAX - 7`
 /// wrapped to 0, passed the length check, and `split_to` panicked), and a length that fit was buffered however big.
 #[rstest]
 #[case::one_byte_too_many(MAX_BLOB_LEN as u64 + 1)]

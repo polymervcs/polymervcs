@@ -323,7 +323,7 @@ mod tests {
         Ok(())
     }
 
-    // P0.4's "done when"
+    // The fixture's end-to-end check.
     #[tokio::test]
     async fn a_workspace_built_from_a_commit_has_its_files_and_no_pending_changes() -> Result<(), anyhow::Error> {
         let tree = first_tree().file("big.bin", varied_bytes(5_000)).file("empty.txt", "").dir("d/empty-inner");
