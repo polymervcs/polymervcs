@@ -26,7 +26,7 @@ pub struct Ignore {
 
 impl Ignore {
     // Matching case the way this platform's file systems usually do
-    pub fn new(workspace_dir: &PathBuf) -> Self {
+    pub fn new(workspace_dir: &Path) -> Self {
         Self::with_case(workspace_dir, CASE)
     }
 

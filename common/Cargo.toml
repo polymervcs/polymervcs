@@ -25,7 +25,6 @@ debug_stub_derive = { workspace = true, optional = true }
 duct = { workspace = true, optional = true }
 enum-iterator = { workspace = true }
 fastcdc = { workspace = true, optional = true }
-filetime = { workspace = true, optional = true }
 fs2 = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
 gix-ignore = { workspace = true, optional = true }
@@ -113,7 +112,6 @@ non-wasm = [
     "dep:dirs",
     "dep:duct",
     "dep:fastcdc",
-    "dep:filetime",
     "dep:futures-util",
     "dep:gix-ignore",
     "dep:globset",

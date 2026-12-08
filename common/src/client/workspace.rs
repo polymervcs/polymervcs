@@ -1,11 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dioxus::prelude::*;
 use tokio::task::JoinSet;
 
 use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::{refresh::ensure_fresh_session, syncdb::sync_db}, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, db_path, get_workspace, hide_root_dir, new_workspace, open_db, open_workspace_db, workspace_absolute_path, workspace_db_path, write_file_entry};
 
-pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &PathBuf,) -> Result<(), anyhow::Error> {
+pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Path,) -> Result<(), anyhow::Error> {
     pub async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) -> Result<(), anyhow::Error> {
         let mut db = open_db(&workspace_dir).await?;
 
@@ -24,9 +24,9 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
         Ok(())
     }
 
-    async fn build_workspace_files(workspace_dir: &PathBuf, commit: &Commit, db: &mut dyn toasty::Executor) -> Result<(), anyhow::Error> {
+    async fn build_workspace_files(workspace_dir: &Path, commit: &Commit, db: &mut dyn toasty::Executor) -> Result<(), anyhow::Error> {
         let mut ancestries = vec![];
-        Ancestry::get_decendents(db, &commit.root_file_id, &mut ancestries, true).await?;
+        Ancestry::get_decendents(db, &commit.root_file_id, &mut ancestries).await?;
 
         let mut join_set = JoinSet::new();
         for ancestry in ancestries {
@@ -34,8 +34,8 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
             let path = ancestry.file_path().exec(db).await?;
             join_set.spawn(
                 write_file_entry(
-                    workspace_absolute_path(&workspace_dir.clone(), &path.path),
-                    blobs_dir(&workspace_dir),
+                    workspace_absolute_path(workspace_dir, &path.path),
+                    blobs_dir(workspace_dir),
                     committed_file.entry.0
                 )
             );
@@ -45,7 +45,7 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
         Ok(())
     }
     
-    let login_session = ensure_fresh_session(&server_url).await?;
+    let login_session = ensure_fresh_session(server_url).await?;
 
     let workspace_dir = root_.join(name);
     if db_path(&workspace_dir).try_exists()? {

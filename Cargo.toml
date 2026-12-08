@@ -101,6 +101,9 @@ zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-i
 [workspace.lints.rust]
 unused_variables = "deny"
 
+[workspace.lints.clippy]
+too_many_arguments = "allow"
+
 [profile.release]
 strip = true
 

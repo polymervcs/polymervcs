@@ -49,23 +49,23 @@ pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_
     }
 
     let Some(to_commit) = Commit::filter_by_commit_id(to_commit_id).first().exec(db).await? else {
-        return Err(anyhow::anyhow!("Commit {} not found", to_commit_id.0.to_string()));
+        return Err(anyhow::anyhow!("Commit {} not found", to_commit_id.0));
     };
 
     let Some(from_commit) = Commit::filter_by_commit_id(from_commit_id).first().exec(db).await? else {
-        return Err(anyhow::anyhow!("Commit {} not found", from_commit_id.0.to_string()));
+        return Err(anyhow::anyhow!("Commit {} not found", from_commit_id.0));
     };
 
     let Some(ancestor_commit_id) = find_common_ancestor(db, to_commit_id, from_commit_id).await? else {
-        return Err(anyhow::anyhow!("Commits {} and {} have no common ancestor", to_commit_id.0.to_string(), from_commit_id.0.to_string()));
+        return Err(anyhow::anyhow!("Commits {} and {} have no common ancestor", to_commit_id.0, from_commit_id.0));
     };
 
     if ancestor_commit_id == *from_commit_id {
-        return Err(anyhow::anyhow!("Commit {} is already in the history of commit {}", from_commit_id.0.to_string(), to_commit_id.0.to_string()));
+        return Err(anyhow::anyhow!("Commit {} is already in the history of commit {}", from_commit_id.0, to_commit_id.0));
     }
 
-    let Some(ancestor_commit) = Commit::filter_by_commit_id(&ancestor_commit_id).first().exec(db).await? else {
-        return Err(anyhow::anyhow!("Commit {} not found", ancestor_commit_id.0.to_string()));
+    let Some(ancestor_commit) = Commit::filter_by_commit_id(ancestor_commit_id).first().exec(db).await? else {
+        return Err(anyhow::anyhow!("Commit {} not found", ancestor_commit_id.0));
     };
 
     // Find conflicting files
@@ -102,17 +102,17 @@ async fn find_common_ancestor(db: &mut dyn toasty::Executor, a: &CommitId, b: &C
 
 async fn find_lineage(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Vec<(BranchId, Option<CommitId>)>, anyhow::Error> {
     let Some(branch) = Branch::get_from_commit_id(db, commit_id).await? else {
-        return Err(anyhow::anyhow!("Commit {} not found", commit_id.0.to_string()));
+        return Err(anyhow::anyhow!("Commit {} not found", commit_id.0));
     };
 
     let mut lineage = vec![(branch.branch_id, Some(*commit_id))];
     let mut branch_id = branch.branch_id;
-    while let Some(branch_parent) = BranchParents::filter_by_branch_id(&branch_id).first().exec(db).await? {
+    while let Some(branch_parent) = BranchParents::filter_by_branch_id(branch_id).first().exec(db).await? {
         lineage.push(match branch_parent.parent {
             Parent::Branch(parent_branch_id) => (parent_branch_id, None),
             Parent::Commit(parent_commit_id) => {
                 let Some(parent_branch) = Branch::get_from_commit_id(db, &parent_commit_id).await? else {
-                    return Err(anyhow::anyhow!("Commit {} not found", parent_commit_id.0.to_string()));
+                    return Err(anyhow::anyhow!("Commit {} not found", parent_commit_id.0));
                 };
                 (parent_branch.branch_id, Some(parent_commit_id))
             },
@@ -238,7 +238,7 @@ async fn get_entry(db: &mut dyn toasty::Executor, ancestry: &Ancestry) -> Result
 async fn populate_ancestries(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<HashMap<String, Ancestry>, anyhow::Error> {
     let mut lookup = HashMap::new();
     let mut ancestries = vec![];
-    Ancestry::get_decendents(db, &file_id, &mut ancestries, true).await?;
+    Ancestry::get_decendents(db, file_id, &mut ancestries).await?;
     for ancestry in ancestries {
         let path = ancestry.file_path().exec(db).await?;
         lookup.insert(path.path, ancestry);

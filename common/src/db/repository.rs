@@ -3,14 +3,8 @@ use uuid::Uuid;
 
 use super::blobsize::BlobSize;
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy, toasty::Embed)]
+#[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone, Copy, toasty::Embed)]
 pub struct RepositoryId(pub Uuid);
-
-impl RepositoryId {
-    pub fn default() -> Self {
-        RepositoryId(Uuid::from_u128(0))
-    }
-}
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct Repository {

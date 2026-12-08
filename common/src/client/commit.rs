@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::Pin};
+use std::{collections::{HashMap, HashSet}, future::Future, path::{Path, PathBuf}, pin::Pin};
 
 use anyhow::Context;
 use fastcdc::v2020::StreamCDC;
@@ -7,11 +7,11 @@ use serde::Serialize;
 
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, blobs_dir, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, full_path, get_workspace, open_workspace_db, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
+pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
-        workspace_dir: &PathBuf,
+        workspace_dir: &Path,
         blob_size: &BlobSize,
-        blobs_dir: &PathBuf,
+        blobs_dir: &Path,
         creation_time: &jiff::Timestamp,
         pending_file: &PendingFile,
         new_file_ids: &mut HashMap<String, FileId>,
@@ -40,9 +40,9 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         db: &mut dyn toasty::Executor,
         workspace_db: &mut dyn toasty::Executor,
         prev_root: &Option<Ancestry>,
-        workspace_dir: &PathBuf,
+        workspace_dir: &Path,
         blob_size: &BlobSize,
-        blobs_dir: &PathBuf,
+        blobs_dir: &Path,
         creation_time: &jiff::Timestamp,
         old_file_id: FileId,
         pending_file: &PendingFile,
@@ -109,7 +109,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
     fn get_parent_path(child_path: &String) -> Option<String>{
         let child_pathbuf = PathBuf::from(child_path);
-        let Some(parent_path) = child_pathbuf.parent() else { return None; };
+        let parent_path = child_pathbuf.parent()?;
         Some(String::from(parent_path.to_string_lossy()))
     }
 
@@ -117,7 +117,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         let Some(parent_path_str) = get_parent_path(child_path) else { return Ok(()); };
 
         if new_file_ids.contains_key(&parent_path_str) { return Ok(()); };
-        new_file_ids.insert(parent_path_str.clone(), FileId::new(&creation_time));
+        new_file_ids.insert(parent_path_str.clone(), FileId::new(creation_time));
 
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &parent_path_str)
     }
@@ -167,7 +167,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         Box::pin(async move {
             let new_dir_id = new_file_ids[new_dir_path.to_string_lossy().as_ref()];
 
-            for ancestry in Ancestry::filter_by_parent_file_id(&old_dir_id).exec(db).await? {
+            for ancestry in Ancestry::filter_by_parent_file_id(old_dir_id).exec(db).await? {
                 // Only the name comes from the old FilePath, in case it names an out-of-date folder
                 let Some(name) = PathBuf::from(ancestry.file_path().exec(db).await?.path).file_name().map(|name| name.to_owned()) else { continue; };
                 let old_path = old_dir_path.join(&name);
@@ -209,15 +209,15 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         })
     }
 
-    fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, blobs_dir: &PathBuf, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<FileEntry, anyhow::Error> {
+    fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, blobs_dir: &Path, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<FileEntry, anyhow::Error> {
         if full_path.is_dir() {
             Ok(FileEntry::Directory)
         } else {
-            Ok(FileEntry::File(to_blobs(&full_path, blob_size, blobs_dir, new_blob_ids, written_blob_ids)?))
+            Ok(FileEntry::File(to_blobs(full_path, blob_size, blobs_dir, new_blob_ids, written_blob_ids)?))
         }
     }
 
-    fn to_blobs(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &PathBuf, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<Vec<BlobId>, anyhow::Error> {
+    fn to_blobs(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &Path, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<Vec<BlobId>, anyhow::Error> {
         let source = std::fs::File::open(path).unwrap();
         let mut file_hashes = vec![];
         for result in StreamCDC::new(source, blob_size.min.try_into().unwrap(), blob_size.average.try_into().unwrap(), blob_size.max.try_into().unwrap()) {
@@ -238,28 +238,28 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     async fn post_stream(
         login_session: &LoginSession,
         server_url: &ServerUrl,
-        message: &String,
-        workspace_name: &String,
+        message: &str,
+        workspace_name: &str,
         working_parent: &Parent,
         active_merge: &Option<ActiveMerge>,
         new_root_file_id: &FileId,
-        renames: &Vec<Rename>,
+        renames: &[Rename],
         new_ancestries: &HashMap<String, Ancestry>,
         new_paths: &HashMap<String, FilePath>,
-        new_committed_files: &Vec<CommittedFile>,
+        new_committed_files: &[CommittedFile],
         new_blob_ids: &HashSet<BlobId>,
-        blobs_dir: &PathBuf,
+        blobs_dir: &Path,
     ) -> Result<CommitId, anyhow::Error> {
     
         heartbeat(server_url).await.with_context(|| format!("Couldn't reach the server at {}", server_url.server_url))?;
 
         let meta_frame = CommitFrame::Meta(CommitMeta {
-            message: message.clone(),
-            workspace_name: workspace_name.clone(),
+            message: message.to_owned(),
+            workspace_name: workspace_name.to_owned(),
             parent: working_parent.clone(),
             merge: active_merge.as_ref().map(|active_merge| *active_merge.from_commit_id()),
             root_file_id: *new_root_file_id,
-            renames: renames.clone(),
+            renames: renames.to_vec(),
         });
 
         let mut frames = Vec::with_capacity(new_ancestries.len() + new_paths.len() + new_committed_files.len());
@@ -280,7 +280,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         // Blobs are read back from the workspace's local blob cache (see to_blobs, which wrote
         // them there while the commit was being built) one at a time as the request body is
         // polled, instead of being kept in memory for the whole commit alongside `frames`.
-        let blobs_dir = blobs_dir.clone();
+        let blobs_dir = blobs_dir.to_path_buf();
         let blob_ids: Vec<BlobId> = new_blob_ids.iter().copied().collect();
         let blob_frames = blob_ids.into_iter().map(move |blob_id| {
             let blob = Blob::read(&blob_id, &blobs_dir)
@@ -392,7 +392,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
 
         for (path, file_id) in &new_file_ids {
             if new_leaf_paths.contains(path) { continue; }
-            new_committed_files.push(CommittedFile { file_id: *file_id, creation_time: creation_time.clone(), entry: toasty::Json(FileEntry::Directory), ..Default::default() });
+            new_committed_files.push(CommittedFile { file_id: *file_id, creation_time, entry: toasty::Json(FileEntry::Directory), ..Default::default() });
         }
 
         if let Some(prev_root) = &prev_root {
@@ -419,7 +419,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
         post_stream(
             &login_session,
             &workspace.server_url,
-            &message,
+            message,
             &workspace.name,
             &workspace.working_parent,
             &workspace.active_merge,
@@ -465,7 +465,7 @@ pub async fn commit<'a>(message: &String, workspace_dir: &PathBuf) -> Result<Com
     Ok(commit_id)
 }
 
-pub async fn edit_commit_message(commit_id: &CommitId, message: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn edit_commit_message(commit_id: &CommitId, message: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct EditCommitMessageArgs {
         commit_id: CommitId,
@@ -479,7 +479,7 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &String, workspa
     client()
         .patch(workspace.server_url.extend(&["api", "v1", "commit", "message"])?.extended_server_url)
         .bearer_auth(&bearer_token)
-        .json(&EditCommitMessageArgs { commit_id: *commit_id, message: message.clone() })
+        .json(&EditCommitMessageArgs { commit_id: *commit_id, message: message.to_owned() })
         .send_to_server().await?
         .error_for_status()?;
 
@@ -524,10 +524,10 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &PathBuf) -> Res
 
     if let Err(err) = result {
         // The commit's still there, so put the workspace back on it
-        if let Some(moved_to) = moved_to {
-            if let Err(restore_err) = move_working_parent(&mut db, &mut workspace_db, &moved_to, workspace.working_parent.clone(), workspace_dir).await {
-                error!("Failed to move the workspace back to commit {:?} after failing to delete it: {restore_err}", commit_id);
-            }
+        if let Some(moved_to) = moved_to
+            && let Err(restore_err) = move_working_parent(&mut db, &mut workspace_db, &moved_to, workspace.working_parent.clone(), workspace_dir).await
+        {
+            error!("Failed to move the workspace back to commit {:?} after failing to delete it: {restore_err}", commit_id);
         }
         return Err(err);
     }

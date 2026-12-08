@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}, workspace_absolute_path};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
-    let mut workspace_db = open_workspace_db(&workspace_dir).await?;
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let working_parent = workspace.working_parent.clone();
-    let mut db = open_db(&workspace_dir).await?;
+    let mut db = open_db(workspace_dir).await?;
 
-    let to_is_dir = workspace_absolute_path(&workspace_dir, &to_path).is_dir();
+    let to_is_dir = workspace_absolute_path(workspace_dir, &to_path).is_dir();
     let is_pending = PendingFile::filter_by_path(from_path).first().exec(&mut workspace_db).await?.is_some();
     let committed_file_id = match (is_pending, Ancestry::get_working_root(&mut db, &working_parent).await?) {
         (false, Some(working_root)) => {

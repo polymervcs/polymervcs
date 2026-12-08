@@ -12,7 +12,7 @@ pub mod testing;
 pub mod workspace;
 
 #[cfg(feature = "non-wasm")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[cfg(feature = "non-wasm")]
@@ -85,20 +85,19 @@ fn workspace_models() -> toasty::ModelSet {
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn new_workspace(workspace_dir: &PathBuf, user_id: &UserId, server_url: &ServerUrl) -> Result<toasty::Db, anyhow::Error> {
+pub async fn new_workspace(workspace_dir: &Path, user_id: &UserId, server_url: &ServerUrl) -> Result<toasty::Db, anyhow::Error> {
     let mut db = open_db(workspace_dir).await?;
     let mut workspace_db = create_workspace_db(workspace_dir).await?;
 
     let main_branch = Branch::get_from_full_branch_name(&mut db, "main").await?.expect("Main Branch not found");
     let working_parent = main_branch.branch_id
-        .get_latest_commit(&mut db).await?
-        .and_then(|c| Some(Parent::Commit(c.commit_id)))
+        .get_latest_commit(&mut db).await?.map(|c| Parent::Commit(c.commit_id))
         .unwrap_or(Parent::Branch(main_branch.branch_id));
 
     toasty::create!(Workspace {
         workspace_id: WorkspaceId::default(),
         active_merge: None,
-        user_id: user_id.clone(),
+        user_id: *user_id,
         name: "Workspace",
         server_url: server_url.clone(),
         working_parent,
@@ -113,9 +112,9 @@ pub fn current_dir() -> Result<PathBuf, anyhow::Error> {
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
+pub async fn create_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
     let workspace_db_path = workspace_db_path(workspace_dir);
-    std::fs::create_dir_all(&workspace_db_path.parent().unwrap())?;
+    std::fs::create_dir_all(workspace_db_path.parent().unwrap())?;
     let workspace_db = toasty::Db::builder()
         .models(workspace_models())
         .build(Turso::file(&workspace_db_path))
@@ -125,17 +124,17 @@ pub async fn create_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, 
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn open_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
+pub async fn open_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
     Ok(toasty::Db::builder()
         .models(db_models())
-        .build(Turso::file(&db_path(workspace_dir)))
+        .build(Turso::file(db_path(workspace_dir)))
         .await?)
 }
 
 #[cfg(feature = "non-wasm")]
 // Toasty has no native "export a consistent snapshot" API for the turso/sqlite
 // backend, so this copies the underlying database file directly.
-pub async fn snapshot_db(workspace_dir: &PathBuf, snapshot_path: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn snapshot_db(workspace_dir: &Path, snapshot_path: &PathBuf) -> Result<(), anyhow::Error> {
     tokio::fs::copy(db_path(workspace_dir), snapshot_path).await?;
     Ok(())
 }
@@ -144,7 +143,7 @@ pub async fn snapshot_db(workspace_dir: &PathBuf, snapshot_path: &PathBuf) -> Re
 pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error>{
     let workspace_db = toasty::Db::builder()
         .models(workspace_models())
-        .build(Turso::file(&workspace_db_path(workspace_dir)))
+        .build(Turso::file(workspace_db_path(workspace_dir)))
         .await?;
     // Also hides workspaces made before it was hidden, or copied without its hidden attribute
     hide_root_dir(workspace_dir);
@@ -186,12 +185,12 @@ pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor,
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn full_path(workspace_dir: &PathBuf, file_path: &String) -> PathBuf {
+pub fn full_path(workspace_dir: &Path, file_path: &String) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(file_path).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn root_dir(workspace_dir: &PathBuf) -> PathBuf {
+pub fn root_dir(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
 }
 
@@ -213,27 +212,27 @@ pub fn hide_root_dir(workspace_dir: &PathBuf) {
 pub fn hide_root_dir(_workspace_dir: &PathBuf) {}
 
 #[cfg(feature = "non-wasm")]
-pub fn db_path(workspace_dir: &PathBuf) -> PathBuf {
+pub fn db_path(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).join(DB_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn db_dir(workspace_dir: &PathBuf) -> PathBuf {
+pub fn db_dir(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn workspace_db_path(workspace_dir: &PathBuf) -> PathBuf {
+pub fn workspace_db_path(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn workspace_exists(workspace_dir: &PathBuf) -> bool {
+pub fn workspace_exists(workspace_dir: &Path) -> bool {
     workspace_db_path(workspace_dir).try_exists().unwrap_or(false)
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn blobs_dir(workspace_dir: &PathBuf) -> PathBuf {
+pub fn blobs_dir(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR).to_slash_lossy()))
 }
 
@@ -252,51 +251,52 @@ pub fn server_dir() -> PathBuf {
 }
 
 #[cfg(feature = "server")]
-pub fn server_db_dir(server_dir: &PathBuf) -> PathBuf {
+pub fn server_db_dir(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(DB_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
-pub fn server_db_path(server_dir: &PathBuf) -> PathBuf {
+pub fn server_db_path(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(DB_DIR).join(DB_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
-pub fn server_blobs_dir(server_dir: &PathBuf) -> PathBuf {
+pub fn server_blobs_dir(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(BLOBS_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
-pub fn server_auth_dir(server_dir: &PathBuf) -> PathBuf {
+pub fn server_auth_dir(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(AUTH_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
-pub fn server_auth_db_path(server_dir: &PathBuf) -> PathBuf {
+pub fn server_auth_db_path(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_DB_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
-pub fn server_auth_secret_path(server_dir: &PathBuf) -> PathBuf {
+pub fn server_auth_secret_path(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_SECRET_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn workspace_absolute_path(workspace_dir: &PathBuf, pending_file_path: &String) -> PathBuf {
+pub fn workspace_absolute_path(workspace_dir: &Path, pending_file_path: &String) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(pending_file_path).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &PathBuf) -> PathBuf {
-    file_path.as_path().strip_prefix(&workspace_dir).unwrap().to_path_buf()
+pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> PathBuf {
+    file_path.strip_prefix(workspace_dir).unwrap().to_path_buf()
 }
 
 #[cfg(feature = "non-wasm")]
 pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), anyhow::Error> {
-    Ok(match file_entry {
+    match file_entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
-        FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?
-    })
+        FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?,
+    }
+    Ok(())
 }
 
 #[cfg(feature = "non-wasm")]
@@ -305,7 +305,7 @@ pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_
     tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
     let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
     for blob_id in blob_ids {
-        let blob =  Blob::read(&blob_id, &blobs_dir).ok_or_else(|| anyhow::anyhow!("Blob {:?} not found", blob_id))?;
+        let blob =  Blob::read(blob_id, &blobs_dir).ok_or_else(|| anyhow::anyhow!("Blob {:?} not found", blob_id))?;
         new_file.write_all(&blob.bytes).await?;
     }
     new_file.flush().await?;
@@ -314,17 +314,18 @@ pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_
 
 #[cfg(feature = "non-wasm")]
 pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<(), anyhow::Error> {
-    Ok(if absolute_workspace_file_path.is_dir() {
-        tokio::fs::remove_dir_all(absolute_workspace_file_path).await?
+    if absolute_workspace_file_path.is_dir() {
+        tokio::fs::remove_dir_all(absolute_workspace_file_path).await?;
     } else {
-        tokio::fs::remove_file(absolute_workspace_file_path).await?
-    })
+        tokio::fs::remove_file(absolute_workspace_file_path).await?;
+    }
+    Ok(())
 }
 
 // Like delete_file_entry, but a folder keeps the ignored files in it, and the folders they're in.
 // Writing something else in their place has to delete them first.
 #[cfg(feature = "non-wasm")]
-pub fn delete_file_entry_except_ignored(workspace_dir: &PathBuf, ignore: &mut Ignore, path: &str) -> Result<(), anyhow::Error> {
+pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignore, path: &str) -> Result<(), anyhow::Error> {
     let absolute_path = workspace_absolute_path(workspace_dir, &path.to_string());
     return match std::fs::symlink_metadata(&absolute_path)?.is_dir() {
         // Everything in an ignored folder that isn't tracked is ignored too
@@ -352,10 +353,11 @@ pub fn delete_file_entry_except_ignored(workspace_dir: &PathBuf, ignore: &mut Ig
 
     // A file, or a symbolic link, which removing doesn't follow
     fn remove_non_folder(absolute_path: &std::path::Path) -> Result<(), anyhow::Error> {
-        Ok(match absolute_path.is_dir() {
+        match absolute_path.is_dir() {
             true => std::fs::remove_dir_all(absolute_path)?,
             false => std::fs::remove_file(absolute_path)?,
-        })
+        }
+        Ok(())
     }
 }
 

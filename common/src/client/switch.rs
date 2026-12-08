@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tokio::task::JoinSet;
 
@@ -65,7 +65,7 @@ async fn open_for_switch(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty:
 // Rewrites the workspace's files from `from`'s commit to `to`'s and makes `to` the working parent. Unlike
 // switch, a branch isn't moved on to its latest commit, and pending changes aren't checked for. Gives back the folders
 // whose ignore rules may have changed, for refresh_ignored_folders.
-pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &PathBuf) -> Result<Vec<String>, anyhow::Error> {
+pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &Path) -> Result<Vec<String>, anyhow::Error> {
     let from_commit = get_working_commit(db, from).await?;
     let to_commit = get_working_commit(db, &to).await?;
 

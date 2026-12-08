@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchId}, onetomany::branchparents::Parent, user::UserId}, get_workspace, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
 
-pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
+pub async fn branch(parent: &Parent, name: &str, workspace_dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
     pub struct BranchFromCommitArgs {
         pub name: String,
@@ -23,7 +23,7 @@ pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> 
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&bearer_token)
         .json(&BranchFromCommitArgs {
-            name: name.clone(),
+            name: name.to_owned(),
             working_parent: parent.clone(),
             user_id: workspace.user_id,
         })
@@ -31,11 +31,11 @@ pub async fn branch(parent: &Parent, name: &String, workspace_dir: &PathBuf) -> 
         .error_for_status_with_message().await?
         .json::<BranchId>().await?;
 
-    let _ = download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+    download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     Ok(branch_id)
 }
 
-pub async fn branch_from_working_parent(name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn branch_from_working_parent(name: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
     pub struct BranchFromCommitArgs {
         pub name: String,
@@ -54,18 +54,18 @@ pub async fn branch_from_working_parent(name: &String, workspace_dir: &PathBuf) 
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&bearer_token)
         .json(&BranchFromCommitArgs {
-            name: name.clone(),
+            name: name.to_owned(),
             working_parent: workspace.working_parent.clone(),
             user_id: workspace.user_id,
         })
         .send_to_server().await?
         .error_for_status_with_message().await?;
 
-    let _ = download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
+    download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     Ok(())
 }
 
-pub async fn rename_branch(branch_id: &BranchId, name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn rename_branch(branch_id: &BranchId, name: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct RenameBranchArgs {
         branch_id: BranchId,
@@ -80,7 +80,7 @@ pub async fn rename_branch(branch_id: &BranchId, name: &String, workspace_dir: &
         .patch(workspace.server_url.extend(&["api", "v1", "branch", "name"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
         .bearer_auth(&bearer_token)
-        .json(&RenameBranchArgs { branch_id: *branch_id, name: name.clone() })
+        .json(&RenameBranchArgs { branch_id: *branch_id, name: name.to_owned() })
         .send_to_server().await?
         .error_for_status_with_message().await?;
 
@@ -120,7 +120,7 @@ pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &PathBuf) -> Res
     Ok(())
 }
 
-pub async fn rename_branch_name(full_branch_name: &str, name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn rename_branch_name(full_branch_name: &str, name: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let branch_id = find_branch_id(full_branch_name, workspace_dir).await?;
     rename_branch(&branch_id, name, workspace_dir).await
 }

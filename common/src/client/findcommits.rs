@@ -1,8 +1,8 @@
-use std::{collections::{HashMap, HashSet}, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData, refresh::ensure_fresh_session}, db::{branch::Branch, commit::{Commit, CommitId}, commitchange::CommitChange, diff::TreeChanges, lock::Lock}, get_workspace, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
 
-pub async fn find_commits<'a>(workspace_dir: &PathBuf) -> Result<Vec<Commit>, anyhow::Error> {
+pub async fn find_commits(workspace_dir: &PathBuf) -> Result<Vec<Commit>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let login_session = ensure_fresh_session(&workspace.server_url).await?;
@@ -11,8 +11,8 @@ pub async fn find_commits<'a>(workspace_dir: &PathBuf) -> Result<Vec<Commit>, an
     Ok(Commit::all().exec(&mut db).await?)
 }
 
-pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<FindCommitsAndDisplayData, anyhow::Error> {
-    let mut db = open_db(&workspace_dir).await?;
+pub async fn find_commits_and_display_data(workspace_dir: &Path) -> Result<FindCommitsAndDisplayData, anyhow::Error> {
+    let mut db = open_db(workspace_dir).await?;
 
     let branches: Vec<Branch> = Branch::all().exec(&mut db).await?;
 
@@ -21,12 +21,12 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
     for branch in &branches {
         let full_name = branch.branch_id.get_full_branch_name(&mut db).await
             .unwrap_or_else(|_| branch.name.clone());
-        branch_full_names.insert(branch.branch_id.clone(), full_name);
+        branch_full_names.insert(branch.branch_id, full_name);
 
         let Some(branch_parent) = branch.branch_parent().exec(&mut db).await? else { continue; };
         let parent = branch_parent.parent;
         let Some(parent_branch) = Branch::get_from_parent(&mut db, &parent).await? else { continue; };
-        branch_parents.insert(branch.branch_id.clone(), BranchParentDisplayData{
+        branch_parents.insert(branch.branch_id, BranchParentDisplayData{
             branch: branch.clone(),
             parent_branch,
             parent,
@@ -47,8 +47,7 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
 
     let commit_display_data = commits.iter().map(|c| {
         let branch = commit_branch_lookup.get(&c.commit_id.0)
-            .and_then(|b| branch_lookup.get(b))
-            .and_then(|b| Some(b.clone()))
+            .and_then(|b| branch_lookup.get(b)).cloned()
             .unwrap();
 
         CommitDisplayData {
@@ -58,7 +57,7 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
     }).collect();
 
     let branch_lookup = branches.into_iter()
-        .map(|b| (b.branch_id.clone(), b))
+        .map(|b| (b.branch_id, b))
         .collect::<HashMap<_, _>>();
 
     let lock_holder_commit_ids = Lock::all().exec(&mut db).await?
@@ -76,7 +75,7 @@ pub async fn find_commits_and_display_data(workspace_dir: &PathBuf) -> Result<Fi
 }
 
 // Only for showing and diffing what the commit changed, never for changing workspace files (see CommitChange)
-pub async fn find_commit_changes(workspace_dir: &PathBuf, commit_id: &CommitId) -> Result<TreeChanges, anyhow::Error> {
+pub async fn find_commit_changes(workspace_dir: &Path, commit_id: &CommitId) -> Result<TreeChanges, anyhow::Error> {
     let mut db = open_db(workspace_dir).await?;
     Ok(CommitChange::to_tree_changes(CommitChange::filter_by_commit_id(commit_id).exec(&mut db).await?))
 }

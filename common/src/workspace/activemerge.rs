@@ -1,3 +1,6 @@
+// toasty generates a `from_commit_id(&self)` accessor for each `#[shared(from_commit_id)]` field
+#![allow(clippy::wrong_self_convention)]
+
 use serde::{Deserialize, Serialize};
 
 use crate::{db::{commit::CommitId, op::merge::{MergeConflict, MergeFile}}, workspace::mergedfile::MergedFile};

@@ -39,7 +39,7 @@ impl Parent {
         };
 
         for commit in Commit::filter(has_same_parent).exec(db).await? {
-            if BranchCommits::filter_by_branch_id_and_commit_id(&branch.branch_id, &commit.commit_id).first().exec(db).await?.is_some() {
+            if BranchCommits::filter_by_branch_id_and_commit_id(branch.branch_id, commit.commit_id).first().exec(db).await?.is_some() {
                 return Ok(Some("A commit on this branch already has this parent. Commit from the branch's latest commit or create a new branch"));
             }
         }
@@ -58,7 +58,7 @@ impl Parent {
                 Parent::Commit(commit_id) => {
                     if !deleted_commits.contains(&commit_id) { return Ok(Parent::Commit(commit_id)); }
 
-                    let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(db).await? else {
+                    let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
                         return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
                     };
                     let Some(branch) = CommitId::get_branch(db, &commit_id).await? else {
@@ -68,7 +68,7 @@ impl Parent {
                     // Not the branch's latest, since the workspace's files build on what came before the deleted commit.
                     // A parent on another branch is what the branch was created from, which the branch falls back to.
                     let parent_on_branch = match &commit.parent_commit_id {
-                        Some(parent_commit_id) => BranchCommits::filter_by_branch_id_and_commit_id(&branch.branch_id, parent_commit_id).first().exec(db).await?,
+                        Some(parent_commit_id) => BranchCommits::filter_by_branch_id_and_commit_id(branch.branch_id, parent_commit_id).first().exec(db).await?,
                         None => None,
                     };
 
@@ -80,7 +80,7 @@ impl Parent {
                 Parent::Branch(branch_id) => {
                     if !deleted_branches.contains(&branch_id) { return Ok(Parent::Branch(branch_id)); }
 
-                    let Some(branch_parent) = BranchParents::filter_by_branch_id(&branch_id).first().exec(db).await? else {
+                    let Some(branch_parent) = BranchParents::filter_by_branch_id(branch_id).first().exec(db).await? else {
                         return Err(anyhow::anyhow!("Branch {} was deleted and has no parent to fall back to", branch_id));
                     };
                     branch_parent.parent

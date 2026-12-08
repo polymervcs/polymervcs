@@ -24,7 +24,7 @@ pub fn use_recent_workspaces() -> Resource<Vec<RecentWorkspace>> {
 
     use_resource(move || async move {
         // Workspaces that no longer exist are dropped from the list. Their dbs also can't be opened, as that would create empty ones.
-        let (workspaces, missing_workspaces): (Vec<_>, Vec<_>) = local_config.workspaces().cloned().into_iter().partition(workspace_exists);
+        let (workspaces, missing_workspaces): (Vec<_>, Vec<_>) = local_config.workspaces().cloned().into_iter().partition(|workspace_dir| workspace_exists(workspace_dir));
         if !missing_workspaces.is_empty() {
             local_config.workspaces().set(workspaces.clone());
         }

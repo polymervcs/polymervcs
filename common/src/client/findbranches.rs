@@ -1,4 +1,4 @@
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::HashMap, path::{Path, PathBuf}};
 
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +9,7 @@ pub struct FindBranchesArgs {
     pub repository_id: RepositoryId,
 }
 
-pub async fn find_branches<'a>(workspace_dir: &PathBuf) -> Result<Vec<Branch>, anyhow::Error> {
+pub async fn find_branches(workspace_dir: &PathBuf) -> Result<Vec<Branch>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let login_session = ensure_fresh_session(&workspace.server_url).await?;
@@ -17,8 +17,8 @@ pub async fn find_branches<'a>(workspace_dir: &PathBuf) -> Result<Vec<Branch>, a
     Ok(Branch::all().exec(&mut db).await?)
 }
 
-pub async fn find_branches_and_display_data(workspace_dir: &PathBuf) -> Result<Vec<BranchDisplayData>, anyhow::Error> {
-    let mut db = open_db(&workspace_dir).await?;
+pub async fn find_branches_and_display_data(workspace_dir: &Path) -> Result<Vec<BranchDisplayData>, anyhow::Error> {
+    let mut db = open_db(workspace_dir).await?;
 
     let branches = Branch::all().exec(&mut db).await?;
 

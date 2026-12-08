@@ -22,10 +22,10 @@ pub struct Ancestry {
 }
 
 impl Ancestry {
-    pub fn get_decendents<'a>(db: &'a mut dyn toasty::Executor, parent_file_id: &'a FileId, decendents: &'a mut Vec<Ancestry>, recurse: bool) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
+    pub fn get_decendents<'a>(db: &'a mut dyn toasty::Executor, parent_file_id: &'a FileId, decendents: &'a mut Vec<Ancestry>) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
         Box::pin(async move {
             for child_ancestry in Ancestry::filter_by_parent_file_id(parent_file_id).exec(db).await? {
-                Ancestry::get_decendents(db, &child_ancestry.child_file_id, decendents, recurse).await?;
+                Ancestry::get_decendents(db, &child_ancestry.child_file_id, decendents).await?;
                 decendents.push(child_ancestry);
             }
             Ok(())
@@ -53,15 +53,15 @@ impl Ancestry {
             Parent::Branch(branch_id) => branch_id.get_parent_commit(db).await?,
             Parent::Commit(commit_id) => {
                 let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
-                    return Err(anyhow::anyhow!("Commit {:?} does not exist", &commit_id));
+                    return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
                 };
                 Some(commit)
             },
         };
         let Some(commit) = commit else { return Ok(None) };
 
-        let Some(root) = Ancestry::filter_by_parent_file_id_and_child_file_id(&FileId::default(), &commit.root_file_id).first().exec(db).await? else {
-            return Err(anyhow::anyhow!("Ancestry {:?} does not exist", &commit.root_file_id));
+        let Some(root) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::default(), commit.root_file_id).first().exec(db).await? else {
+            return Err(anyhow::anyhow!("Ancestry {:?} does not exist", commit.root_file_id));
         };
         Ok(Some(root))
     }
@@ -82,7 +82,7 @@ fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Ve
     Box::pin(async move {
         let ancestry = if let Some(last) = hierarchy.pop() {
             let mut found = None;
-            for child in Ancestry::filter_by_parent_file_id(&ancestry.child_file_id).exec(db).await? {
+            for child in Ancestry::filter_by_parent_file_id(ancestry.child_file_id).exec(db).await? {
                 let path = child.file_path().exec(db).await?;
                 if path.path != last.to_str().unwrap() { continue; }
                 found = get_at_path_inner(db, hierarchy, &child).await?;

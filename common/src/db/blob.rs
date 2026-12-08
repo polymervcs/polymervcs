@@ -1,4 +1,4 @@
-use std::{fs, hash::Hash, path::PathBuf};
+use std::{fs, hash::Hash, path::{Path, PathBuf}};
 
 use base64::{engine::general_purpose::URL_SAFE, Engine as _};
 #[cfg(feature = "non-wasm")]
@@ -51,7 +51,7 @@ impl BlobId {
         }
     }
 
-    pub fn delete(&self, blobs_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    pub fn delete(&self, blobs_dir: &Path) -> Result<(), anyhow::Error> {
         let blob_path = blobs_dir.join(self.path());
         match fs::remove_file(&blob_path) {
             Ok(()) => Ok(()),
@@ -85,20 +85,20 @@ pub struct Blob {
 }
 
 impl Blob {
-    pub fn read(blob_id: &BlobId, blobs_dir: &PathBuf) -> Option<Blob> {
+    pub fn read(blob_id: &BlobId, blobs_dir: &Path) -> Option<Blob> {
         let blob_path = blobs_dir.join(blob_id.path());
         let bytes = fs::read(blob_path).ok()?;
         Some(Blob { blob_id: *blob_id, bytes })
     }
 
-    pub fn write(&self, blobs_dir: &PathBuf) -> Result<(), anyhow::Error> {
+    pub fn write(&self, blobs_dir: &Path) -> Result<(), anyhow::Error> {
         let blob_path = blobs_dir.join(self.blob_id.path());
         fs::create_dir_all(blob_path.parent().unwrap())?;
         fs::write(blob_path, &self.bytes)?;
         Ok(())
     }
 
-    pub fn write_if_new(&self, blobs_dir: &PathBuf) -> Result<bool, anyhow::Error> {
+    pub fn write_if_new(&self, blobs_dir: &Path) -> Result<bool, anyhow::Error> {
         if blobs_dir.join(self.blob_id.path()).try_exists()? {
             return Ok(false);
         }

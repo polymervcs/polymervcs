@@ -218,7 +218,7 @@ async fn ensure_parents_not_moved_away(db: &mut dyn toasty::Executor, pending_fi
 
 // Blobs normally arrive with the db sync, but any the local cache is missing are downloaded before the merge writes files from them.
 // The server is only contacted when something's missing, so a merge with everything cached still works offline.
-pub(super) async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir: &PathBuf, entries: impl IntoIterator<Item = &FileEntry>) -> Result<(), anyhow::Error> {
+pub(super) async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir: &Path, entries: impl IntoIterator<Item = &FileEntry>) -> Result<(), anyhow::Error> {
     let blobs_dir = blobs_dir(workspace_dir);
     let mut missing_blob_ids = HashSet::<BlobId>::new();
     for entry in entries {
@@ -501,7 +501,7 @@ pub async fn cancel_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> 
     Ok(())
 }
 
-async fn revert_merged_files(workspace_dir: &PathBuf, server_url: &ServerUrl, merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Result<Vec<PendingFile>, anyhow::Error> {
+async fn revert_merged_files(workspace_dir: &Path, server_url: &ServerUrl, merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Result<Vec<PendingFile>, anyhow::Error> {
     if let Some(pending_file) = MergedFile::find_changed_since(merged_files, pending_files) {
         return Err(anyhow::anyhow!("{} has been changed since the merge, so undo that first", pending_file.path));
     }

@@ -33,14 +33,14 @@ pub const PASSWORD_RESET_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const CLIENT_REFRESH_CHECK_INTERVAL: Duration = Duration::from_mins(5);
 
 pub fn validate_password(password: &str) -> Result<(), ValidationError>{
-    match get_password_strength(&password) {
+    match get_password_strength(password) {
         Score::Three | Score::Four => Ok(()),
         _ => Err(ValidationError::new("Password too weak")),
     }
 }
 
 pub fn get_password_strength(password: &str) -> Score {
-    zxcvbn(&password, &[]).score()
+    zxcvbn(password, &[]).score()
 }
 
 pub trait IAuth {

@@ -1556,7 +1556,6 @@ dependencies = [
  "enum-iterator",
  "fake",
  "fastcdc",
- "filetime",
  "fs2",
  "futures-util",
  "gix-ignore",

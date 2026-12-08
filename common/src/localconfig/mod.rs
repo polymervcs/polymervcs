@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 pub mod difftool;
+#[allow(clippy::module_inception)]
 pub mod localconfig;
 pub mod mergetool;
 

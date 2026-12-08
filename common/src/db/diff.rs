@@ -255,7 +255,7 @@ const IN_LIST_CHUNK_SIZE: usize = 100;
 
 async fn get_children(db: &mut dyn toasty::Executor, dir_id: Option<FileId>) -> Result<Vec<Ancestry>, anyhow::Error> {
     match dir_id {
-        Some(dir_id) => Ok(Ancestry::filter_by_parent_file_id(&dir_id).exec(db).await?),
+        Some(dir_id) => Ok(Ancestry::filter_by_parent_file_id(dir_id).exec(db).await?),
         None => Ok(vec![]),
     }
 }
@@ -306,7 +306,7 @@ pub(crate) async fn add_writes(db: &mut dyn toasty::Executor, write: &mut Vec<(S
     if !is_dir { return Ok(()) };
 
     let mut decendents = vec![];
-    Ancestry::get_decendents(db, file_id, &mut decendents, true).await?;
+    Ancestry::get_decendents(db, file_id, &mut decendents).await?;
     for decendent in decendents {
         let path = decendent.file_path().exec(db).await?.path;
         let entry = decendent.committed_file().exec(db).await?.entry.0;

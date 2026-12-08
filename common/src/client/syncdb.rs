@@ -1,4 +1,4 @@
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use bytes::BytesMut;
 use dioxus::{fullstack::{decode_stream_frame, CborEncoding}, prelude::*};
@@ -119,7 +119,7 @@ async fn recover_workspace(db: &mut Db, workspace_dir: &PathBuf, response: &Sync
     Ok(())
 }
 
-pub(crate) async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf, blob_ids: HashSet<BlobId>) -> Result<(), anyhow::Error> {
+pub(crate) async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &Path, blob_ids: HashSet<BlobId>) -> Result<(), anyhow::Error> {
     let blobs_dir = blobs_dir(workspace_dir);
     tokio::fs::create_dir_all(&blobs_dir).await?;
 
@@ -141,7 +141,7 @@ pub(crate) async fn download_blobs(server_url: &ServerUrl, bearer_token: &str, w
     Ok(())
 }
 
-async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, bearer_token: &str, blobs_dir: &PathBuf, blob_ids: &[BlobId]) -> Result<(), anyhow::Error> {
+async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, bearer_token: &str, blobs_dir: &Path, blob_ids: &[BlobId]) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct BlobIdsArgs<'a> {
         blob_ids: &'a [BlobId],
@@ -180,7 +180,7 @@ async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, b
     Ok(())
 }
 
-async fn open_or_create_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
+async fn open_or_create_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
     let path = db_path(workspace_dir);
     if path.try_exists()? {
         return open_db(workspace_dir).await;
@@ -228,7 +228,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         .exec(&mut tx).await?;
     
         for branch in response.branches {
-            Branch::upsert_by_branch_id(&branch.branch_id)
+            Branch::upsert_by_branch_id(branch.branch_id)
                 .name(branch.name)
                 .creation_time(branch.creation_time)
                 .user_id(branch.user_id)
@@ -237,13 +237,13 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         }
 
         for deleted_branch_id in response.deleted_branches {
-            BranchCommits::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
-            BranchParents::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
-            Branch::filter_by_branch_id(&deleted_branch_id).delete().exec(&mut tx).await?;
+            BranchCommits::filter_by_branch_id(deleted_branch_id).delete().exec(&mut tx).await?;
+            BranchParents::filter_by_branch_id(deleted_branch_id).delete().exec(&mut tx).await?;
+            Branch::filter_by_branch_id(deleted_branch_id).delete().exec(&mut tx).await?;
         }
 
         for commit in response.commits {
-            Commit::upsert_by_commit_id(&commit.commit_id)
+            Commit::upsert_by_commit_id(commit.commit_id)
                 .root_file_id(commit.root_file_id)
                 .message(commit.message)
                 .creation_time(commit.creation_time)
@@ -263,9 +263,9 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
 
         // The commit's files are left behind, as they are on the server
         for deleted_commit_id in response.deleted_commits {
-            BranchCommits::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
-            CommitChange::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
-            Commit::filter_by_commit_id(&deleted_commit_id).delete().exec(&mut tx).await?;
+            BranchCommits::filter_by_commit_id(deleted_commit_id).delete().exec(&mut tx).await?;
+            CommitChange::filter_by_commit_id(deleted_commit_id).delete().exec(&mut tx).await?;
+            Commit::filter_by_commit_id(deleted_commit_id).delete().exec(&mut tx).await?;
         }
     
         for branch_parent in response.branch_parents {
@@ -308,7 +308,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         }
     
         for deleted_lock_id in response.deleted_locks {
-            Lock::filter_by_lock_id(&deleted_lock_id).delete().exec(&mut tx).await?;
+            Lock::filter_by_lock_id(deleted_lock_id).delete().exec(&mut tx).await?;
         }
 
         for lock in response.locks {

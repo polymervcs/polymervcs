@@ -36,7 +36,7 @@ pub(crate) fn add_file_inner<'a>(
 ) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
     Box::pin(async move {
         let pending_file = PendingFile::filter_by_path(&relative_path).first().exec(workspace_db).await?;
-        let to_be_committed = pending_file.as_ref().map_or(true, |pending_file| pending_file.to_be_committed);
+        let to_be_committed = pending_file.as_ref().is_none_or(|pending_file| pending_file.to_be_committed);
         let base_file_id = match may_have_base {
             true => PendingFile::base_file_id(workspace_db, db, working_root, merged_files, &relative_path).await?,
             false => None,

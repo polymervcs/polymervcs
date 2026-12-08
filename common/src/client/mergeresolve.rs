@@ -2,7 +2,7 @@ use std::{io::BufRead, path::PathBuf};
 
 use crate::{get_workspace, open_workspace_db, workspace::activemerge::ActiveMerge};
 
-pub async fn merge_resolve<'a>(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn merge_resolve(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let conflicts = match workspace.active_merge.as_ref() {

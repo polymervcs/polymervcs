@@ -16,7 +16,7 @@ pub struct FilePath {
 impl FilePath {
     pub async fn get_or_err(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<FilePath, anyhow::Error> {
         let Some(path) = FilePath::filter_by_file_id(file_id).first().exec(db).await? else {
-            return Err(anyhow::anyhow!("Path with {:?} not found", &file_id));
+            return Err(anyhow::anyhow!("Path with {:?} not found", file_id));
         };
 
         Ok(path)

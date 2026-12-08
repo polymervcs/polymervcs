@@ -1,4 +1,4 @@
-use std::{collections::HashSet, path::PathBuf};
+use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use crate::{blobs_dir, db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, delete_file_entry, delete_file_entry_except_ignored, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}, workspace_absolute_path, write_file_entry};
 
@@ -108,7 +108,7 @@ async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) ->
     Ok(committed_file.entry.0)
 }
 
-async fn move_back(db: &mut dyn toasty::Executor, workspace_dir: &PathBuf, path: &String, file_id: &FileId) -> Result<PathBuf, anyhow::Error> {
+async fn move_back(db: &mut dyn toasty::Executor, workspace_dir: &Path, path: &String, file_id: &FileId) -> Result<PathBuf, anyhow::Error> {
     let prev_path = workspace_absolute_path(workspace_dir, &PendingFile::renamed_from(db, path, file_id).await?);
     tokio::fs::rename(workspace_absolute_path(workspace_dir, path), &prev_path).await?;
     Ok(prev_path)

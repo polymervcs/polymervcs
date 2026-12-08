@@ -213,7 +213,7 @@ impl LockRuleDetails {
             })
             .collect();
 
-        lock_rules.sort_by(|a, b| a.lock_rule_id.0.cmp(&b.lock_rule_id.0));
+        lock_rules.sort_by_key(|a| a.lock_rule_id.0);
 
         Ok(lock_rules)
     }

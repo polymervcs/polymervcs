@@ -19,10 +19,6 @@ impl std::fmt::Display for BranchId {
 }
 
 impl BranchId {
-    pub fn default() -> Self {
-        BranchId(Uuid::from_u128(0))
-    }
-
     pub fn new(time: &jiff::Timestamp) -> Self {
         let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
         BranchId(Uuid::new_v7(timestamp))
@@ -31,13 +27,13 @@ impl BranchId {
     pub async fn get_parent_commit(&self, db: &mut dyn toasty::Executor) -> Result<Option<Commit>, anyhow::Error> {
         let mut branch_id = *self;
         loop {
-            let Some(branch_parent) = BranchParents::filter_by_branch_id(&branch_id).first().exec(db).await? else {
+            let Some(branch_parent) = BranchParents::filter_by_branch_id(branch_id).first().exec(db).await? else {
                 return Ok(None);
             };
 
             match branch_parent.parent {
                 Parent::Branch(parent_branch_id) => branch_id = parent_branch_id,
-                Parent::Commit(commit_id) => return Ok(Commit::filter_by_commit_id(&commit_id).first().exec(db).await?),
+                Parent::Commit(commit_id) => return Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?),
             }
         }
     }
@@ -149,7 +145,7 @@ impl Branch {
 
     pub async fn get_from_commit_id(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, anyhow::Error> {
         let Some(branch_commit) = BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await? else {
-            return Err(anyhow::anyhow!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0.to_string()));
+            return Err(anyhow::anyhow!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0));
         };
 
         Ok(Some(branch_commit.branch().exec(db).await?))
@@ -172,14 +168,14 @@ impl Branch {
 
     pub async fn get_child(db: &mut dyn toasty::Executor, parent_branch: &Branch, child_branch_name: &str) -> Result<Option<Branch>, anyhow::Error> {
         // A child branches off either the parent branch itself (before it had commits) or one of its commits.
-        let parent_commit_ids: Vec<u64> = BranchCommits::filter_by_branch_id(&parent_branch.branch_id).exec(db).await?
+        let parent_commit_ids: Vec<u64> = BranchCommits::filter_by_branch_id(parent_branch.branch_id).exec(db).await?
             .into_iter()
             .map(|branch_commit| branch_commit.commit_id.0)
             .collect();
 
         // Newtype paths only support `in_list` on their wrapped column, hence `.inner()` to reach it.
         let child_branch_ids: Vec<Uuid> = BranchParents::filter(
-            BranchParents::fields().parent().branch().matches(|branch| branch.inner().eq(&parent_branch.branch_id))
+            BranchParents::fields().parent().branch().matches(|branch| branch.inner().eq(parent_branch.branch_id))
                 .or(BranchParents::fields().parent().commit().matches(|commit| commit.inner().inner().in_list(parent_commit_ids)))
         ).exec(db).await?
             .into_iter()
@@ -195,7 +191,7 @@ impl Branch {
     pub async fn get_latest_working_parent(db: &mut dyn toasty::Executor, branch_id: &BranchId) -> Result<Parent, anyhow::Error> {
         Ok(match branch_id.get_latest_commit(db).await? {
             Some(commit) => Parent::Commit(commit.commit_id),
-            None => Parent::Branch(branch_id.clone()),
+            None => Parent::Branch(*branch_id),
         })
     }
 }

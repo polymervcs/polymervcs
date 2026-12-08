@@ -40,6 +40,9 @@ assets = [
 name = "pvcsgui"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 common = { workspace = true }
 commonui = { workspace = true }

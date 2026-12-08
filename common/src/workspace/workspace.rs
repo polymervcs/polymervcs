@@ -5,14 +5,8 @@ use crate::{auth::validation::serverurl::ServerUrl, db::{onetomany::branchparent
 
 use super::{activemerge::ActiveMerge, manytomany::pendingfile::PendingFile, mergedfile::MergedFile};
 
-#[derive(Debug, PartialEq, Serialize, Deserialize, Clone, toasty::Embed)]
+#[derive(Debug, PartialEq, Serialize, Deserialize, Default, Clone, toasty::Embed)]
 pub struct WorkspaceId(pub Uuid);
-
-impl WorkspaceId {
-    pub fn default() -> Self {
-        WorkspaceId(Uuid::from_u128(0u128))
-    }
-}
 
 #[derive(Debug, PartialEq, Serialize, Deserialize, Clone, toasty::Model)]
 pub struct Workspace {
