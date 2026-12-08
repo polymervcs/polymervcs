@@ -5,4 +5,6 @@
 mod home;
 #[cfg(feature = "non-wasm")]
 mod ignore;
+#[cfg(feature = "keyring")]
+mod refresh;
 mod testing;

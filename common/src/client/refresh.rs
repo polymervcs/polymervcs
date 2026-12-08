@@ -29,11 +29,16 @@ pub async fn refresh(server_url: &ServerUrl, access_token: &str, refresh_token: 
 /// refreshable (it needs to decode the token's claims to validate the refresh token against),
 /// so this has to run ahead of expiry - reacting to a 401 from a protected route is too late.
 pub async fn ensure_fresh_session(server_url: &ServerUrl) -> Result<LoginSession, anyhow::Error> {
+    ensure_fresh_session_at(server_url, jiff::Timestamp::now()).await
+}
+
+/// [`ensure_fresh_session`] as if the time were `now`, so tests can choose how close to expiry the session is.
+pub async fn ensure_fresh_session_at(server_url: &ServerUrl, now: jiff::Timestamp) -> Result<LoginSession, anyhow::Error> {
     let Some(session) = load_session(server_url).await? else {
         return Err(anyhow::anyhow!("You are not signed in to {}", server_url.server_url));
     };
 
-    if session.expires_at - CLIENT_REFRESH_CHECK_INTERVAL > jiff::Timestamp::now() {
+    if session.expires_at - CLIENT_REFRESH_CHECK_INTERVAL > now {
         return Ok(session);
     }
 
