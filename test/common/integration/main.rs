@@ -17,6 +17,8 @@ mod commitdelete;
 #[cfg(feature = "non-wasm")]
 mod deletablecommits;
 #[cfg(feature = "non-wasm")]
+mod deletablecommitsdb;
+#[cfg(feature = "non-wasm")]
 mod embeddedcolumns;
 #[cfg(feature = "non-wasm")]
 mod errors;
