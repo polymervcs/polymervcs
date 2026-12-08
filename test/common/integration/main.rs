@@ -12,6 +12,8 @@ mod ignore;
 mod lockrule;
 #[cfg(feature = "non-wasm")]
 mod lockrulematcher;
+#[cfg(feature = "non-wasm")]
+mod mergedfile;
 mod paths;
 #[cfg(feature = "non-wasm")]
 mod pendingfile;
