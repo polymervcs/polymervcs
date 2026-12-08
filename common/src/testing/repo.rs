@@ -1027,4 +1027,15 @@ mod tests {
         assert_eq!(sorted(write.into_iter().map(|(path, _)| path)), ["a/b.txt", "h", "h/i.txt"]);
         Ok(())
     }
+
+    proptest::proptest! {
+        // Tree paths only use "/", where the fixture's own copy must agree with the one the code under test uses
+        #[test]
+        fn parent_paths_agree_with_file_path(path in "[ab./]{0,16}") {
+            proptest::prop_assert_eq!(
+                parent_paths(&path).collect::<Vec<_>>(),
+                crate::db::filepath::FilePath::parent_paths(&path).collect::<Vec<_>>(),
+            );
+        }
+    }
 }

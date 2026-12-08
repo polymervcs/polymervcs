@@ -7,6 +7,7 @@ mod home;
 mod blob;
 #[cfg(feature = "non-wasm")]
 mod ignore;
+mod paths;
 #[cfg(feature = "keyring")]
 mod refresh;
 mod serverurl;
