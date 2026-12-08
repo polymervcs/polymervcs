@@ -28,6 +28,8 @@ mod pendingfile;
 #[cfg(feature = "keyring")]
 mod refresh;
 #[cfg(feature = "non-wasm")]
+mod revision;
+#[cfg(feature = "non-wasm")]
 mod savedjson;
 mod serverurl;
 #[cfg(feature = "non-wasm")]
@@ -37,3 +39,5 @@ mod testing;
 mod toolcommands;
 #[cfg(feature = "non-wasm")]
 mod wireformats;
+#[cfg(feature = "non-wasm")]
+mod workingparent;
