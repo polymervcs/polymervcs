@@ -52,10 +52,11 @@ fn parse(address: &str) -> Result<Url, anyhow::Error> {
         return Err(anyhow::anyhow!("Enter a server address, like pvcs.example.com or 192.168.1.20:3000"));
     }
     let invalid = || anyhow::anyhow!("{address} isn't a server address, like pvcs.example.com or 192.168.1.20:3000");
+    // `://` can also be in a path, after text that can't be a scheme.
     let without_scheme = match address.split_once("://") {
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") => rest,
-        Some(_) => return Err(invalid()),
-        None => address,
+        Some((scheme, _)) if is_scheme(scheme) => return Err(invalid()),
+        _ => address,
     };
     let url = Url::parse(&format!("http://{without_scheme}")).map_err(|_| invalid())?;
     let host = url.host().ok_or_else(invalid)?;
@@ -67,6 +68,13 @@ fn parse(address: &str) -> Result<Url, anyhow::Error> {
     }
     // Parsed again, so a port that's only the default for http stays.
     Url::parse(&format!("https://{without_scheme}")).map_err(|_| invalid())
+}
+
+// A letter, then letters, digits, `+`, `-` and `.` (RFC 3986).
+fn is_scheme(text: &str) -> bool {
+    let mut chars = text.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Eq, Hash, Clone)]

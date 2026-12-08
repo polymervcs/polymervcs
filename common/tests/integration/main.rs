@@ -7,4 +7,5 @@ mod home;
 mod ignore;
 #[cfg(feature = "keyring")]
 mod refresh;
+mod serverurl;
 mod testing;
