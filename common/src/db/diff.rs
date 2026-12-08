@@ -54,9 +54,14 @@ pub async fn find_changes(db: &mut dyn toasty::Executor, from_dir_id: Option<Fil
     let mut renamed = vec![];
     let mut renamed_and_changed = vec![];
 
-    // Innermost first, so what was renamed inside a renamed folder is paired up before the folder's other contents
-    let mut renames = renames.iter().collect::<Vec<_>>();
-    renames.sort_by_key(|rename| std::cmp::Reverse(FilePath::parent_paths(&rename.new_path).count()));
+    // A renamed folder's contents are paired up by name, apart from what a rename of its own says went somewhere else
+    let new_paths = renames.iter().map(|rename| rename.new_path.as_str()).collect::<HashSet<_>>();
+    let old_paths = renames.iter().map(|rename| rename.old_path.as_str()).collect::<HashSet<_>>();
+    let renamed_on_its_own = |path: &str, renamed_dir: &str, renamed_paths: &HashSet<&str>| std::iter::once(path)
+        .chain(FilePath::parent_paths(path))
+        .take_while(|path| *path != renamed_dir)
+        .any(|path| renamed_paths.contains(path));
+
     for rename in renames {
         let Rename { new_path, old_path } = rename;
         let (Some(new_entry), Some(old_entry)) = (added.get(new_path), deleted.get(old_path)) else {
@@ -87,6 +92,7 @@ pub async fn find_changes(db: &mut dyn toasty::Executor, from_dir_id: Option<Fil
             .collect::<Vec<_>>();
         for new_child_path in under_new_dir {
             let old_child_path = format!("{old_path}{}", &new_child_path[new_path.len()..]);
+            if renamed_on_its_own(&new_child_path, new_path, &new_paths) || renamed_on_its_own(&old_child_path, old_path, &old_paths) { continue; }
             let Some(old_entry) = deleted.remove(&old_child_path) else { continue; };
             let Some(new_entry) = added.remove(&new_child_path) else { continue; };
             if new_entry != old_entry {
