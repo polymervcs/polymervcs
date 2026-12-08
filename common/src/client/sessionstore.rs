@@ -36,7 +36,7 @@ impl std::error::Error for KeyringLocked {}
 impl KeyringLocked {
     /// Whether `err`, or anything that caused it, is a `KeyringLocked`.
     pub fn caused(err: &anyhow::Error) -> bool {
-        err.chain().any(|cause| cause.is::<KeyringLocked>())
+        err.downcast_ref::<KeyringLocked>().is_some() || err.chain().any(|cause| cause.is::<KeyringLocked>())
     }
 }
 

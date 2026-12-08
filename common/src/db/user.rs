@@ -19,15 +19,11 @@ impl UserId {
     }
 }
 
-impl From<String> for UserId {
-    fn from(user_id: String) -> Self {
-        Self(Uuid::from_str(&user_id).unwrap())
-    }
-}
+impl FromStr for UserId {
+    type Err = uuid::Error;
 
-impl From<&String> for UserId {
-    fn from(user_id: &String) -> Self {
-        Self(Uuid::from_str(user_id).unwrap())
+    fn from_str(user_id: &str) -> Result<Self, Self::Err> {
+        Uuid::from_str(user_id).map(Self)
     }
 }
 

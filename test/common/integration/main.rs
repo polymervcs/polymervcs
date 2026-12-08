@@ -4,11 +4,15 @@
 
 #[cfg(feature = "keyring")]
 mod home;
+mod auth;
 #[cfg(feature = "non-wasm")]
 mod blob;
 mod commitchange;
 #[cfg(feature = "non-wasm")]
 mod deletablecommits;
+#[cfg(feature = "non-wasm")]
+mod errors;
+mod ids;
 #[cfg(feature = "non-wasm")]
 mod ignore;
 mod lockrule;
