@@ -12,7 +12,7 @@
 //! calls fail with [`KeyringLocked`], and anyone listening with [`subscribe_keyring_locked`] is told.
 
 #[cfg(feature = "keyring")]
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, OnceLock};
 
 #[cfg(feature = "keyring")]
 use anyhow::Context;
@@ -51,7 +51,7 @@ pub fn subscribe_keyring_locked() -> tokio::sync::watch::Receiver<()> {
 
 /// The keyring service sessions are filed under. Each server's session is its own entry, named by its `ServerUrl`.
 #[cfg(feature = "keyring")]
-const SERVICE: &str = "PolymerVCS";
+pub(crate) const SERVICE: &str = "PolymerVCS";
 
 #[cfg(feature = "keyring")]
 struct Keyring {
@@ -61,8 +61,20 @@ struct Keyring {
     is_secret_service: bool,
 }
 
+/// Opened the first time it's needed. Tests set it first, with `use_store_for_tests`.
 #[cfg(feature = "keyring")]
-static KEYRING: LazyLock<Result<Keyring, String>> = LazyLock::new(open_keyring);
+static KEYRING: OnceLock<Result<Keyring, String>> = OnceLock::new();
+
+/// Makes this process keep sessions in `store` instead of the OS' keyring, so a test never touches the real one.
+/// `store` is never locked.
+///
+/// Fails when the keyring was already set or opened. It's set once per process, which suits nextest, since it runs
+/// each test in its own process. Tests use `testing::TestHome` rather than calling this directly.
+#[cfg(all(feature = "keyring", any(test, feature = "test-util")))]
+pub fn use_store_for_tests(store: Arc<CredentialStore>) -> Result<(), anyhow::Error> {
+    KEYRING.set(Ok(Keyring { store, is_secret_service: false }))
+        .map_err(|_| anyhow::anyhow!("The keyring was already set or opened in this process"))
+}
 
 #[cfg(not(all(feature = "keyring", any(target_os = "macos", target_os = "windows", target_os = "linux"))))]
 const NO_KEYRING: &str = "This platform has no keyring to keep your session in";
@@ -118,7 +130,7 @@ fn is_locked() -> bool {
 
 #[cfg(feature = "keyring")]
 fn entry(server_url: &ServerUrl) -> Result<Entry, anyhow::Error> {
-    let keyring = KEYRING.as_ref().map_err(|err| anyhow::anyhow!("{err}"))?;
+    let keyring = KEYRING.get_or_init(open_keyring).as_ref().map_err(|err| anyhow::anyhow!("{err}"))?;
     #[cfg(target_os = "linux")]
     if keyring.is_secret_service && is_locked() {
         KEYRING_LOCKED.send_modify(|()| {});

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fs, io::Write, path::PathBuf};
+use std::{collections::HashMap, fs, io::Write, path::PathBuf, sync::OnceLock};
 
 use anyhow::Context;
 use dioxus::prelude::*;
@@ -58,9 +58,22 @@ pub struct LocalConfig {
    pub column_widths: HashMap<String, Vec<f64>>,
 }
 
+/// The config's path, worked out the first time it's needed. Tests set it first, with `LocalConfig::use_path_for_tests`.
+static CONFIG_PATH: OnceLock<PathBuf> = OnceLock::new();
+
 impl LocalConfig {
    pub fn path() -> PathBuf {
-      root_dir().join("config.json")
+      CONFIG_PATH.get_or_init(|| root_dir().join("config.json")).clone()
+   }
+
+   /// Makes [`path`](Self::path) return `path` for the rest of the process, so a test never touches the real config.
+   ///
+   /// Fails when the path was already set or used, since that may have read or written the real config. It's set once
+   /// per process, which suits nextest, since it runs each test in its own process. Tests use `testing::TestHome`
+   /// rather than calling this directly.
+   #[cfg(any(test, feature = "test-util"))]
+   pub fn use_path_for_tests(path: PathBuf) -> Result<(), anyhow::Error> {
+      CONFIG_PATH.set(path).map_err(|_| anyhow::anyhow!("The local config's path was already set or used in this process"))
    }
 
    pub fn read(config_path: &PathBuf) -> Result<Self, anyhow::Error> {
