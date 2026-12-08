@@ -18,7 +18,7 @@ impl CommitId {
 
     pub async fn get_branch(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<Branch>, anyhow::Error> {
         let Some(branch_commit) = BranchCommits::filter_by_commit_id(commit_id).first().exec(db).await? else {
-            return Err(anyhow::anyhow!("BranchCommits with \"commit_id\" {} does not exist", commit_id.0));
+            return Ok(None);
         };
 
         Ok(Some(branch_commit.branch().exec(db).await?))

@@ -165,8 +165,7 @@ async fn a_deleted_commit_is_an_error() -> Result<(), anyhow::Error> {
     Ok(())
 }
 
-/// A commit with no `BranchCommits` row, which neither the server nor a sync leaves. `CommitId::get_branch` reports it
-/// as an error of its own rather than returning `None`, so the "Branch for commit ... not found" error is never given.
+/// A commit with no `BranchCommits` row, which neither the server nor a sync leaves.
 #[tokio::test]
 async fn a_commit_on_no_branch_is_an_error() -> Result<(), anyhow::Error> {
     let mut repo = TestRepo::new().await?;
@@ -176,6 +175,6 @@ async fn a_commit_on_no_branch_is_an_error() -> Result<(), anyhow::Error> {
 
     let err = get_working_parent_branch_and_commit(&mut repo.db, &Parent::Commit(c1)).await.unwrap_err();
 
-    assert_eq!(err.to_string(), format!("BranchCommits with \"commit_id\" {c1} does not exist"));
+    assert_eq!(err.to_string(), format!("Branch for commit {c1:?} not found"));
     Ok(())
 }

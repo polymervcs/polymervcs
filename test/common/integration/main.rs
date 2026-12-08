@@ -13,6 +13,8 @@ mod branch;
 mod branchdelete;
 mod commitchange;
 #[cfg(feature = "non-wasm")]
+mod commitdelete;
+#[cfg(feature = "non-wasm")]
 mod deletablecommits;
 #[cfg(feature = "non-wasm")]
 mod embeddedcolumns;
