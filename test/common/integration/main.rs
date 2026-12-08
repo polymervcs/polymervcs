@@ -35,3 +35,5 @@ mod sync;
 mod testing;
 #[cfg(feature = "non-wasm")]
 mod toolcommands;
+#[cfg(feature = "non-wasm")]
+mod wireformats;

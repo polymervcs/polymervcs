@@ -79,8 +79,7 @@ async fn frames_split_across_reads_are_put_back_together() -> Result<(), anyhow:
     Ok(())
 }
 
-/// The largest blob, in bytes that CBOR encodes worst (two bytes each), fits in a frame, so the request decoder's
-/// `MAX_REQUEST_FRAME_LEN` and `MAX_BLOB_LEN` agree.
+/// The largest blob fits in a frame, so the request decoder's `MAX_REQUEST_FRAME_LEN` and `MAX_BLOB_LEN` agree.
 #[tokio::test]
 async fn the_largest_blob_is_accepted() -> Result<(), anyhow::Error> {
     let largest = blob(vec![0xff; MAX_BLOB_LEN]);

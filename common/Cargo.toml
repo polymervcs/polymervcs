@@ -64,6 +64,7 @@ path = "../test/common/integration/main.rs"
 
 [dev-dependencies]
 assert_fs = { workspace = true }
+ciborium = { workspace = true }
 common = { workspace = true, features = ["test-util"] }
 fake = { workspace = true }
 insta = { workspace = true }

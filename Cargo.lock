@@ -1546,6 +1546,7 @@ dependencies = [
  "blake3",
  "bstr",
  "bytes",
+ "ciborium",
  "common",
  "debug_stub_derive",
  "dioxus",

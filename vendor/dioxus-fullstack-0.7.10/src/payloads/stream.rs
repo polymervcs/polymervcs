@@ -507,9 +507,8 @@ enum FrameLen {
 
 /// The largest payload a frame in a streaming request body may have (patched in by polymervcs). polymervcs's only
 /// streaming request is a commit upload, whose largest frames are a blob (at most `common::db::blob::MAX_BLOB_LEN`,
-/// 16 MiB, which CBOR encodes as up to 32 MiB) and a file's list of blob IDs (about 63 bytes each, so a file of about
-/// a million blobs, some 500 GB at the server's average blob size). `server`'s commit tests check the largest blob
-/// fits.
+/// 16 MiB, sent as a CBOR byte string) and a file's list of blob IDs (34 bytes each, so a file of about two million
+/// blobs, some 1 TB at the server's average blob size). `server`'s commit tests check the largest blob fits.
 pub const MAX_REQUEST_FRAME_LEN: usize = 64 * 1024 * 1024;
 
 fn frame_len(data: &[u8], max_payload_len: usize) -> FrameLen {

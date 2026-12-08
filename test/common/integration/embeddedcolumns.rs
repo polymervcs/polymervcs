@@ -3,7 +3,7 @@
 //! text, toasty saves these as columns of their own: a `TEXT` column holding the variant's name in snake case, which a
 //! `CHECK` constraint limits to the names there were when the table was made, and a nullable column for each field of
 //! each variant, named after the enum's column and the field. A database's tables are made once, when it's created, and
-//! the client and server open existing ones as they are, so what's saved has to keep loading:
+//! the client and server open existing ones as they are:
 //!
 //! - Renaming a variant or a field (or its `#[column(...)]` name) changes what's saved, and saved rows stop loading.
 //! - Adding a variant or a field changes the table, and an existing database refuses to save it.
@@ -198,7 +198,7 @@ async fn saved(db: &mut toasty::Db, table: &str, columns: &[&str]) -> Result<Vec
     Ok(rows.remove(0))
 }
 
-/// Sets the enum's columns in every row of `table` (the tests have one) with SQL, as an earlier version could have
+/// Sets the enum's columns in every row of `table` (the tests have one) with SQL rather than through the model
 async fn hand_write(db: &mut toasty::Db, table: &str, columns: &[&str], values: Vec<Value>) -> Result<(), anyhow::Error> {
     anyhow::ensure!(columns.len() == values.len(), "{} columns but {} values", columns.len(), values.len());
     // A null is written as `NULL`, since toasty can't bind one without its type

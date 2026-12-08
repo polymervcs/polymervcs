@@ -19,8 +19,23 @@ pub const MAX_BLOB_LEN: usize = 16 * 1024 * 1024;
 #[cfg(feature = "non-wasm")]
 const _: () = assert!(fastcdc::v2020::MAXIMUM_MAX <= MAX_BLOB_LEN);
 
-#[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Clone, Copy)]
+#[derive(Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub struct BlobId(blake3::Hash);
+
+/// A blob ID is its 32 bytes, so CBOR sends it as a byte string of 32 (as an array of integers, the derived default, it
+/// took up to 62). JSON has no byte strings, so there it's 32 integers.
+impl Serialize for BlobId {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serde_bytes::Bytes::new(self.0.as_bytes()).serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for BlobId {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let bytes = serde_bytes::ByteArray::<{ blake3::OUT_LEN }>::deserialize(deserializer)?;
+        Ok(BlobId(blake3::Hash::from_bytes(bytes.into_array())))
+    }
+}
 
 impl BlobId {
     pub fn new(input: &[u8]) -> Self {
@@ -81,6 +96,8 @@ impl std::str::FromStr for BlobId {
 #[derive(Serialize, Deserialize, Eq, PartialEq, Debug, Clone, Hash)]
 pub struct Blob {
     pub blob_id: BlobId,
+    /// A CBOR byte string, one byte to a byte (as an array of integers, the derived default, it took up to two).
+    #[serde(with = "serde_bytes")]
     pub bytes: Vec<u8>,
 }
 

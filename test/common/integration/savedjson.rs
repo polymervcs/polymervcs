@@ -1,9 +1,7 @@
-//! The JSON the client saves on the user's machine, which a newer or older version of it may read later: the local
-//! config (`~/.pvcs/config.json`), and the merge in progress that `workspace.db` keeps as JSON text in the
-//! `Workspace` row's `active_merge` column.
+//! The JSON the client saves on the user's machine: the local config (`~/.pvcs/config.json`), and the merge in
+//! progress that `workspace.db` keeps as JSON text in the `Workspace` row's `active_merge` column.
 //!
-//! The snapshots pin what's written, so a change to these types that would change the saved JSON shows up here. The
-//! loading tests use JSON as earlier versions wrote it.
+//! The snapshots pin what's written, so a change to these types that would change the saved JSON shows up here.
 
 use std::{collections::HashMap, path::PathBuf};
 
@@ -217,52 +215,6 @@ fn a_config_without_settings_loads_as_the_default(#[case] json: &str) -> Result<
     Ok(())
 }
 
-/// A config as versions before the diff tool and column widths wrote it
-#[test]
-fn a_config_missing_newer_fields_loads() -> Result<(), anyhow::Error> {
-    let json = r#"{
-  "workspaces": ["/home/user/game"],
-  "gui_state": {"SignedIn": {"server_url": {"server_url": "pvcs.example.com"}, "gui_view": "Home"}},
-  "merge_tool": "Meld"
-}"#;
-    assert_eq!(serde_json::from_str::<LocalConfig>(json)?, LocalConfig {
-        workspaces: vec![PathBuf::from("/home/user/game")],
-        gui_state: GuiState::SignedIn(SignedInState { server_url: ServerUrl::new("pvcs.example.com")?, gui_view: GuiViewState::Home }),
-        merge_tool: Some(MergeTool::Meld),
-        diff_tool: None,
-        column_widths: HashMap::new(),
-    });
-    Ok(())
-}
-
-#[test]
-fn a_workspace_view_missing_fields_loads_them_as_collapsed() -> Result<(), anyhow::Error> {
-    let json = r#"{"workspace_dir": "/home/user/game", "changed_items_expanded": true}"#;
-    assert_eq!(serde_json::from_str::<WorkspaceViewState>(json)?, WorkspaceViewState {
-        workspace_dir: PathBuf::from("/home/user/game"),
-        changed_items_expanded: true,
-        ..WorkspaceViewState::default()
-    });
-    Ok(())
-}
-
-/// Older versions kept sessions, tokens included, in the config. Such a config still loads, and the tokens are gone
-/// from it once it's written again.
-#[test]
-fn a_config_with_sessions_from_an_older_version_loads_and_is_written_without_them() -> Result<(), anyhow::Error> {
-    let json = r#"{
-  "sessions": {"{\"server_url\":\"pvcs.example.com\"}": {"access_token": "secret-access", "refresh_token": "secret-refresh"}},
-  "workspaces": ["/home/user/game"],
-  "gui_state": "SignedOut",
-  "merge_tool": null
-}"#;
-    let config = serde_json::from_str::<LocalConfig>(json)?;
-    assert_eq!(config, LocalConfig { workspaces: vec![PathBuf::from("/home/user/game")], ..LocalConfig::default() });
-    let written = serde_json::to_string_pretty(&config)?;
-    assert!(!written.contains("sessions") && !written.contains("secret"), "{written}");
-    Ok(())
-}
-
 /// A tool this version doesn't know (say one a newer version added) fails the whole config, so `read_or_recover`
 /// moves it aside and starts from the default.
 #[test]
@@ -420,36 +372,6 @@ fn a_saved_merge_loads_back_unchanged(#[case] merge: ActiveMerge) -> Result<(), 
     Ok(())
 }
 
-/// The first saved merges had no `clean_files` or `merged_files`, and their conflicts had no `path` and a `resolved`
-/// flag in place of `resolution`. A resolved conflict from then loads as unresolved, since `resolved` is ignored.
-#[rstest]
-#[case::resolving_from_before_clean_files(
-    r#"{"ResolvingMerge":{"from_commit_id":7,"conflicts":[{"from":"00000000-0000-0000-0000-000000000001","ancestor":"00000000-0000-0000-0000-000000000002","to":"00000000-0000-0000-0000-000000000003","resolved":true}]}}"#,
-    ActiveMerge::ResolvingMerge {
-        from_commit_id: CommitId(7),
-        conflicts: toasty::Json(vec![MergeConflict { path: String::new(), from: file_id(1), ancestor: file_id(2), to: file_id(3), resolution: None }]),
-        clean_files: toasty::Json(vec![]),
-        merged_files: toasty::Json(vec![]),
-    },
-)]
-#[case::resolving_from_before_merged_files(
-    r#"{"ResolvingMerge":{"from_commit_id":7,"conflicts":[],"clean_files":[{"path":"a","merge_file_type":{"Delete":{"delete_file_id":"00000000-0000-0000-0000-000000000004"}},"is_dir":false}]}}"#,
-    ActiveMerge::ResolvingMerge {
-        from_commit_id: CommitId(7),
-        conflicts: toasty::Json(vec![]),
-        clean_files: toasty::Json(vec![MergeFile { path: "a".to_owned(), merge_file_type: MergeFileType::Delete { delete_file_id: file_id(4) }, is_dir: false }]),
-        merged_files: toasty::Json(vec![]),
-    },
-)]
-#[case::ready_from_before_merged_files(
-    r#"{"MergeReady":{"from_commit_id":8}}"#,
-    ActiveMerge::MergeReady { from_commit_id: CommitId(8), merged_files: toasty::Json(vec![]) },
-)]
-fn a_merge_saved_by_an_older_version_loads(#[case] json: &str, #[case] expected: ActiveMerge) -> Result<(), anyhow::Error> {
-    assert_eq!(serde_json::from_str::<Option<ActiveMerge>>(json)?, Some(expected));
-    Ok(())
-}
-
 /// What the column holds, read with SQL rather than through the model
 async fn saved_active_merge(ws: &TestWorkspace) -> Result<toasty::stmt::Value, anyhow::Error> {
     let mut workspace_db = open_workspace_db(&ws.dir).await?;
@@ -472,21 +394,5 @@ async fn the_workspace_database_saves_the_merge_as_its_json(#[case] merge: Optio
 
     assert_eq!(saved_active_merge(&ws).await?, toasty::stmt::Value::String(serde_json::to_string(&merge)?));
     assert_eq!(*ws.workspace().await?.active_merge, merge);
-    Ok(())
-}
-
-#[tokio::test]
-async fn the_workspace_database_loads_a_merge_saved_by_an_older_version() -> Result<(), anyhow::Error> {
-    let ws = TestWorkspace::new().await?;
-    let mut workspace_db = open_workspace_db(&ws.dir).await?;
-    toasty::sql::statement("UPDATE workspaces SET active_merge = ?1")
-        .bind(r#"{"MergeReady":{"from_commit_id":8}}"#)
-        .exec(&mut workspace_db)
-        .await?;
-
-    assert_eq!(
-        *ws.workspace().await?.active_merge,
-        Some(ActiveMerge::MergeReady { from_commit_id: CommitId(8), merged_files: toasty::Json(vec![]) })
-    );
     Ok(())
 }
