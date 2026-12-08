@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, iter::Peekable, str::Chars};
 
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
@@ -79,27 +79,91 @@ fn validate_glob(pattern: &str) -> Result<(), &'static str> {
         }
     }
 
-    let mut in_class = false;
+    let mut chars = pattern.chars().peekable();
     let mut in_group = false;
-    for c in pattern.chars() {
+    while let Some(c) = chars.next() {
         match c {
-            '[' if !in_class => in_class = true,
-            ']' if in_class => in_class = false,
-            '{' if !in_class && in_group => return Err("{ } groups can't be nested"),
-            '{' if !in_class => in_group = true,
-            '}' if !in_class && !in_group => return Err("There's a } without a {"),
-            '}' if !in_class => in_group = false,
+            '[' => validate_class(&mut chars)?,
+            '{' if in_group => return Err("{ } groups can't be nested"),
+            '{' => in_group = true,
+            '}' if !in_group => return Err("There's a } without a {"),
+            '}' => in_group = false,
             _ => {}
         }
-    }
-    if in_class {
-        return Err("There's a [ without a ]");
     }
     if in_group {
         return Err("There's a { without a }");
     }
 
     Ok(())
+}
+
+// Reads a [ ] class after its [, the way the matcher's glob library (globset) does, so the form refuses what it can't
+// compile: a ] or - first in the class (after any ! or ^) is a character, a range has to go from low to high, and
+// [:name:] inside the class is a POSIX class
+fn validate_class(chars: &mut Peekable<Chars>) -> Result<(), &'static str> {
+    if matches!(chars.peek(), Some('!' | '^')) {
+        chars.next();
+    }
+    // Where the last character or range starts, the low end of a range a following - makes
+    let mut range_start = '\0';
+    let mut in_range = false;
+    let mut first = true;
+    while let Some(c) = chars.next() {
+        match c {
+            ']' if !first => return Ok(()),
+            '-' if !first && !in_range => in_range = true,
+            '[' if !in_range && chars.peek() == Some(&':') => {
+                range_start = posix_class(chars).map_or('[', |ranges| ranges.last().map_or('[', |range| range.0));
+            }
+            c if in_range => {
+                if c < range_start {
+                    return Err("Ranges in [ ] go from low to high, like [a-z]");
+                }
+                in_range = false;
+            }
+            c => range_start = c,
+        }
+        first = false;
+    }
+    Err("There's a [ without a ]")
+}
+
+// Reads a POSIX class like [:alpha:] after its [, as globset does: a name that isn't one it knows is used up all the
+// same, while anything other than lowercase letters leaves the text to be read as characters
+fn posix_class(chars: &mut Peekable<Chars>) -> Option<&'static [(char, char)]> {
+    let mut ahead = chars.clone();
+    ahead.next(); // The :
+    let mut name = String::new();
+    loop {
+        match ahead.next() {
+            Some(':') if ahead.peek() == Some(&']') => {
+                ahead.next();
+                *chars = ahead;
+                return posix_class_ranges(&name);
+            }
+            Some(c) if c.is_ascii_lowercase() && name.len() < 8 => name.push(c),
+            _ => return None,
+        }
+    }
+}
+
+fn posix_class_ranges(name: &str) -> Option<&'static [(char, char)]> {
+    Some(match name {
+        "alnum" => &[('0', '9'), ('A', 'Z'), ('a', 'z')],
+        "alpha" => &[('A', 'Z'), ('a', 'z')],
+        "blank" => &[('\t', '\t'), (' ', ' ')],
+        "cntrl" => &[('\x00', '\x1f'), ('\x7f', '\x7f')],
+        "digit" => &[('0', '9')],
+        "graph" => &[('!', '~')],
+        "lower" => &[('a', 'z')],
+        "print" => &[(' ', '~')],
+        "punct" => &[('!', '/'), (':', '@'), ('[', '`'), ('{', '~')],
+        "space" => &[('\t', '\r'), (' ', ' ')],
+        "upper" => &[('A', 'Z')],
+        "xdigit" => &[('0', '9'), ('A', 'F'), ('a', 'f')],
+        _ => return None,
+    })
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone)]

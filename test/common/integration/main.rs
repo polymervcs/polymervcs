@@ -9,6 +9,7 @@ mod blob;
 mod commitchange;
 #[cfg(feature = "non-wasm")]
 mod ignore;
+mod lockrule;
 mod paths;
 #[cfg(feature = "keyring")]
 mod refresh;
