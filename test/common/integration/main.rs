@@ -7,6 +7,8 @@ mod home;
 mod auth;
 #[cfg(feature = "non-wasm")]
 mod blob;
+#[cfg(feature = "non-wasm")]
+mod branch;
 mod commitchange;
 #[cfg(feature = "non-wasm")]
 mod deletablecommits;
