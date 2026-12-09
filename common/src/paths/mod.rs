@@ -196,10 +196,15 @@ pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<
 #[cfg(feature = "non-wasm")]
 pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignore, path: &str) -> Result<(), anyhow::Error> {
     let absolute_path = workspace_absolute_path(workspace_dir, &path.to_string());
-    return match std::fs::symlink_metadata(&absolute_path)?.is_dir() {
+    let is_dir = std::fs::symlink_metadata(&absolute_path)?.is_dir();
+    // Checked before anything is removed, which also reads the rules that apply here first: `ignore` keeps them, so a
+    // .pvcsignore removed here still decides what's kept in later calls
+    let is_ignored = ignore.is_ignored(path, is_dir);
+    return match is_dir {
         // Everything in an ignored folder that isn't tracked is ignored too
-        true if ignore.is_ignored(path, true) => Ok(()),
+        true if is_ignored => Ok(()),
         true => delete_folder_except_ignored(ignore, &absolute_path, path),
+        // `path` is tracked, and ignoring never applies to tracked files
         false => remove_non_folder(&absolute_path),
     };
 
