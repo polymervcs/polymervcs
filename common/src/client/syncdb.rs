@@ -345,3 +345,7 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
 
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/client/syncdb.rs"]
+mod tests;

@@ -1,0 +1,741 @@
+//! Applying a sync to the client's copy of the repository database: `apply_sync_response`, which writes what the
+//! server sent, and `find_deleted_rows`, which works out what a full resync deleted.
+//!
+//! The server sends every row written since the client's revision, the IDs of the branches, commits and locks deleted
+//! since then, and every lock rule. Applying that should leave the client with the server's rows, whatever it had. A
+//! full resync, for a client behind what the server has pruned of its deletions, sends every row and no deletions, so
+//! the client deletes the branches, commits and locks it has and wasn't sent.
+//!
+//! The tests build the server's database with `TestRepo` and read a response from it with `server_sync`, which mirrors
+//! the server's own `sync`. The client's database starts empty, as `open_or_create_db` makes it before the first sync.
+
+use std::collections::BTreeMap;
+
+use proptest::prelude::*;
+
+use super::*;
+use crate::{
+    db::{
+        branch::{BranchId, DeletedBranch},
+        commit::{CommitId, DeletedCommit},
+        commitchange::CommitChangeType,
+        lock::{DeletedLock, LockId, LockType},
+        lockrule::LockRuleId,
+        onetomany::branchparents::Parent,
+    },
+    testing::{TestRepo, Tree},
+};
+
+/// An empty client database, as `open_or_create_db` makes one.
+async fn client_db() -> Result<Db, anyhow::Error> {
+    let db = Db::builder().models(db_models()).build(Turso::in_memory()).await?;
+    db.push_schema().await?;
+    Ok(db)
+}
+
+/// What the server sends a client at `since_revision`, read as `sync` in the server's `db/op/sync.rs` reads it. `common`
+/// can't call the server, so this mirrors it: keep the two alike.
+async fn server_sync(db: &mut Db, since_revision: u64) -> Result<SyncResponse, anyhow::Error> {
+    let repository = Repository::get_by_repository_id(&mut *db, RepositoryId::default()).await?;
+    let full_resync = since_revision < repository.pruned_revision;
+    let since = if full_resync { 0 } else { since_revision };
+
+    Ok(SyncResponse {
+        full_resync,
+        branches: Branch::filter(Branch::fields().revision().gt(since)).exec(&mut *db).await?,
+        commits: Commit::filter(Commit::fields().revision().gt(since)).exec(&mut *db).await?,
+        branch_commits: BranchCommits::filter(BranchCommits::fields().revision().gt(since)).exec(&mut *db).await?,
+        branch_parents: BranchParents::filter(BranchParents::fields().revision().gt(since)).exec(&mut *db).await?,
+        committed_files: CommittedFile::filter(CommittedFile::fields().revision().gt(since)).exec(&mut *db).await?,
+        file_paths: FilePath::filter(FilePath::fields().revision().gt(since)).exec(&mut *db).await?,
+        ancestries: Ancestry::filter(Ancestry::fields().revision().gt(since)).exec(&mut *db).await?,
+        commit_changes: CommitChange::filter(CommitChange::fields().revision().gt(since)).exec(&mut *db).await?,
+        locks: Lock::filter(Lock::fields().revision().gt(since)).exec(&mut *db).await?,
+        lock_rules: LockRule::all().exec(&mut *db).await?,
+        lock_rule_destinations: LockRuleDestinations::all().exec(&mut *db).await?,
+        deleted_branches: DeletedBranch::filter(DeletedBranch::fields().revision().gt(since)).exec(&mut *db).await?
+            .into_iter().map(|deleted| deleted.branch_id).collect(),
+        deleted_commits: DeletedCommit::filter(DeletedCommit::fields().revision().gt(since)).exec(&mut *db).await?
+            .into_iter().map(|deleted| deleted.commit_id).collect(),
+        deleted_locks: DeletedLock::filter(DeletedLock::fields().revision().gt(since)).exec(&mut *db).await?
+            .into_iter().map(|deleted| deleted.lock_id).collect(),
+        repository,
+    })
+}
+
+/// The revision a client asks for what changed since, as `sync_db` reads it.
+async fn client_revision(client: &mut Db) -> Result<u64, anyhow::Error> {
+    Ok(match Repository::filter_by_repository_id(RepositoryId::default()).first().exec(client).await? {
+        Some(repository) => repository.revision,
+        None => 0,
+    })
+}
+
+/// Syncs `client` from `repo` as `sync_db` does, without the blobs or a workspace: asks for what changed since its
+/// revision, lists the deleted rows itself on a full resync, and applies the response. Returns what it applied.
+async fn sync(client: &mut Db, repo: &mut TestRepo) -> Result<SyncResponse, anyhow::Error> {
+    let since_revision = client_revision(client).await?;
+    let mut response = server_sync(&mut repo.db, since_revision).await?;
+    if response.full_resync {
+        find_deleted_rows(client, &mut response).await?;
+    }
+    apply_sync_response(client, response.clone()).await?;
+    Ok(response)
+}
+
+/// Every row of each table a sync writes, as JSON, sorted. The server's deletion records aren't synced, so they aren't
+/// here.
+async fn rows(db: &mut Db) -> Result<BTreeMap<&'static str, Vec<String>>, anyhow::Error> {
+    fn json<T: Serialize>(rows: Vec<T>) -> Result<Vec<String>, anyhow::Error> {
+        let mut rows = rows.iter().map(serde_json::to_string).collect::<Result<Vec<_>, _>>()?;
+        rows.sort();
+        Ok(rows)
+    }
+
+    Ok(BTreeMap::from([
+        ("Repository", json(Repository::all().exec(&mut *db).await?)?),
+        ("Branch", json(Branch::all().exec(&mut *db).await?)?),
+        ("Commit", json(Commit::all().exec(&mut *db).await?)?),
+        ("BranchCommits", json(BranchCommits::all().exec(&mut *db).await?)?),
+        ("BranchParents", json(BranchParents::all().exec(&mut *db).await?)?),
+        ("CommittedFile", json(CommittedFile::all().exec(&mut *db).await?)?),
+        ("FilePath", json(FilePath::all().exec(&mut *db).await?)?),
+        ("Ancestry", json(Ancestry::all().exec(&mut *db).await?)?),
+        ("CommitChange", json(CommitChange::all().exec(&mut *db).await?)?),
+        ("Lock", json(Lock::all().exec(&mut *db).await?)?),
+        ("LockRule", json(LockRule::all().exec(&mut *db).await?)?),
+        ("LockRuleDestinations", json(LockRuleDestinations::all().exec(&mut *db).await?)?),
+    ]))
+}
+
+/// Fails, naming the table, unless the client has exactly the server's rows.
+async fn check_in_sync(client: &mut Db, repo: &mut TestRepo) -> Result<(), anyhow::Error> {
+    let client_rows = rows(client).await?;
+    let server_rows = rows(&mut repo.db).await?;
+    for (table, server_rows) in server_rows {
+        let client_rows = &client_rows[table];
+        anyhow::ensure!(
+            *client_rows == server_rows,
+            "{table} differs between the client and the server\nclient: {client_rows:#?}\nserver: {server_rows:#?}",
+        );
+    }
+    Ok(())
+}
+
+// The server's writes that `TestRepo` has no helper for, as the server's `db/op` functions make them: each bumps the
+// repository's revision and stamps what it writes with it.
+
+async fn bump_revision(repo: &mut TestRepo) -> Result<u64, anyhow::Error> {
+    let revision = Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?.revision + 1;
+    Repository::update_by_repository_id(RepositoryId::default()).revision(revision).exec(&mut repo.db).await?;
+    Ok(revision)
+}
+
+async fn rename_branch(repo: &mut TestRepo, branch_id: BranchId, name: &str) -> Result<(), anyhow::Error> {
+    let revision = bump_revision(repo).await?;
+    Branch::update_by_branch_id(branch_id).name(name).revision(revision).exec(&mut repo.db).await?;
+    Ok(())
+}
+
+async fn edit_message(repo: &mut TestRepo, commit_id: CommitId, message: &str) -> Result<(), anyhow::Error> {
+    let revision = bump_revision(repo).await?;
+    Commit::update_by_commit_id(commit_id).message(message).revision(revision).exec(&mut repo.db).await?;
+    Ok(())
+}
+
+/// As committing a locked file on the lock's holder branch retains the lock with that commit.
+async fn retain_lock(repo: &mut TestRepo, lock_id: LockId, holder_commit_id: CommitId) -> Result<(), anyhow::Error> {
+    let revision = bump_revision(repo).await?;
+    Lock::update_by_lock_id(lock_id)
+        .lock_type(LockType::Retained)
+        .holder_commit_id(Some(holder_commit_id))
+        .revision(revision)
+        .exec(&mut repo.db).await?;
+    Ok(())
+}
+
+async fn unlock(repo: &mut TestRepo, lock_id: LockId) -> Result<(), anyhow::Error> {
+    let revision = bump_revision(repo).await?;
+    Lock::filter_by_lock_id(lock_id).delete().exec(&mut repo.db).await?;
+    toasty::create!(DeletedLock { lock_id, time: jiff::Timestamp::now(), revision }).exec(&mut repo.db).await?;
+    Ok(())
+}
+
+/// As the server's `update_lock_rule` changes a rule's branches.
+async fn set_destinations(repo: &mut TestRepo, lock_rule_id: &LockRuleId, destinations: &[BranchId]) -> Result<(), anyhow::Error> {
+    bump_revision(repo).await?;
+    LockRuleDestinations::filter_by_lock_rule_id(lock_rule_id).delete().exec(&mut repo.db).await?;
+    for branch_id in destinations {
+        toasty::create!(LockRuleDestinations { lock_rule_id: lock_rule_id.clone(), branch_id: *branch_id }).exec(&mut repo.db).await?;
+    }
+    Ok(())
+}
+
+async fn delete_lock_rule(repo: &mut TestRepo, lock_rule_id: &LockRuleId) -> Result<(), anyhow::Error> {
+    bump_revision(repo).await?;
+    LockRuleDestinations::filter_by_lock_rule_id(lock_rule_id).delete().exec(&mut repo.db).await?;
+    LockRule::filter_by_lock_rule_id(lock_rule_id).delete().exec(&mut repo.db).await?;
+    Ok(())
+}
+
+/// `CommitChange` rows for a commit, written with the commit as the server writes them (`TestRepo` doesn't).
+async fn record_changes(repo: &mut TestRepo, commit_id: CommitId, paths: &[&str]) -> Result<(), anyhow::Error> {
+    let revision = Commit::get_by_commit_id(&mut repo.db, commit_id).await?.revision;
+    for path in paths {
+        toasty::create!(CommitChange {
+            commit_id,
+            path: *path,
+            change_type: CommitChangeType::Added,
+            is_dir: false,
+            revision,
+        }).exec(&mut repo.db).await?;
+    }
+    Ok(())
+}
+
+/// As the server's `clear_expired_deletions` does once every deletion is old enough: forgets them all, and sets the
+/// pruned revision to the latest, so a client that synced before it gets a full resync.
+async fn prune(repo: &mut TestRepo) -> Result<(), anyhow::Error> {
+    bump_revision(repo).await?;
+    let revisions = DeletedBranch::all().exec(&mut repo.db).await?.into_iter().map(|deleted| deleted.revision)
+        .chain(DeletedCommit::all().exec(&mut repo.db).await?.into_iter().map(|deleted| deleted.revision))
+        .chain(DeletedLock::all().exec(&mut repo.db).await?.into_iter().map(|deleted| deleted.revision))
+        .collect::<Vec<_>>();
+    let Some(pruned_revision) = revisions.into_iter().max() else { return Ok(()) };
+
+    let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?;
+    Repository::update_by_repository_id(RepositoryId::default())
+        .pruned_revision(pruned_revision.max(repository.pruned_revision))
+        .exec(&mut repo.db).await?;
+    DeletedBranch::all().delete().exec(&mut repo.db).await?;
+    DeletedCommit::all().delete().exec(&mut repo.db).await?;
+    DeletedLock::all().delete().exec(&mut repo.db).await?;
+    Ok(())
+}
+
+/// A repository with something in every synced table: two commits on `main` (the second with `CommitChange`s), a
+/// `feature` branch made from `main`'s first commit with a commit of its own, an `empty` branch made from `main` with
+/// none, a lock and a retained lock, and two lock rules.
+struct Server {
+    repo: TestRepo,
+    feature: BranchId,
+    empty: BranchId,
+    c1: CommitId,
+    c2: CommitId,
+    c3: CommitId,
+    lock: LockId,
+    rule1: LockRuleId,
+    rule2: LockRuleId,
+}
+
+async fn server() -> Result<Server, anyhow::Error> {
+    let mut repo = TestRepo::new().await?;
+    let main = repo.main;
+    let c1 = repo.commit(main, &Tree::new().file("a.txt", "a").file("b/c.txt", "c")).await?;
+    let c2 = repo.commit(main, &Tree::new().file("a.txt", "a2").file("b/c.txt", "c").file("b/d.txt", "d")).await?;
+    record_changes(&mut repo, c2, &["a.txt", "b/d.txt"]).await?;
+    let feature = repo.branch("feature", Parent::Commit(c1)).await?;
+    let c3 = repo.commit(feature, &Tree::new().file("a.txt", "a").dir("e")).await?;
+    let empty = repo.branch("empty", Parent::Branch(main)).await?;
+    let lock = repo.lock("a.txt", main, feature).await?;
+    repo.retained_lock("b/c.txt", main, c3).await?;
+    let rule1 = repo.lock_rule("*.png", &[main, feature], &[]).await?;
+    let rule2 = repo.lock_rule("*.psd", &[main], &["main/empty"]).await?;
+    Ok(Server { repo, feature, empty, c1, c2, c3, lock, rule1, rule2 })
+}
+
+#[tokio::test]
+async fn the_first_sync_copies_every_row() -> Result<(), anyhow::Error> {
+    let Server { mut repo, .. } = server().await?;
+    let mut client = client_db().await?;
+    assert_eq!(client_revision(&mut client).await?, 0);
+
+    let response = sync(&mut client, &mut repo).await?;
+    assert!(!response.full_resync);
+    check_in_sync(&mut client, &mut repo).await?;
+    // Every table had something to copy
+    for (table, rows) in rows(&mut client).await? {
+        assert!(!rows.is_empty(), "{table} is empty");
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn each_later_sync_brings_the_client_up_to_date() -> Result<(), anyhow::Error> {
+    let mut repo = TestRepo::new().await?;
+    let main = repo.main;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+    check_in_sync(&mut client, &mut repo).await?;
+
+    let c1 = repo.commit(main, &Tree::new().file("a.txt", "a")).await?;
+    sync(&mut client, &mut repo).await?;
+    check_in_sync(&mut client, &mut repo).await?;
+
+    let c2 = repo.commit(main, &Tree::new().file("a.txt", "a").file("b/c.txt", "c")).await?;
+    record_changes(&mut repo, c2, &["b/c.txt"]).await?;
+    let response = sync(&mut client, &mut repo).await?;
+    // Only what's new, which the client adds to what it has
+    assert!(!response.full_resync);
+    assert_eq!(response.commits.iter().map(|commit| commit.commit_id).collect::<Vec<_>>(), [c2]);
+    assert!(response.branches.is_empty());
+    check_in_sync(&mut client, &mut repo).await?;
+
+    let feature = repo.branch("feature", Parent::Commit(c1)).await?;
+    repo.branch("from_feature", Parent::Branch(feature)).await?;
+    sync(&mut client, &mut repo).await?;
+    check_in_sync(&mut client, &mut repo).await?;
+
+    repo.lock("a.txt", main, feature).await?;
+    repo.lock_rule("*.png", &[main], &[]).await?;
+    sync(&mut client, &mut repo).await?;
+    check_in_sync(&mut client, &mut repo).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_sync_with_nothing_new_changes_nothing() -> Result<(), anyhow::Error> {
+    let Server { mut repo, .. } = server().await?;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+    let before = rows(&mut client).await?;
+
+    let response = sync(&mut client, &mut repo).await?;
+    assert!(response.commits.is_empty() && response.committed_files.is_empty() && response.locks.is_empty());
+    // Lock rules are always sent whole
+    assert_eq!(response.lock_rules.len(), 2);
+    assert_eq!(rows(&mut client).await?, before);
+    Ok(())
+}
+
+#[tokio::test]
+async fn upserts_overwrite_rows() -> Result<(), anyhow::Error> {
+    let Server { mut repo, feature, c1, c3, lock, .. } = server().await?;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+
+    rename_branch(&mut repo, feature, "renamed").await?;
+    edit_message(&mut repo, c1, "A better message").await?;
+    retain_lock(&mut repo, lock, c3).await?;
+    let response = sync(&mut client, &mut repo).await?;
+    assert_eq!(response.branches.len(), 1);
+    check_in_sync(&mut client, &mut repo).await?;
+
+    let branch = Branch::get_by_branch_id(&mut client, feature).await?;
+    assert_eq!(branch.name, "renamed");
+    assert_eq!(Branch::all().exec(&mut client).await?.len(), 3);
+    let commit = Commit::get_by_commit_id(&mut client, c1).await?;
+    assert_eq!(commit.message, "A better message");
+    let lock = Lock::get_by_lock_id(&mut client, lock).await?;
+    assert_eq!((lock.lock_type, lock.holder_commit_id), (LockType::Retained, Some(c3)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deleted_branch_takes_its_parent() -> Result<(), anyhow::Error> {
+    let Server { mut repo, empty, .. } = server().await?;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+    assert!(BranchParents::filter_by_branch_id(empty).first().exec(&mut client).await?.is_some());
+
+    repo.delete_branch(empty).await?;
+    let response = sync(&mut client, &mut repo).await?;
+    assert_eq!(response.deleted_branches, [empty]);
+    check_in_sync(&mut client, &mut repo).await?;
+    assert!(Branch::filter_by_branch_id(empty).first().exec(&mut client).await?.is_none());
+    assert!(BranchParents::filter_by_branch_id(empty).first().exec(&mut client).await?.is_none());
+    Ok(())
+}
+
+/// The server refuses to delete a branch with commits, so it never sends this, but the client takes the branch's
+/// `BranchCommits` with it anyway. The commits themselves stay.
+#[tokio::test]
+async fn a_deleted_branch_takes_its_branch_commits() -> Result<(), anyhow::Error> {
+    let Server { mut repo, feature, c3, .. } = server().await?;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+
+    let mut response = server_sync(&mut repo.db, client_revision(&mut client).await?).await?;
+    response.deleted_branches = vec![feature];
+    apply_sync_response(&mut client, response).await?;
+
+    assert!(Branch::filter_by_branch_id(feature).first().exec(&mut client).await?.is_none());
+    assert!(BranchParents::filter_by_branch_id(feature).first().exec(&mut client).await?.is_none());
+    assert!(BranchCommits::filter_by_branch_id(feature).first().exec(&mut client).await?.is_none());
+    assert!(Commit::filter_by_commit_id(c3).first().exec(&mut client).await?.is_some());
+    // Other branches keep theirs
+    assert_eq!(BranchCommits::filter_by_branch_id(repo.main).exec(&mut client).await?.len(), 2);
+    assert_eq!(BranchParents::all().exec(&mut client).await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deleted_commit_takes_its_branch_commits_and_changes() -> Result<(), anyhow::Error> {
+    let Server { mut repo, c1, c2, .. } = server().await?;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+    let c2_root = repo.root_file_id(c2).await?;
+
+    repo.delete_commit(c2).await?;
+    let response = sync(&mut client, &mut repo).await?;
+    assert_eq!(response.deleted_commits, [c2]);
+    check_in_sync(&mut client, &mut repo).await?;
+
+    assert!(Commit::filter_by_commit_id(c2).first().exec(&mut client).await?.is_none());
+    assert!(BranchCommits::filter_by_commit_id(c2).first().exec(&mut client).await?.is_none());
+    assert!(CommitChange::filter_by_commit_id(c2).first().exec(&mut client).await?.is_none());
+    assert!(BranchCommits::filter_by_commit_id(c1).first().exec(&mut client).await?.is_some());
+    // Its files stay, as they do on the server
+    assert!(FilePath::filter_by_file_id(c2_root).first().exec(&mut client).await?.is_some());
+    assert!(CommittedFile::filter_by_file_id(c2_root).first().exec(&mut client).await?.is_some());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deleted_lock_is_removed() -> Result<(), anyhow::Error> {
+    let Server { mut repo, lock, .. } = server().await?;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+
+    unlock(&mut repo, lock).await?;
+    let response = sync(&mut client, &mut repo).await?;
+    assert_eq!(response.deleted_locks, [lock]);
+    check_in_sync(&mut client, &mut repo).await?;
+    assert!(Lock::filter_by_lock_id(lock).first().exec(&mut client).await?.is_none());
+    assert_eq!(Lock::all().exec(&mut client).await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
+async fn lock_rules_are_replaced_as_a_whole() -> Result<(), anyhow::Error> {
+    let Server { mut repo, feature, rule1, rule2, .. } = server().await?;
+    let main = repo.main;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+
+    delete_lock_rule(&mut repo, &rule1).await?;
+    set_destinations(&mut repo, &rule2, &[feature]).await?;
+    let rule3 = repo.lock_rule("*.wav", &[main, feature], &[]).await?;
+    sync(&mut client, &mut repo).await?;
+    check_in_sync(&mut client, &mut repo).await?;
+    let mut rules = LockRule::all().exec(&mut client).await?.into_iter().map(|rule| rule.lock_rule_id.0).collect::<Vec<_>>();
+    rules.sort();
+    assert_eq!(rules, [rule2.0, rule3.0]);
+
+    delete_lock_rule(&mut repo, &rule2).await?;
+    delete_lock_rule(&mut repo, &rule3).await?;
+    sync(&mut client, &mut repo).await?;
+    check_in_sync(&mut client, &mut repo).await?;
+    assert!(LockRule::all().exec(&mut client).await?.is_empty());
+    assert!(LockRuleDestinations::all().exec(&mut client).await?.is_empty());
+    Ok(())
+}
+
+#[tokio::test]
+async fn applying_a_response_twice_gives_the_same_rows() -> Result<(), anyhow::Error> {
+    let Server { mut repo, feature, empty, c1, c2, lock, rule1, .. } = server().await?;
+    let mut client = client_db().await?;
+
+    let first = server_sync(&mut repo.db, 0).await?;
+    apply_sync_response(&mut client, first.clone()).await?;
+    let once = rows(&mut client).await?;
+    apply_sync_response(&mut client, first).await?;
+    assert_eq!(rows(&mut client).await?, once);
+    check_in_sync(&mut client, &mut repo).await?;
+
+    // Upserts, deletions of every kind and changed lock rules
+    rename_branch(&mut repo, feature, "renamed").await?;
+    edit_message(&mut repo, c1, "Edited").await?;
+    repo.delete_branch(empty).await?;
+    repo.delete_commit(c2).await?;
+    unlock(&mut repo, lock).await?;
+    delete_lock_rule(&mut repo, &rule1).await?;
+    repo.commit(feature, &Tree::new().file("new.txt", "new")).await?;
+    let second = server_sync(&mut repo.db, client_revision(&mut client).await?).await?;
+    apply_sync_response(&mut client, second.clone()).await?;
+    let once = rows(&mut client).await?;
+    apply_sync_response(&mut client, second).await?;
+    assert_eq!(rows(&mut client).await?, once);
+    check_in_sync(&mut client, &mut repo).await?;
+    Ok(())
+}
+
+/// A response is applied in one transaction, so one that fails partway leaves the client as it was, at its old
+/// revision, and the next sync asks for the same rows again.
+#[tokio::test]
+async fn a_response_that_fails_partway_changes_nothing() -> Result<(), anyhow::Error> {
+    let Server { mut repo, feature, rule1, .. } = server().await?;
+    let mut client = client_db().await?;
+    sync(&mut client, &mut repo).await?;
+    let before = rows(&mut client).await?;
+
+    rename_branch(&mut repo, feature, "renamed").await?;
+    repo.commit(feature, &Tree::new().file("new.txt", "new")).await?;
+    let mut response = server_sync(&mut repo.db, client_revision(&mut client).await?).await?;
+    // Lock rules are written last, and a rule twice clashes with itself
+    let duplicate = response.lock_rules.iter().find(|rule| rule.lock_rule_id == rule1).unwrap().clone();
+    response.lock_rules.push(duplicate);
+
+    assert!(apply_sync_response(&mut client, response).await.is_err());
+    assert_eq!(rows(&mut client).await?, before);
+
+    sync(&mut client, &mut repo).await?;
+    check_in_sync(&mut client, &mut repo).await?;
+    Ok(())
+}
+
+mod full_resync {
+    use super::*;
+
+    /// A client synced with [`server`], and the server after deleting the `empty` branch, commit `c2` and the lock,
+    /// renaming `feature`, and pruning those deletions, so the client's next sync is a full resync.
+    async fn pruned() -> Result<(Server, Db), anyhow::Error> {
+        let mut server = server().await?;
+        let mut client = client_db().await?;
+        sync(&mut client, &mut server.repo).await?;
+
+        let repo = &mut server.repo;
+        repo.delete_branch(server.empty).await?;
+        repo.delete_commit(server.c2).await?;
+        unlock(repo, server.lock).await?;
+        rename_branch(repo, server.feature, "renamed").await?;
+        prune(repo).await?;
+        Ok((server, client))
+    }
+
+    #[tokio::test]
+    async fn removes_what_the_server_no_longer_has() -> Result<(), anyhow::Error> {
+        let (Server { mut repo, empty, c2, lock, .. }, mut client) = pruned().await?;
+
+        let response = sync(&mut client, &mut repo).await?;
+        assert!(response.full_resync);
+        assert_eq!(response.deleted_branches, [empty]);
+        assert_eq!(response.deleted_commits, [c2]);
+        assert_eq!(response.deleted_locks, [lock]);
+        check_in_sync(&mut client, &mut repo).await?;
+        Ok(())
+    }
+
+    /// Why `find_deleted_rows` is needed: the response itself lists no deletions, so applying it alone keeps them.
+    #[tokio::test]
+    async fn the_response_alone_lists_no_deletions() -> Result<(), anyhow::Error> {
+        let (Server { mut repo, empty, c2, lock, .. }, mut client) = pruned().await?;
+
+        let response = server_sync(&mut repo.db, client_revision(&mut client).await?).await?;
+        assert!(response.full_resync);
+        assert!(response.deleted_branches.is_empty() && response.deleted_commits.is_empty() && response.deleted_locks.is_empty());
+        apply_sync_response(&mut client, response).await?;
+        assert!(check_in_sync(&mut client, &mut repo).await.is_err());
+        assert!(Branch::filter_by_branch_id(empty).first().exec(&mut client).await?.is_some());
+        assert!(Commit::filter_by_commit_id(c2).first().exec(&mut client).await?.is_some());
+        assert!(Lock::filter_by_lock_id(lock).first().exec(&mut client).await?.is_some());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn lists_nothing_the_client_was_sent() -> Result<(), anyhow::Error> {
+        let Server { mut repo, .. } = server().await?;
+        let mut client = client_db().await?;
+        sync(&mut client, &mut repo).await?;
+
+        let mut response = server_sync(&mut repo.db, 0).await?;
+        find_deleted_rows(&mut client, &mut response).await?;
+        assert!(response.deleted_branches.is_empty());
+        assert!(response.deleted_commits.is_empty());
+        assert!(response.deleted_locks.is_empty());
+        Ok(())
+    }
+
+    /// What it lists replaces what the response listed, so deletions the client never had aren't passed on.
+    #[tokio::test]
+    async fn lists_only_what_the_client_has() -> Result<(), anyhow::Error> {
+        let Server { mut repo, empty, c2, lock, .. } = server().await?;
+        repo.delete_branch(empty).await?;
+        repo.delete_commit(c2).await?;
+        unlock(&mut repo, lock).await?;
+        let mut client = client_db().await?;
+
+        let mut response = server_sync(&mut repo.db, 0).await?;
+        assert_eq!(response.deleted_commits, [c2]);
+        find_deleted_rows(&mut client, &mut response).await?;
+        assert!(response.deleted_branches.is_empty());
+        assert!(response.deleted_commits.is_empty());
+        assert!(response.deleted_locks.is_empty());
+        Ok(())
+    }
+}
+
+/// Random server histories, synced at random points: after every sync the client has the server's rows.
+mod random {
+    use super::*;
+
+    #[derive(Debug, Clone)]
+    enum Step {
+        /// A commit on a branch, with one of a few trees.
+        Commit { branch: usize, tree: u8 },
+        /// A branch from a branch, or from its latest commit if it has one.
+        Branch { from: usize, from_commit: bool },
+        /// Deletes a branch's latest commit, unless something blocks it.
+        DeleteCommit { branch: usize },
+        /// Deletes a branch, unless something blocks it.
+        DeleteBranch { branch: usize },
+        RenameBranch { branch: usize },
+        EditMessage { branch: usize },
+        /// Locks a new path on a branch for a workspace on another.
+        Lock { destination: usize, holder: usize },
+        /// Retains a lock with its holder branch's latest commit.
+        RetainLock { lock: usize },
+        Unlock { lock: usize },
+        LockRule { branch: usize },
+        ChangeLockRule { rule: usize, branch: usize },
+        DeleteLockRule { rule: usize },
+        Prune,
+        Sync,
+    }
+
+    fn any_step() -> impl Strategy<Value = Step> {
+        let index = || 0..8usize;
+        prop_oneof![
+            4 => (index(), 0..4u8).prop_map(|(branch, tree)| Step::Commit { branch, tree }),
+            2 => (index(), any::<bool>()).prop_map(|(from, from_commit)| Step::Branch { from, from_commit }),
+            3 => index().prop_map(|branch| Step::DeleteCommit { branch }),
+            3 => index().prop_map(|branch| Step::DeleteBranch { branch }),
+            1 => index().prop_map(|branch| Step::RenameBranch { branch }),
+            1 => index().prop_map(|branch| Step::EditMessage { branch }),
+            2 => (index(), index()).prop_map(|(destination, holder)| Step::Lock { destination, holder }),
+            1 => index().prop_map(|lock| Step::RetainLock { lock }),
+            2 => index().prop_map(|lock| Step::Unlock { lock }),
+            1 => index().prop_map(|branch| Step::LockRule { branch }),
+            1 => (index(), index()).prop_map(|(rule, branch)| Step::ChangeLockRule { rule, branch }),
+            1 => index().prop_map(|rule| Step::DeleteLockRule { rule }),
+            3 => Just(Step::Prune),
+            5 => Just(Step::Sync),
+        ]
+    }
+
+    fn tree(variant: u8) -> Tree {
+        match variant {
+            0 => Tree::new().file("a.txt", "a"),
+            1 => Tree::new().file("a.txt", "a2").file("b/c.txt", "c"),
+            2 => Tree::new().file("b/c.txt", "c2").dir("d"),
+            _ => Tree::new().file("b", "now a file"),
+        }
+    }
+
+    /// `items[index]`, wrapping, or `None` if there are none.
+    fn pick<T: Clone>(items: &[T], index: usize) -> Option<T> {
+        (!items.is_empty()).then(|| items[index % items.len()].clone())
+    }
+
+    async fn check(steps: Vec<Step>) -> Result<(), anyhow::Error> {
+        let mut repo = TestRepo::new().await?;
+        let mut client = client_db().await?;
+        let mut branches = vec![repo.main];
+        let mut locks = vec![];
+        let mut rules = vec![];
+        let mut next_path = 0;
+
+        for step in steps.into_iter().chain([Step::Sync]) {
+            match step {
+                Step::Commit { branch, tree: variant } => {
+                    let branch = pick(&branches, branch).unwrap();
+                    let commit_id = repo.commit(branch, &tree(variant)).await?;
+                    record_changes(&mut repo, commit_id, &["a.txt"]).await?;
+                },
+                Step::Branch { from, from_commit } => {
+                    let from = pick(&branches, from).unwrap();
+                    let parent = match repo.latest_commit(from).await? {
+                        Some(commit_id) if from_commit => Parent::Commit(commit_id),
+                        _ => Parent::Branch(from),
+                    };
+                    let name = format!("branch{}", branches.len());
+                    branches.push(repo.branch(&name, parent).await?);
+                },
+                Step::DeleteCommit { branch } => {
+                    let branch = pick(&branches, branch).unwrap();
+                    if let Some(commit_id) = repo.latest_commit(branch).await?
+                        && commit_id.get_delete_blocker(&mut repo.db).await?.is_none()
+                    {
+                        repo.delete_commit(commit_id).await?;
+                    }
+                },
+                Step::DeleteBranch { branch } => {
+                    let branch = pick(&branches, branch).unwrap();
+                    if branch.get_delete_blocker(&mut repo.db).await?.is_none() {
+                        repo.delete_branch(branch).await?;
+                        branches.retain(|kept| *kept != branch);
+                    }
+                },
+                Step::RenameBranch { branch } => {
+                    let branch = pick(&branches, branch).unwrap();
+                    rename_branch(&mut repo, branch, &format!("renamed{next_path}")).await?;
+                    next_path += 1;
+                },
+                Step::EditMessage { branch } => {
+                    let branch = pick(&branches, branch).unwrap();
+                    if let Some(commit_id) = repo.latest_commit(branch).await? {
+                        edit_message(&mut repo, commit_id, &format!("Edited {next_path}")).await?;
+                        next_path += 1;
+                    }
+                },
+                Step::Lock { destination, holder } => {
+                    let destination = pick(&branches, destination).unwrap();
+                    let holder = pick(&branches, holder).unwrap();
+                    locks.push((repo.lock(&format!("locked{next_path}.txt"), destination, holder).await?, holder));
+                    next_path += 1;
+                },
+                Step::RetainLock { lock } => {
+                    if let Some((lock_id, holder)) = pick(&locks, lock)
+                        && let Some(commit_id) = repo.latest_commit(holder).await?
+                    {
+                        retain_lock(&mut repo, lock_id, commit_id).await?;
+                    }
+                },
+                Step::Unlock { lock } => {
+                    if let Some((lock_id, _)) = pick(&locks, lock) {
+                        unlock(&mut repo, lock_id).await?;
+                        locks.retain(|(kept, _)| *kept != lock_id);
+                    }
+                },
+                Step::LockRule { branch } => {
+                    let branch = pick(&branches, branch).unwrap();
+                    rules.push(repo.lock_rule(&format!("*.{next_path}"), &[branch], &[]).await?);
+                    next_path += 1;
+                },
+                Step::ChangeLockRule { rule, branch } => {
+                    if let Some(rule) = pick(&rules, rule) {
+                        let main = repo.main;
+                        let branch = pick(&branches, branch).unwrap();
+                        let destinations = if branch == main { vec![main] } else { vec![main, branch] };
+                        set_destinations(&mut repo, &rule, &destinations).await?;
+                    }
+                },
+                Step::DeleteLockRule { rule } => {
+                    if let Some(rule) = pick(&rules, rule) {
+                        delete_lock_rule(&mut repo, &rule).await?;
+                        rules.retain(|kept| *kept != rule);
+                    }
+                },
+                Step::Prune => prune(&mut repo).await?,
+                Step::Sync => {
+                    sync(&mut client, &mut repo).await?;
+                    check_in_sync(&mut client, &mut repo).await?;
+                },
+            }
+        }
+        Ok(())
+    }
+
+    proptest! {
+        // Each case makes a few commits, about 40 ms each in a debug build, so fewer cases than the default
+        #![proptest_config(ProptestConfig::with_cases(64))]
+
+        #[test]
+        fn every_sync_leaves_the_client_with_the_servers_rows(steps in prop::collection::vec(any_step(), 0..32)) {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            if let Err(err) = runtime.block_on(check(steps)) {
+                prop_assert!(false, "{err:#}");
+            }
+        }
+    }
+}
