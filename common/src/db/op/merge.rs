@@ -1,8 +1,8 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, file::{FileEntry, FileId}, filepath::FilePath, manytomany::ancestry::Ancestry, onetomany::branchparents::{BranchParents, Parent}}};
+use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, filepath::FilePath, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
@@ -86,41 +86,31 @@ pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_
 }
 
 async fn find_common_ancestor(db: &mut dyn toasty::Executor, a: &CommitId, b: &CommitId) -> Result<Option<CommitId>, anyhow::Error> {
-    let a_lineage = find_lineage(db, a).await?;
-    let b_lineage = find_lineage(db, b).await?;
+    const FROM_A: u8 = 1;
+    const FROM_B: u8 = 2;
 
-    for (branch_id, b_commit_id) in &b_lineage {
-        let Some((_, a_commit_id)) = a_lineage.iter().find(|(a_branch_id, _)| a_branch_id == branch_id) else { continue; };
+    let mut reached_from = HashMap::from([(*a, FROM_A), (*b, FROM_B)]);
+    let mut to_visit = BinaryHeap::from([*a, *b]);
+    while let Some(commit_id) = to_visit.pop() {
+        let sides = reached_from[&commit_id];
+        if sides == FROM_A | FROM_B {
+            return Ok(Some(commit_id));
+        }
 
-        if let Some(commit_id) = std::cmp::min(a_commit_id, b_commit_id) {
-            return Ok(Some(*commit_id));
+        let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
+            return Err(anyhow::anyhow!("Commit {} not found", commit_id.0));
+        };
+
+        for next_commit_id in [commit.parent_commit_id, commit.merge_from_commit_id].into_iter().flatten() {
+            let next_sides = reached_from.entry(next_commit_id).or_insert_with(|| {
+                to_visit.push(next_commit_id);
+                0
+            });
+            *next_sides |= sides;
         }
     }
 
     Ok(None)
-}
-
-async fn find_lineage(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Vec<(BranchId, Option<CommitId>)>, anyhow::Error> {
-    let Some(branch) = Branch::get_from_commit_id(db, commit_id).await? else {
-        return Err(anyhow::anyhow!("Commit {} not found", commit_id.0));
-    };
-
-    let mut lineage = vec![(branch.branch_id, Some(*commit_id))];
-    let mut branch_id = branch.branch_id;
-    while let Some(branch_parent) = BranchParents::filter_by_branch_id(branch_id).first().exec(db).await? {
-        lineage.push(match branch_parent.parent {
-            Parent::Branch(parent_branch_id) => (parent_branch_id, None),
-            Parent::Commit(parent_commit_id) => {
-                let Some(parent_branch) = Branch::get_from_commit_id(db, &parent_commit_id).await? else {
-                    return Err(anyhow::anyhow!("Commit {} not found", parent_commit_id.0));
-                };
-                (parent_branch.branch_id, Some(parent_commit_id))
-            },
-        });
-        branch_id = lineage.last().unwrap().0;
-    }
-
-    Ok(lineage)
 }
 
 async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<String, Ancestry>, ancestor_ancestries: &HashMap<String, Ancestry>, to_ancestries: &HashMap<String, Ancestry>) -> Result<Vec<MergeConflict>, anyhow::Error> {
@@ -134,10 +124,15 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
         let Ok(to_file) = to_ancestry.committed_file().exec(db).await else { continue; };
         let FileEntry::File(to_blobs) = &to_file.entry.0 else { continue; };
 
-        if let Some(ancestor_ancestry) = ancestor_ancestries.get(from_path) {
-            let Ok(ancestor_file) = ancestor_ancestry.committed_file().exec(db).await else { continue; };
-            let FileEntry::File(ancestor_blobs) = &ancestor_file.entry.0 else { continue; };
+        let ancestor_file = match ancestor_ancestries.get(from_path) {
+            Some(ancestor_ancestry) => {
+                let Ok(ancestor_file) = ancestor_ancestry.committed_file().exec(db).await else { continue; };
+                Some(ancestor_file)
+            },
+            None => None,
+        };
 
+        if let Some(ancestor_file) = &ancestor_file && let FileEntry::File(ancestor_blobs) = &ancestor_file.entry.0 {
             // If all three are different, mark as conflict
             if from_blobs != ancestor_blobs && ancestor_blobs != to_blobs && to_blobs != from_blobs {
                 conflicts.push(MergeConflict {
@@ -148,7 +143,7 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
                     resolution: None,
                 });
             }
-        // merge entry doesn't exist in LCA, so just check if it's different from base
+        // No file there in the common ancestor (nothing, or a folder), so both sides made it: they conflict if they differ
         } else if to_blobs != from_blobs {
             conflicts.push(MergeConflict {
                 path: from_path.clone(),
@@ -168,12 +163,29 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
 // Paths both sides changed are left to find_conflics.
 async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<String, Ancestry>, ancestor_ancestries: &HashMap<String, Ancestry>, to_ancestries: &HashMap<String, Ancestry>) -> Result<Vec<MergeFile>, anyhow::Error> {
     let mut clean_files = vec![];
+    let mut folders_to_files = HashSet::new();
+    let mut blocks_adds = HashMap::new();
 
     for (to_path, to_ancestry) in to_ancestries {
         match (ancestor_ancestries.get(to_path), from_ancestries.get(to_path)) {
-            // Added, unless it's in a folder `from` deleted
+            // Added, unless `from` has no folder for it to go in
             (None, None) => {
-                if FilePath::parent_paths(to_path).any(|parent_path| ancestor_ancestries.contains_key(parent_path) && !from_ancestries.contains_key(parent_path)) { continue; }
+                let mut blocked = false;
+                for parent_path in FilePath::parent_paths(to_path) {
+                    let blocks = match blocks_adds.get(parent_path) {
+                        Some(blocks) => *blocks,
+                        None => {
+                            let blocks = blocks_adds_under(db, parent_path, from_ancestries, ancestor_ancestries).await?;
+                            blocks_adds.insert(parent_path, blocks);
+                            blocks
+                        },
+                    };
+                    if blocks {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if blocked { continue; }
 
                 let to_entry = get_entry(db, to_ancestry).await?;
                 clean_files.push(MergeFile {
@@ -193,6 +205,9 @@ async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashM
 
                 if from_ancestry.child_file_id != ancestor_ancestry.child_file_id && get_entry(db, from_ancestry).await? != ancestor_entry { continue; }
 
+                if ancestor_entry.is_dir() && !to_entry.is_dir() {
+                    folders_to_files.insert(to_path.as_str());
+                }
                 clean_files.push(MergeFile {
                     path: to_path.clone(),
                     merge_file_type: MergeFileType::Changed { changed_file_id: to_ancestry.child_file_id },
@@ -219,16 +234,34 @@ async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashM
         });
     }
 
-    // A folder delete isn't clean while `from` has something in it that isn't also being deleted
+    // A folder delete isn't clean while `from` has something in it that isn't also being deleted, and nor is changing
+    // the folder into a file, which deletes what's in it too
     let deleted_paths = deletes.iter().map(|delete| delete.path.as_str()).collect::<HashSet<_>>();
     let has_kept_under = from_ancestries.keys()
         .filter(|from_path| !deleted_paths.contains(from_path.as_str()))
         .flat_map(|from_path| FilePath::parent_paths(from_path))
         .collect::<HashSet<_>>();
+    clean_files.retain(|clean_file| !(folders_to_files.contains(clean_file.path.as_str()) && has_kept_under.contains(clean_file.path.as_str())));
     clean_files.extend(deletes.into_iter().filter(|delete| !has_kept_under.contains(delete.path.as_str())));
 
     clean_files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(clean_files)
+}
+
+// Whether `to` can't add anything under the path, since `from` has no folder there: `from` deleted the folder, or has
+// a file there of its own. A file `from` left as it was is fine, since `to` changing it into a folder is clean too.
+async fn blocks_adds_under(db: &mut dyn toasty::Executor, path: &str, from_ancestries: &HashMap<String, Ancestry>, ancestor_ancestries: &HashMap<String, Ancestry>) -> Result<bool, anyhow::Error> {
+    let Some(from_ancestry) = from_ancestries.get(path) else {
+        return Ok(ancestor_ancestries.contains_key(path));
+    };
+    let from_entry = get_entry(db, from_ancestry).await?;
+    if from_entry.is_dir() {
+        return Ok(false);
+    }
+    let Some(ancestor_ancestry) = ancestor_ancestries.get(path) else {
+        return Ok(true);
+    };
+    Ok(from_ancestry.child_file_id != ancestor_ancestry.child_file_id && from_entry != get_entry(db, ancestor_ancestry).await?)
 }
 
 async fn get_entry(db: &mut dyn toasty::Executor, ancestry: &Ancestry) -> Result<FileEntry, anyhow::Error> {
