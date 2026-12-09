@@ -81,7 +81,6 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_bytes = { version = "0.11.19" }
 serde_json = { version = "1.0.154" }
 shlex = { version = "1.3.0" }
-soft-canonicalize = { version = "0.5.6", default-features = false }
 spire_enum = { version = "1.2.0" }
 tempfile = { version = "3.27.0" }
 toasty = { version = "0.11.0", features = ["serde", "jiff"] }
@@ -148,4 +147,3 @@ inherits = "dev"
 dioxus-fullstack = { path = "vendor/dioxus-fullstack-0.7.10" }
 dioxus-desktop = { path = "vendor/dioxus-desktop-0.7.10" }
 dioxus-server = { path = "vendor/dioxus-server-0.7.10" }
-soft-canonicalize = { path = "vendor/soft-canonicalize-0.5.6" }

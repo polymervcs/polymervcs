@@ -72,7 +72,7 @@ async fn reload_on_change(hotswap: HotswapConfig<LocalConfig>) {
 
 /// Calls `on_change` whenever the config is written, from the watcher's thread
 fn watch_config_folder(on_change: impl Fn() + Send + 'static) -> Result<RecommendedWatcher, anyhow::Error> {
-    // Where `LocalConfig::write` writes it, past any links
+    // Where `LocalConfig::write` writes it, past any links at the file (links in its folders stay in the path)
     let config_path = LocalConfig::resolved_path(&LocalConfig::path())?;
     let (Some(folder), Some(name)) = (config_path.parent(), config_path.file_name()) else {
         anyhow::bail!("Local config {} isn't a file in a folder", config_path.display());

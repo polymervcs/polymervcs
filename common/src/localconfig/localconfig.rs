@@ -132,23 +132,54 @@ impl LocalConfig {
          .with_context(|| format!("Failed to write local config {}", real_path.display()))
    }
 
-   /// The file the config is really in: `config_path` made absolute, with every link in it followed (through chains,
+   /// The file the config is really in: `config_path` made absolute, with links at the file followed (through chains,
    /// and to a file that isn't there yet if its folder is), or the link itself when its target's folder doesn't exist
    /// either. [`write`](Self::write) replaces that file, so a config kept elsewhere through a link (in a folder of
-   /// dotfiles, say) stays there, and the link stays a link. On Windows it's a plain path (`C:\...`), not `\\?\C:\...`,
-   /// where that names the same file.
+   /// dotfiles, say) stays there, and the link stays a link, as `git config` does. On Windows it's a plain path
+   /// (`C:\...`), not `\\?\C:\...`, where that names the same file.
+   ///
+   /// Nothing is canonicalized. Links in the folders on the way are left in the path, where the system follows them, so
+   /// a `.pvcs` folder that's a link is written through. A relative link target is joined on as it is, `..` and all,
+   /// since taking `..` out by hand would be wrong after a folder that's a link. Canonicalizing raced with other
+   /// writers: one making or removing the file left a trailing separator or links unresolved (B38), and on Windows one
+   /// replacing it gave the replaced file's path in `\$Extend\$Deleted` (B40).
    pub fn resolved_path(config_path: &Path) -> Result<PathBuf, anyhow::Error> {
-      // The vendored copy (`vendor/soft-canonicalize-0.5.6`) fixes its race with another writer making or removing the
-      // file while it's resolved (B38)
-      let resolved = soft_canonicalize::soft_canonicalize(config_path)
-         .with_context(|| format!("Failed to resolve local config {}", config_path.display()))?;
-      // It's built without its `dunce` feature, so on Windows a path on a drive comes back as `\\?\C:\...`
+      let resolved = Self::follow_links(config_path).with_context(|| format!("Failed to resolve local config {}", config_path.display()))?;
+      // A link's target can be stored as `\\?\C:\...`
       #[cfg(windows)]
       let resolved = match resolved.to_str().and_then(crate::paths::plain_windows_path).map(PathBuf::from) {
          Some(plain) => plain,
          None => resolved,
       };
       Ok(resolved)
+   }
+
+   fn follow_links(config_path: &Path) -> io::Result<PathBuf> {
+      // As many links as Linux follows before giving up with `ELOOP`
+      const MAX_LINKS: usize = 40;
+      let mut path = std::path::absolute(config_path)?;
+      let mut links = 0;
+      loop {
+         let target = match fs::read_link(&path) {
+            Ok(target) => target,
+            // Not a link (or not there): unless it still is one, which a link that can't be read would be
+            Err(err) => match fs::symlink_metadata(&path) {
+               Ok(metadata) if metadata.file_type().is_symlink() => return Err(err),
+               _ => return Ok(path),
+            },
+         };
+         links += 1;
+         if links > MAX_LINKS {
+            return Err(io::Error::other(format!("More than {MAX_LINKS} links to follow from {}", config_path.display())));
+         }
+         // A relative target is relative to the link's folder; an absolute one replaces it in `join`
+         let target = std::path::absolute(path.parent().unwrap_or(Path::new("")).join(target))?;
+         // A link into a folder that isn't there is taken as the config, so `write` replaces it with the file
+         if !target.parent().is_some_and(Path::is_dir) {
+            return Ok(path);
+         }
+         path = target;
+      }
    }
 
    /// Makes the config's folder. On Windows, `CreateDirectoryW` can fail with "Access is denied" while another writer

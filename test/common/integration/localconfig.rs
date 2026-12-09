@@ -309,17 +309,14 @@ mod replacing {
 mod resolving {
     use super::*;
 
-    /// Not changed but for the temporary folder's own path, which can go through links (`/var` is one on macOS) or,
-    /// on Windows, use short names
+    /// Nothing is canonicalized, so the temporary folder's own path is kept as it is, though it can go through links
+    /// (`/var` is one on macOS) or, on Windows, use short names
     #[test]
-    fn a_path_that_is_not_a_link_stays_in_its_folder() -> Result<(), anyhow::Error> {
-        let (dir, config_path) = home()?;
-        let expected = LocalConfig::resolved_path(dir.path())?.join(".pvcs").join("config.json");
-        assert_eq!(LocalConfig::resolved_path(&config_path)?, expected);
+    fn a_path_that_is_not_a_link_is_unchanged() -> Result<(), anyhow::Error> {
+        let (_dir, config_path) = home()?;
+        assert_eq!(LocalConfig::resolved_path(&config_path)?, config_path);
         LocalConfig::default().write(&config_path)?;
-        assert_eq!(LocalConfig::resolved_path(&config_path)?, expected);
-        #[cfg(unix)]
-        assert_eq!(expected, dir.path().canonicalize()?.join(".pvcs").join("config.json"));
+        assert_eq!(LocalConfig::resolved_path(&config_path)?, config_path);
         Ok(())
     }
 
@@ -328,6 +325,38 @@ mod resolving {
         let resolved = LocalConfig::resolved_path(Path::new("not there/config.json"))?;
         assert!(resolved.is_absolute(), "{}", resolved.display());
         assert!(resolved.ends_with("not there/config.json"), "{}", resolved.display());
+        Ok(())
+    }
+
+    /// A config another writer replaces while it's resolved still resolves to itself. On Windows, canonicalizing the
+    /// file opened it, and once it was replaced the open handle's path was the old file's in `C:\$Extend\$Deleted`,
+    /// whose folder `write` then tried to make (B40). Only Windows showed it.
+    #[test]
+    fn a_config_replaced_while_it_is_resolved_resolves_to_itself() -> Result<(), anyhow::Error> {
+        let (_dir, config_path) = home()?;
+        LocalConfig::default().write(&config_path)?;
+        let expected = config_path.clone();
+
+        let writer = {
+            let config_path = config_path.clone();
+            std::thread::spawn(move || -> Result<(), anyhow::Error> {
+                for _ in 0..500 {
+                    LocalConfig::default().write(&config_path)?;
+                }
+                Ok(())
+            })
+        };
+        let (mut resolves, mut wrong) = (0, vec![]);
+        while !writer.is_finished() {
+            let resolved = LocalConfig::resolved_path(&config_path)?;
+            if resolved != expected {
+                wrong.push(resolved);
+            }
+            resolves += 1;
+        }
+        writer.join().unwrap()?;
+        assert!(resolves > 0);
+        assert!(wrong.is_empty(), "{} of {resolves} wrong, like {}", wrong.len(), wrong[0].display());
         Ok(())
     }
 
@@ -352,7 +381,8 @@ mod links {
     use super::*;
 
     /// Links to nothing yet (in a folder that's there), relative ones, and links to links are followed to the file
-    /// they end at, which the write makes or replaces, and each link stays a link
+    /// they end at, which the write makes or replaces, and each link stays a link. A relative target is joined on to
+    /// the link's folder as it is, `..` and all.
     #[rstest]
     #[case::to_a_file("/dotfiles/pvcs.json", true)]
     #[case::to_nothing_yet("/dotfiles/pvcs.json", false)]
@@ -374,7 +404,7 @@ mod links {
         };
         symlink(&link_target, &config_path)?;
 
-        let expected = dotfiles.canonicalize()?.join("pvcs.json");
+        let expected = if link_target.is_relative() { config_path.parent().unwrap().join(&link_target) } else { dotfiles.join("pvcs.json") };
         assert_eq!(LocalConfig::resolved_path(&config_path)?, expected);
         let config = some_config()?;
         config.write(&config_path)?;
@@ -389,7 +419,8 @@ mod links {
         Ok(())
     }
 
-    /// A `.pvcs` folder that's a link to one elsewhere is written through, the link kept
+    /// A `.pvcs` folder that's a link to one elsewhere is written through, the link kept. The path keeps the link,
+    /// which the system follows.
     #[test]
     fn a_config_folder_that_is_a_link_is_written_through() -> Result<(), anyhow::Error> {
         let (dir, config_path) = home()?;
@@ -397,7 +428,7 @@ mod links {
         fs::create_dir_all(&elsewhere)?;
         symlink(&elsewhere, config_path.parent().unwrap())?;
 
-        assert_eq!(LocalConfig::resolved_path(&config_path)?, elsewhere.canonicalize()?.join("config.json"));
+        assert_eq!(LocalConfig::resolved_path(&config_path)?, config_path);
         let config = some_config()?;
         config.write(&config_path)?;
         assert_eq!(LocalConfig::read(&elsewhere.join("config.json"))?, config);
@@ -414,7 +445,7 @@ mod links {
         let missing = dir.path().join("missing").join("pvcs.json");
         symlink(&missing, &config_path)?;
 
-        assert_eq!(LocalConfig::resolved_path(&config_path)?, config_path.parent().unwrap().canonicalize()?.join("config.json"));
+        assert_eq!(LocalConfig::resolved_path(&config_path)?, config_path);
         let config = some_config()?;
         config.write(&config_path)?;
         assert!(fs::symlink_metadata(&config_path)?.file_type().is_file());
@@ -423,11 +454,11 @@ mod links {
         Ok(())
     }
 
-    /// A config another writer makes or removes while it's resolved, with a link on the way (macOS's `/var` is one),
-    /// used to come back as `.../config.json/`, which can't be written, or with the links after the first unresolved
-    /// (`/var/...` rather than `/private/var/...`), which isn't the path the GUI's watcher is told about. The `.pvcs`
-    /// link's target goes through another link (`via`), so that shows on any system, not only where the temporary
-    /// folder is under one.
+    /// A config another writer makes or removes while it's resolved, with links on the way (macOS's `/var` is one),
+    /// used to come back as `.../config.json/`, which can't be written, or with only some of the links resolved (B38),
+    /// when the path was canonicalized. The `.pvcs` link's target goes through another link (`via`), so that showed on
+    /// any system, not only where the temporary folder is under one. Now the path is never canonicalized, so the links
+    /// stay in it.
     #[test]
     fn a_config_made_while_it_is_resolved_has_no_trailing_separator() -> Result<(), anyhow::Error> {
         let (dir, config_path) = home()?;
@@ -437,7 +468,7 @@ mod links {
         symlink(&real, &via)?;
         let elsewhere = via.join("elsewhere");
         symlink(&elsewhere, config_path.parent().unwrap())?;
-        let expected = real.canonicalize()?.join("elsewhere").join("config.json");
+        let expected = config_path.clone();
 
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let churn = {
