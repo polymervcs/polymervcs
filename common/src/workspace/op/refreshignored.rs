@@ -31,7 +31,7 @@ pub async fn refresh_ignored(workspace_dir: &PathBuf, folder: &str) -> Result<()
     while let Some(dir) = folders.pop() {
         for entry in fs::read_dir(&dir)? {
             let path = entry?.path();
-            let relative_path = String::from(workspace_relative_path(workspace_dir, &path).to_slash_lossy());
+            let relative_path = String::from(workspace_relative_path(workspace_dir, &path)?.to_slash_lossy());
             let is_dir = path.is_dir();
             if pending_paths.contains(&relative_path) {
                 if is_dir { folders.push(path); }

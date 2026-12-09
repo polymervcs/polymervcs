@@ -7,7 +7,7 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::CommitChange, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
+use crate::{auth::validation::serverurl::ServerUrl, blobs_dir, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_dir, db_models, db_path, get_workspace, open_db, open_workspace_db, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}, workspace_db_path, MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
@@ -215,7 +215,18 @@ async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since_revision
 }
 
 async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), anyhow::Error> {
-    
+    // Commit paths are written under the workspace folder, so none is taken from a server that didn't refuse it
+    let change_paths = response.commit_changes.iter().flat_map(|commit_change| {
+        let renamed_from = match &commit_change.change_type {
+            CommitChangeType::Renamed { renamed_from: old_path } | CommitChangeType::RenamedAndChanged { renamed_and_changed_from: old_path } => Some(old_path),
+            CommitChangeType::Added | CommitChangeType::Changed | CommitChangeType::Deleted => None,
+        };
+        std::iter::once(&commit_change.path).chain(renamed_from)
+    });
+    for path in response.file_paths.iter().map(|file_path| &file_path.path).chain(change_paths) {
+        FilePath::check_path(path).map_err(|err| anyhow::anyhow!("The server sent a commit no workspace can have: {err}"))?;
+    }
+
     let mut tx = db.transaction().await?;
     {
         let repository = response.repository;

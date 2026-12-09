@@ -7,7 +7,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<()
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
 
-    let path = workspace_relative_path(workspace_dir, file_path).to_str().unwrap().to_string();
+    let path = workspace_relative_path(workspace_dir, file_path)?.to_str().unwrap().to_string();
     let working_root = Ancestry::get_working_root(&mut db, &workspace.working_parent).await?;
 
     let mut tx = workspace_db.transaction().await?;

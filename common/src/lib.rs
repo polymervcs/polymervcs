@@ -8,6 +8,7 @@ pub mod localconfig;
 #[cfg(any(test, feature = "test-util"))]
 #[path = "../../test/common/support/mod.rs"]
 pub mod testing;
+pub mod validation;
 #[cfg(feature = "non-wasm")]
 pub mod workspace;
 
@@ -286,8 +287,14 @@ pub fn workspace_absolute_path(workspace_dir: &Path, pending_file_path: &String)
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> PathBuf {
-    file_path.strip_prefix(workspace_dir).unwrap().to_path_buf()
+// A path that isn't under the workspace folder, or leaves it with `..`, is an error. A file watcher can report one:
+// macOS reports paths with symbolic links resolved, so under another path than the workspace folder's if it was opened
+// through a link.
+pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<PathBuf, anyhow::Error> {
+    match file_path.strip_prefix(workspace_dir) {
+        Ok(relative_path) if relative_path.components().all(|component| matches!(component, std::path::Component::Normal(_))) => Ok(relative_path.to_path_buf()),
+        _ => Err(anyhow::anyhow!("{} isn't in the workspace {}", file_path.display(), workspace_dir.display())),
+    }
 }
 
 #[cfg(feature = "non-wasm")]

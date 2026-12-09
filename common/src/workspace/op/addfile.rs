@@ -67,7 +67,7 @@ pub(crate) fn add_file_inner<'a>(
         if file_path.is_dir() {
             for entry in std::fs::read_dir(&file_path)? {
                 let entry = entry?;
-                let child_relative_path = workspace_relative_path(workspace_dir, &entry.path()).to_str().unwrap().to_string();
+                let child_relative_path = workspace_relative_path(workspace_dir, &entry.path())?.to_str().unwrap().to_string();
                 add_file_inner(workspace_db, db, workspace_dir, working_root, merged_files, ignore, entry.path(), child_relative_path, base_file_id.is_some(), is_ignored).await?;
             }
         }

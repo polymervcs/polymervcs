@@ -100,6 +100,12 @@ pub async fn read_meta(stream: &mut ChunkedByteStream) -> Result<CommitMeta, any
 
 pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Result<CommitArgs, anyhow::Error> {
     let CommitMeta { message, workspace_name, parent, merge, root_file_id, renames } = meta;
+    // Every client that syncs the commit writes its paths under its workspace folder
+    let check_path = |path: &str| FilePath::check_path(path).map_err(|err| anyhow::Error::from(HttpError::new(StatusCode::BAD_REQUEST, err.to_string())));
+    for rename in &renames {
+        check_path(&rename.new_path)?;
+        check_path(&rename.old_path)?;
+    }
     let mut commit_args = CommitArgs { message, workspace_name, parent, merge, root_file_id, renames, ..CommitArgs::default() };
 
     while let Some(frame) = next_frame(stream).await? {
@@ -125,6 +131,7 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
                 commit_args.new_files.push(file);
             },
             CommitFrame::Path(path) => {
+                check_path(&path.path)?;
                 commit_args.new_paths.push(path);
             },
         };

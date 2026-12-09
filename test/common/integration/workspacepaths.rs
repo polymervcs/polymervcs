@@ -1,0 +1,193 @@
+//! Where a workspace's and a server's files are (`lib.rs`), and turning a path on disk back into a path in the
+//! workspace. Paths are kept with `/` between names on every system, as `current_dir` gives the workspace folder, so
+//! they compare equal however they were built.
+
+use std::path::{Path, PathBuf};
+
+use common::{
+    blobs_dir, db_dir, db_path, full_path, root_dir,
+    testing::{TestWorkspace, Tree},
+    workspace::op::{changefile::change_file, deletefile::delete_file},
+    workspace_absolute_path, workspace_db_path, workspace_exists, workspace_relative_path,
+};
+use rstest::rstest;
+
+/// The text of a built path, to compare with what's expected.
+fn text(path: PathBuf) -> String {
+    path.into_os_string().into_string().expect("UTF-8")
+}
+
+#[cfg(unix)]
+const WS: &str = "/home/u/ws";
+#[cfg(windows)]
+const WS: &str = "C:/Users/u/ws";
+
+#[test]
+fn a_workspaces_own_files_are_in_its_pvcs_folder() {
+    let ws = Path::new(WS);
+    assert_eq!(text(root_dir(ws)), format!("{WS}/.pvcs"));
+    assert_eq!(text(db_dir(ws)), format!("{WS}/.pvcs/db"));
+    assert_eq!(text(db_path(ws)), format!("{WS}/.pvcs/db/pvcs.db"));
+    assert_eq!(text(workspace_db_path(ws)), format!("{WS}/.pvcs/workspace.db"));
+    assert_eq!(text(blobs_dir(ws)), format!("{WS}/.pvcs/blobs"));
+}
+
+#[rstest]
+#[case::a_file("a.txt", "/a.txt")]
+#[case::nested("a/b/c.txt", "/a/b/c.txt")]
+// The root's path in a commit, which `refresh_ignored` passes for the whole workspace
+#[case::the_root("", "/")]
+fn a_path_in_the_workspace_is_under_its_folder(#[case] path: &str, #[case] expected: &str) {
+    let ws = Path::new(WS);
+    assert_eq!(text(full_path(ws, &path.to_string())), format!("{WS}{expected}"));
+    assert_eq!(text(workspace_absolute_path(ws, &path.to_string())), format!("{WS}{expected}"));
+}
+
+/// Windows takes `\` between names too, and what's built from a folder given either way is the same.
+#[cfg(windows)]
+#[test]
+fn backslashes_become_slashes() {
+    let ws = Path::new("C:\\Users\\u\\ws");
+    assert_eq!(text(root_dir(ws)), "C:/Users/u/ws/.pvcs");
+    assert_eq!(text(db_dir(ws)), "C:/Users/u/ws/.pvcs/db");
+    assert_eq!(text(db_path(ws)), "C:/Users/u/ws/.pvcs/db/pvcs.db");
+    assert_eq!(text(workspace_db_path(ws)), "C:/Users/u/ws/.pvcs/workspace.db");
+    assert_eq!(text(blobs_dir(ws)), "C:/Users/u/ws/.pvcs/blobs");
+    assert_eq!(text(full_path(ws, &"a\\b.txt".to_string())), "C:/Users/u/ws/a/b.txt");
+    assert_eq!(text(workspace_absolute_path(ws, &"a\\b.txt".to_string())), "C:/Users/u/ws/a/b.txt");
+}
+
+/// Elsewhere `\` is part of a name, and stays.
+#[cfg(unix)]
+#[test]
+fn a_backslash_stays_in_a_name() {
+    let ws = Path::new("/home/u/a\\b");
+    assert_eq!(text(root_dir(ws)), "/home/u/a\\b/.pvcs");
+    assert_eq!(text(full_path(ws, &"c\\d.txt".to_string())), "/home/u/a\\b/c\\d.txt");
+}
+
+#[cfg(feature = "server")]
+mod server {
+    use std::path::Path;
+
+    use common::{server_auth_db_path, server_auth_dir, server_auth_secret_path, server_blobs_dir, server_db_dir, server_db_path, server_dir};
+
+    use super::text;
+
+    #[test]
+    fn a_servers_files_are_in_its_folder() {
+        let dir = Path::new("/srv/pvcs");
+        assert_eq!(text(server_db_dir(dir)), "/srv/pvcs/db");
+        assert_eq!(text(server_db_path(dir)), "/srv/pvcs/db/pvcs.db");
+        assert_eq!(text(server_blobs_dir(dir)), "/srv/pvcs/blobs");
+        assert_eq!(text(server_auth_dir(dir)), "/srv/pvcs/auth");
+        assert_eq!(text(server_auth_db_path(dir)), "/srv/pvcs/auth/auth.db");
+        assert_eq!(text(server_auth_secret_path(dir)), "/srv/pvcs/auth/auth.secret");
+    }
+
+    /// Only works out the path: nothing is read or made there.
+    #[test]
+    fn the_servers_folder_is_in_the_home_folder() {
+        let home = dirs::home_dir().expect("a home folder");
+        assert_eq!(server_dir(), home.join(".pvcs-server"));
+        assert!(!text(server_dir()).contains('\\'));
+    }
+}
+
+mod exists {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_workspace_exists() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::new().await?;
+        assert!(workspace_exists(&ws.dir));
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_with_only_the_workspace_database_counts() -> Result<(), anyhow::Error> {
+        let dir = tempfile::tempdir()?;
+        std::fs::create_dir(dir.path().join(".pvcs"))?;
+        std::fs::write(dir.path().join(".pvcs/workspace.db"), "")?;
+        assert!(workspace_exists(dir.path()));
+        Ok(())
+    }
+
+    #[test]
+    fn a_folder_without_a_workspace_database_doesnt() -> Result<(), anyhow::Error> {
+        let dir = tempfile::tempdir()?;
+        assert!(!workspace_exists(dir.path()), "an empty folder");
+        std::fs::create_dir_all(dir.path().join(".pvcs/db"))?;
+        std::fs::write(dir.path().join(".pvcs/db/pvcs.db"), "")?;
+        assert!(!workspace_exists(dir.path()), "only the repository database");
+        Ok(())
+    }
+
+    #[test]
+    fn a_missing_folder_doesnt() -> Result<(), anyhow::Error> {
+        let dir = tempfile::tempdir()?;
+        assert!(!workspace_exists(&dir.path().join("missing")));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_deleted_workspace_doesnt() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::new().await?;
+        let dir = ws.dir.clone();
+        drop(ws);
+        assert!(!workspace_exists(&dir));
+        Ok(())
+    }
+}
+
+/// `workspace_relative_path` turns a path on disk, from the GUI's file watcher or from listing a folder, back into one
+/// in the workspace. A path that isn't in it used to panic; a file watcher can report one, as macOS reports paths with
+/// symbolic links resolved, so a workspace opened through a link gets paths under another folder.
+mod relative {
+    use super::*;
+
+    fn relative(file_path: &str) -> Result<String, anyhow::Error> {
+        Ok(text(workspace_relative_path(&PathBuf::from(WS), Path::new(file_path))?))
+    }
+
+    #[rstest]
+    #[case::a_file("/a.txt", "a.txt")]
+    #[case::nested("/a/b/c.txt", "a/b/c.txt")]
+    #[case::the_workspace_folder("", "")]
+    #[case::trailing_slash("/a/", "a")]
+    #[case::pvcs_folder("/.pvcs/workspace.db", ".pvcs/workspace.db")]
+    fn a_path_in_the_workspace_is_made_relative(#[case] under: &str, #[case] expected: &str) -> Result<(), anyhow::Error> {
+        assert_eq!(relative(&format!("{WS}{under}"))?, expected);
+        Ok(())
+    }
+
+    #[rstest]
+    #[case::elsewhere("/srv/other/a.txt")]
+    #[case::the_folder_above("/home/u")]
+    #[case::a_folder_starting_with_its_name("/home/u/ws2/a.txt")]
+    #[case::relative("a.txt")]
+    #[case::out_with_dot_dot("/home/u/ws/../other/a.txt")]
+    #[case::out_with_dot_dot_deeper("/home/u/ws/a/../../other/a.txt")]
+    #[case::dot_dot_even_coming_back_in("/home/u/ws/a/../b.txt")]
+    #[cfg_attr(unix, case::resolved_link("/private/home/u/ws/a.txt"))]
+    fn a_path_outside_the_workspace_is_an_error(#[case] file_path: &str) {
+        let file_path = file_path.replacen("/home/u/ws", WS, 1);
+        let err = relative(&file_path).expect_err("outside");
+        assert_eq!(err.to_string(), format!("{} isn't in the workspace {WS}", Path::new(&file_path).display()));
+    }
+
+    /// What the watcher calls with each path it's told about returns the error rather than panicking.
+    #[tokio::test]
+    async fn changing_or_deleting_a_file_outside_the_workspace_is_an_error() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
+        let outside = tempfile::tempdir()?;
+        let file = outside.path().join("a.txt");
+        std::fs::write(&file, "changed")?;
+
+        let expected = format!("{} isn't in the workspace {}", file.display(), ws.dir.display());
+        assert_eq!(change_file(&ws.dir, &file).await.expect_err("outside").to_string(), expected);
+        assert_eq!(delete_file(&ws.dir, &file).await.expect_err("outside").to_string(), expected);
+        assert!(ws.pending().await?.is_empty());
+        Ok(())
+    }
+}

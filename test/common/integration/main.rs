@@ -16,6 +16,7 @@ mod branchdelete;
 #[cfg(feature = "non-wasm")]
 mod branchparent;
 mod commitchange;
+mod commitpaths;
 #[cfg(feature = "non-wasm")]
 mod commitdelete;
 #[cfg(feature = "non-wasm")]
@@ -65,7 +66,10 @@ mod sync;
 mod testing;
 #[cfg(feature = "non-wasm")]
 mod toolcommands;
+mod validation;
 #[cfg(feature = "non-wasm")]
 mod wireformats;
 #[cfg(feature = "non-wasm")]
 mod workingparent;
+#[cfg(feature = "non-wasm")]
+mod workspacepaths;

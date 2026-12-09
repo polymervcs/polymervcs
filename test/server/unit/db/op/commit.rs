@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use common::db::{blob::Blob, branch::BranchId, file::FileId, onetomany::branchparents::Parent};
+use common::db::{blob::Blob, branch::BranchId, diff::Rename, file::FileId, onetomany::branchparents::Parent};
 use dioxus::fullstack::{
     MAX_REQUEST_FRAME_LEN, StreamingError,
     axum::{body::Body, extract::{FromRequest, Request}},
@@ -103,6 +103,53 @@ async fn a_blob_that_doesnt_match_its_id_is_refused() {
     let message = format!("Blob {blob_id} doesn't match its contents");
     let refused = refusal(read_commit(vec![CommitFrame::Blob(wrong_id)], READ_LEN).await);
     assert_eq!(refused, (StatusCode::BAD_REQUEST, message));
+}
+
+fn path(path: &str) -> CommitFrame {
+    CommitFrame::Path(FilePath { file_id: FileId::default(), path: path.to_owned(), ..FilePath::default() })
+}
+
+/// What `post_commit` reads from an upload of a meta frame with `renames`, and no other frames.
+async fn read_commit_renaming(renames: Vec<Rename>) -> Result<CommitArgs, anyhow::Error> {
+    let body = encode(vec![CommitFrame::Meta(CommitMeta { renames, ..meta() })]);
+    let mut stream = upload(&body, READ_LEN, true).await;
+    let meta = read_meta(&mut stream).await?;
+    from_stream(&mut stream, meta).await
+}
+
+/// Paths every client would write outside its workspace folder, or into its `.pvcs` folder, on some system.
+/// `FilePath::check_path`'s own tests cover the rest.
+const OUT_OF_THE_WORKSPACE: [&str; 6] = ["../outside.txt", "/etc/passwd", ".pvcs/db/pvcs.db", ".PVCS/workspace.db", "a\\..\\..\\x", "C:/x"];
+
+#[tokio::test]
+async fn a_commit_with_a_path_out_of_the_workspace_is_refused() {
+    for bad in OUT_OF_THE_WORKSPACE {
+        let refused = refusal(read_commit(vec![path(""), path("a.txt"), path(bad)], READ_LEN).await);
+        let reason = FilePath::check_path(bad).expect_err("a bad path").to_string();
+        assert_eq!(refused, (StatusCode::BAD_REQUEST, reason), "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_commit_renaming_from_or_to_a_path_out_of_the_workspace_is_refused() {
+    for bad in OUT_OF_THE_WORKSPACE {
+        let reason = FilePath::check_path(bad).expect_err("a bad path").to_string();
+        for rename in [Rename { new_path: bad.to_owned(), old_path: "a.txt".to_owned() }, Rename { new_path: "a.txt".to_owned(), old_path: bad.to_owned() }] {
+            let refused = refusal(read_commit_renaming(vec![rename.clone()]).await);
+            assert_eq!(refused, (StatusCode::BAD_REQUEST, reason.clone()), "{rename:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_commit_with_good_paths_and_renames_is_read() -> Result<(), anyhow::Error> {
+    let paths = ["", "a.txt", "dir", "dir/.pvcsignore", "dir/b c.txt"];
+    let commit_args = read_commit(paths.into_iter().map(path).collect(), READ_LEN).await?;
+    assert_eq!(commit_args.new_paths.iter().map(|path| path.path.as_str()).collect::<Vec<_>>(), paths);
+
+    let rename = Rename { new_path: "dir/b c.txt".to_owned(), old_path: "a.txt".to_owned() };
+    assert_eq!(read_commit_renaming(vec![rename.clone()]).await?.renames, [rename]);
+    Ok(())
 }
 
 /// The header of a final binary stream frame whose 64-bit length is `len`, followed by `bytes_after` bytes.

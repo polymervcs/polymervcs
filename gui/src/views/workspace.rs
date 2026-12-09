@@ -933,7 +933,10 @@ fn spawn_workspace_watcher(
             mut in_progress_rename: Signal<Option<String>>,
         ) {
             info!("path: {:?} | kind: {:?}", file_path, kind);
-            let relative_path = String::from(workspace_relative_path(workspace_dir, file_path).to_slash_lossy());
+            let relative_path = match workspace_relative_path(workspace_dir, file_path) {
+                Ok(relative_path) => String::from(relative_path.to_slash_lossy()),
+                Err(err) => return warn!("{err}"),
+            };
             match kind {
                 EventKind::Any => { },
                 EventKind::Access(_) => { },
@@ -1003,10 +1006,12 @@ fn spawn_workspace_watcher(
                 let tx = tx.clone();
                 let Ok(ev) = ev else { return; };
 
-                // Ignore any changes in PVCS_ROOT_DIR
+                // Ignore any changes in PVCS_ROOT_DIR and any event about a path outside the workspace
                 for path in &ev.paths {
-                    if workspace_relative_path(&watcher_workspace_dir, path).starts_with(PVCS_ROOT_DIR) {
-                        return;
+                    match workspace_relative_path(&watcher_workspace_dir, path) {
+                        Ok(relative_path) if relative_path.starts_with(PVCS_ROOT_DIR) => return,
+                        Ok(_) => {},
+                        Err(err) => return warn!("{err}"),
                     }
                 }
 
@@ -1034,7 +1039,8 @@ fn spawn_workspace_watcher(
                 // A .pvcsignore changes what's ignored under its folder. Where renames come as From/To pairs, that waits
                 // for the To, so the file at the new path isn't taken for a new one before the rename is followed.
                 if cfg!(not(unix)) && matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::From))) { continue; }
-                let relative_path = String::from(workspace_relative_path(&watcher_workspace_dir, file_path).to_slash_lossy());
+                let Ok(relative_path) = workspace_relative_path(&watcher_workspace_dir, file_path) else { continue; };
+                let relative_path = String::from(relative_path.to_slash_lossy());
                 for path in std::iter::once(relative_path).chain(renamed_from) {
                     if let Some(folder) = ignore_rules_folder(&path) {
                         let _ = refresh_ignored(&watcher_workspace_dir, &folder).await;

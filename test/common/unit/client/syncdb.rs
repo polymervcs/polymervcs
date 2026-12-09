@@ -484,6 +484,72 @@ async fn a_response_that_fails_partway_changes_nothing() -> Result<(), anyhow::E
     Ok(())
 }
 
+/// Every client writes a commit's paths under its workspace folder, so a response with a path that would end up
+/// outside it, or in its `.pvcs` folder, is refused whole, whatever the server accepted. `FilePath::check_path`'s own
+/// tests cover which paths those are.
+mod paths {
+    use rstest::rstest;
+
+    use super::*;
+
+    /// Where in a response a path is.
+    #[derive(Debug, Clone, Copy)]
+    enum Place {
+        FilePath,
+        CommitChange,
+        RenamedFrom,
+        RenamedAndChangedFrom,
+    }
+
+    /// A client synced up to `main`'s first commit, and the response it's sent next, with `bad` put at `place`.
+    async fn bad_response(place: Place, bad: &str) -> Result<(Db, SyncResponse), anyhow::Error> {
+        let Server { mut repo, .. } = server().await?;
+        let mut client = client_db().await?;
+        sync(&mut client, &mut repo).await?;
+
+        let main = repo.main;
+        let commit = repo.commit(main, &Tree::new().file("a.txt", "a3").file("f.txt", "f")).await?;
+        record_changes(&mut repo, commit, &["f.txt"]).await?;
+        let mut response = server_sync(&mut repo.db, client_revision(&mut client).await?).await?;
+        let file_path = response.file_paths.iter_mut().find(|file_path| file_path.path == "f.txt").unwrap();
+        let commit_change = response.commit_changes.iter_mut().find(|commit_change| commit_change.path == "f.txt").unwrap();
+        match place {
+            Place::FilePath => file_path.path = bad.to_string(),
+            Place::CommitChange => commit_change.path = bad.to_string(),
+            Place::RenamedFrom => commit_change.change_type = CommitChangeType::Renamed { renamed_from: bad.to_string() },
+            Place::RenamedAndChangedFrom => commit_change.change_type = CommitChangeType::RenamedAndChanged { renamed_and_changed_from: bad.to_string() },
+        }
+        Ok((client, response))
+    }
+
+    #[rstest]
+    #[tokio::test]
+    async fn a_response_with_a_path_out_of_the_workspace_changes_nothing(
+        #[values(Place::FilePath, Place::CommitChange, Place::RenamedFrom, Place::RenamedAndChangedFrom)] place: Place,
+        #[values("../outside.txt", "/etc/passwd", ".pvcs/db/pvcs.db", ".PVCS/workspace.db", "a\\..\\..\\x", "C:/x")] bad: &str,
+    ) -> Result<(), anyhow::Error> {
+        let (mut client, response) = bad_response(place, bad).await?;
+        let before = rows(&mut client).await?;
+
+        let err = apply_sync_response(&mut client, response).await.expect_err("refused");
+        let expected = format!("The server sent a commit no workspace can have: The path {bad:?} can't be committed: ");
+        assert!(err.to_string().starts_with(&expected), "{err}");
+        assert_eq!(rows(&mut client).await?, before);
+        Ok(())
+    }
+
+    /// The same response with nothing put in is applied, so it's the path that's refused.
+    #[rstest]
+    #[tokio::test]
+    async fn the_same_response_with_a_good_path_is_applied(
+        #[values(Place::FilePath, Place::CommitChange, Place::RenamedFrom, Place::RenamedAndChangedFrom)] place: Place,
+    ) -> Result<(), anyhow::Error> {
+        let (mut client, response) = bad_response(place, "dir/.pvcsignore").await?;
+        apply_sync_response(&mut client, response).await?;
+        Ok(())
+    }
+}
+
 mod full_resync {
     use super::*;
 

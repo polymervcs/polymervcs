@@ -7,7 +7,7 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<()
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
 
-    let path = workspace_relative_path(workspace_dir, file_path).to_str().unwrap().to_string();
+    let path = workspace_relative_path(workspace_dir, file_path)?.to_str().unwrap().to_string();
 
     match &workspace.working_parent {
         Parent::Branch(branch_id) => {
