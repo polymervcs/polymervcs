@@ -20,7 +20,7 @@ pub use home::TestHome;
 #[cfg(feature = "non-wasm")]
 pub use repo::{TestRepo, Tree, TreeEntry};
 #[cfg(feature = "non-wasm")]
-pub use workspace::TestWorkspace;
+pub use workspace::{TestWorkspace, in_memory_workspace_db};
 
 /// Collects `items` into a sorted `Vec`.
 ///

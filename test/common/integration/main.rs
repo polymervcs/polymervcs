@@ -47,8 +47,12 @@ mod mergedfile;
 mod paths;
 #[cfg(feature = "non-wasm")]
 mod pendingfile;
+#[cfg(feature = "non-wasm")]
+mod pendingfiledb;
 #[cfg(feature = "keyring")]
 mod refresh;
+#[cfg(feature = "non-wasm")]
+mod renamefile;
 #[cfg(feature = "non-wasm")]
 mod revision;
 #[cfg(feature = "non-wasm")]

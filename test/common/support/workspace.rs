@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, anyhow, bail};
 use path_slash::{PathBufExt, PathExt};
 use tempfile::TempDir;
+use toasty_driver_turso::Turso;
 
 use crate::{
     PVCS_ROOT_DIR,
@@ -38,6 +39,7 @@ use crate::{
     db::{commit::CommitId, file::FileId, filepath::FilePath, onetomany::branchparents::Parent},
     get_workspace,
     open_workspace_db,
+    workspace_models,
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
         workspace::{Workspace, WorkspaceId},
@@ -237,6 +239,23 @@ impl TestWorkspace {
     }
 }
 
+/// A workspace database in memory, holding the `Workspace` row of a workspace on `repo`'s `main` and no pending files,
+/// for testing what reads it without a workspace folder. Clones of it share it; each call makes a separate one. Pass it
+/// with `repo.db` to functions that take a workspace database and a repository database.
+pub async fn in_memory_workspace_db(repo: &TestRepo) -> Result<toasty::Db, anyhow::Error> {
+    let mut workspace_db = toasty::Db::builder().models(workspace_models()).build(Turso::in_memory()).await?;
+    workspace_db.push_schema().await?;
+    toasty::create!(Workspace {
+        workspace_id: WorkspaceId::default(),
+        name: repo.workspace_name.clone(),
+        user_id: repo.user_id,
+        server_url: ServerUrl::new(TEST_SERVER_URL)?,
+        working_parent: Parent::Branch(repo.main),
+        active_merge: None,
+    }).exec(&mut workspace_db).await?;
+    Ok(workspace_db)
+}
+
 /// The committed path of the file or folder that `path` was renamed from.
 async fn renamed_from(db: &mut toasty::Db, path: &str, renamed_file_id: FileId) -> Result<String, anyhow::Error> {
     match FilePath::filter_by_file_id(renamed_file_id).first().exec(db).await? {
@@ -405,6 +424,29 @@ mod tests {
         add_pending_file(&ws, "x.txt", PendingFileType::Renamed { renamed_file_id: FileId::default() }, false, true).await?;
         let err = ws.pending().await.err().ok_or_else(|| anyhow!("pending() didn't fail"))?;
         assert!(err.to_string().starts_with("x.txt was renamed from"), "{err}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_in_memory_workspace_db_has_a_workspace_on_main_and_nothing_pending() -> Result<(), anyhow::Error> {
+        let repo = TestRepo::new().await?;
+        let mut workspace_db = in_memory_workspace_db(&repo).await?;
+        let workspace = get_workspace(&mut workspace_db).await?;
+        assert_eq!(workspace.working_parent, Parent::Branch(repo.main));
+        assert_eq!((workspace.name.as_str(), workspace.user_id), ("Workspace", repo.user_id));
+        assert_eq!(*workspace.active_merge, None);
+        assert!(PendingFile::all().exec(&mut workspace_db).await?.is_empty());
+
+        // Clones share it; another call makes a separate one
+        toasty::create!(PendingFile {
+            path: "a.txt",
+            pending_file_type: PendingFileType::Add,
+            is_dir: false,
+            to_be_committed: true,
+            workspace_id: WorkspaceId::default(),
+        }).exec(&mut workspace_db.clone()).await?;
+        assert_eq!(PendingFile::all().exec(&mut workspace_db).await?.len(), 1);
+        assert!(PendingFile::all().exec(&mut in_memory_workspace_db(&repo).await?).await?.is_empty());
         Ok(())
     }
 

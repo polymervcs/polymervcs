@@ -18,9 +18,11 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
         _ => None,
     };
 
-    // A delete and an add where there's no rename to keep track of: for merged paths, a move to where it's ignored
-    // and a move of something untracked, e.g. because it was ignored
-    if MergedFile::touches(workspace.merged_files(), from_path) || MergedFile::touches(workspace.merged_files(), &to_path)
+    // A delete and an add where there's no rename to keep track of: for merged paths, a move to where it's ignored,
+    // a move of something untracked, e.g. because it was ignored, and a move to another folder, since a pending rename
+    // only keeps the name it was renamed from (see `PendingFile::renamed_from`)
+    if PendingFile::parent_paths(from_path).next() != PendingFile::parent_paths(&to_path).next()
+        || MergedFile::touches(workspace.merged_files(), from_path) || MergedFile::touches(workspace.merged_files(), &to_path)
         || Ignore::new(workspace_dir).is_ignored(&to_path, to_is_dir)
         || (!is_pending && committed_file_id.is_none())
     {
