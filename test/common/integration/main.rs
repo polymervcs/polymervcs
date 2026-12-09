@@ -39,6 +39,8 @@ mod lockrule;
 #[cfg(feature = "non-wasm")]
 mod lockrulematcher;
 #[cfg(feature = "non-wasm")]
+mod locks;
+#[cfg(feature = "non-wasm")]
 mod merge;
 #[cfg(feature = "non-wasm")]
 mod mergedfile;

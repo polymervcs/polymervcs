@@ -28,7 +28,7 @@ pub async fn find_file_locks(db: &mut dyn toasty::Executor, working_parent: &Par
     let rules = matcher.for_branch(&full_branch_name);
     if rules.is_empty() { return Ok(HashMap::new()); }
 
-    let mut locks: HashMap<(String, BranchId), Lock> = Lock::all().exec(db).await?
+    let locks: HashMap<(String, BranchId), Lock> = Lock::all().exec(db).await?
         .into_iter()
         .map(|lock| ((lock.file_path.clone(), lock.destination_branch_id), lock))
         .collect();
@@ -36,7 +36,7 @@ pub async fn find_file_locks(db: &mut dyn toasty::Executor, working_parent: &Par
     let mut file_locks = HashMap::new();
     for path in paths {
         let Some(destination) = rules.destination(&path) else { continue; };
-        let lock = locks.remove(&(path.clone(), destination.branch_id));
+        let lock = locks.get(&(path.clone(), destination.branch_id)).cloned();
         file_locks.insert(path, FileLock { destination: destination.clone(), lock });
     }
 
