@@ -423,8 +423,9 @@ mod links {
         Ok(())
     }
 
-    /// A config another writer makes while it's resolved, with a link on the way (macOS's `/var` is one), used to come
-    /// back as `.../config.json/`, which can't be written
+    /// A config another writer makes or removes while it's resolved, with a link on the way (macOS's `/var` is one),
+    /// used to come back as `.../config.json/`, which can't be written, or with the links after the first unresolved
+    /// (`/var/...` rather than `/private/var/...`), which isn't the path the GUI's watcher is told about
     #[test]
     fn a_config_made_while_it_is_resolved_has_no_trailing_separator() -> Result<(), anyhow::Error> {
         let (dir, config_path) = home()?;

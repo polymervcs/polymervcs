@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use common::{
     paths::{
-        blobs_dir, db_dir, db_path, full_path, root_dir, workspace_absolute_path, workspace_db_path, workspace_exists,
-        workspace_relative_path, workspace_relative_slash_path,
+        blobs_dir, db_dir, db_path, full_path, plain_windows_path, root_dir, workspace_absolute_path, workspace_db_path,
+        workspace_exists, workspace_relative_path, workspace_relative_slash_path,
     },
     testing::{TestWorkspace, Tree},
     workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file},
@@ -262,5 +262,68 @@ mod slash {
         assert_eq!(add_file(&ws.dir, &ws.dir.join("d"), "d".to_owned()).await.expect_err("not UTF-8").to_string(), expected);
         assert!(ws.pending().await?.is_empty());
         Ok(())
+    }
+}
+
+/// `plain_windows_path`, which the local config's path goes through on Windows. It only reads text, so it's checked on
+/// every system.
+mod plain_windows {
+    use super::*;
+
+    #[rstest]
+    #[case::a_drive(r"\\?\C:\", r"C:\")]
+    #[case::a_file(r"\\?\C:\Users\me\.pvcs\config.json", r"C:\Users\me\.pvcs\config.json")]
+    #[case::a_lower_case_drive(r"\\?\d:\a", r"d:\a")]
+    #[case::spaces_and_dots_inside(r"\\?\C:\My Files\a. b\c.d", r"C:\My Files\a. b\c.d")]
+    #[case::unicode(r"\\?\C:\Пользователи\😁", r"C:\Пользователи\😁")]
+    #[case::a_name_like_a_device(r"\\?\C:\console\com0\conin", r"C:\console\com0\conin")]
+    fn is_the_path_without_its_prefix(#[case] verbatim: &str, #[case] plain: &str) {
+        assert_eq!(plain_windows_path(verbatim), Some(plain));
+    }
+
+    #[rstest]
+    #[case::not_verbatim(r"C:\a")]
+    #[case::not_a_path_on_linux("/home/me/.pvcs/config.json")]
+    #[case::a_network_path(r"\\?\UNC\server\share\a")]
+    #[case::a_device_path(r"\\.\C:\a")]
+    #[case::a_volume(r"\\?\Volume{0b1a3d6e-0000-0000-0000-100000000000}\a")]
+    #[case::no_root(r"\\?\C:")]
+    #[case::a_drive_that_is_not_a_letter(r"\\?\1:\a")]
+    #[case::an_empty_name(r"\\?\C:\a\\b")]
+    #[case::a_trailing_separator(r"\\?\C:\a\")]
+    #[case::dot(r"\\?\C:\a\.\b")]
+    #[case::dot_dot(r"\\?\C:\a\..\b")]
+    #[case::a_trailing_dot(r"\\?\C:\a.\b")]
+    #[case::a_trailing_space(r"\\?\C:\a\b ")]
+    #[case::a_device(r"\\?\C:\a\CON")]
+    #[case::a_device_with_an_extension(r"\\?\C:\a\nul.txt")]
+    #[case::a_device_with_spaces(r"\\?\C:\lpt1 .txt")]
+    #[case::an_illegal_character(r"\\?\C:\a?b")]
+    #[case::a_stream(r"\\?\C:\a:stream")]
+    #[case::a_forward_slash(r"\\?\C:\a/b")]
+    #[case::a_control_character("\\\\?\\C:\\a\u{1}")]
+    fn keeps_a_path_that_reads_differently_without_it(#[case] verbatim: &str) {
+        assert_eq!(plain_windows_path(verbatim), None);
+    }
+
+    /// Windows counts UTF-16 code units, closing nul included, so a 260th one keeps the prefix
+    #[test]
+    fn a_path_as_long_as_max_path_keeps_its_prefix() {
+        let longest = format!(r"\\?\C:\{}\{}", "a".repeat(200), "b".repeat(259 - 204));
+        assert_eq!(longest.len() - 4, 259);
+        assert_eq!(plain_windows_path(&longest), Some(&longest[4..]));
+        let too_long = format!("{longest}b");
+        assert_eq!(plain_windows_path(&too_long), None);
+        // 😁 is two code units
+        let too_long_in_utf16 = format!(r"\\?\C:\{}\{}", "a".repeat(200), "😁".repeat(28));
+        assert_eq!(plain_windows_path(&too_long_in_utf16), None);
+    }
+
+    #[test]
+    fn a_name_longer_than_255_keeps_its_prefix() {
+        let name = "a".repeat(255);
+        let path = format!(r"\\?\C:\{name}");
+        assert_eq!(plain_windows_path(&path), Some(&path[4..]));
+        assert_eq!(plain_windows_path(&format!("{path}a")), None);
     }
 }

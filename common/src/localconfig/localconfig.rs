@@ -3,7 +3,7 @@ use std::{
    ffi::{OsStr, OsString},
    fs,
    io::{self, Write},
-   path::{Path, PathBuf},
+   path::{Component, Path, PathBuf},
    sync::OnceLock,
 };
 
@@ -122,7 +122,7 @@ impl LocalConfig {
       let name = real_path.file_name().with_context(|| format!("Local config {} has no file name", real_path.display()))?;
       // Absolute, so it has a folder
       let folder = real_path.parent().with_context(|| format!("Local config {} has no folder", real_path.display()))?;
-      fs::create_dir_all(folder)?;
+      Self::create_folder(folder).with_context(|| format!("Failed to create local config folder {}", folder.display()))?;
       // Writing in place refused a read-only config, so keep refusing it rather than replace it
       if fs::metadata(&real_path).is_ok_and(|metadata| metadata.permissions().readonly()) {
          anyhow::bail!("Local config {} is read-only", real_path.display());
@@ -137,12 +137,97 @@ impl LocalConfig {
    /// either. [`write`](Self::write) replaces that file, so a config kept elsewhere through a link (in a folder of
    /// dotfiles, say) stays there, and the link stays a link. On Windows it's a plain path (`C:\...`), not `\\?\C:\...`,
    /// where that names the same file.
+   ///
+   /// Only folders are canonicalized, never the file itself, so another writer making, replacing or removing the file
+   /// while it's resolved doesn't change the answer.
    pub fn resolved_path(config_path: &Path) -> Result<PathBuf, anyhow::Error> {
-      let resolved = soft_canonicalize::soft_canonicalize(config_path)
-         .with_context(|| format!("Failed to resolve local config {}", config_path.display()))?;
-      // Rebuilt from its parts, which drops a trailing separator: when the file appears while it's resolved (another
-      // writer making it) and a link is on the way, `soft_canonicalize` 0.5.6 can return `.../config.json/`
-      Ok(resolved.components().collect())
+      Self::resolve_file(config_path).with_context(|| format!("Failed to resolve local config {}", config_path.display()))
+   }
+
+   fn resolve_file(config_path: &Path) -> io::Result<PathBuf> {
+      // As many links as Linux follows before giving up with `ELOOP`
+      const MAX_LINKS: usize = 40;
+      let mut path = std::path::absolute(config_path)?;
+      let mut links = 0;
+      while fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
+         links += 1;
+         if links > MAX_LINKS {
+            return Err(io::Error::other(format!("More than {MAX_LINKS} links to follow from {}", config_path.display())));
+         }
+         let link_folder = path.parent().unwrap_or(Path::new(""));
+         // A relative target is relative to the link's folder; an absolute one replaces it in `join`
+         let target = std::path::absolute(link_folder.join(fs::read_link(&path)?))?;
+         // A link into a folder that isn't there is taken as the config, so `write` replaces it with the file
+         if !target.parent().is_some_and(Path::is_dir) {
+            break;
+         }
+         path = target;
+      }
+      // `parent` and `file_name` skip a trailing separator; there's no name for a path ending in `..`
+      let resolved = match (path.parent(), path.file_name()) {
+         (Some(folder), Some(name)) => Self::resolve_folder(folder)?.join(name),
+         _ => Self::resolve_folder(&path)?,
+      };
+      #[cfg(windows)]
+      let resolved = match resolved.to_str().and_then(crate::paths::plain_windows_path).map(PathBuf::from) {
+         Some(plain) => plain,
+         None => resolved,
+      };
+      Ok(resolved)
+   }
+
+   /// `folder`, absolute, canonicalized as far as it exists, and the rest of it added as it is, with `.` and `..` taken
+   /// out. A step at a time, so a `..` after a link leaves the folder the link goes to, as it does when opening a file.
+   /// On Windows `std::path::absolute` already took the `.` and `..` out, as Windows itself does.
+   fn resolve_folder(folder: &Path) -> io::Result<PathBuf> {
+      let mut components = folder.components();
+      let mut resolved = PathBuf::new();
+      // The root (`/`, `C:\`), which `canonicalize` gives as `\\?\C:\` on Windows
+      for component in components.by_ref() {
+         resolved.push(component);
+         if matches!(component, Component::RootDir) {
+            break;
+         }
+      }
+      resolved = fs::canonicalize(&resolved)?;
+      // Once a folder isn't there, nothing after it is, and the rest is only added
+      let mut missing = false;
+      for component in components {
+         if !missing && component != Component::CurDir {
+            match fs::canonicalize(resolved.join(component)) {
+               Ok(canonical) => {
+                  resolved = canonical;
+                  continue;
+               },
+               Err(err) if err.kind() == io::ErrorKind::NotFound => missing = true,
+               Err(err) => return Err(err),
+            }
+         }
+         match component {
+            Component::CurDir => {},
+            Component::ParentDir => {
+               resolved.pop();
+            },
+            _ => resolved.push(component),
+         }
+      }
+      Ok(resolved)
+   }
+
+   /// Makes the config's folder. On Windows, `CreateDirectoryW` can fail with "Access is denied" while another writer
+   /// is making the same folder, and `create_dir_all` only lets that by when the folder can already be seen, so it's
+   /// tried again for a moment.
+   fn create_folder(folder: &Path) -> io::Result<()> {
+      let mut tries = 0;
+      loop {
+         match fs::create_dir_all(folder) {
+            Err(err) if cfg!(windows) && err.kind() == io::ErrorKind::PermissionDenied && tries < 20 => {
+               tries += 1;
+               std::thread::sleep(std::time::Duration::from_millis(5));
+            },
+            result => return result,
+         }
+      }
    }
 
    /// Writes `bytes` to a new file in `folder` (named like `.config.json.a1B2c3.tmp`), then renames it to `real_path`.
@@ -175,7 +260,7 @@ impl LocalConfig {
    }
 
    pub fn ensure_exists(config_path: &Path) -> Result<(), anyhow::Error> {
-      if !config_path.try_exists()? {
+      if !config_path.try_exists().with_context(|| format!("Failed to check for local config {}", config_path.display()))? {
          LocalConfig::default().write(config_path)?;
       }
       Ok(())

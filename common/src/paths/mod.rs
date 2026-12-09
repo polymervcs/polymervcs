@@ -334,6 +334,35 @@ pub fn component_is_windows_device(input: &str) -> bool {
     is_win_device(input.as_bytes())
 }
 
+/// `path` without the `\\?\` prefix `std::fs::canonicalize` gives on Windows (`\\?\C:\Users\me` is `C:\Users\me`),
+/// where the plain path names the same file; otherwise `None`. Windows takes a path with the prefix exactly as it is,
+/// and reads a plain one differently in places: it drops a name's trailing dots and spaces, takes a device name like
+/// `CON` (with any extension) for the device, resolves `.` and `..`, and stops at 259 characters. So only a path on a
+/// drive letter whose names all mean the same either way is given; network paths (`\\?\UNC\...`) keep the prefix.
+/// It reads `\` as the separator on any system, though only Windows gives such paths.
+pub fn plain_windows_path(path: &str) -> Option<&str> {
+    let plain = path.strip_prefix(r"\\?\")?;
+    let names = match plain.as_bytes() {
+        [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic() => &plain[3..],
+        _ => return None,
+    };
+    // `MAX_PATH` counts the closing nul, in UTF-16 code units
+    if plain.encode_utf16().count() >= 260 {
+        return None;
+    }
+    // The drive's root (`C:\`) has no names
+    if names.is_empty() {
+        return Some(plain);
+    }
+    let plain_name = |name: &str| {
+        !matches!(name, "" | "." | "..")
+            && name.encode_utf16().count() <= 255
+            && !name.contains('/')
+            && check_win_devices_and_illegal_characters(name).is_none()
+    };
+    names.split('\\').all(plain_name).then_some(plain)
+}
+
 fn is_win_device(input: &[u8]) -> bool {
     let Some(in3) = input.get(..3) else { return false };
     if in3.eq_ignore_ascii_case(b"AUX") && is_done_windows(input.get(3..)) {
