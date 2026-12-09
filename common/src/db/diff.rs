@@ -322,3 +322,7 @@ pub(crate) async fn add_writes(db: &mut dyn toasty::Executor, write: &mut Vec<(S
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/db/diff.rs"]
+mod tests;
