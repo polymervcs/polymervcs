@@ -49,6 +49,9 @@ fn windows_devices() {
 // Added: the HFS+-ignorable characters are only ignored on their own, and a dotless name in another case is fine
 #[case::hfs_ignorable_only_without_the_dot("p\u{200c}vcs")]
 #[case::ignore_rules(".pvcsignore")]
+#[case::ignore_rules_longer(".pvcsignore2")]
+#[case::ignore_rules_without_its_dot("pvcsignore")]
+#[case::ignore_rules_with_an_extension(".PVCSIGNORE.txt")]
 fn valid(#[case] input: &str) {
     assert_eq!(component(input), Ok(input));
 }
@@ -123,6 +126,13 @@ fn valid(#[case] input: &str) {
 #[case::ntfs_8_3_zero("PVCS~0", Error::DotPvcsDir)]
 #[case::byte_order_mark_hfs("\u{feff}.pvcs", Error::DotPvcsDir)]
 #[case::folder_stream(".pvcs::$INDEX_ALLOCATION", Error::DotPvcsDir)]
+// Added: `.pvcsignore` spelled any other way some system reads as it
+#[case::ignore_rules_upper(".PVCSIGNORE", Error::PvcsIgnoreSpelling)]
+#[case::ignore_rules_mixed(".PvcsIgnore", Error::PvcsIgnoreSpelling)]
+#[case::ignore_rules_long_s(".pvc\u{17f}ignore", Error::PvcsIgnoreSpelling)]
+#[case::ignore_rules_hfs(".pvcs\u{200c}ignore", Error::PvcsIgnoreSpelling)]
+#[case::ignore_rules_byte_order_mark_hfs("\u{feff}.pvcsignore", Error::PvcsIgnoreSpelling)]
+#[case::ignore_rules_trailing_dot(".pvcsignore.", Error::WindowsIllegalCharacter)]
 fn invalid(#[case] input: &str, #[case] expected: Error) {
     assert_eq!(component(input), Err(expected));
 }
@@ -155,6 +165,11 @@ fn messages_follow_the_name() {
         ),
         (".PVCS", Error::DotPvcsDir, r#"".PVCS" names the workspace's `.pvcs` folder on some systems"#),
         ("..", Error::Relative, r#"".." names the folder it's in, or the one above it"#),
+        (
+            ".PVCSIGNORE",
+            Error::PvcsIgnoreSpelling,
+            r#"".PVCSIGNORE" is `.pvcsignore` spelled another way: only `.pvcsignore` holds ignore rules, and some systems would write one over the other"#,
+        ),
     ];
     for (name, error, message) in cases {
         assert_eq!(component(name), Err(error), "{name:?}");

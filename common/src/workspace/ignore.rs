@@ -5,7 +5,7 @@ use gix_ignore::{glob::search::pattern::List, search::{pattern_matching_relative
 // Whether patterns match regardless of case, for `Ignore::with_case`
 pub use gix_ignore::glob::pattern::Case;
 
-use crate::PVCS_ROOT_DIR;
+use crate::paths::is_dot_pvcs;
 
 pub const PVCS_IGNORE_FILE: &str = ".pvcsignore";
 
@@ -16,6 +16,10 @@ const CASE: Case = if cfg!(any(windows, target_os = "macos")) { Case::Fold } els
 // follow the rules for .gitignore files: a file's patterns apply to what's under its folder, a deeper file's patterns
 // take precedence over a shallower one's and later patterns over earlier ones, and nothing under an ignored folder can
 // be re-included. Ignoring never applies to tracked files, so it's only checked for untracked ones.
+//
+// Only a file named exactly .pvcsignore holds rules, on every system, and every name some system reads as the
+// workspace's .pvcs folder is always ignored, whatever the rules say. No commit can have either of those names
+// spelled another way (`paths::component`), so what's ignored, and what a commit can have, is the same everywhere.
 pub struct Ignore {
     workspace_dir: PathBuf,
     // Whether patterns match regardless of case
@@ -53,8 +57,9 @@ impl Ignore {
     pub fn matches(&mut self, path: &str, is_dir: bool) -> bool {
         let path = normalize(path);
         let name_start = path.rfind('/').map(|i| i + 1);
-        // Never tracked, like git's own folder
-        if is_dir && &path[name_start.unwrap_or(0)..] == PVCS_ROOT_DIR { return true; }
+        // Never tracked, like git's own folder. No commit can have a file or folder any system reads as it, so one is
+        // ignored rather than left pending for the server to refuse.
+        if is_dot_pvcs(&path[name_start.unwrap_or(0)..]) { return true; }
 
         let case = self.case;
         for folder in parent_paths(&path).chain(std::iter::once("")) {
@@ -68,13 +73,25 @@ impl Ignore {
 
     fn list(&mut self, folder: &str) -> Option<&List<Patterns>> {
         if !self.lists.contains_key(folder) {
-            let source = self.workspace_dir.join(folder).join(PVCS_IGNORE_FILE);
+            let folder_path = self.workspace_dir.join(folder);
+            let source = folder_path.join(PVCS_IGNORE_FILE);
             // Like git, a .pvcsignore that's a symbolic link isn't followed, and one that can't be read has no patterns
-            let list = List::from_file(source, Some(self.workspace_dir.as_path()), false, &mut vec![], Patterns { support_precious: false });
-            self.lists.insert(folder.to_string(), list.ok().flatten());
+            let list = match is_named_exactly(&folder_path, PVCS_IGNORE_FILE) {
+                true => List::from_file(source, Some(self.workspace_dir.as_path()), false, &mut vec![], Patterns { support_precious: false }).ok().flatten(),
+                false => None,
+            };
+            self.lists.insert(folder.to_string(), list);
         }
         self.lists[folder].as_ref()
     }
+}
+
+// Whether `folder` holds something named exactly `name`. Where file systems ignore case, opening `name` would also open
+// an entry named the same in another case, so when something opens, the folder's listing says which it is.
+fn is_named_exactly(folder: &Path, name: &str) -> bool {
+    if std::fs::symlink_metadata(folder.join(name)).is_err() { return false; }
+    let Ok(entries) = std::fs::read_dir(folder) else { return false; };
+    entries.flatten().any(|entry| entry.file_name() == name)
 }
 
 // Paths in the workspace use "/", though on Windows they can come with "\" too

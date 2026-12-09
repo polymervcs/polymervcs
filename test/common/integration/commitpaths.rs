@@ -45,6 +45,7 @@ const DRIVE: &str = "starts with a drive on Windows";
 const DEVICE: &str = "is a device on Windows";
 const WINDOWS: &str = r#"can't be written on Windows, which refuses names ending in a dot or space, or with control characters or any of <>:"|?*"#;
 const PVCS: &str = "names the workspace's `.pvcs` folder on some systems";
+const PVCS_IGNORE: &str = "is `.pvcsignore` spelled another way: only `.pvcsignore` holds ignore rules, and some systems would write one over the other";
 
 /// Paths that would be written outside the workspace, into its `.pvcs` folder, or not at all on Windows, each refused
 /// for its first bad name.
@@ -72,6 +73,8 @@ const PVCS: &str = "names the workspace's `.pvcs` folder on some systems";
 #[case::folder_stream(".pvcs::$INDEX_ALLOCATION/x", ".pvcs::$INDEX_ALLOCATION", PVCS)]
 #[case::hfs_ignorable(".pv\u{200C}cs/x", ".pv\u{200C}cs", PVCS)]
 #[case::short_name("PVCS~1/x", "PVCS~1", PVCS)]
+#[case::ignore_rules_in_another_case("a/.PVCSIGNORE", ".PVCSIGNORE", PVCS_IGNORE)]
+#[case::a_folder_named_like_ignore_rules(".PvcsIgnore/x", ".PvcsIgnore", PVCS_IGNORE)]
 #[case::first_bad_name_only("a/../.pvcs", "..", RELATIVE)]
 fn a_path_some_system_writes_elsewhere_or_not_at_all_is_refused(#[case] path: &str, #[case] name: &str, #[case] why: &str) {
     assert_eq!(reason(path), format!("{name:?} {why}"));

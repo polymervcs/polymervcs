@@ -496,11 +496,12 @@ mod delete_file_entry_except_ignored {
         Ok(())
     }
 
-    /// Like git's own folder, a `.pvcs` folder is always ignored, but a file of that name isn't.
+    /// Like git's own folder, a `.pvcs` folder is always ignored, as is a file of that name, or a name some system
+    /// reads as it, since no commit can have one.
     #[test]
-    fn a_pvcs_folder_in_it_is_left_alone() -> Result<(), anyhow::Error> {
-        let left = delete(&["a/.pvcs/pvcs.db", "a/sub/.pvcs", "a/f.txt"], "a")?;
-        assert_eq!(left, ["a/", "a/.pvcs/", "a/.pvcs/pvcs.db"]);
+    fn a_pvcs_folder_or_file_in_it_is_left_alone() -> Result<(), anyhow::Error> {
+        let left = delete(&["a/.pvcs/pvcs.db", "a/sub/.PVCS", "a/f.txt", "a/.pvcs2"], "a")?;
+        assert_eq!(left, ["a/", "a/.pvcs/", "a/.pvcs/pvcs.db", "a/sub/", "a/sub/.PVCS"]);
         Ok(())
     }
 
@@ -508,11 +509,7 @@ mod delete_file_entry_except_ignored {
     #[case::sensitive(Case::Sensitive, &[])]
     #[case::fold(Case::Fold, &["a/", "a/f.tmp"])]
     fn patterns_match_by_the_case_mode_given(#[case] case: Case, #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
-        let dir = workspace(&["a/.pvcsignore=.PVCSIGNORE\\n*.TMP", "a/f.tmp", "a/f.txt"])?;
-        std::fs::rename(dir.path().join("a/.pvcsignore"), dir.path().join("a/.PVCSIGNORE"))?;
-        // Where case is ignored, `Ignore` would open the renamed file as `.pvcsignore`; on Linux it doesn't, so give
-        // the patterns at the root as well.
-        std::fs::write(dir.path().join(PVCS_IGNORE_FILE), "*.TMP")?;
+        let dir = workspace(&[".pvcsignore=*.TMP", "a/f.tmp", "a/f.txt"])?;
         delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), case), "a")?;
         let left = on_disk(&dir)?;
         assert_eq!(left.iter().filter(|path| *path != PVCS_IGNORE_FILE).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());

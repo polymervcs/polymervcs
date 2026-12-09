@@ -51,9 +51,10 @@ pub async fn refresh_ignored(workspace_dir: &PathBuf, folder: &str) -> Result<()
     Ok(())
 }
 
-// The folder whose ignore rules change when `path` is written or deleted, if it's a .pvcsignore. In any case, since
-// where file systems ignore case (as they usually do on Windows and macOS), `Ignore` reads a .PVCSIGNORE too. Where
-// they don't, that only means a refresh that changes nothing.
+// The folder whose ignore rules change when `path` is written or deleted, if it's a .pvcsignore. In any case: only a
+// .pvcsignore holds rules, but where file systems ignore case (as they usually do on Windows and macOS), renaming one
+// to .PVCSIGNORE takes them away, and a watcher may only report the new name. Otherwise it's a refresh that changes
+// nothing.
 pub fn ignore_rules_folder(path: &str) -> Option<String> {
     let (folder, name) = path.rfind(['/', '\\']).map_or(("", path), |i| (&path[..i], &path[i + 1..]));
     name.eq_ignore_ascii_case(PVCS_IGNORE_FILE).then(|| folder.to_string())

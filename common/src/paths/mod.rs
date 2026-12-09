@@ -15,6 +15,9 @@
 //! - `.pvcs` is matched in any case by Unicode's rules, not only ASCII's, so `.pvcſ` (a long s) is `.pvcs` too, as
 //!   file systems that fold case by Unicode's rules read it. Windows short names `PVCS~<n>` are refused for any `n`,
 //!   not only `1`.
+//! - `.pvcsignore` spelled any other way that HFS+ reads as it (another case, or with characters it ignores) is
+//!   refused, so a commit can't hold a file that looks like a folder's ignore rules but isn't, or that some systems
+//!   would write over them.
 //! - The messages are written to follow the name they're about.
 
 #[cfg(feature = "non-wasm")]
@@ -248,6 +251,7 @@ pub mod component {
         WindowsReservedName,
         WindowsIllegalCharacter,
         DotPvcsDir,
+        PvcsIgnoreSpelling,
         Relative,
     }
 
@@ -263,6 +267,10 @@ pub mod component {
                     r#"can't be written on Windows, which refuses names ending in a dot or space, or with control characters or any of <>:"|?*"#
                 ),
                 Error::DotPvcsDir => write!(f, "names the workspace's `.pvcs` folder on some systems"),
+                Error::PvcsIgnoreSpelling => write!(
+                    f,
+                    "is `.pvcsignore` spelled another way: only `.pvcsignore` holds ignore rules, and some systems would write one over the other"
+                ),
                 Error::Relative => write!(f, "names the folder it's in, or the one above it"),
             }
         }
@@ -286,16 +294,24 @@ pub fn component(input: &str) -> Result<&str, component::Error> {
     if input.chars().nth(1) == Some(':') {
         return Err(component::Error::WindowsPathPrefix);
     }
-    if is_dot_hfs(input, ".PVCS") {
-        return Err(component::Error::DotPvcsDir);
-    }
-    if is_dot_pvcs_ntfs(input) {
+    if is_dot_pvcs(input) {
         return Err(component::Error::DotPvcsDir);
     }
     if let Some(err) = check_win_devices_and_illegal_characters(input) {
         return Err(err);
     }
+    // Only a file named exactly `.pvcsignore` holds a folder's ignore rules, on every system. Where file systems
+    // ignore case, any other spelling of it would be written over the folder's `.pvcsignore`, or that over it.
+    if input != ".pvcsignore" && is_dot_hfs(input, ".PVCSIGNORE") {
+        return Err(component::Error::PvcsIgnoreSpelling);
+    }
     Ok(input)
+}
+
+/// Whether some system reads `name` as the workspace's `.pvcs` folder: `.pvcs` in any case, or as NTFS or HFS+ also
+/// read it. [`component()`] refuses these names, and they're always ignored.
+pub fn is_dot_pvcs(name: &str) -> bool {
+    is_dot_hfs(name, ".PVCS") || is_dot_pvcs_ntfs(name)
 }
 
 /// Return `true` if the path component at `input` looks like a Windows device, like `CON`
