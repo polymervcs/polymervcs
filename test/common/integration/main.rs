@@ -45,6 +45,8 @@ mod refresh;
 mod revision;
 #[cfg(feature = "non-wasm")]
 mod savedjson;
+#[cfg(feature = "non-wasm")]
+mod scale;
 mod serverurl;
 #[cfg(feature = "non-wasm")]
 mod sync;

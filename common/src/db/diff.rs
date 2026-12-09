@@ -1,4 +1,4 @@
-use std::{collections::{BTreeMap, HashMap, HashSet}, future::Future, pin::Pin};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -208,15 +208,17 @@ async fn collect_changes(db: &mut dyn toasty::Executor, found: &mut FoundChanges
 // Finds what has to change on disk to turn the "from" directory into the "to" directory. A None directory is an empty tree.
 // `delete` gets the topmost paths that have to be removed, and `write` gets every entry that has to be (re)written.
 // Deletes have to be applied before writes, since a path can be deleted and then rewritten as a different kind of entry.
-pub fn find_diffs<'a>(
-    db: &'a mut dyn toasty::Executor,
-    delete: &'a mut Vec<String>,
-    write: &'a mut Vec<(String, FileEntry)>,
+// Works through a list of directories rather than recursing, since a deeply nested tree would otherwise overflow the stack.
+pub async fn find_diffs(
+    db: &mut dyn toasty::Executor,
+    delete: &mut Vec<String>,
+    write: &mut Vec<(String, FileEntry)>,
     from_dir_id: Option<FileId>,
     to_dir_id: Option<FileId>,
-) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
-    Box::pin(async move {
-        if from_dir_id == to_dir_id { return Ok(()) };
+) -> Result<(), anyhow::Error> {
+    let mut dir_ids = vec![(from_dir_id, to_dir_id)];
+    while let Some((from_dir_id, to_dir_id)) = dir_ids.pop() {
+        if from_dir_id == to_dir_id { continue; }
 
         let from_children = get_children_by_path(db, from_dir_id).await?;
         let to_children   = get_children_by_path(db, to_dir_id).await?;
@@ -242,7 +244,7 @@ pub fn find_diffs<'a>(
             let from_entry = from_ancestry.committed_file().exec(db).await?.entry.0;
             let to_entry   = to_ancestry.committed_file().exec(db).await?.entry.0;
             match (from_entry.is_dir(), to_entry.is_dir()) {
-                (true, true) => find_diffs(db, delete, write, Some(from_ancestry.child_file_id), Some(to_ancestry.child_file_id)).await?,
+                (true, true) => dir_ids.push((Some(from_ancestry.child_file_id), Some(to_ancestry.child_file_id))),
                 (false, false) => write.push((path, to_entry)),
                 // Changed between a file and a directory
                 _ => {
@@ -251,9 +253,9 @@ pub fn find_diffs<'a>(
                 },
             }
         }
+    }
 
-        Ok(())
-    })
+    Ok(())
 }
 
 // IN lists are cheaper per item than a query for each, but in debug builds get slower per item past about this many

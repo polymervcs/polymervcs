@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, future::Future, path::PathBuf, pin::Pin};
+use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -22,14 +22,23 @@ pub struct Ancestry {
 }
 
 impl Ancestry {
-    pub fn get_decendents<'a>(db: &'a mut dyn toasty::Executor, parent_file_id: &'a FileId, decendents: &'a mut Vec<Ancestry>) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
-        Box::pin(async move {
-            for child_ancestry in Ancestry::filter_by_parent_file_id(parent_file_id).exec(db).await? {
-                Ancestry::get_decendents(db, &child_ancestry.child_file_id, decendents).await?;
-                decendents.push(child_ancestry);
+    // Every row under the folder, each after the rows under it. Works through a list of folders rather than recursing,
+    // since a deeply nested tree would otherwise overflow the stack.
+    pub async fn get_decendents(db: &mut dyn toasty::Executor, parent_file_id: &FileId, decendents: &mut Vec<Ancestry>) -> Result<(), anyhow::Error> {
+        let mut folders = vec![(None, Ancestry::filter_by_parent_file_id(parent_file_id).exec(db).await?.into_iter())];
+        while let Some((_, children)) = folders.last_mut() {
+            match children.next() {
+                Some(child_ancestry) => {
+                    let grandchildren = Ancestry::filter_by_parent_file_id(child_ancestry.child_file_id).exec(db).await?.into_iter();
+                    folders.push((Some(child_ancestry), grandchildren));
+                },
+                None => {
+                    let (folder_ancestry, _) = folders.pop().expect("the last folder is there");
+                    decendents.extend(folder_ancestry);
+                },
             }
-            Ok(())
-        })
+        }
+        Ok(())
     }
 
     // Ancestry.child_file_id is the file_id at the given path
@@ -78,20 +87,19 @@ impl Ancestry {
     }
 }
 
-fn get_at_path_inner<'a>(db: &'a mut dyn toasty::Executor, hierarchy: &'a mut Vec<PathBuf>, ancestry: &'a Ancestry) -> Pin<Box<dyn Future<Output = Result<Option<Ancestry>, anyhow::Error>> + Send + 'a>> {
-    Box::pin(async move {
-        let ancestry = if let Some(last) = hierarchy.pop() {
-            let mut found = None;
-            for child in Ancestry::filter_by_parent_file_id(ancestry.child_file_id).exec(db).await? {
-                let path = child.file_path().exec(db).await?;
-                if path.path != last.to_str().unwrap() { continue; }
-                found = get_at_path_inner(db, hierarchy, &child).await?;
-                break;
-            }
-            found
-        } else {
-            Some(ancestry.clone())
-        };
-        Ok(ancestry)
-    })
+// Looks the path up one folder at a time, without recursing, since a deeply nested tree would otherwise overflow the stack
+async fn get_at_path_inner(db: &mut dyn toasty::Executor, hierarchy: &mut Vec<PathBuf>, root: &Ancestry) -> Result<Option<Ancestry>, anyhow::Error> {
+    let mut ancestry = root.clone();
+    while let Some(last) = hierarchy.pop() {
+        let mut found = None;
+        for child in Ancestry::filter_by_parent_file_id(ancestry.child_file_id).exec(db).await? {
+            let path = child.file_path().exec(db).await?;
+            if path.path != last.to_str().unwrap() { continue; }
+            found = Some(child);
+            break;
+        }
+        let Some(child) = found else { return Ok(None) };
+        ancestry = child;
+    }
+    Ok(Some(ancestry))
 }

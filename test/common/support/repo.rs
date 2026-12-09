@@ -391,7 +391,12 @@ impl TestRepo {
             .map(|(path, _)| *path)
             .collect::<HashSet<_>>();
         changed_paths.extend(old_entries.keys().map(String::as_str).filter(|path| !new_entries.contains_key(path)));
-        let changed_folders = changed_paths.iter().flat_map(|path| parent_paths(path)).collect::<HashSet<_>>();
+        let mut changed_folders = HashSet::new();
+        for path in &changed_paths {
+            for parent_path in parent_paths(path) {
+                if !changed_folders.insert(parent_path) { break; }
+            }
+        }
 
         let repository = self.bump_revision().await?;
         let revision = repository.revision;
