@@ -157,6 +157,17 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> Res
 }
 
 #[cfg(feature = "non-wasm")]
+/// [`workspace_relative_path`] as a commit and pending files name it: with `/` between names on every system (on
+/// Windows, a folder's listing and the file watcher give `\`). A name that isn't valid UTF-8 is an error.
+pub fn workspace_relative_slash_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<String, anyhow::Error> {
+    let relative_path = workspace_relative_path(workspace_dir, file_path)?;
+    match relative_path.to_slash() {
+        Some(relative_path) => Ok(relative_path.into_owned()),
+        None => Err(anyhow::anyhow!("{} isn't valid UTF-8", file_path.display())),
+    }
+}
+
+#[cfg(feature = "non-wasm")]
 pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), anyhow::Error> {
     match file_entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,

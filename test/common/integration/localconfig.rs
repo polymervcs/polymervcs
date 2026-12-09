@@ -423,6 +423,40 @@ mod links {
         Ok(())
     }
 
+    /// A config another writer makes while it's resolved, with a link on the way (macOS's `/var` is one), used to come
+    /// back as `.../config.json/`, which can't be written
+    #[test]
+    fn a_config_made_while_it_is_resolved_has_no_trailing_separator() -> Result<(), anyhow::Error> {
+        let (dir, config_path) = home()?;
+        let elsewhere = dir.path().join("elsewhere");
+        fs::create_dir_all(&elsewhere)?;
+        symlink(&elsewhere, config_path.parent().unwrap())?;
+        let expected = elsewhere.canonicalize()?.join("config.json");
+
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let churn = {
+            let (target, stop) = (elsewhere.join("config.json"), stop.clone());
+            std::thread::spawn(move || -> Result<(), anyhow::Error> {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    fs::write(&target, "{}")?;
+                    fs::remove_file(&target)?;
+                }
+                Ok(())
+            })
+        };
+        let mut wrong = vec![];
+        for _ in 0..20_000 {
+            let resolved = LocalConfig::resolved_path(&config_path)?;
+            if resolved != expected || resolved.as_os_str().to_string_lossy().ends_with('/') {
+                wrong.push(resolved);
+            }
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        churn.join().unwrap()?;
+        assert!(wrong.is_empty(), "{} wrong, like {}", wrong.len(), wrong[0].display());
+        Ok(())
+    }
+
     #[test]
     fn links_in_a_loop_are_an_error() -> Result<(), anyhow::Error> {
         let (_dir, config_path) = home()?;
@@ -494,7 +528,8 @@ mod permissions {
         config.write(&config_path)?;
         set_mode(&config_path, 0o400)?;
         let err = LocalConfig::default().write(&config_path).unwrap_err();
-        assert_eq!(err.to_string(), format!("Local config {} is read-only", config_path.display()));
+        // It names the file as resolved, which on macOS is under `/private/var`
+        assert_eq!(err.to_string(), format!("Local config {} is read-only", LocalConfig::resolved_path(&config_path)?.display()));
         assert_eq!(mode(&config_path)?, 0o400);
         assert_eq!(LocalConfig::read(&config_path)?, config);
         Ok(())

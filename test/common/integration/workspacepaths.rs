@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use common::{
     paths::{
         blobs_dir, db_dir, db_path, full_path, root_dir, workspace_absolute_path, workspace_db_path, workspace_exists,
-        workspace_relative_path,
+        workspace_relative_path, workspace_relative_slash_path,
     },
     testing::{TestWorkspace, Tree},
-    workspace::op::{changefile::change_file, deletefile::delete_file},
+    workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file},
 };
 use rstest::rstest;
 
@@ -189,6 +189,77 @@ mod relative {
         let expected = format!("{} isn't in the workspace {}", file.display(), ws.dir.display());
         assert_eq!(change_file(&ws.dir, &file).await.expect_err("outside").to_string(), expected);
         assert_eq!(delete_file(&ws.dir, &file).await.expect_err("outside").to_string(), expected);
+        assert!(ws.pending().await?.is_empty());
+        Ok(())
+    }
+}
+
+/// `workspace_relative_slash_path`, and the operations the watcher calls with paths as the system gives them. On
+/// Windows those have `\` between names (a folder's listing joins with it, and so does the watcher), which pending
+/// files and commits never have: the server refuses a `\` in a commit.
+mod slash {
+    use super::*;
+
+    #[test]
+    fn a_path_joined_natively_has_slashes() -> Result<(), anyhow::Error> {
+        let file_path = Path::new(WS).join("a").join("b").join("c.txt");
+        assert_eq!(workspace_relative_slash_path(&PathBuf::from(WS), &file_path)?, "a/b/c.txt");
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn backslashes_become_slashes_on_windows() -> Result<(), anyhow::Error> {
+        let file_path = PathBuf::from(r"C:\Users\u\ws\a\b\c.txt");
+        assert_eq!(workspace_relative_slash_path(&PathBuf::from(WS), &file_path)?, "a/b/c.txt");
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_outside_the_workspace_is_still_an_error() {
+        let file_path = Path::new("/srv/other").join("a.txt");
+        assert!(workspace_relative_slash_path(&PathBuf::from(WS), &file_path).is_err());
+    }
+
+    /// Adding a folder adds what's in it under paths made from its listing
+    #[tokio::test]
+    async fn adding_a_folder_adds_its_contents_with_slashes() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
+        ws.write("d/sub/x.txt", "x")?;
+        ws.write("d/y.txt", "y")?;
+        add_file(&ws.dir, &ws.dir.join("d"), "d".to_owned()).await?;
+        assert_eq!(ws.pending().await?, ["d/: Add", "d/sub/: Add", "d/sub/x.txt: Add", "d/y.txt: Add"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn changing_or_deleting_a_file_in_a_folder_is_recorded_with_slashes() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&Tree::new().file("a/b/c.txt", "c").file("a/d.txt", "d")).await?;
+        ws.write("a/b/c.txt", "changed")?;
+        change_file(&ws.dir, &ws.dir.join("a").join("b").join("c.txt")).await?;
+        ws.remove("a/d.txt")?;
+        delete_file(&ws.dir, &ws.dir.join("a").join("d.txt")).await?;
+        assert_eq!(ws.pending().await?, ["a/b/c.txt: Changed", "a/d.txt: Delete"]);
+        Ok(())
+    }
+
+    /// These used to panic on a name that isn't valid UTF-8 (which Linux allows), in the watcher's thread
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_name_that_is_not_utf8_is_an_error() -> Result<(), anyhow::Error> {
+        use std::os::unix::ffi::OsStrExt;
+
+        let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
+        let name = std::ffi::OsStr::from_bytes(b"bad\xff.txt");
+        std::fs::create_dir(ws.dir.join("d"))?;
+        let file_path = ws.dir.join("d").join(name);
+        std::fs::write(&file_path, "x")?;
+
+        let expected = format!("{} isn't valid UTF-8", file_path.display());
+        assert_eq!(workspace_relative_slash_path(&ws.dir, &file_path).expect_err("not UTF-8").to_string(), expected);
+        assert_eq!(change_file(&ws.dir, &file_path).await.expect_err("not UTF-8").to_string(), expected);
+        assert_eq!(delete_file(&ws.dir, &file_path).await.expect_err("not UTF-8").to_string(), expected);
+        assert_eq!(add_file(&ws.dir, &ws.dir.join("d"), "d".to_owned()).await.expect_err("not UTF-8").to_string(), expected);
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }

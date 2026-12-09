@@ -138,12 +138,16 @@ impl LocalConfig {
    /// dotfiles, say) stays there, and the link stays a link. On Windows it's a plain path (`C:\...`), not `\\?\C:\...`,
    /// where that names the same file.
    pub fn resolved_path(config_path: &Path) -> Result<PathBuf, anyhow::Error> {
-      soft_canonicalize::soft_canonicalize(config_path).with_context(|| format!("Failed to resolve local config {}", config_path.display()))
+      let resolved = soft_canonicalize::soft_canonicalize(config_path)
+         .with_context(|| format!("Failed to resolve local config {}", config_path.display()))?;
+      // Rebuilt from its parts, which drops a trailing separator: when the file appears while it's resolved (another
+      // writer making it) and a link is on the way, `soft_canonicalize` 0.5.6 can return `.../config.json/`
+      Ok(resolved.components().collect())
    }
 
    /// Writes `bytes` to a new file in `folder` (named like `.config.json.a1B2c3.tmp`), then renames it to `real_path`.
    /// The new file is readable and writable by the user only, since the config lists their servers and workspaces (on
-   /// Windows the user profile's ACLs already keep other users out). It's removed if anything fails before the rename.
+   /// Windows the user profile's ACLs already keep other users out). It's removed if anything fails.
    fn write_beside(real_path: &Path, name: &OsStr, folder: &Path, bytes: &[u8]) -> io::Result<()> {
       let mut prefix = OsString::from(".");
       prefix.push(name);
@@ -158,8 +162,16 @@ impl LocalConfig {
       file.write_all(bytes)?;
       // On disk before the rename, or a crash could leave the renamed file empty
       file.as_file().sync_all()?;
-      file.persist(real_path)?;
-      Ok(())
+      // Not `persist`: on Windows it renames with `MoveFileExW`, which can't replace a file another handle has open (a
+      // reader, the GUI's watcher, a virus scanner). `fs::rename` uses Windows' POSIX rename where there is one, which
+      // can. `keep` clears the temporary-file attribute `tempfile` gives it on Windows, and stops it being deleted.
+      let (file, temp_path) = file.keep()?;
+      drop(file);
+      let renamed = fs::rename(&temp_path, real_path);
+      if renamed.is_err() {
+         let _ = fs::remove_file(&temp_path);
+      }
+      renamed
    }
 
    pub fn ensure_exists(config_path: &Path) -> Result<(), anyhow::Error> {
