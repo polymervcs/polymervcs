@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}, workspace_absolute_path};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::workspace_absolute_path, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;

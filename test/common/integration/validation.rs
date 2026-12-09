@@ -1,8 +1,8 @@
-//! `validation::path::component`, which checks each name of a commit's paths. Ported from `gix-validate`'s own tests
+//! `paths::component`, which checks each name of a commit's paths. Ported from `gix-validate`'s own tests
 //! of its `path` module (`gix-validate/tests/validate/path.rs` at gitoxide `541b4db`, MIT), with `.git` made `.pvcs`,
 //! the cases for options and `.gitmodules` left out, and cases added for what was changed (see the module's docs).
 
-use common::validation::path::{component, component::Error, component_is_windows_device};
+use common::paths::{component, component::Error, component_is_windows_device};
 use rstest::rstest;
 
 #[test]

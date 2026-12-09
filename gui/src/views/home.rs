@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::*, open_workspace_db, workspace_exists};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{workspace::create_workspace, signout::signout}, localconfig::localconfig::*, open_workspace_db, paths::workspace_exists};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::prelude::*;
 

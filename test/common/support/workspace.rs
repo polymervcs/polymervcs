@@ -34,11 +34,10 @@ use toasty_driver_turso::Turso;
 use crate::{
     PVCS_ROOT_DIR,
     auth::validation::serverurl::ServerUrl,
-    blobs_dir,
-    create_workspace_db,
     db::{commit::CommitId, file::FileId, filepath::FilePath, onetomany::branchparents::Parent},
     get_workspace,
     open_workspace_db,
+    paths::{blobs_dir, create_workspace_db},
     workspace_models,
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
@@ -277,11 +276,9 @@ mod tests {
     use super::*;
     use crate::{
         db::{blob::Blob, file::FileEntry},
-        db_path,
+        paths::{db_path, workspace_absolute_path, workspace_db_path},
         testing::repo::TEST_BLOB_SIZE,
         workspace::{activemerge::ActiveMerge, op::pending::refresh_pending},
-        workspace_absolute_path,
-        workspace_db_path,
     };
 
     fn first_tree() -> Tree {

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use tokio::task::JoinSet;
 
-use crate::{blobs_dir, client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, delete_file_entry, delete_file_entry_except_ignored, get_workspace, open_workspace_db, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}, workspace_absolute_path, write_file_entry};
+use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, get_workspace, open_workspace_db, paths::{blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]

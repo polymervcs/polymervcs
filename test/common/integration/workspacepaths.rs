@@ -1,14 +1,16 @@
-//! Where a workspace's and a server's files are (`lib.rs`), and turning a path on disk back into a path in the
+//! Where a workspace's and a server's files are (`paths`), and turning a path on disk back into a path in the
 //! workspace. Paths are kept with `/` between names on every system, as `current_dir` gives the workspace folder, so
 //! they compare equal however they were built.
 
 use std::path::{Path, PathBuf};
 
 use common::{
-    blobs_dir, db_dir, db_path, full_path, root_dir,
+    paths::{
+        blobs_dir, db_dir, db_path, full_path, root_dir, workspace_absolute_path, workspace_db_path, workspace_exists,
+        workspace_relative_path,
+    },
     testing::{TestWorkspace, Tree},
     workspace::op::{changefile::change_file, deletefile::delete_file},
-    workspace_absolute_path, workspace_db_path, workspace_exists, workspace_relative_path,
 };
 use rstest::rstest;
 
@@ -70,7 +72,7 @@ fn a_backslash_stays_in_a_name() {
 mod server {
     use std::path::Path;
 
-    use common::{server_auth_db_path, server_auth_dir, server_auth_secret_path, server_blobs_dir, server_db_dir, server_db_path, server_dir};
+    use common::paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path, server_blobs_dir, server_db_dir, server_db_path, server_dir};
 
     use super::text;
 

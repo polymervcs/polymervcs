@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use common::{auth::validation::serverurl::ServerUrl, localconfig::localconfig::*, workspace_exists, workspace_server_url};
+use common::{auth::validation::serverurl::ServerUrl, localconfig::localconfig::*, paths::workspace_exists, workspace_server_url};
 use commonui::components::icons::link::Link;
 use dioxus::prelude::*;
 

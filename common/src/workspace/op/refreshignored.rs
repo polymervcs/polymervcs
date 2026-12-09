@@ -2,7 +2,7 @@ use std::{collections::HashSet, fs, path::PathBuf};
 
 use path_slash::PathBufExt;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, workspace::{ignore::{Ignore, PVCS_IGNORE_FILE}, manytomany::pendingfile::{PendingFile, PendingFileType}}, workspace_absolute_path, workspace_relative_path};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_path}, workspace::{ignore::{Ignore, PVCS_IGNORE_FILE}, manytomany::pendingfile::{PendingFile, PendingFileType}}};
 
 use super::addfile::add_file_inner;
 

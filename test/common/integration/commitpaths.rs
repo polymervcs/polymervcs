@@ -2,7 +2,7 @@
 //! run on what they sync. Every client writes a commit's paths under its workspace folder, so a path that some system
 //! would write outside that folder, or into its `.pvcs` folder, would let one commit overwrite other users' files or
 //! their workspace database, and one Windows can't write would stop Windows clients syncing it. It checks each name
-//! with `validation::path::component`, whose own tests (`validation.rs`) cover which names those are; these cover
+//! with `paths::component`, whose own tests (`validation.rs`) cover which names those are; these cover
 //! whole paths.
 
 use std::path::{Component, Path};
@@ -117,7 +117,7 @@ proptest! {
     /// Windows device name.
     #[test]
     fn a_path_of_ordinary_names_is_accepted(names in prop::collection::vec("[a-zA-Z0-9_-]([a-zA-Z0-9_. -]{0,6}[a-zA-Z0-9_-])?", 1..5)) {
-        prop_assume!(!names.iter().any(|name| common::validation::path::component_is_windows_device(name)));
+        prop_assume!(!names.iter().any(|name| common::paths::component_is_windows_device(name)));
         let path = names.join("/");
         prop_assert!(FilePath::check_path(&path).is_ok(), "{:?} refused", path);
     }

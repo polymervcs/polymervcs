@@ -4,7 +4,7 @@ use anyhow::{Context, bail};
 use clap::Parser;
 use dioxus::logger::tracing::warn;
 use figment::{Figment, providers::{Env, Serialized}};
-use common::{auth::validation::serverurl::needs_tls, server_dir};
+use common::{auth::validation::serverurl::needs_tls, paths::server_dir};
 use serde::{Deserialize, Serialize};
 use url::{Host, Url};
 

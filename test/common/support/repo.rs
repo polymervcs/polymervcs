@@ -17,7 +17,6 @@ use fastcdc::v2020::StreamCDC;
 use toasty_driver_turso::Turso;
 
 use crate::{
-    blobs_dir,
     db::{
         blob::{Blob, BlobId},
         blobsize::BlobSize,
@@ -34,7 +33,8 @@ use crate::{
         repository::{Repository, RepositoryId},
         user::UserId,
     },
-    db_dir, db_models, db_path,
+    db_models,
+    paths::{blobs_dir, db_dir, db_path},
 };
 
 /// The repository's blob size: the smallest `fastcdc` allows, so a file of a few KB is split into several blobs.

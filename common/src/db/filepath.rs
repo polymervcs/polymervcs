@@ -34,11 +34,11 @@ impl FilePath {
     /// and clients check what they sync, in case a server didn't.
     ///
     /// A path is names separated by `/`, relative to the workspace folder; the root is `""`. Each name is checked by
-    /// [`validation::path::component`](crate::validation::path::component), on every system.
+    /// [`paths::component`](crate::paths::component()), on every system.
     pub fn check_path(path: &str) -> Result<(), anyhow::Error> {
         if path.is_empty() { return Ok(()); }
         for name in path.split('/') {
-            if let Err(err) = crate::validation::path::component(name) {
+            if let Err(err) = crate::paths::component(name) {
                 return Err(anyhow::anyhow!("The path {path:?} can't be committed: {name:?} {err}"));
             }
         }

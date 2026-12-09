@@ -1,6 +1,6 @@
 use std::{net::{Ipv4Addr, SocketAddr}, path::PathBuf};
 
-use common::{auth::validation::serverurl::needs_tls, server_dir};
+use common::{auth::validation::serverurl::needs_tls, paths::server_dir};
 use dioxus::{prelude::*, server::axum::{Extension, Router, extract::Request, http::header::HOST, middleware::{self, Next}, response::{IntoResponse, Response}}};
 use tower_http::compression::CompressionLayer;
 use url::Url;

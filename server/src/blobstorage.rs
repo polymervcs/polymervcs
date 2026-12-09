@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
-use common::{db::blob::{Blob, BlobId}, server_blobs_dir};
+use common::{db::blob::{Blob, BlobId}, paths::server_blobs_dir};
 use dioxus::prelude::*;
 use object_store::{aws::{AmazonS3, AmazonS3Builder}};
 

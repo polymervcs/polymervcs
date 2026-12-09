@@ -6,7 +6,7 @@ use std::{collections::HashMap, path::{Component, PathBuf}};
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, check_for_update, current_dir, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, workspace::op::{pending::refresh_pending, status::status}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, paths::current_dir, workspace::op::{pending::refresh_pending, status::status}};
 use find::FindCommands;
 use path_slash::PathExt;
 use validator::Validate;

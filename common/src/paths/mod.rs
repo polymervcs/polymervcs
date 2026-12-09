@@ -1,0 +1,431 @@
+//! Files and folders: where a workspace and a server keep theirs, turning paths in a workspace into paths on disk and
+//! back, writing and deleting the files of commits, and whether a name can be part of a path in a commit, which every
+//! client writes under its workspace folder.
+//!
+//! [`component()`] and [`component_is_windows_device()`], which check names that come from other users before they're
+//! written to disk, are adapted from the `path` module of `gix-validate` 0.13.2
+//! (<https://github.com/GitoxideLabs/gitoxide>, by Sebastian Thiel and the gitoxide contributors), used under the MIT
+//! license in `LICENSE-MIT` in this folder; the crate is licensed MIT OR Apache-2.0. Its `reference`, `tag` and
+//! `submodule` modules check Git names PolymerVCS doesn't have, so they weren't copied. Changes from it:
+//! - It protects the workspace's `.pvcs` folder instead of Git's `.git`, and has no `.gitmodules` checks, as
+//!   commits have no symbolic links or submodules.
+//! - Every protection is always on, whatever system runs it: a commit made on one system is written on all of them.
+//!   So there's no `Options`, and no `Mode`.
+//! - Names are `&str`, as paths are `String`s throughout PolymerVCS.
+//! - `.pvcs` is matched in any case by Unicode's rules, not only ASCII's, so `.pvcſ` (a long s) is `.pvcs` too, as
+//!   file systems that fold case by Unicode's rules read it. Windows short names `PVCS~<n>` are refused for any `n`,
+//!   not only `1`.
+//! - The messages are written to follow the name they're about.
+
+#[cfg(feature = "non-wasm")]
+use std::path::{Path, PathBuf};
+
+#[cfg(feature = "non-wasm")]
+use path_slash::PathBufExt;
+#[cfg(feature = "non-wasm")]
+use tokio::{fs::create_dir_all, io::AsyncWriteExt};
+#[cfg(feature = "non-wasm")]
+use toasty_driver_turso::Turso;
+
+#[cfg(feature = "non-wasm")]
+use crate::{BLOBS_DIR, DB_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH, db::{blob::{Blob, BlobId}, file::FileEntry}, workspace::ignore::Ignore, workspace_models};
+#[cfg(feature = "server")]
+use crate::{AUTH_DB_PATH, AUTH_DIR, AUTH_SECRET_PATH, PVCS_SERVER_DIR};
+
+#[cfg(feature = "non-wasm")]
+pub fn current_dir() -> Result<PathBuf, anyhow::Error> {
+    Ok(PathBuf::from(String::from(std::env::current_dir()?.to_slash_lossy())))
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn full_path(workspace_dir: &Path, file_path: &String) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(file_path).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn root_dir(workspace_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
+}
+
+// Its leading dot hides it on Linux and macOS, but Windows goes by the hidden attribute. Failing to set it, like on
+// a drive that doesn't support it, leaves the workspace working.
+#[cfg(all(feature = "non-wasm", windows))]
+pub fn hide_root_dir(workspace_dir: &PathBuf) {
+    let root_dir = root_dir(workspace_dir);
+    let hidden = hf::is_hidden(&root_dir).and_then(|hidden| match hidden {
+        true => Ok(()),
+        false => hf::hide(&root_dir),
+    });
+    if let Err(err) = hidden {
+        dioxus::prelude::warn!("Couldn't hide {}: {err}", root_dir.display());
+    }
+}
+
+#[cfg(all(feature = "non-wasm", not(windows)))]
+pub fn hide_root_dir(_workspace_dir: &PathBuf) {}
+
+#[cfg(feature = "non-wasm")]
+pub fn db_path(workspace_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).join(DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn db_dir(workspace_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn workspace_db_path(workspace_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+pub async fn create_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
+    let workspace_db_path = workspace_db_path(workspace_dir);
+    std::fs::create_dir_all(workspace_db_path.parent().unwrap())?;
+    let workspace_db = toasty::Db::builder()
+        .models(workspace_models())
+        .build(Turso::file(&workspace_db_path))
+        .await?;
+    let _ = workspace_db.push_schema().await;
+    Ok(workspace_db)
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn workspace_exists(workspace_dir: &Path) -> bool {
+    workspace_db_path(workspace_dir).try_exists().unwrap_or(false)
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn blobs_dir(workspace_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_dir() -> PathBuf {
+    let home_dir = dirs::home_dir().expect("Failed to find the home folder for the server's data");
+    PathBuf::from(String::from(home_dir.join(PVCS_SERVER_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_db_dir(server_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(DB_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_db_path(server_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(DB_DIR).join(DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_blobs_dir(server_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(BLOBS_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_auth_dir(server_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(AUTH_DIR).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_auth_db_path(server_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_DB_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "server")]
+pub fn server_auth_secret_path(server_dir: &Path) -> PathBuf {
+    PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_SECRET_PATH).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+pub fn workspace_absolute_path(workspace_dir: &Path, pending_file_path: &String) -> PathBuf {
+    PathBuf::from(String::from(workspace_dir.join(pending_file_path).to_slash_lossy()))
+}
+
+#[cfg(feature = "non-wasm")]
+// A path that isn't under the workspace folder, or leaves it with `..`, is an error. A file watcher can report one:
+// macOS reports paths with symbolic links resolved, so under another path than the workspace folder's if it was opened
+// through a link.
+pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<PathBuf, anyhow::Error> {
+    match file_path.strip_prefix(workspace_dir) {
+        Ok(relative_path) if relative_path.components().all(|component| matches!(component, std::path::Component::Normal(_))) => Ok(relative_path.to_path_buf()),
+        _ => Err(anyhow::anyhow!("{} isn't in the workspace {}", file_path.display(), workspace_dir.display())),
+    }
+}
+
+#[cfg(feature = "non-wasm")]
+pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), anyhow::Error> {
+    match file_entry {
+        FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
+        FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?,
+    }
+    Ok(())
+}
+
+#[cfg(feature = "non-wasm")]
+pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), anyhow::Error> {
+    // This all could probably be optimized
+    tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
+    let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
+    for blob_id in blob_ids {
+        let blob =  Blob::read(blob_id, &blobs_dir).ok_or_else(|| anyhow::anyhow!("Blob {:?} not found", blob_id))?;
+        new_file.write_all(&blob.bytes).await?;
+    }
+    new_file.flush().await?;
+    Ok(())
+}
+
+#[cfg(feature = "non-wasm")]
+pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<(), anyhow::Error> {
+    if absolute_workspace_file_path.is_dir() {
+        tokio::fs::remove_dir_all(absolute_workspace_file_path).await?;
+    } else {
+        tokio::fs::remove_file(absolute_workspace_file_path).await?;
+    }
+    Ok(())
+}
+
+// Like delete_file_entry, but a folder keeps the ignored files in it, and the folders they're in.
+// Writing something else in their place has to delete them first.
+#[cfg(feature = "non-wasm")]
+pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignore, path: &str) -> Result<(), anyhow::Error> {
+    let absolute_path = workspace_absolute_path(workspace_dir, &path.to_string());
+    return match std::fs::symlink_metadata(&absolute_path)?.is_dir() {
+        // Everything in an ignored folder that isn't tracked is ignored too
+        true if ignore.is_ignored(path, true) => Ok(()),
+        true => delete_folder_except_ignored(ignore, &absolute_path, path),
+        false => remove_non_folder(&absolute_path),
+    };
+
+    fn delete_folder_except_ignored(ignore: &mut Ignore, absolute_path: &std::path::Path, path: &str) -> Result<(), anyhow::Error> {
+        for entry in std::fs::read_dir(absolute_path)? {
+            let entry = entry?;
+            let child_path = format!("{path}/{}", entry.file_name().to_string_lossy());
+            let is_dir = entry.file_type()?.is_dir();
+            if ignore.matches(&child_path, is_dir) { continue; }
+            match is_dir {
+                true => delete_folder_except_ignored(ignore, &entry.path(), &child_path)?,
+                false => remove_non_folder(&entry.path())?,
+            }
+        }
+        match std::fs::remove_dir(absolute_path) {
+            Err(err) if err.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(()),
+            result => Ok(result?),
+        }
+    }
+
+    // A file, or a symbolic link, which removing doesn't follow
+    fn remove_non_folder(absolute_path: &std::path::Path) -> Result<(), anyhow::Error> {
+        match absolute_path.is_dir() {
+            true => std::fs::remove_dir_all(absolute_path)?,
+            false => std::fs::remove_file(absolute_path)?,
+        }
+        Ok(())
+    }
+}
+
+// Adapted from `gix-validate` (see the module docs).
+
+pub mod component {
+    /// Why [`component()`](super::component()) refused a name. Its message follows the name, as in
+    /// `format!("{name:?} {err}")`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        Empty,
+        PathSeparator,
+        WindowsPathPrefix,
+        WindowsReservedName,
+        WindowsIllegalCharacter,
+        DotPvcsDir,
+        Relative,
+    }
+
+    impl std::fmt::Display for Error {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            match self {
+                Error::Empty => write!(f, "is empty: a path can't start or end with `/`, or have two together"),
+                Error::PathSeparator => write!(f, r"has a `/` or `\`, which separate folders"),
+                Error::WindowsPathPrefix => write!(f, "starts with a drive on Windows"),
+                Error::WindowsReservedName => write!(f, "is a device on Windows"),
+                Error::WindowsIllegalCharacter => write!(
+                    f,
+                    r#"can't be written on Windows, which refuses names ending in a dot or space, or with control characters or any of <>:"|?*"#
+                ),
+                Error::DotPvcsDir => write!(f, "names the workspace's `.pvcs` folder on some systems"),
+                Error::Relative => write!(f, "names the folder it's in, or the one above it"),
+            }
+        }
+    }
+
+    impl std::error::Error for Error {}
+}
+
+/// Checks that `input` can be one name in a path in a commit: on no system can it lead out of the folder it's written
+/// in, name the workspace's `.pvcs` folder, or fail to be written.
+pub fn component(input: &str) -> Result<&str, component::Error> {
+    if input.is_empty() {
+        return Err(component::Error::Empty);
+    }
+    if input == ".." || input == "." {
+        return Err(component::Error::Relative);
+    }
+    if input.contains(['/', '\\']) {
+        return Err(component::Error::PathSeparator);
+    }
+    if input.chars().nth(1) == Some(':') {
+        return Err(component::Error::WindowsPathPrefix);
+    }
+    if is_dot_hfs(input, ".PVCS") {
+        return Err(component::Error::DotPvcsDir);
+    }
+    if is_dot_pvcs_ntfs(input) {
+        return Err(component::Error::DotPvcsDir);
+    }
+    if let Some(err) = check_win_devices_and_illegal_characters(input) {
+        return Err(err);
+    }
+    Ok(input)
+}
+
+/// Return `true` if the path component at `input` looks like a Windows device, like `CON`
+/// or `LPT1` (case-insensitively).
+///
+/// This is relevant only on Windows, where one may be tricked into reading or writing to such devices.
+/// When reading from `CON`, a console-program may block until the user provided input.
+pub fn component_is_windows_device(input: &str) -> bool {
+    is_win_device(input.as_bytes())
+}
+
+fn is_win_device(input: &[u8]) -> bool {
+    let Some(in3) = input.get(..3) else { return false };
+    if in3.eq_ignore_ascii_case(b"AUX") && is_done_windows(input.get(3..)) {
+        return true;
+    }
+    if in3.eq_ignore_ascii_case(b"NUL") && is_done_windows(input.get(3..)) {
+        return true;
+    }
+    if in3.eq_ignore_ascii_case(b"PRN") && is_done_windows(input.get(3..)) {
+        return true;
+    }
+    // Note that the following allows `COM0`, even though `LPT0` is not allowed.
+    // Even though tests seem to indicate that neither `LPT0` nor `COM0` are valid
+    // device names, it's unclear this truly is the case in all possible versions and editions
+    // of Windows.
+    // Hence, justification for this asymmetry is merely to do exactly the same as Git does,
+    // and to have exactly the same behaviour during validation (for worktree-writes).
+    if in3.eq_ignore_ascii_case(b"COM")
+        && input.get(3).is_some_and(|n| *n >= b'1' && *n <= b'9')
+        && is_done_windows(input.get(4..))
+    {
+        return true;
+    }
+    if in3.eq_ignore_ascii_case(b"LPT")
+        && input.get(3).is_some_and(u8::is_ascii_digit)
+        && is_done_windows(input.get(4..))
+    {
+        return true;
+    }
+    if in3.eq_ignore_ascii_case(b"CON")
+        && (is_done_windows(input.get(3..))
+            || (input.get(3..6).is_some_and(|n| n.eq_ignore_ascii_case(b"IN$")) && is_done_windows(input.get(6..)))
+            || (input.get(3..7).is_some_and(|n| n.eq_ignore_ascii_case(b"OUT$")) && is_done_windows(input.get(7..))))
+    {
+        return true;
+    }
+    false
+}
+
+fn check_win_devices_and_illegal_characters(input: &str) -> Option<component::Error> {
+    let input = input.as_bytes();
+    if is_win_device(input) {
+        return Some(component::Error::WindowsReservedName);
+    }
+    if input.iter().any(|b| *b < 0x20 || b":<>\"|?*".contains(b)) {
+        return Some(component::Error::WindowsIllegalCharacter);
+    }
+    if input.ends_with(b".") || input.ends_with(b" ") {
+        return Some(component::Error::WindowsIllegalCharacter);
+    }
+    None
+}
+
+/// Whether HFS+ reads `input` as `name`, which is given in upper case.
+fn is_dot_hfs(input: &str, name: &str) -> bool {
+    let input = input.chars().filter(|c| match *c as u32 {
+        // Case-insensitive HFS+ skips these code points as "ignorable" when comparing filenames. See:
+        // https://github.com/git/git/commit/6162a1d323d24fd8cbbb1a6145a91fb849b2568f
+        // https://developer.apple.com/library/archive/technotes/tn/tn1150.html#StringComparisonAlgorithm
+        // https://github.com/apple-oss-distributions/hfs/blob/main/core/UCStringCompareData.h
+            0x200c | // ZERO WIDTH NON-JOINER
+            0x200d | // ZERO WIDTH JOINER
+            0x200e | // LEFT-TO-RIGHT MARK
+            0x200f | // RIGHT-TO-LEFT MARK
+            0x202a | // LEFT-TO-RIGHT EMBEDDING
+            0x202b | // RIGHT-TO-LEFT EMBEDDING
+            0x202c | // POP DIRECTIONAL FORMATTING
+            0x202d | // LEFT-TO-RIGHT OVERRIDE
+            0x202e | // RIGHT-TO-LEFT OVERRIDE
+            0x206a | // INHIBIT SYMMETRIC SWAPPING
+            0x206b | // ACTIVATE SYMMETRIC SWAPPING
+            0x206c | // INHIBIT ARABIC FORM SHAPING
+            0x206d | // ACTIVATE ARABIC FORM SHAPING
+            0x206e | // NATIONAL DIGIT SHAPES
+            0x206f | // NOMINAL DIGIT SHAPES
+            0xfeff => false, // ZERO WIDTH NO-BREAK SPACE
+            _ => true
+        });
+    input.flat_map(char::to_uppercase).eq(name.chars())
+}
+
+/// Whether NTFS reads `input` as `.pvcs`: its name in any case, or its short name `PVCS~<n>`, followed by nothing
+/// but dots and spaces (which Windows drops), up to the end or a `:` (which starts a data stream).
+fn is_dot_pvcs_ntfs(input: &str) -> bool {
+    if let Some(rest) = strip_prefix_ignoring_case(input, ".PVCS") {
+        return is_done_ntfs(Some(rest.as_bytes()));
+    }
+    if let Some(rest) = strip_prefix_ignoring_case(input, "PVCS~") {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        return digits > 0 && is_done_ntfs(rest.as_bytes().get(digits..));
+    }
+    false
+}
+
+/// What follows the start of `input` that reads as `prefix` (in upper case) in any case, by Unicode's rules.
+fn strip_prefix_ignoring_case<'a>(input: &'a str, prefix: &str) -> Option<&'a str> {
+    let mut prefix = prefix.chars().peekable();
+    for (i, c) in input.char_indices() {
+        if prefix.peek().is_none() {
+            return Some(&input[i..]);
+        }
+        for upper in c.to_uppercase() {
+            if prefix.next() != Some(upper) {
+                return None;
+            }
+        }
+    }
+    prefix.peek().is_none().then_some("")
+}
+
+/// Check if trailing filename bytes leave a match to special files like `.pvcs` unchanged in NTFS.
+fn is_done_ntfs(input: Option<&[u8]>) -> bool {
+    // Skip spaces and dots. Then return true if we are at the end or a colon.
+    let Some(input) = input else { return true };
+    for b in input {
+        if *b == b':' {
+            return true;
+        }
+        if *b != b' ' && *b != b'.' {
+            return false;
+        }
+    }
+    true
+}
+
+/// Check if trailing filename bytes leave a match to Windows reserved device names unchanged.
+fn is_done_windows(input: Option<&[u8]>) -> bool {
+    // Skip spaces. Then return true if we are at the end or a dot or colon.
+    let Some(input) = input else { return true };
+    let skip = input.iter().take_while(|b| **b == b' ').count();
+    let Some(next) = input.get(skip) else { return true };
+    *next == b'.' || *next == b':'
+}

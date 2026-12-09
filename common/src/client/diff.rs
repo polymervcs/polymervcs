@@ -2,7 +2,7 @@ use std::{ffi::OsStr, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{blobs_dir, client::{findcommits::find_commit_changes, merge::{download_missing_blobs, get_committed_entry}}, db::{commit::{Commit, CommitId}, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::{difftool::{DiffTool, DiffToolFiles}, localconfig::LocalConfig}, open_db, open_workspace_db, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}, workspace_absolute_path, write_file_entry};
+use crate::{client::{findcommits::find_commit_changes, merge::{download_missing_blobs, get_committed_entry}}, db::{commit::{Commit, CommitId}, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::{difftool::{DiffTool, DiffToolFiles}, localconfig::LocalConfig}, open_db, open_workspace_db, paths::{blobs_dir, workspace_absolute_path, write_file_entry}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DiffBase {

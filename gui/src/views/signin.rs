@@ -1,4 +1,4 @@
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl as AuthServerUrl}, client::sessionstore::save_session, localconfig::localconfig::*, workspace_exists};
+use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl as AuthServerUrl}, client::sessionstore::save_session, localconfig::localconfig::*, paths::workspace_exists};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 

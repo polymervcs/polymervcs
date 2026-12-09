@@ -2,7 +2,7 @@ pub(crate) mod op;
 
 use std::{path::PathBuf, time::Duration};
 
-use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch}, commit::DeletedCommit, lock::DeletedLock, repository::{Repository, RepositoryId}, user::UserId}, db_models, server_db_dir, server_db_path};
+use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch}, commit::DeletedCommit, lock::DeletedLock, repository::{Repository, RepositoryId}, user::UserId}, db_models, paths::{server_db_dir, server_db_path}};
 use dioxus::prelude::*;
 use toasty_driver_turso::Turso;
 
