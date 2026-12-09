@@ -43,6 +43,7 @@ rustls = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_bytes = { workspace = true }
 serde_json = { workspace = true }
+soft-canonicalize = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 toasty = { workspace = true }
 toasty-driver-turso = { workspace = true, optional = true }
@@ -125,6 +126,7 @@ non-wasm = [
     "dep:reqwest",
     "dep:rustls",
     "dep:shlex",
+    "dep:soft-canonicalize",
     "dioxus/signals",
     "dep:tempfile",
     "toasty/turso",

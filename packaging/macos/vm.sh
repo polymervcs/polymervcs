@@ -1,7 +1,9 @@
 #!/bin/bash
 # Builds, signs and notarizes the macOS installers it's given in one new Tart VM made from TART_IMAGE, puts them in
-# dist/macos, and deletes the VM. Run it from the workspace root on the Mac that hosts the VMs.
-# Usage: vm.sh server client (or just one of them), or vm.sh clean to delete VMs that earlier runs left behind.
+# dist/macos, and deletes the VM. Given test, it runs every test in the workspace in the VM instead (see
+# packaging/test.sh). Run it from the workspace root on the Mac that hosts the VMs.
+# Usage: vm.sh server client (or just one of them), vm.sh test, or vm.sh clean to delete VMs that earlier runs left
+# behind.
 # Once the VM is ready, the signing secrets, APPLE_APPLICATION_P12, APPLE_INSTALLER_P12, their _PASSWORD secrets and
 # APPLE_NOTARY_API_KEY, are written into it as files for sign.sh and notarize.sh. REVISION and REQUIRE_SIGNING are
 # passed on to ci.sh, along with the name of the cache disk's volume.
@@ -30,9 +32,9 @@ fi
 # With no arguments, this checks a single empty one, so the usage is shown.
 for product in "${@:-}"; do
     case "$product" in
-    server | client) ;;
+    server | client | test) ;;
     *)
-        echo "usage: $0 server|client... or $0 clean" >&2
+        echo "usage: $0 server|client|test... or $0 clean" >&2
         exit 2
         ;;
     esac

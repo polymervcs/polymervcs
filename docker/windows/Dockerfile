@@ -87,3 +87,11 @@ RUN curl.exe -sSfL -o C:\downloads\dotnet.zip $env:DOTNET_URL
 RUN if ((Get-FileHash C:\downloads\dotnet.zip -Algorithm SHA512).Hash -ne $env:DOTNET_SHA512) { throw 'dotnet.zip: SHA-512 mismatch' }
 RUN New-Item -ItemType Directory 'C:\Program Files\dotnet'
 RUN tar.exe -xf C:\downloads\dotnet.zip -C 'C:\Program Files\dotnet'
+
+# cargo-binstall, which ci.sh uses to install cargo-nextest when it runs the tests. It goes with rustup's tools in
+# C:\cargo\bin, which is on PATH.
+ARG CARGO_BINSTALL_URL
+ARG CARGO_BINSTALL_SHA256
+RUN curl.exe -sSfL -o C:\downloads\cargo-binstall.zip $env:CARGO_BINSTALL_URL
+RUN if ((Get-FileHash C:\downloads\cargo-binstall.zip -Algorithm SHA256).Hash -ne $env:CARGO_BINSTALL_SHA256) { throw 'cargo-binstall.zip: SHA-256 mismatch' }
+RUN tar.exe -xf C:\downloads\cargo-binstall.zip -C C:\cargo\bin cargo-binstall.exe

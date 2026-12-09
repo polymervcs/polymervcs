@@ -38,6 +38,8 @@ mod findentries;
 mod ids;
 #[cfg(feature = "non-wasm")]
 mod ignore;
+#[cfg(feature = "non-wasm")]
+mod localconfig;
 mod lockrule;
 #[cfg(feature = "non-wasm")]
 mod lockrulematcher;

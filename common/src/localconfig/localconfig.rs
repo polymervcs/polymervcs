@@ -1,4 +1,11 @@
-use std::{collections::HashMap, fs, io::Write, path::PathBuf, sync::OnceLock};
+use std::{
+   collections::HashMap,
+   ffi::{OsStr, OsString},
+   fs,
+   io::{self, Write},
+   path::{Path, PathBuf},
+   sync::OnceLock,
+};
 
 use anyhow::Context;
 use dioxus::prelude::*;
@@ -76,13 +83,13 @@ impl LocalConfig {
       CONFIG_PATH.set(path).map_err(|_| anyhow::anyhow!("The local config's path was already set or used in this process"))
    }
 
-   pub fn read(config_path: &PathBuf) -> Result<Self, anyhow::Error> {
+   pub fn read(config_path: &Path) -> Result<Self, anyhow::Error> {
       Self::ensure_exists(config_path)?;
       let config_str = fs::read_to_string(config_path).with_context(|| format!("Failed to read local config {}", config_path.display()))?;
       serde_json::from_str::<Self>(&config_str).with_context(|| format!("Failed to parse local config {}", config_path.display()))
    }
 
-   pub fn read_or_recover(config_path: &PathBuf) -> Self {
+   pub fn read_or_recover(config_path: &Path) -> Self {
       match Self::read(config_path) {
          Ok(config) => config,
          Err(err) => {
@@ -107,37 +114,55 @@ impl LocalConfig {
       }
    }
 
-   pub fn write(&self, config_path: &PathBuf) -> Result<(), anyhow::Error> {
-      if let Some(parent) = config_path.parent() {
-         fs::create_dir_all(parent)?;
+   /// Writes the config to a new file beside it, then renames that over it, so a write that fails partway leaves the
+   /// config as it was, and a reader (the GUI's watcher, `cmd`) never sees it half-written. Since that replaces the
+   /// file, anything watching the config has to watch its folder (see [`resolved_path`](Self::resolved_path)).
+   pub fn write(&self, config_path: &Path) -> Result<(), anyhow::Error> {
+      let real_path = Self::resolved_path(config_path)?;
+      let name = real_path.file_name().with_context(|| format!("Local config {} has no file name", real_path.display()))?;
+      // Absolute, so it has a folder
+      let folder = real_path.parent().with_context(|| format!("Local config {} has no folder", real_path.display()))?;
+      fs::create_dir_all(folder)?;
+      // Writing in place refused a read-only config, so keep refusing it rather than replace it
+      if fs::metadata(&real_path).is_ok_and(|metadata| metadata.permissions().readonly()) {
+         anyhow::bail!("Local config {} is read-only", real_path.display());
       }
       let config_str = serde_json::to_string_pretty(self)?;
-      let mut file = Self::open_private(config_path)?;
-      Ok(file.write_all(config_str.as_bytes())?)
+      Self::write_beside(&real_path, name, folder, config_str.as_bytes())
+         .with_context(|| format!("Failed to write local config {}", real_path.display()))
    }
 
-   /// Opens the config for writing, readable and writable by the user only, since it lists their
-   /// servers and workspaces. Tightens configs older versions left world-readable, with their tokens in them.
-   fn open_private(config_path: &PathBuf) -> Result<fs::File, anyhow::Error> {
-      let mut options = fs::OpenOptions::new();
-      options.write(true).create(true).truncate(true);
+   /// The file the config is really in: `config_path` made absolute, with every link in it followed (through chains,
+   /// and to a file that isn't there yet if its folder is), or the link itself when its target's folder doesn't exist
+   /// either. [`write`](Self::write) replaces that file, so a config kept elsewhere through a link (in a folder of
+   /// dotfiles, say) stays there, and the link stays a link. On Windows it's a plain path (`C:\...`), not `\\?\C:\...`,
+   /// where that names the same file.
+   pub fn resolved_path(config_path: &Path) -> Result<PathBuf, anyhow::Error> {
+      soft_canonicalize::soft_canonicalize(config_path).with_context(|| format!("Failed to resolve local config {}", config_path.display()))
+   }
+
+   /// Writes `bytes` to a new file in `folder` (named like `.config.json.a1B2c3.tmp`), then renames it to `real_path`.
+   /// The new file is readable and writable by the user only, since the config lists their servers and workspaces (on
+   /// Windows the user profile's ACLs already keep other users out). It's removed if anything fails before the rename.
+   fn write_beside(real_path: &Path, name: &OsStr, folder: &Path, bytes: &[u8]) -> io::Result<()> {
+      let mut prefix = OsString::from(".");
+      prefix.push(name);
+      prefix.push(".");
+      let mut file = tempfile::Builder::new().prefix(&prefix).suffix(".tmp").tempfile_in(folder)?;
+      // `tempfile` creates it as 0600, which the umask can narrow
       #[cfg(unix)]
       {
-         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-         options.mode(0o600);
-         let file = options.open(config_path)?;
-         // `mode` only applies when the file is created. It's truncated by now, so no tokens were exposed
-         file.set_permissions(fs::Permissions::from_mode(0o600))?;
-         Ok(file)
+         use std::os::unix::fs::PermissionsExt;
+         file.as_file().set_permissions(fs::Permissions::from_mode(0o600))?;
       }
-      #[cfg(not(unix))]
-      {
-         // On Windows the user profile's ACLs already keep other users out
-         Ok(options.open(config_path)?)
-      }
+      file.write_all(bytes)?;
+      // On disk before the rename, or a crash could leave the renamed file empty
+      file.as_file().sync_all()?;
+      file.persist(real_path)?;
+      Ok(())
    }
 
-   pub fn ensure_exists(config_path: &PathBuf) -> Result<(), anyhow::Error> {
+   pub fn ensure_exists(config_path: &Path) -> Result<(), anyhow::Error> {
       if !config_path.try_exists()? {
          LocalConfig::default().write(config_path)?;
       }

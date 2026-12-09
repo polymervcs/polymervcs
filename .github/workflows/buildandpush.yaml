@@ -8,18 +8,35 @@ on:
 env:
   REGISTRY: 'ghcr.io'
   IMAGE_NAME: 'polymervcs'
+  TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:latest'
 
 jobs:
+  # Every test runs on each platform before any build starts: push_to_ghcr needs all three.
   test:
-    name: test
+    name: test (${{ matrix.os }})
     permissions:
       contents: 'read'
-    runs-on: [self-hosted, Linux]
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: 'linux'
+            platform: [self-hosted, Linux]
+          - os: 'macos'
+            platform: [self-hosted, macOS, ARM64]
+          - os: 'windows'
+            platform: [self-hosted, Windows, X64]
+    runs-on: ${{ matrix.platform }}
+    # The Mac and Windows tests share the builds' VM room and cache volume, so they take turns with them.
+    concurrency:
+      group: ${{ (matrix.os == 'macos' || matrix.os == 'windows') && format('{0}-build', matrix.os) || format('{0}-test-{1}', matrix.os, github.run_id) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Run Tests
+      - name: Run Tests - Linux
+        if: matrix.os == 'linux'
         shell: bash
         run: |-
           docker build -f ./docker/test/Dockerfile \
@@ -27,6 +44,30 @@ jobs:
             --progress=plain \
             --output type=cacheonly \
             .
+
+      - name: Run Tests - Windows
+        if: matrix.os == 'windows'
+        shell: cmd
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 test
+
+      - name: Delete Containers
+        if: always() && matrix.os == 'windows'
+        shell: cmd
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 clean
+
+      - name: Run Tests - macOS
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          packaging/macos/vm.sh test
+
+      - name: Delete VMs
+        if: always() && matrix.os == 'macos'
+        shell: bash
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          packaging/macos/vm.sh clean
 
   push_to_ghcr:
     name: push_to_ghcr (${{ matrix.os }})
@@ -50,8 +91,6 @@ jobs:
     # once.
     concurrency:
       group: ${{ (matrix.os == 'macos' || matrix.os == 'windows') && format('{0}-build', matrix.os) || format('{0}-{1}', matrix.os, github.run_id) }}
-    env:
-      TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:latest'
     steps:
       - name: Checkout
         uses: actions/checkout@v7

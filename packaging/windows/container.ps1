@@ -1,8 +1,9 @@
 # Builds and signs the Windows installers it's given in one new Windows container made from docker/windows, puts
-# them in dist\windows, and deletes the container. Run it from the workspace root on the Windows host, with Docker
-# Engine running Windows containers.
-# Usage: container.ps1 server client (or just one of them), or container.ps1 clean to delete containers that earlier
-# runs left behind.
+# them in dist\windows, and deletes the container. Given test, it runs every test in the workspace in the container
+# instead (see packaging/test.sh). Run it from the workspace root on the Windows host, with Docker Engine running Windows
+# containers.
+# Usage: container.ps1 server client (or just one of them), container.ps1 test, or container.ps1 clean to delete
+# containers that earlier runs left behind.
 # REVISION, REQUIRE_SIGNING, the Azure secrets AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET, and the
 # AZURE_SIGNING_* variables are passed on to ci.sh from this script's environment. They reach the container only
 # through docker exec, so they aren't kept in its config.
@@ -68,6 +69,12 @@ function Get-Tools {
     $tools.GIT_URL = $git.browser_download_url
     $tools.GIT_SHA256 = $git.digest -replace '^sha256:'
 
+    # ci.sh installs cargo-nextest with it to run the tests.
+    $binstall = (Get-Json https://api.github.com/repos/cargo-bins/cargo-binstall/releases/latest).assets |
+        Where-Object { $_.name -eq 'cargo-binstall-x86_64-pc-windows-msvc.zip' }
+    $tools.CARGO_BINSTALL_URL = $binstall.browser_download_url
+    $tools.CARGO_BINSTALL_SHA256 = $binstall.digest -replace '^sha256:'
+
     # SourceForge publishes no SHA-256 for NSIS, but winget's manifest for it has one.
     $manifests = 'manifests/n/NSIS/NSIS'
     $nsis = (Get-Json "https://api.github.com/repos/microsoft/winget-pkgs/contents/$manifests").name |
@@ -129,8 +136,8 @@ if ($Products.Count -eq 1 -and $Products[0] -eq 'clean') {
     Remove-Containers
     exit 0
 }
-if ($Products.Count -eq 0 -or @($Products | Where-Object { $_ -notin 'server', 'client' }).Count -gt 0) {
-    [Console]::Error.WriteLine('usage: container.ps1 server|client... or container.ps1 clean')
+if ($Products.Count -eq 0 -or @($Products | Where-Object { $_ -notin 'server', 'client', 'test' }).Count -gt 0) {
+    [Console]::Error.WriteLine('usage: container.ps1 server|client|test... or container.ps1 clean')
     exit 2
 }
 

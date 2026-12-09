@@ -1,12 +1,12 @@
 #!/bin/bash
 # Runs inside the Windows container that container.ps1 starts, in the Visual Studio environment that ci.cmd sets up. It
 # builds and signs the Windows installers it's given from the source in C:\src, then copies them to C:\out, using the
-# Rust toolchain and dx in the image. The source is copied onto the cache volume next to its target folder, and the
+# Rust toolchain and dx in the image; given test, it runs every test in the workspace (packaging/test.sh) instead. The source is copied onto the cache volume next to its target folder, and the
 # cargo registry is kept there too, so later containers reuse them.
 # container.ps1 passes REVISION and REQUIRE_SIGNING, and the Azure settings that sign.sh reads.
-# Usage: ci.sh server|client...
+# Usage: ci.sh server|client|test...
 set -euo pipefail
-: "${1:?usage: ci.sh server|client...}"
+: "${1:?usage: ci.sh server|client|test...}"
 cache=C:/cache
 src=$cache/src
 # The toolchain's rustup and cargo are in the image's CARGO_HOME, on PATH. Pointing CARGO_HOME at the volume moves
@@ -25,15 +25,30 @@ tar -C C:/src --exclude=.git --exclude=target --exclude=dist --exclude=node_modu
 
 rustc --version
 dx --version
-# The server ships with the newest shawl.
-SHAWL_VERSION=$(cargo search shawl --limit 5 | sed -n 's/^shawl = "\([^"]*\)".*/\1/p')
-export SHAWL_VERSION
-: "${SHAWL_VERSION:?couldn't find shawl's newest version on crates.io}"
+
+# What building any installer needs, done before the first one.
+prepared=
+prepare_packaging() {
+    [ -z "$prepared" ] || return 0
+    prepared=1
+    # The server ships with the newest shawl.
+    SHAWL_VERSION=$(cargo search shawl --limit 5 | sed -n 's/^shawl = "\([^"]*\)".*/\1/p')
+    export SHAWL_VERSION
+    : "${SHAWL_VERSION:?couldn't find shawl's newest version on crates.io}"
+    # Setup unpacks NSIS's plugin DLLs to a temp folder, where Smart App Control can block unsigned ones.
+    packaging/windows/sign.sh "PolymerVCS Setup" C:/NSIS/Plugins/x86-unicode/*.dll
+}
 
 cd "$src"
-# Setup unpacks NSIS's plugin DLLs to a temp folder, where Smart App Control can block unsigned ones.
-packaging/windows/sign.sh "PolymerVCS Setup" C:/NSIS/Plugins/x86-unicode/*.dll
 for product in "$@"; do
+    if [ "$product" = test ]; then
+        # cargo-binstall, in the image, fetches cargo-nextest's release build afresh each run, as on Linux. It goes in
+        # CARGO_HOME's bin on the cache volume.
+        cargo binstall --no-confirm --locked --disable-telemetry cargo-nextest
+        PATH="$CARGO_HOME/bin:$PATH" packaging/test.sh
+        continue
+    fi
+    prepare_packaging
     packaging/windows/build.sh "$product"
     case "$product" in
     server)
@@ -56,4 +71,6 @@ for product in "$@"; do
     esac
     packaging/windows/package.sh "$product"
 done
-cp dist/installer/*.exe C:/out/
+if [ -n "$prepared" ]; then
+    cp dist/installer/*.exe C:/out/
+fi

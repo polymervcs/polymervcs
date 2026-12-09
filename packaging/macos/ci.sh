@@ -1,12 +1,13 @@
 #!/bin/bash
 # Runs inside a new Tart VM that vm.sh made from a Cirrus Labs Xcode image. It builds, signs and notarizes the macOS
-# installers it's given from the source in the "src" share, then copies them to the "out" share. The Rust toolchain,
-# the cargo registry and the target folder are kept on the cache disk that vm.sh attaches, so later VMs reuse them.
+# installers it's given from the source in the "src" share, then copies them to the "out" share; given test, it runs
+# every test in the workspace (packaging/test.sh) instead. The Rust toolchain, the cargo registry and the target folder
+# are kept on the cache disk that vm.sh attaches, so later VMs reuse them.
 # vm.sh passes CACHE_VOLUME, the name of the cache disk's volume, and APPLE_SIGNING_DIR, the folder of signing files
 # that sign.sh and notarize.sh read, along with REVISION and REQUIRE_SIGNING.
-# Usage: ci.sh server|client...
+# Usage: ci.sh server|client|test...
 set -euo pipefail
-: "${1:?usage: ci.sh server|client...}"
+: "${1:?usage: ci.sh server|client|test...}"
 shares="/Volumes/My Shared Files"
 cache=/Volumes/${CACHE_VOLUME:?}
 export HOME="${HOME:-/Users/$(id -un)}"
@@ -47,15 +48,34 @@ rustup toolchain install stable --profile minimal
 rustup default stable
 rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
 rustup component add llvm-tools
-# dx has to match the project's dioxus version, so install the release that Cargo.lock has instead of the latest.
-dioxus_cli_version=$(awk -F'"' '$0 == "name = \"dioxus\"" { getline; print $2 }' "$src/Cargo.lock")
-if ! dx --version 2>/dev/null | grep -q " $dioxus_cli_version "; then
-    cargo install --locked --force --version "$dioxus_cli_version" dioxus-cli
-fi
 
 cd "$src"
+built=
 for product in "$@"; do
-    packaging/macos/build.sh "$product"
-    packaging/macos/package.sh "$product"
+    case "$product" in
+    test)
+        # cargo-binstall fetches cargo-nextest's release build. Both are fetched afresh each run, as on Linux.
+        binstall_zip=$(mktemp)
+        curl -sSfL -o "$binstall_zip" \
+            https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-universal-apple-darwin.zip
+        unzip -o -q "$binstall_zip" cargo-binstall -d "$CARGO_HOME/bin"
+        rm "$binstall_zip"
+        cargo binstall --no-confirm --locked --disable-telemetry cargo-nextest
+        packaging/test.sh
+        ;;
+    *)
+        # dx has to match the project's dioxus version, so install the release that Cargo.lock has instead of the
+        # latest.
+        dioxus_cli_version=$(awk -F'"' '$0 == "name = \"dioxus\"" { getline; print $2 }' Cargo.lock)
+        if ! dx --version 2>/dev/null | grep -q " $dioxus_cli_version "; then
+            cargo install --locked --force --version "$dioxus_cli_version" dioxus-cli
+        fi
+        packaging/macos/build.sh "$product"
+        packaging/macos/package.sh "$product"
+        built=1
+        ;;
+    esac
 done
-cp dist/installer/*.pkg "$shares/out/"
+if [ -n "$built" ]; then
+    cp dist/installer/*.pkg "$shares/out/"
+fi
