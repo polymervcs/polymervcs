@@ -112,14 +112,6 @@ pub async fn open_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> 
 }
 
 #[cfg(feature = "non-wasm")]
-// Toasty has no native "export a consistent snapshot" API for the turso/sqlite
-// backend, so this copies the underlying database file directly.
-pub async fn snapshot_db(workspace_dir: &Path, snapshot_path: &PathBuf) -> Result<(), anyhow::Error> {
-    tokio::fs::copy(db_path(workspace_dir), snapshot_path).await?;
-    Ok(())
-}
-
-#[cfg(feature = "non-wasm")]
 pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error>{
     let workspace_db = toasty::Db::builder()
         .models(workspace_models())

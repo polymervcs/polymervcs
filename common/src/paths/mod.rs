@@ -165,6 +165,12 @@ pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: 
 #[cfg(feature = "non-wasm")]
 pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), anyhow::Error> {
     // This all could probably be optimized
+    // Every blob is checked first, as creating the file empties what was there: a missing blob leaves it as it was
+    for blob_id in blob_ids {
+        if !blobs_dir.join(blob_id.path()).try_exists()? {
+            return Err(anyhow::anyhow!("Blob {:?} not found", blob_id));
+        }
+    }
     tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
     let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
     for blob_id in blob_ids {
