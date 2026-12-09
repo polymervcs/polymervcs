@@ -425,14 +425,19 @@ mod links {
 
     /// A config another writer makes or removes while it's resolved, with a link on the way (macOS's `/var` is one),
     /// used to come back as `.../config.json/`, which can't be written, or with the links after the first unresolved
-    /// (`/var/...` rather than `/private/var/...`), which isn't the path the GUI's watcher is told about
+    /// (`/var/...` rather than `/private/var/...`), which isn't the path the GUI's watcher is told about. The `.pvcs`
+    /// link's target goes through another link (`via`), so that shows on any system, not only where the temporary
+    /// folder is under one.
     #[test]
     fn a_config_made_while_it_is_resolved_has_no_trailing_separator() -> Result<(), anyhow::Error> {
         let (dir, config_path) = home()?;
-        let elsewhere = dir.path().join("elsewhere");
-        fs::create_dir_all(&elsewhere)?;
+        let real = dir.path().join("real");
+        fs::create_dir_all(real.join("elsewhere"))?;
+        let via = dir.path().join("via");
+        symlink(&real, &via)?;
+        let elsewhere = via.join("elsewhere");
         symlink(&elsewhere, config_path.parent().unwrap())?;
-        let expected = elsewhere.canonicalize()?.join("config.json");
+        let expected = real.canonicalize()?.join("elsewhere").join("config.json");
 
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let churn = {

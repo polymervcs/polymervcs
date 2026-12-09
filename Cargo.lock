@@ -1583,6 +1583,7 @@ dependencies = [
  "serde_bytes",
  "serde_json",
  "shlex 1.3.0",
+ "soft-canonicalize",
  "tempfile",
  "toasty",
  "toasty-driver-turso",
@@ -9451,6 +9452,10 @@ dependencies = [
  "libc",
  "windows-sys 0.61.2",
 ]
+
+[[package]]
+name = "soft-canonicalize"
+version = "0.5.6"
 
 [[package]]
 name = "softaes"

@@ -3,7 +3,7 @@ use std::{
    ffi::{OsStr, OsString},
    fs,
    io::{self, Write},
-   path::{Component, Path, PathBuf},
+   path::{Path, PathBuf},
    sync::OnceLock,
 };
 
@@ -137,80 +137,17 @@ impl LocalConfig {
    /// either. [`write`](Self::write) replaces that file, so a config kept elsewhere through a link (in a folder of
    /// dotfiles, say) stays there, and the link stays a link. On Windows it's a plain path (`C:\...`), not `\\?\C:\...`,
    /// where that names the same file.
-   ///
-   /// Only folders are canonicalized, never the file itself, so another writer making, replacing or removing the file
-   /// while it's resolved doesn't change the answer.
    pub fn resolved_path(config_path: &Path) -> Result<PathBuf, anyhow::Error> {
-      Self::resolve_file(config_path).with_context(|| format!("Failed to resolve local config {}", config_path.display()))
-   }
-
-   fn resolve_file(config_path: &Path) -> io::Result<PathBuf> {
-      // As many links as Linux follows before giving up with `ELOOP`
-      const MAX_LINKS: usize = 40;
-      let mut path = std::path::absolute(config_path)?;
-      let mut links = 0;
-      while fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.file_type().is_symlink()) {
-         links += 1;
-         if links > MAX_LINKS {
-            return Err(io::Error::other(format!("More than {MAX_LINKS} links to follow from {}", config_path.display())));
-         }
-         let link_folder = path.parent().unwrap_or(Path::new(""));
-         // A relative target is relative to the link's folder; an absolute one replaces it in `join`
-         let target = std::path::absolute(link_folder.join(fs::read_link(&path)?))?;
-         // A link into a folder that isn't there is taken as the config, so `write` replaces it with the file
-         if !target.parent().is_some_and(Path::is_dir) {
-            break;
-         }
-         path = target;
-      }
-      // `parent` and `file_name` skip a trailing separator; there's no name for a path ending in `..`
-      let resolved = match (path.parent(), path.file_name()) {
-         (Some(folder), Some(name)) => Self::resolve_folder(folder)?.join(name),
-         _ => Self::resolve_folder(&path)?,
-      };
+      // The vendored copy (`vendor/soft-canonicalize-0.5.6`) fixes its race with another writer making or removing the
+      // file while it's resolved (B38)
+      let resolved = soft_canonicalize::soft_canonicalize(config_path)
+         .with_context(|| format!("Failed to resolve local config {}", config_path.display()))?;
+      // It's built without its `dunce` feature, so on Windows a path on a drive comes back as `\\?\C:\...`
       #[cfg(windows)]
       let resolved = match resolved.to_str().and_then(crate::paths::plain_windows_path).map(PathBuf::from) {
          Some(plain) => plain,
          None => resolved,
       };
-      Ok(resolved)
-   }
-
-   /// `folder`, absolute, canonicalized as far as it exists, and the rest of it added as it is, with `.` and `..` taken
-   /// out. A step at a time, so a `..` after a link leaves the folder the link goes to, as it does when opening a file.
-   /// On Windows `std::path::absolute` already took the `.` and `..` out, as Windows itself does.
-   fn resolve_folder(folder: &Path) -> io::Result<PathBuf> {
-      let mut components = folder.components();
-      let mut resolved = PathBuf::new();
-      // The root (`/`, `C:\`), which `canonicalize` gives as `\\?\C:\` on Windows
-      for component in components.by_ref() {
-         resolved.push(component);
-         if matches!(component, Component::RootDir) {
-            break;
-         }
-      }
-      resolved = fs::canonicalize(&resolved)?;
-      // Once a folder isn't there, nothing after it is, and the rest is only added
-      let mut missing = false;
-      for component in components {
-         if !missing && component != Component::CurDir {
-            match fs::canonicalize(resolved.join(component)) {
-               Ok(canonical) => {
-                  resolved = canonical;
-                  continue;
-               },
-               Err(err) if err.kind() == io::ErrorKind::NotFound => missing = true,
-               Err(err) => return Err(err),
-            }
-         }
-         match component {
-            Component::CurDir => {},
-            Component::ParentDir => {
-               resolved.pop();
-            },
-            _ => resolved.push(component),
-         }
-      }
       Ok(resolved)
    }
 
