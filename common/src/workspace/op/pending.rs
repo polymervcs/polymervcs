@@ -126,15 +126,21 @@ pub async fn rebuild_pending(workspace_dir: &PathBuf, old_root: Option<FileId>) 
     let new_root = Ancestry::get_working_root(&mut db, &workspace.working_parent).await?;
 
     let old_pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    let renames = PendingFile::renames(&old_pending_files);
     let mut paths = HashSet::new();
+    // Each rename's committed path and new path
+    let mut renamed = vec![];
     for pending_file in &old_pending_files {
         paths.insert(pending_file.path.clone());
         if let PendingFileType::Renamed { renamed_file_id } | PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id } = &pending_file.pending_file_type {
             paths.insert(PendingFile::renamed_from(&mut db, &pending_file.path, renamed_file_id).await?);
+            renamed.push((PendingFile::unrename(&mut db, &pending_file.path, &renames).await?, pending_file.path.clone()));
         }
     }
+    // What the new tree has and the old one doesn't comes with everything under it, and what the old one has and the
+    // new one doesn't as its topmost path, which `add_file` takes with everything under it
     let (mut delete, mut write) = (vec![], vec![]);
-    find_diffs(&mut db, &mut delete, &mut write, new_root.as_ref().map(|root| root.child_file_id), old_root).await?;
+    find_diffs(&mut db, &mut delete, &mut write, old_root, new_root.as_ref().map(|root| root.child_file_id)).await?;
     paths.extend(delete);
     paths.extend(write.into_iter().map(|(path, _)| path));
 
@@ -154,7 +160,7 @@ pub async fn rebuild_pending(workspace_dir: &PathBuf, old_root: Option<FileId>) 
             Some(new_root) => Ancestry::get_at_path(&mut db, new_root, &path).await?,
             None => None,
         };
-        match (absolute_path.try_exists()?, committed) {
+        match (exists(&absolute_path)?, committed) {
             (true, None) => { added.insert(path); },
             (false, Some(_)) => { deleted.insert(path); },
             (true, Some(ancestry)) => {
@@ -181,14 +187,36 @@ pub async fn rebuild_pending(workspace_dir: &PathBuf, old_root: Option<FileId>) 
         change_file(workspace_dir, &absolute_path).await?;
     }
 
-    // Files that were already pending keep whether they're to be committed
-    let not_to_be_committed = old_pending_files.iter().filter(|pending_file| !pending_file.to_be_committed).map(|pending_file| pending_file.path.as_str()).collect::<HashSet<_>>();
+    // Paths that were already pending keep whether they're to be committed, and others take it from the nearest folder
+    // above them that was. What comes back at a rename's committed path (its delete) takes it from the same path under
+    // its new one (its add), so a commit takes both halves of the rename or neither.
+    let old_to_be_committed = old_pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file.to_be_committed)).collect::<HashMap<_, _>>();
+    let to_be_committed_at = |path: &str| std::iter::once(path)
+        .chain(PendingFile::parent_paths(path))
+        .find_map(|path| old_to_be_committed.get(path).copied())
+        .unwrap_or(true);
     for mut pending_file in workspace.pending_files().exec(&mut workspace_db).await? {
-        if !not_to_be_committed.contains(pending_file.path.as_str()) { continue; }
-        pending_file.update().to_be_committed(false).exec(&mut workspace_db).await?;
+        let path = pending_file.path.as_str();
+        let innermost_rename = renamed.iter()
+            .filter(|(committed_path, _)| path.strip_prefix(committed_path.as_str()).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+            .max_by_key(|(committed_path, _)| committed_path.len());
+        let to_be_committed = match innermost_rename {
+            Some((committed_path, renamed_path)) if !old_to_be_committed.contains_key(path) => to_be_committed_at(&format!("{renamed_path}{}", &path[committed_path.len()..])),
+            _ => to_be_committed_at(path),
+        };
+        if pending_file.to_be_committed == to_be_committed { continue; }
+        pending_file.update().to_be_committed(to_be_committed).exec(&mut workspace_db).await?;
     }
 
     Ok(())
+}
+
+// Whether something is at `path`. A path under a file isn't there, which `try_exists` gives as an error on Unix.
+fn exists(path: &Path) -> Result<bool, std::io::Error> {
+    match path.try_exists() {
+        Err(err) if err.kind() == std::io::ErrorKind::NotADirectory => Ok(false),
+        result => result,
+    }
 }
 
 // The blobs a commit would split the file into

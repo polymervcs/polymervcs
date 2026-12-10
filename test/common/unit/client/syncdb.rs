@@ -805,3 +805,58 @@ mod random {
         }
     }
 }
+
+/// `recover_workspace`, which a sync runs before applying a response that deletes the commit the workspace works from.
+/// What it makes of the pending changes is `rebuild_pending`'s, tested in the integration tests; these check that it's
+/// given the right commits.
+mod recover_workspace {
+    use super::*;
+    use crate::{testing::TestWorkspace, workspace::op::pending::refresh_pending};
+
+    #[tokio::test]
+    async fn a_workspace_on_a_deleted_commit_moves_to_its_parent_and_keeps_its_files() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "1").file("b.txt", "b").file("dir/x.txt", "x")).await?;
+        let c1 = ws.working_commit().await?.unwrap();
+        let tree = Tree::new().file("a.txt", "2").file("c.txt", "c").file("new/y.txt", "y");
+        let c2 = ws.repo.commit(ws.repo.main, &tree).await?;
+        ws.reset_to(Parent::Commit(c2)).await?;
+        ws.write("d.txt", "d")?;
+        refresh_pending(&ws.dir).await?;
+
+        let mut response = server_sync(&mut ws.repo.db, 0).await?;
+        response.deleted_commits = vec![c2];
+        recover_workspace(&mut ws.repo.db.clone(), &ws.dir, &response).await?;
+
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(c1));
+        assert_eq!(ws.disk_tree()?, tree.file("d.txt", "d"));
+        assert_eq!(ws.pending().await?, [
+            "a.txt: Changed",
+            "b.txt: Delete",
+            "c.txt: Add",
+            "d.txt: Add",
+            "dir/: Delete",
+            "dir/x.txt: Delete",
+            "new/: Add",
+            "new/y.txt: Add",
+        ]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_sync_that_deletes_another_commit_changes_nothing() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "1")).await?;
+        let c1 = ws.working_commit().await?.unwrap();
+        let feature = ws.repo.branch("feature", Parent::Commit(c1)).await?;
+        let other = ws.repo.commit(feature, &Tree::new().file("a.txt", "2")).await?;
+        ws.write("a.txt", "edited")?;
+        refresh_pending(&ws.dir).await?;
+
+        let mut response = server_sync(&mut ws.repo.db, 0).await?;
+        response.deleted_commits = vec![other];
+        recover_workspace(&mut ws.repo.db.clone(), &ws.dir, &response).await?;
+
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(c1));
+        assert_eq!(ws.pending().await?, ["a.txt: Changed"]);
+        Ok(())
+    }
+}

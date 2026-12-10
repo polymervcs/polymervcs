@@ -63,6 +63,8 @@ mod refresh;
 #[cfg(feature = "non-wasm")]
 mod refreshignored;
 #[cfg(feature = "non-wasm")]
+mod rebuildpending;
+#[cfg(feature = "non-wasm")]
 mod refreshpending;
 #[cfg(feature = "non-wasm")]
 mod renamefile;
