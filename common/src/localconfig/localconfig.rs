@@ -186,9 +186,15 @@ impl LocalConfig {
    /// is making the same folder, and `create_dir_all` only lets that by when the folder can already be seen, so it's
    /// tried again for a moment.
    fn create_folder(folder: &Path) -> io::Result<()> {
+      Self::retry_access_denied(|| fs::create_dir_all(folder))
+   }
+
+   /// Runs `op`, and on Windows runs it again for a moment while it fails with "Access is denied", which another writer
+   /// at work on the same file or folder can cause for as long as it holds it open
+   fn retry_access_denied<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
       let mut tries = 0;
       loop {
-         match fs::create_dir_all(folder) {
+         match op() {
             Err(err) if cfg!(windows) && err.kind() == io::ErrorKind::PermissionDenied && tries < 20 => {
                tries += 1;
                std::thread::sleep(std::time::Duration::from_millis(5));
@@ -216,11 +222,14 @@ impl LocalConfig {
       // On disk before the rename, or a crash could leave the renamed file empty
       file.as_file().sync_all()?;
       // Not `persist`: on Windows it renames with `MoveFileExW`, which can't replace a file another handle has open (a
-      // reader, the GUI's watcher, a virus scanner). `fs::rename` uses Windows' POSIX rename where there is one, which
-      // can. `keep` clears the temporary-file attribute `tempfile` gives it on Windows, and stops it being deleted.
+      // reader, the GUI's watcher, a virus scanner). When that's refused, `fs::rename` tries again with Windows' POSIX
+      // rename where there is one, which can replace a file whose handles all let it be deleted. `keep` clears the
+      // temporary-file attribute `tempfile` gives it on Windows, and stops it being deleted.
       let (file, temp_path) = file.keep()?;
       drop(file);
-      let renamed = fs::rename(&temp_path, real_path);
+      // Another writer replacing the config at the same moment can hold it open without letting it be deleted, so
+      // even the POSIX rename is refused until it's done
+      let renamed = Self::retry_access_denied(|| fs::rename(&temp_path, real_path));
       if renamed.is_err() {
          let _ = fs::remove_file(&temp_path);
       }
