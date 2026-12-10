@@ -1,6 +1,8 @@
 //! Random sequences of edits to a workspace's files and folders, each recorded as the GUI's watcher does (`add_file`,
-//! `change_file`, `delete_file`, `rename_file`). After every step the pending changes must describe what's on disk
-//! (`TestWorkspace::disk_mismatches`), and at the end `undo` must put back the committed tree.
+//! `change_file`, `delete_file`, `rename_file`) or by `refresh_pending`, as when a workspace is opened after edits the
+//! watcher didn't see. After every step the pending changes must describe what's on disk
+//! (`TestWorkspace::disk_mismatches`), and `refresh_pending` must find nothing more to record; at the end `undo` must
+//! put back the committed tree.
 
 use common::{
     testing::{TestWorkspace, Tree, TreeEntry},
@@ -8,6 +10,7 @@ use common::{
         addfile::add_file,
         changefile::change_file,
         deletefile::delete_file,
+        pending::refresh_pending,
         renamefile::rename_file,
         undo::undo,
     },
@@ -51,18 +54,19 @@ async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
     add_file(&ws.dir, &ws.path(path), path.to_string()).await
 }
 
-/// Makes the edit on disk and records it as the watcher does, giving what it did, or `None` if it can't be made where
-/// things are now. `step` makes each write's contents different.
-async fn apply(ws: &TestWorkspace, edit: &Edit, step: usize) -> Result<Option<String>, anyhow::Error> {
-    Ok(Some(match edit {
+/// Makes the edit on disk and records it, as the watcher does or with `refresh_pending` (`by_refresh`), giving what it
+/// did, or `None` if it can't be made where things are now. `step` makes each write's contents different.
+async fn apply(ws: &TestWorkspace, edit: &Edit, by_refresh: bool, step: usize) -> Result<Option<String>, anyhow::Error> {
+    let description = match edit {
         Edit::Write(path) => {
             if !can_be_made(ws, path) || is_dir(ws, path) == Some(true) { return Ok(None); }
             let existed = is_dir(ws, path).is_some();
             let added = outermost_missing(ws, path);
             ws.write(path, format!("write {step}"))?;
-            match existed {
-                true => change_file(&ws.dir, &ws.path(path)).await?,
-                false => add(ws, &added).await?,
+            match (by_refresh, existed) {
+                (true, _) => {},
+                (false, true) => change_file(&ws.dir, &ws.path(path)).await?,
+                (false, false) => add(ws, &added).await?,
             }
             format!("write {path}")
         },
@@ -70,13 +74,13 @@ async fn apply(ws: &TestWorkspace, edit: &Edit, step: usize) -> Result<Option<St
             if !can_be_made(ws, path) || is_dir(ws, path).is_some() { return Ok(None); }
             let added = outermost_missing(ws, path);
             ws.mkdir(path)?;
-            add(ws, &added).await?;
+            if !by_refresh { add(ws, &added).await?; }
             format!("mkdir {path}")
         },
         Edit::Remove(path) => {
             if is_dir(ws, path).is_none() { return Ok(None); }
             ws.remove(path)?;
-            delete_file(&ws.dir, &ws.path(path)).await?;
+            if !by_refresh { delete_file(&ws.dir, &ws.path(path)).await?; }
             format!("remove {path}")
         },
         Edit::Rename(from, to) => {
@@ -89,21 +93,32 @@ async fn apply(ws: &TestWorkspace, edit: &Edit, step: usize) -> Result<Option<St
             let into_itself = to == from || to.starts_with(&format!("{from}/"));
             if !folder_is_there || !replaces_a_file_with_a_file || into_itself { return Ok(None); }
             ws.rename(from, to)?;
-            rename_file(&ws.dir, from, to.clone()).await?;
+            if !by_refresh { rename_file(&ws.dir, from, to.clone()).await?; }
             format!("rename {from} to {to}")
         },
+    };
+    Ok(Some(match by_refresh {
+        true => {
+            refresh_pending(&ws.dir).await?;
+            format!("{description}, refresh_pending")
+        },
+        false => description,
     }))
 }
 
 /// Starts from `tree`, makes each edit that can be made and checks the pending changes after each, then undoes them.
-async fn check(tree: &Tree, edits: &[Edit]) -> Result<(), anyhow::Error> {
+async fn check(tree: &Tree, edits: &[(Edit, bool)]) -> Result<(), anyhow::Error> {
     let mut ws = TestWorkspace::with_tree(tree).await?;
     let mut done = vec![];
-    for (step, edit) in edits.iter().enumerate() {
-        let Some(description) = apply(&ws, edit, step).await? else { continue; };
+    for (step, (edit, by_refresh)) in edits.iter().enumerate() {
+        let Some(description) = apply(&ws, edit, *by_refresh, step).await? else { continue; };
         done.push(description);
         let mismatches = ws.disk_mismatches().await?;
-        anyhow::ensure!(mismatches.is_empty(), "After {done:#?}\nthe pending changes don't describe the disk:\n{}\npending:\n{}", mismatches.join("\n"), ws.pending().await?.join("\n"));
+        let pending = ws.pending().await?;
+        anyhow::ensure!(mismatches.is_empty(), "After {done:#?}\nthe pending changes don't describe the disk:\n{}\npending:\n{}", mismatches.join("\n"), pending.join("\n"));
+        refresh_pending(&ws.dir).await?;
+        let refreshed = ws.pending().await?;
+        anyhow::ensure!(refreshed == pending, "After {done:#?}\nrefresh_pending changed the pending changes from\n{}\nto\n{}", pending.join("\n"), refreshed.join("\n"));
     }
 
     undo(ws.dir.clone()).await?;
@@ -154,7 +169,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     #[test]
-    fn the_pending_changes_always_describe_the_disk(tree in any_tree(), edits in prop::collection::vec(any_edit(), 1..16)) {
+    fn the_pending_changes_always_describe_the_disk(tree in any_tree(), edits in prop::collection::vec((any_edit(), any::<bool>()), 1..16)) {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         if let Err(err) = runtime.block_on(check(&tree, &edits)) {
             prop_assert!(false, "{err:#}");

@@ -324,13 +324,34 @@ mod modification_time {
 /// With changes already pending, as the GUI's watcher records them, `refresh_pending` records only what it finds that
 /// they don't describe.
 mod with_changes_pending {
-    use common::workspace::op::{addfile::add_file, deletefile::delete_file, renamefile::rename_file};
+    use common::workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::update_pending_file_to_be_committed, renamefile::rename_file, undo::undo};
 
     use super::*;
 
     async fn renamed(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
         ws.rename(from, to)?;
         rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+    }
+
+    async fn added(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
+        add_file(&ws.dir, &ws.path(path), path.to_string()).await
+    }
+
+    async fn deleted(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
+        ws.remove(path)?;
+        delete_file(&ws.dir, &ws.path(path)).await
+    }
+
+    async fn not_to_be_committed(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
+        update_pending_file_to_be_committed(&ws.dir, false, path.to_string()).await
+    }
+
+    /// Undoes everything, and checks that gives back the committed tree.
+    async fn undone(ws: &TestWorkspace) -> Result<(), anyhow::Error> {
+        undo(ws.dir.clone()).await?;
+        assert_eq!(ws.disk_tree()?, tree());
+        assert!(ws.pending().await?.is_empty());
+        Ok(())
     }
 
     /// Refreshes, and checks the pending changes describe the disk.
@@ -340,7 +361,6 @@ mod with_changes_pending {
         Ok(pending)
     }
 
-    #[ignore = "refresh_pending reads a pending rename as a delete and a change, fix in progress"]
     #[tokio::test]
     async fn a_renamed_file_is_still_renamed() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
@@ -349,7 +369,6 @@ mod with_changes_pending {
         Ok(())
     }
 
-    #[ignore = "refresh_pending reads a pending rename as a delete and a change, fix in progress"]
     #[tokio::test]
     async fn a_renamed_folder_is_still_renamed() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
@@ -358,7 +377,6 @@ mod with_changes_pending {
         Ok(())
     }
 
-    #[ignore = "refresh_pending reads a pending rename as a delete and a change, fix in progress"]
     #[tokio::test]
     async fn a_renamed_file_edited_since_is_renamed_and_changed() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
@@ -368,7 +386,6 @@ mod with_changes_pending {
         Ok(())
     }
 
-    #[ignore = "refresh_pending keeps a pending add that's gone from disk, fix in progress"]
     #[tokio::test]
     async fn an_added_file_renamed_since_is_added_where_it_is() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
@@ -379,7 +396,6 @@ mod with_changes_pending {
         Ok(())
     }
 
-    #[ignore = "refresh_pending keeps a pending delete of what's back on disk, fix in progress"]
     #[tokio::test]
     async fn a_deleted_file_written_again_is_changed() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
@@ -390,7 +406,6 @@ mod with_changes_pending {
         Ok(())
     }
 
-    #[ignore = "refresh_pending keeps a pending delete of what's back on disk, fix in progress"]
     #[tokio::test]
     async fn a_deleted_file_put_back_as_it_was_is_not_pending() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
@@ -398,6 +413,220 @@ mod with_changes_pending {
         delete_file(&ws.dir, &ws.path("g.txt")).await?;
         ws.write("g.txt", "g")?;
         assert_eq!(refreshed_and_checked(&mut ws).await?, Vec::<String>::new());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_renamed_file_deleted_since_is_deleted() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "g.txt", "h.txt").await?;
+        ws.remove("h.txt")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt: Delete"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_renamed_file_renamed_back_is_not_pending() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "g.txt", "h.txt").await?;
+        ws.rename("h.txt", "g.txt")?;
+        assert!(refreshed_and_checked(&mut ws).await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_new_file_at_a_renamed_file_s_old_path_makes_the_rename_an_add() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "g.txt", "h.txt").await?;
+        ws.write("g.txt", "new")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt: Changed", "h.txt: Add"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_renamed_file_made_a_folder_is_renamed_and_changed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "g.txt", "h.txt").await?;
+        ws.remove("h.txt")?;
+        ws.write("h.txt/x.txt", "x")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["h.txt/: RenamedAndChanged from g.txt/", "h.txt/x.txt: Add"]);
+        undone(&ws).await
+    }
+
+    #[tokio::test]
+    async fn a_renamed_folder_made_a_file_is_renamed_and_changed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "d", "d2").await?;
+        ws.remove("d2")?;
+        ws.write("d2", "x")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["d2: RenamedAndChanged from d", "d2/e/: Delete", "d2/e/f.txt: Delete"]);
+        undone(&ws).await
+    }
+
+    #[tokio::test]
+    async fn a_file_edited_in_a_renamed_folder_is_changed_there() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "d", "d2").await?;
+        ws.write("d2/e/f.txt", "edited")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["d2/: Renamed from d/", "d2/e/f.txt: Changed"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_written_in_a_renamed_folder_is_added_there() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "d", "d2").await?;
+        ws.write("d2/new.txt", "new")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["d2/: Renamed from d/", "d2/new.txt: Add"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_folder_removed_from_a_renamed_folder_is_deleted_there() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "d", "d2").await?;
+        ws.remove("d2/e")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["d2/: Renamed from d/", "d2/e/: Delete", "d2/e/f.txt: Delete"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_added_file_made_a_folder_is_an_added_folder() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.write("new", "new")?;
+        added(&ws, "new").await?;
+        ws.remove("new")?;
+        ws.write("new/x.txt", "x")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["new/: Add", "new/x.txt: Add"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_added_folder_made_a_file_is_an_added_file() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.write("new/x.txt", "x")?;
+        added(&ws, "new").await?;
+        ws.remove("new")?;
+        ws.write("new", "new")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["new: Add"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_changed_file_made_a_folder_is_a_changed_folder() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.write("g.txt", "edited")?;
+        change_file(&ws.dir, &ws.path("g.txt")).await?;
+        ws.remove("g.txt")?;
+        ws.write("g.txt/x.txt", "x")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt/: Changed", "g.txt/x.txt: Add"]);
+        undone(&ws).await
+    }
+
+    #[tokio::test]
+    async fn a_file_made_a_folder_then_a_file_again_as_committed_is_not_pending() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.remove("g.txt")?;
+        ws.mkdir("g.txt")?;
+        added(&ws, "g.txt").await?;
+        ws.remove("g.txt")?;
+        ws.write("g.txt", "g")?;
+        assert!(refreshed_and_checked(&mut ws).await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_made_a_folder_then_a_file_again_with_other_contents_is_changed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.remove("g.txt")?;
+        ws.mkdir("g.txt")?;
+        added(&ws, "g.txt").await?;
+        ws.remove("g.txt")?;
+        ws.write("g.txt", "edited")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt: Changed"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_folder_made_a_file_then_a_folder_again_as_committed_is_not_pending() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        deleted(&ws, "d").await?;
+        ws.write("d", "x")?;
+        added(&ws, "d").await?;
+        ws.remove("d")?;
+        ws.write("d/e/f.txt", "f")?;
+        assert!(refreshed_and_checked(&mut ws).await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_deleted_folder_made_again_with_nothing_in_it_is_changed_only_inside() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        deleted(&ws, "d").await?;
+        ws.mkdir("d")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["d/e/: Delete", "d/e/f.txt: Delete"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_deleted_folder_written_as_a_file_is_changed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        deleted(&ws, "d").await?;
+        ws.write("d", "x")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["d: Changed", "d/e/: Delete", "d/e/f.txt: Delete"]);
+        undone(&ws).await
+    }
+
+    #[tokio::test]
+    async fn a_deleted_file_written_again_keeps_whether_it_is_to_be_committed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        deleted(&ws, "g.txt").await?;
+        not_to_be_committed(&ws, "g.txt").await?;
+        ws.write("g.txt", "new")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt: Changed (not to be committed)"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_renamed_file_edited_since_keeps_whether_it_is_to_be_committed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "g.txt", "h.txt").await?;
+        not_to_be_committed(&ws, "h.txt").await?;
+        ws.write("h.txt", "edited")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["h.txt: RenamedAndChanged from g.txt (not to be committed)"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_deleted_file_written_again_with_an_old_time_is_still_read() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        deleted(&ws, "g.txt").await?;
+        ws.write("g.txt", "new")?;
+        // As a copy that keeps its time, from before the workspace's files were last matched
+        set_age(&ws, "g.txt", Duration::from_secs(2 * 60 * 60))?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt: Changed"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_file_made_a_folder_then_a_file_again_with_an_old_time_is_still_read() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.remove("g.txt")?;
+        ws.mkdir("g.txt")?;
+        added(&ws, "g.txt").await?;
+        ws.remove("g.txt")?;
+        ws.write("g.txt", "edited")?;
+        set_age(&ws, "g.txt", Duration::from_secs(2 * 60 * 60))?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt: Changed"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_ignored_file_at_a_renamed_file_s_old_path_makes_the_rename_an_add() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&Tree::new().file(".pvcsignore", "*.log").file("debug.log", "tracked")).await?;
+        renamed(&ws, "debug.log", "debug.txt").await?;
+        ws.write("debug.log", "new")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["debug.log: Changed", "debug.txt: Add"]);
         Ok(())
     }
 }

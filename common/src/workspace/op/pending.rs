@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}};
 use fastcdc::v2020::StreamCDC;
 use path_slash::PathBufExt;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::workspace_absolute_path, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::workspace_absolute_path, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file, refreshignored::remove_ignored_pending};
 
@@ -27,6 +27,9 @@ pub async fn update_pending_files_to_be_committed(workspace_dir: &PathBuf, to_be
 
 pub const MTIME_MARGIN: jiff::SignedDuration = jiff::SignedDuration::from_secs(2);
 
+// Records what the pending changes don't already describe: each committed file or folder is looked for where the
+// pending changes put it (through pending renames), pending rows that no longer fit what's on disk are redone, and
+// what's on disk and in neither is added.
 pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
@@ -38,79 +41,192 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
     };
 
     let merged_files = workspace.merged_files();
-    let mut committed_paths = HashSet::new();
-    let mut committed_file_ids = HashMap::new();
+    let mut committed = vec![];
     if let Some(commit) = &working_commit {
         let mut decendents = vec![];
         Ancestry::get_decendents(&mut db, &commit.root_file_id, &mut decendents).await?;
         for ancestry in decendents {
-            let path = ancestry.file_path().exec(&mut db).await?;
-            match MergedFile::get(merged_files, &path.path) {
-                MergedPath::Merged(MergedFile { entry: None, .. }) | MergedPath::InDeletedFolder => continue,
-                MergedPath::Merged(_) | MergedPath::Unmerged => {
-                    committed_file_ids.insert(PathBuf::from(&path.path), ancestry.child_file_id);
-                    committed_paths.insert(PathBuf::from(path.path))
-                },
-            };
+            committed.push((ancestry.file_path().exec(&mut db).await?.path, ancestry.child_file_id));
         }
     }
-    committed_paths.extend(merged_files.iter().filter(|merged_file| merged_file.entry.is_some()).map(|merged_file| PathBuf::from(&merged_file.path)));
+    // Each folder before what's in it
+    committed.sort_by(|(path, _), (other_path, _)| path.cmp(other_path));
+    let merged_paths = merged_files.iter().filter(|merged_file| merged_file.entry.is_some()).map(|merged_file| merged_file.path.clone()).collect::<HashSet<_>>();
 
+    // Tracked: where each committed item is now, where it was before its own rename or delete, and what the merge wrote
+    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    let mut tracked = merged_paths.iter().map(PathBuf::from).collect::<HashSet<_>>();
+    for item in committed_items(&committed, merged_files, &pending_files) {
+        tracked.insert(PathBuf::from(item.working_path));
+        tracked.insert(PathBuf::from(item.position));
+    }
     let mut ignore = Ignore::new(workspace_dir);
     let mut disk_paths = HashSet::new();
-    collect_all_children(&mut disk_paths, &mut ignore, &committed_paths, workspace_dir, workspace_dir, false)?;
-    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    collect_all_children(&mut disk_paths, &mut ignore, &tracked, workspace_dir, workspace_dir, false)?;
+    let disk_paths = disk_paths.iter().map(|path| path.to_slash_lossy().to_string()).collect::<HashSet<_>>();
     remove_ignored_pending(&mut workspace_db, &mut ignore, pending_files).await?;
 
-    let added: HashSet<PathBuf> = disk_paths.difference(&committed_paths).cloned().collect();
-    for path in &added {
-        if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty()
-            && added.contains(parent)
-        {
-            continue;
+    // What the pending changes have somewhere that's gone from disk is deleted there, renames and adds included
+    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    let expected = expected_paths(&committed, merged_files, &merged_paths, &pending_files);
+    let missing = expected.difference(&disk_paths).map(String::as_str).collect::<HashSet<_>>();
+    for path in &missing {
+        if PendingFile::parent_paths(path).any(|parent_path| missing.contains(parent_path)) { continue; }
+        delete_file(workspace_dir, &workspace_absolute_path(workspace_dir, &path.to_string())).await?;
+    }
+
+    // A deleted item that's back is compared with what's committed, keeping whether it's to be committed
+    let mut back = HashMap::new();
+    for pending_file in workspace.pending_files().exec(&mut workspace_db).await? {
+        if matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }) && disk_paths.contains(&pending_file.path) {
+            back.insert(pending_file.path.clone(), pending_file.to_be_committed);
+            pending_file.delete().exec(&mut workspace_db).await?;
         }
-
-        let relative_path = path.to_slash_lossy().to_string();
-        let absolute_path = workspace_absolute_path(workspace_dir, &relative_path);
-        add_file(workspace_dir, &absolute_path, relative_path).await?;
     }
 
-    for path in committed_paths.difference(&disk_paths) {
-        let absolute_path = workspace_absolute_path(workspace_dir, &path.to_slash_lossy().to_string());
-        delete_file(workspace_dir, &absolute_path).await?;
+    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    let expected = expected_paths(&committed, merged_files, &merged_paths, &pending_files);
+    let added = disk_paths.difference(&expected).map(String::as_str).collect::<HashSet<_>>();
+    for path in &added {
+        if PendingFile::parent_paths(path).any(|parent_path| added.contains(parent_path)) { continue; }
+        add_file(workspace_dir, &workspace_absolute_path(workspace_dir, &path.to_string()), path.to_string()).await?;
     }
 
-    if let Some(commit) = &working_commit {
-        let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
-        let unchanged_until = commit.creation_time.min(workspace.files_matched_at) - MTIME_MARGIN;
-        for path in disk_paths.intersection(&committed_paths) {
-            let relative_path = path.to_slash_lossy().to_string();
-            let absolute_path = workspace_absolute_path(workspace_dir, &relative_path);
-            let meta = fs::metadata(&absolute_path)?;
+    let Some(commit) = &working_commit else { return Ok(()); };
+    let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
+    let unchanged_until = commit.creation_time.min(workspace.files_matched_at) - MTIME_MARGIN;
+    let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
+    let pending_by_path = pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file)).collect::<HashMap<_, _>>();
 
-            let is_changed = match MergedFile::get(merged_files, &relative_path) {
-                MergedPath::Merged(MergedFile { entry: Some(FileEntry::File(blob_ids)), .. }) => meta.is_dir() || get_blob_ids(&absolute_path, &blob_size)? != *blob_ids,
-                MergedPath::Merged(MergedFile { entry: Some(FileEntry::Directory), .. }) => !meta.is_dir(),
-                MergedPath::Merged(_) => true,
-                MergedPath::InDeletedFolder | MergedPath::Unmerged => {
-                    let modified_time = jiff::Timestamp::try_from(meta.modified()?)?;
-                    match committed_file_ids.get(path) {
-                        Some(file_id) => match CommittedFile::get_by_file_id(&mut db, file_id).await?.entry.0 {
-                            FileEntry::File(blob_ids) => meta.is_dir() || (modified_time > unchanged_until && get_blob_ids(&absolute_path, &blob_size)? != blob_ids),
-                            FileEntry::Directory => !meta.is_dir(),
-                        },
-                        None => !meta.is_dir() && modified_time > unchanged_until,
-                    }
-                },
-            };
-            if is_changed {
-                change_file(workspace_dir, &absolute_path).await?;
-            }
+    // An add that's now the other kind
+    for pending_file in &pending_files {
+        if !matches!(pending_file.pending_file_type, PendingFileType::Add) || !disk_paths.contains(&pending_file.path) { continue; }
+        let is_dir = workspace_absolute_path(workspace_dir, &pending_file.path).is_dir();
+        if pending_file.is_dir != is_dir {
+            pending_file.clone().update().is_dir(is_dir).exec(&mut workspace_db).await?;
+        }
+    }
+
+    // What the merge wrote, as it wrote it
+    for path in merged_paths.intersection(&disk_paths) {
+        let MergedPath::Merged(merged_file) = MergedFile::get(merged_files, path) else { continue; };
+        let absolute_path = workspace_absolute_path(workspace_dir, path);
+        let is_dir = absolute_path.is_dir();
+        let is_changed = match &merged_file.entry {
+            Some(FileEntry::File(blob_ids)) => is_dir || get_blob_ids(&absolute_path, &blob_size)? != *blob_ids,
+            Some(FileEntry::Directory) => !is_dir,
+            None => true,
+        };
+        if is_changed {
+            change_file(workspace_dir, &absolute_path).await?;
+        }
+    }
+
+    // Each committed item where it is now, against what's pending there
+    for item in committed_items(&committed, merged_files, &pending_files) {
+        if merged_paths.contains(&item.working_path) || !disk_paths.contains(&item.working_path) { continue; }
+        let pending_file = pending_by_path.get(item.working_path.as_str()).copied();
+        let (renamed, changed_to_dir) = match pending_file.map(|pending_file| &pending_file.pending_file_type) {
+            None => (false, None),
+            Some(PendingFileType::Renamed { .. }) => (true, None),
+            Some(PendingFileType::RenamedAndChanged { .. }) => (true, pending_file.map(|pending_file| pending_file.is_dir)),
+            Some(PendingFileType::Changed { .. }) => (false, pending_file.map(|pending_file| pending_file.is_dir)),
+            // Deleted, or rows that don't fit
+            Some(PendingFileType::Add | PendingFileType::Delete { .. }) => continue,
+        };
+
+        let absolute_path = workspace_absolute_path(workspace_dir, &item.working_path);
+        let meta = fs::metadata(&absolute_path)?;
+        let is_dir = meta.is_dir();
+        let entry = CommittedFile::get_by_file_id(&mut db, &item.file_id).await?.entry.0;
+        let is_changed = match (changed_to_dir, &entry) {
+            // A change recorded as what's there now stands. A folder that's still a folder isn't changed.
+            (Some(changed_to_dir), _) if changed_to_dir == is_dir && !(is_dir && entry.is_dir()) => true,
+            (_, FileEntry::Directory) => !is_dir,
+            (_, FileEntry::File(blob_ids)) => {
+                // Written since the change, or since it was deleted, whatever its time says
+                let is_rewritten = changed_to_dir.is_some() || back.contains_key(&item.working_path);
+                is_dir || ((is_rewritten || jiff::Timestamp::try_from(meta.modified()?)? > unchanged_until) && get_blob_ids(&absolute_path, &blob_size)? != *blob_ids)
+            },
+        };
+
+        let file_id = item.file_id;
+        let pending_file_type = match (renamed, is_changed) {
+            (true, true) => Some(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: file_id }),
+            (true, false) => Some(PendingFileType::Renamed { renamed_file_id: file_id }),
+            (false, true) => Some(PendingFileType::Changed { changed_file_id: file_id }),
+            (false, false) => None,
+        };
+        match (pending_file_type, pending_file) {
+            (None, None) => {},
+            (None, Some(pending_file)) => pending_file.clone().delete().exec(&mut workspace_db).await?,
+            (Some(pending_file_type), Some(pending_file)) if pending_file.pending_file_type == pending_file_type && pending_file.is_dir == is_dir => {},
+            (Some(pending_file_type), pending_file) => {
+                let to_be_committed = pending_file.map(|pending_file| pending_file.to_be_committed)
+                    .or_else(|| back.get(&item.working_path).copied())
+                    .unwrap_or(true);
+                PendingFile::upsert_by_path(item.working_path.clone())
+                    .pending_file_type(pending_file_type)
+                    .is_dir(is_dir)
+                    .to_be_committed(to_be_committed)
+                    .workspace_id(WorkspaceId::default())
+                    .exec(&mut workspace_db)
+                    .await?;
+            },
         }
     }
 
     Ok(())
+}
+
+// A committed file or folder, and where it is in the workspace now
+struct CommittedItem {
+    file_id: FileId,
+    // Under its folder's working path, with its own name or the one its pending rename gives
+    working_path: String,
+    // The same without its own rename, which is where a delete of it is
+    position: String,
+}
+
+// Each committed item (`committed` sorted by path) that the merge didn't delete, through the pending renames
+fn committed_items(committed: &[(String, FileId)], merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Vec<CommittedItem> {
+    let name = |path: &str| path.rsplit_once('/').map_or(path, |(_, name)| name).to_string();
+    let renamed_to = pending_files.iter().filter_map(|pending_file| match pending_file.pending_file_type {
+        PendingFileType::Renamed { renamed_file_id: file_id } | PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: file_id } => Some((file_id, name(&pending_file.path))),
+        _ => None,
+    }).collect::<HashMap<_, _>>();
+
+    let mut working = HashMap::<&str, String>::new();
+    let mut items = vec![];
+    for (committed_path, file_id) in committed {
+        let folder = match committed_path.rsplit_once('/') {
+            Some((folder, _)) => format!("{}/", working.get(folder).map_or(folder, String::as_str)),
+            None => String::new(),
+        };
+        let position = format!("{folder}{}", name(committed_path));
+        let working_path = match renamed_to.get(file_id) {
+            Some(new_name) => format!("{folder}{new_name}"),
+            None => position.clone(),
+        };
+        working.insert(committed_path, working_path.clone());
+        if matches!(MergedFile::get(merged_files, &working_path), MergedPath::Merged(MergedFile { entry: None, .. }) | MergedPath::InDeletedFolder) { continue; }
+        items.push(CommittedItem { file_id: *file_id, working_path, position });
+    }
+    items
+}
+
+// What the pending changes, on top of what's committed and merged, put on disk
+fn expected_paths(committed: &[(String, FileId)], merged_files: &[MergedFile], merged_paths: &HashSet<String>, pending_files: &[PendingFile]) -> HashSet<String> {
+    let deleted = pending_files.iter().filter_map(|pending_file| match pending_file.pending_file_type {
+        PendingFileType::Delete { delete_file_id } => Some(delete_file_id),
+        _ => None,
+    }).collect::<HashSet<_>>();
+    committed_items(committed, merged_files, pending_files).into_iter()
+        .filter(|item| !deleted.contains(&item.file_id))
+        .map(|item| item.working_path)
+        .chain(merged_paths.iter().cloned())
+        .chain(pending_files.iter().filter(|pending_file| matches!(pending_file.pending_file_type, PendingFileType::Add)).map(|pending_file| pending_file.path.clone()))
+        .collect()
 }
 
 // Rebuilds the pending changes after the working parent moved without the files on disk changing, e.g.
