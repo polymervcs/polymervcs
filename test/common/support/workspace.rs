@@ -45,7 +45,7 @@ use crate::{
     },
 };
 
-use super::{TestRepo, Tree, TreeEntry};
+use super::{TestRepo, Tree, TreeEntry, repo::CLOCK_START};
 
 /// The workspace's server: an address where nothing answers, since tests don't reach a real server. Tests that talk to
 /// a mock server change the `Workspace` row's `server_url`.
@@ -79,6 +79,7 @@ impl TestWorkspace {
             server_url: ServerUrl::new(TEST_SERVER_URL)?,
             working_parent: Parent::Branch(repo.main),
             active_merge: None,
+            files_matched_at: files_matched_at(),
         }).exec(&mut workspace_db).await?;
 
         Ok(Self { dir, repo, _temp_dir: temp_dir })
@@ -107,6 +108,7 @@ impl TestWorkspace {
         Workspace::update_by_workspace_id(WorkspaceId::default())
             .working_parent(parent)
             .active_merge(Option::None)
+            .files_matched_at(files_matched_at())
             .exec(&mut tx).await?;
         tx.commit().await?;
 
@@ -251,8 +253,16 @@ pub async fn in_memory_workspace_db(repo: &TestRepo) -> Result<toasty::Db, anyho
         server_url: ServerUrl::new(TEST_SERVER_URL)?,
         working_parent: Parent::Branch(repo.main),
         active_merge: None,
+        files_matched_at: files_matched_at(),
     }).exec(&mut workspace_db).await?;
     Ok(workspace_db)
+}
+
+/// The `Workspace` row's `files_matched_at`: as far back as the fixture's clock starts (see [`CLOCK_START`]), so
+/// `refresh_pending` compares the contents of every file a test writes. A test of the modification-time shortcut sets
+/// it itself.
+fn files_matched_at() -> jiff::Timestamp {
+    jiff::Timestamp::now() - CLOCK_START
 }
 
 /// The committed path of the file or folder that `path` was renamed from.

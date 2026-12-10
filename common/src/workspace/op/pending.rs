@@ -25,6 +25,8 @@ pub async fn update_pending_files_to_be_committed(workspace_dir: &PathBuf, to_be
     Ok(())
 }
 
+pub const MTIME_MARGIN: jiff::SignedDuration = jiff::SignedDuration::from_secs(2);
+
 pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
@@ -81,25 +83,24 @@ pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Erro
 
     if let Some(commit) = &working_commit {
         let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
+        let unchanged_until = commit.creation_time.min(workspace.files_matched_at) - MTIME_MARGIN;
         for path in disk_paths.intersection(&committed_paths) {
             let relative_path = path.to_slash_lossy().to_string();
             let absolute_path = workspace_absolute_path(workspace_dir, &relative_path);
             let meta = fs::metadata(&absolute_path)?;
-            if meta.is_dir() {
-                continue;
-            }
 
             let is_changed = match MergedFile::get(merged_files, &relative_path) {
-                MergedPath::Merged(MergedFile { entry: Some(FileEntry::File(blob_ids)), .. }) => get_blob_ids(&absolute_path, &blob_size)? != *blob_ids,
+                MergedPath::Merged(MergedFile { entry: Some(FileEntry::File(blob_ids)), .. }) => meta.is_dir() || get_blob_ids(&absolute_path, &blob_size)? != *blob_ids,
+                MergedPath::Merged(MergedFile { entry: Some(FileEntry::Directory), .. }) => !meta.is_dir(),
                 MergedPath::Merged(_) => true,
                 MergedPath::InDeletedFolder | MergedPath::Unmerged => {
                     let modified_time = jiff::Timestamp::try_from(meta.modified()?)?;
-                    modified_time > commit.creation_time && match committed_file_ids.get(path) {
+                    match committed_file_ids.get(path) {
                         Some(file_id) => match CommittedFile::get_by_file_id(&mut db, file_id).await?.entry.0 {
-                            FileEntry::File(blob_ids) => get_blob_ids(&absolute_path, &blob_size)? != blob_ids,
-                            FileEntry::Directory => true,
+                            FileEntry::File(blob_ids) => meta.is_dir() || (modified_time > unchanged_until && get_blob_ids(&absolute_path, &blob_size)? != blob_ids),
+                            FileEntry::Directory => !meta.is_dir(),
                         },
-                        None => true,
+                        None => !meta.is_dir() && modified_time > unchanged_until,
                     }
                 },
             };

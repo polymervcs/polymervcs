@@ -66,6 +66,7 @@ async fn open_for_switch(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty:
 // switch, a branch isn't moved on to its latest commit, and pending changes aren't checked for. Gives back the folders
 // whose ignore rules may have changed, for refresh_ignored_folders.
 pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &Path) -> Result<Vec<String>, anyhow::Error> {
+    let files_matched_at = jiff::Timestamp::now();
     let from_commit = get_working_commit(db, from).await?;
     let to_commit = get_working_commit(db, &to).await?;
 
@@ -108,6 +109,7 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .working_parent(to)
+        .files_matched_at(files_matched_at)
         .exec(workspace_db)
         .await?;
 
@@ -125,3 +127,7 @@ async fn get_working_commit(db: &mut dyn toasty::Executor, working_parent: &Pare
         },
     })
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/client/switch.rs"]
+mod tests;

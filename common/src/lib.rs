@@ -98,6 +98,7 @@ pub async fn new_workspace(workspace_dir: &Path, user_id: &UserId, server_url: &
         name: "Workspace",
         server_url: server_url.clone(),
         working_parent,
+        files_matched_at: jiff::Timestamp::now(),
     }).exec(&mut workspace_db).await?;
 
     Ok(workspace_db)

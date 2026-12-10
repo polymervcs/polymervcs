@@ -17,6 +17,7 @@ pub struct Workspace {
     
     pub server_url: ServerUrl,
     pub working_parent: Parent,
+    pub files_matched_at: jiff::Timestamp,
     #[column(type = text)]
     pub active_merge: toasty::Json<Option<ActiveMerge>>,
     #[has_many]

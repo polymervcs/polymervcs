@@ -297,6 +297,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(Option::None)
         .working_parent(Parent::Commit(commit_id))
+        .files_matched_at(creation_time)
         .exec(&mut tx)
         .await?;
     tx.commit().await?;

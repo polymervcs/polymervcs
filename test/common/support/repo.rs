@@ -41,8 +41,9 @@ use crate::{
 pub const TEST_BLOB_SIZE: BlobSize = BlobSize { min: 64, average: 256, max: 1024 };
 
 /// How far before now the fixture's clock starts. `refresh_pending` only compares a file's contents with its commit
-/// when the file was modified after the commit was created. Starting an hour back makes every file a test writes newer
-/// than every commit the fixture makes, so contents are always compared, however the test orders its writes and
+/// when the file was modified after the commit was created or the workspace's files last matched it, whichever is
+/// earlier. Starting an hour back (`TestWorkspace` sets the workspace's time the same way) makes every file a test
+/// writes newer than every commit the fixture makes, so contents are always compared, however the test orders its writes and
 /// commits and however coarse the file system's times are (a second on HFS+, two on FAT). A test of the
 /// modification-time shortcut itself sets the file's time.
 pub const CLOCK_START: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);

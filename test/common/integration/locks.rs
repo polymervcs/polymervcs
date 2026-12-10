@@ -477,6 +477,7 @@ mod is_locked_by {
             server_url: ServerUrl::new("127.0.0.1:1")?,
             working_parent: Parent::default(),
             active_merge: toasty::Json(None),
+            files_matched_at: jiff::Timestamp::UNIX_EPOCH,
             pending_files: Default::default(),
         })
     }

@@ -107,6 +107,7 @@ mod tables {
             "working_parent" TEXT NOT NULL CHECK ("working_parent" IN ('branch', 'commit')),
             "working_parent_branch_id" BLOB,
             "working_parent_commit_id" INTEGER,
+            "files_matched_at" TEXT NOT NULL,
             "active_merge" TEXT NOT NULL,
             PRIMARY KEY ("workspace_id")
         )
