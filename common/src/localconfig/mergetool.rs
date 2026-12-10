@@ -4,7 +4,7 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
-use super::command::split_command;
+use super::command::{replace_placeholders, split_command};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum MergeTool {
@@ -64,11 +64,9 @@ impl MergeTool {
                 let Some(args) = split_command(exec) else {
                     return Err(anyhow::anyhow!("Couldn't parse the merge tool command {}", exec));
                 };
-                let mut args = args.into_iter().map(|arg| arg
-                    .replace("$WORKSPACE", &files.workspace.to_string_lossy())
-                    .replace("$ANCESTOR", &files.ancestor.to_string_lossy())
-                    .replace("$INCOMING", &files.incoming.to_string_lossy())
-                    .replace("$MERGED", &files.merged.to_string_lossy()));
+                let [workspace, ancestor, incoming, merged] = [files.workspace, files.ancestor, files.incoming, files.merged].map(Path::to_string_lossy);
+                let placeholders = [("$WORKSPACE", &*workspace), ("$ANCESTOR", &ancestor), ("$INCOMING", &incoming), ("$MERGED", &merged)];
+                let mut args = replace_placeholders(args, &placeholders)?.into_iter();
                 let Some(program) = args.next() else {
                     return Err(anyhow::anyhow!("The merge tool command is empty"));
                 };

@@ -9,6 +9,7 @@ version = "0.1.0"
 common = { path = "common" }
 commonui = { path = "commonui" }
 
+aho-corasick = { version = "1.1.5" }
 anyhow = { version = "1.0.104" }
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 argon2 = { version = "0.6.0" }

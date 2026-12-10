@@ -1534,6 +1534,7 @@ dependencies = [
 name = "common"
 version = "0.1.0"
 dependencies = [
+ "aho-corasick",
  "anyhow",
  "apple-native-keyring-store",
  "argon2",

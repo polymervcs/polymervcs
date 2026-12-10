@@ -111,3 +111,35 @@ mod windows {
         assert_splits(command, expected);
     }
 }
+
+mod placeholders {
+    use rstest::rstest;
+
+    use super::*;
+
+    const PLACEHOLDERS: [(&str, &str); 3] = [("$OLD", "/tmp/old.txt"), ("$NEW", "/ws/$OLD.txt"), ("$OLDER", "never")];
+
+    #[rstest]
+    #[case::none("--wait", "--wait")]
+    #[case::empty("", "")]
+    #[case::alone("$NEW", "/ws/$OLD.txt")]
+    #[case::inside_text("--left=$OLD,x", "--left=/tmp/old.txt,x")]
+    #[case::one_after_another("$OLD$NEW", "/tmp/old.txt/ws/$OLD.txt")]
+    #[case::the_same_one_twice("$OLD $OLD", "/tmp/old.txt /tmp/old.txt")]
+    #[case::the_first_name_that_matches_wins("$OLDER", "/tmp/old.txtER")]
+    #[case::a_lone_dollar_sign("$ $$ a$", "$ $$ a$")]
+    #[case::a_dollar_sign_before_a_placeholder("$$OLD", "$/tmp/old.txt")]
+    #[case::a_name_in_lower_case("$old", "$old")]
+    #[case::a_name_cut_short("$OL", "$OL")]
+    #[case::text_that_isnt_ascii("é$OLDü", "é/tmp/old.txtü")]
+    fn are_replaced_once_from_the_start(#[case] arg: &str, #[case] expected: &str) {
+        assert_eq!(replace_placeholders(vec![arg.to_string()], &PLACEHOLDERS).unwrap(), [expected]);
+    }
+
+    #[test]
+    fn each_argument_is_replaced_on_its_own() {
+        let args = ["tool", "$NEW", "", "-o$OLD", "$OLD$NEW"].map(str::to_string).to_vec();
+        let expected = ["tool", "/ws/$OLD.txt", "", "-o/tmp/old.txt", "/tmp/old.txt/ws/$OLD.txt"];
+        assert_eq!(replace_placeholders(args, &PLACEHOLDERS).unwrap(), expected);
+    }
+}

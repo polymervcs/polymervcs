@@ -30,6 +30,8 @@ mod embeddedcolumns;
 #[cfg(feature = "non-wasm")]
 mod errors;
 #[cfg(feature = "non-wasm")]
+mod externaltools;
+#[cfg(feature = "non-wasm")]
 mod fileentries;
 #[cfg(feature = "non-wasm")]
 mod finddiffs;

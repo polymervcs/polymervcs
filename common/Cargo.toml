@@ -9,6 +9,7 @@ edition = "2024"
 workspace = true
 
 [dependencies]
+aho-corasick = { workspace = true, optional = true }
 anyhow = { workspace = true }
 argon2 = { workspace = true, optional = true }
 atomic-take = { workspace = true, optional = true }
@@ -111,6 +112,7 @@ server = [
 ]
 test-util = []
 non-wasm = [
+    "dep:aho-corasick",
     "dep:bstr",
     "dep:bytes",
     "dep:dirs",

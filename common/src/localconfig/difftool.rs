@@ -4,7 +4,7 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use tokio::process::{Child, Command};
 
-use super::command::split_command;
+use super::command::{replace_placeholders, split_command};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum DiffTool {
@@ -42,9 +42,8 @@ impl DiffTool {
                 let Some(args) = split_command(exec) else {
                     return Err(anyhow::anyhow!("Couldn't parse the diff tool command {}", exec));
                 };
-                let mut args = args.into_iter().map(|arg| arg
-                    .replace("$OLD", &files.old.to_string_lossy())
-                    .replace("$NEW", &files.new.to_string_lossy()));
+                let (old, new) = (files.old.to_string_lossy(), files.new.to_string_lossy());
+                let mut args = replace_placeholders(args, &[("$OLD", &old), ("$NEW", &new)])?.into_iter();
                 let Some(program) = args.next() else {
                     return Err(anyhow::anyhow!("The diff tool command is empty"));
                 };
