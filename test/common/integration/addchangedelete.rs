@@ -581,8 +581,11 @@ mod deep {
     fn adding_a_deep_folder() -> Result<(), anyhow::Error> {
         on_worker_stack(async {
             let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
-            // Folders named `d` as deep as the deepest file's absolute path allows, up to 2,048
-            let depth = ((MAX_PATH - 1 - ws.dir.as_os_str().len() - "/f.txt".len()) / 2).min(2048);
+            // Folders named `d` as deep as the deepest file's absolute path allows, up to 2,048. The limit is on the path
+            // once its links are followed, which can be longer than `ws.dir`: macOS's temporary folder is under `/var`,
+            // a link to `/private/var`.
+            let dir_len = std::fs::canonicalize(&ws.dir)?.as_os_str().len();
+            let depth = ((MAX_PATH - 1 - dir_len - "/f.txt".len()) / 2).min(2048);
             let folders = (1..=depth).map(|depth| vec!["d"; depth].join("/")).collect::<Vec<_>>();
             let deepest_file = format!("{}/f.txt", folders[depth - 1]);
             ws.write(&deepest_file, "f")?;
