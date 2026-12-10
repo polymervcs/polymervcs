@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, op::merge::ConflictResolution}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}};
+use crate::{db::{committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, op::merge::ConflictResolution}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct MergedFile {
@@ -91,6 +91,13 @@ impl PendingFile {
                 let committed_path = PendingFile::committed_path(workspace_db, db, path).await?;
                 Ok(Ancestry::get_at_path(db, working_root, &committed_path).await?.map(|ancestry| ancestry.child_file_id))
             },
+        }
+    }
+
+    pub async fn base_is_dir(db: &mut dyn toasty::Executor, merged_files: &[MergedFile], path: &str, base_file_id: FileId) -> Result<bool, anyhow::Error> {
+        match MergedFile::get(merged_files, path) {
+            MergedPath::Merged(MergedFile { entry: Some(entry), .. }) => Ok(entry.is_dir()),
+            _ => Ok(CommittedFile::get_by_file_id(db, &base_file_id).await?.entry.0.is_dir()),
         }
     }
 

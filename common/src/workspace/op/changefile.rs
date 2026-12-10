@@ -43,6 +43,7 @@ async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut d
     }
 
     let Some(changed_file_id) = PendingFile::base_file_id(workspace_db, db, Some(root), merged_files, &path).await? else { return Ok(()) };
+    if file_path.is_dir() && PendingFile::base_is_dir(db, merged_files, &path, changed_file_id).await? { return Ok(()); }
 
     toasty::create!(PendingFile {
         path,

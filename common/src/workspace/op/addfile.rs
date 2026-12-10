@@ -1,4 +1,4 @@
-use std::{future::Future, path::PathBuf, pin::Pin};
+use std::path::PathBuf;
 
 use dioxus::prelude::*;
 
@@ -21,57 +21,73 @@ pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_pat
     Ok(())
 }
 
-pub(crate) fn add_file_inner<'a>(
-    workspace_db: &'a mut dyn toasty::Executor,
-    db: &'a mut dyn toasty::Executor,
-    workspace_dir: &'a PathBuf,
-    working_root: Option<&'a Ancestry>,
-    merged_files: &'a [MergedFile],
-    ignore: &'a mut Ignore,
+pub(crate) async fn add_file_inner(
+    workspace_db: &mut dyn toasty::Executor,
+    db: &mut dyn toasty::Executor,
+    workspace_dir: &PathBuf,
+    working_root: Option<&Ancestry>,
+    merged_files: &[MergedFile],
+    ignore: &mut Ignore,
     file_path: PathBuf,
     relative_path: String,
     // False under a folder that isn't in what pending changes are made on top of, since nothing under it can be either
     may_have_base: bool,
     in_ignored_folder: bool,
-) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
-    Box::pin(async move {
+) -> Result<(), anyhow::Error> {
+    // A list rather than recursion, so a deep folder can't run out of stack
+    let mut to_add = vec![(file_path, relative_path, may_have_base, in_ignored_folder)];
+    while let Some((file_path, relative_path, may_have_base, in_ignored_folder)) = to_add.pop() {
+        let is_dir = file_path.is_dir();
         let pending_file = PendingFile::filter_by_path(&relative_path).first().exec(workspace_db).await?;
         let to_be_committed = pending_file.as_ref().is_none_or(|pending_file| pending_file.to_be_committed);
-        let base_file_id = match may_have_base {
-            true => PendingFile::base_file_id(workspace_db, db, working_root, merged_files, &relative_path).await?,
-            false => None,
+        let base_file_id = match (pending_file.as_ref().map(|pending_file| &pending_file.pending_file_type), may_have_base) {
+            (Some(PendingFileType::Renamed { renamed_file_id: file_id } | PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: file_id }), _) => Some(*file_id),
+            (_, true) => PendingFile::base_file_id(workspace_db, db, working_root, merged_files, &relative_path).await?,
+            (_, false) => None,
         };
 
         // Ignoring only keeps out what isn't tracked
-        let is_ignored = in_ignored_folder || ignore.matches(&relative_path, file_path.is_dir());
+        let is_ignored = in_ignored_folder || ignore.matches(&relative_path, is_dir);
         let is_tracked = base_file_id.is_some() || pending_file.as_ref().is_some_and(|pending_file| !matches!(pending_file.pending_file_type, PendingFileType::Add));
-        if is_ignored && !is_tracked { return Ok(()); }
+        if is_ignored && !is_tracked { continue; }
 
-        // Editors often save by replacing the file, or by deleting it and writing it again, so a file that was already there is changed rather than added
-        let pending_file_type = match (pending_file.map(|pending_file| pending_file.pending_file_type), base_file_id) {
-            _ if file_path.is_dir() => PendingFileType::Add,
-            (Some(PendingFileType::Changed { .. } | PendingFileType::RenamedAndChanged { .. }), _) => return Ok(()),
-            (Some(PendingFileType::Renamed { renamed_file_id }), _) => PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id },
-            (_, Some(changed_file_id)) => PendingFileType::Changed { changed_file_id },
-            _ => PendingFileType::Add,
+        let pending_file_type = match (pending_file.as_ref().map(|pending_file| &pending_file.pending_file_type), base_file_id) {
+            // A folder is only changed by being made from a file; what's in it is added on its own
+            (Some(PendingFileType::Changed { .. } | PendingFileType::Renamed { .. } | PendingFileType::RenamedAndChanged { .. }), _) if is_dir => None,
+            (_, Some(base_file_id)) if is_dir => match PendingFile::base_is_dir(db, merged_files, &relative_path, base_file_id).await? {
+                true => {
+                    // A folder that was deleted (or never went) is back as it was
+                    if let Some(pending_file) = pending_file { pending_file.delete().exec(workspace_db).await?; }
+                    None
+                },
+                false => Some(PendingFileType::Changed { changed_file_id: base_file_id }),
+            },
+            _ if is_dir => Some(PendingFileType::Add),
+            // Editors often save by replacing the file, or by deleting it and writing it again, so a file that was already there is changed rather than added
+            (Some(PendingFileType::Changed { .. } | PendingFileType::RenamedAndChanged { .. }), _) => continue,
+            (Some(PendingFileType::Renamed { renamed_file_id }), _) => Some(PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: *renamed_file_id }),
+            (_, Some(changed_file_id)) => Some(PendingFileType::Changed { changed_file_id }),
+            _ => Some(PendingFileType::Add),
         };
 
-        PendingFile::upsert_by_path(relative_path.clone())
-            .pending_file_type(pending_file_type)
-            .is_dir(file_path.is_dir())
-            .to_be_committed(to_be_committed)
-            .workspace_id(WorkspaceId::default())
-            .exec(workspace_db)
-            .await?;
+        if let Some(pending_file_type) = pending_file_type {
+            PendingFile::upsert_by_path(relative_path.clone())
+                .pending_file_type(pending_file_type)
+                .is_dir(is_dir)
+                .to_be_committed(to_be_committed)
+                .workspace_id(WorkspaceId::default())
+                .exec(workspace_db)
+                .await?;
+        }
 
-        if file_path.is_dir() {
+        if is_dir {
             for entry in std::fs::read_dir(&file_path)? {
                 let entry = entry?;
                 let child_relative_path = workspace_relative_slash_path(workspace_dir, &entry.path())?;
-                add_file_inner(workspace_db, db, workspace_dir, working_root, merged_files, ignore, entry.path(), child_relative_path, base_file_id.is_some(), is_ignored).await?;
+                to_add.push((entry.path(), child_relative_path, base_file_id.is_some(), is_ignored));
             }
         }
+    }
 
-        Ok(())
-    })
+    Ok(())
 }

@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, path::{Path, PathBuf}};
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::workspace_relative_slash_path, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
+use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::workspace_relative_slash_path, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
 
 pub async fn delete_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -23,6 +23,8 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<()
     }
 
     if let Some(working_root) = &working_root {
+        // Each folder's committed contents are deleted with it, after what was pending there, which keeps whether it's to be committed
+        let mut deleted_folders = vec![];
         for (deleted_path, to_be_committed) in deleted {
             let deleted_path = PendingFile::unrename(&mut db, &deleted_path, &renames).await?;
             let (delete_file_id, is_dir) = match MergedFile::get(workspace.merged_files(), &deleted_path) {
@@ -31,23 +33,46 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<()
                 MergedPath::Unmerged => {
                     let committed_path = PendingFile::committed_path(&mut tx, &mut db, &deleted_path).await?;
                     let Some(ancestry) = Ancestry::get_at_path(&mut db, working_root, &committed_path).await? else { continue; };
-                    (ancestry.child_file_id, ancestry.committed_file().exec(&mut db).await?.entry.0.is_dir())
+                    let is_dir = ancestry.committed_file().exec(&mut db).await?.entry.0.is_dir();
+                    if is_dir { deleted_folders.push((deleted_path.clone(), committed_path, ancestry.child_file_id, to_be_committed)); }
+                    (ancestry.child_file_id, is_dir)
                 },
             };
+            create_delete(&mut tx, deleted_path, delete_file_id, is_dir, to_be_committed).await?;
+        }
 
-            if PendingFile::filter_by_path(&deleted_path).first().exec(&mut tx).await?.is_some() { continue; }
-
-            toasty::create!(PendingFile {
-                path: deleted_path,
-                pending_file_type: PendingFileType::Delete { delete_file_id },
-                is_dir,
-                to_be_committed,
-                workspace_id: WorkspaceId::default(),
-            }).exec(&mut tx).await?;
+        for (deleted_path, committed_path, folder_file_id, to_be_committed) in deleted_folders {
+            let mut decendents = vec![];
+            Ancestry::get_decendents(&mut db, &folder_file_id, &mut decendents).await?;
+            for ancestry in decendents {
+                let decendent_committed_path = ancestry.file_path().exec(&mut db).await?.path;
+                let Some(rest) = decendent_committed_path.strip_prefix(&committed_path) else {
+                    return Err(anyhow::anyhow!("{decendent_committed_path} is in {committed_path}, but its path doesn't start with it"));
+                };
+                let decendent_path = format!("{deleted_path}{rest}");
+                // Merged paths are left to the merge
+                if !matches!(MergedFile::get(workspace.merged_files(), &decendent_path), MergedPath::Unmerged) { continue; }
+                let is_dir = ancestry.committed_file().exec(&mut db).await?.entry.0.is_dir();
+                create_delete(&mut tx, decendent_path, ancestry.child_file_id, is_dir, to_be_committed).await?;
+            }
         }
     }
 
     tx.commit().await?;
+
+    Ok(())
+}
+
+async fn create_delete(tx: &mut dyn toasty::Executor, path: String, delete_file_id: FileId, is_dir: bool, to_be_committed: bool) -> Result<(), anyhow::Error> {
+    if PendingFile::filter_by_path(&path).first().exec(tx).await?.is_some() { return Ok(()); }
+
+    toasty::create!(PendingFile {
+        path,
+        pending_file_type: PendingFileType::Delete { delete_file_id },
+        is_dir,
+        to_be_committed,
+        workspace_id: WorkspaceId::default(),
+    }).exec(tx).await?;
 
     Ok(())
 }

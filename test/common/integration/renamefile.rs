@@ -42,7 +42,7 @@ async fn a_rename_within_a_folder_is_a_rename() -> Result<(), anyhow::Error> {
 #[case::a_file_out_to_the_top("a/e.txt", "e.txt", &["a/e.txt: Delete", "e.txt: Add"])]
 #[case::a_file_from_the_top("top.txt", "dir/top.txt", &["dir/top.txt: Add", "top.txt: Delete"])]
 #[case::with_a_new_name("a/e.txt", "dir/e2.txt", &["a/e.txt: Delete", "dir/e2.txt: Add"])]
-#[case::a_folder("a/sub", "dir/sub", &["a/sub/: Delete", "dir/sub/: Add", "dir/sub/s.txt: Add"])]
+#[case::a_folder("a/sub", "dir/sub", &["a/sub/: Delete", "a/sub/s.txt: Delete", "dir/sub/: Add", "dir/sub/s.txt: Add"])]
 #[tokio::test]
 async fn a_move_to_another_folder_is_a_delete_and_an_add(#[case] from: &str, #[case] to: &str, #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
     let ws = TestWorkspace::with_tree(&tree()).await?;
