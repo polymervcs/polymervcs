@@ -65,7 +65,7 @@ async fn not_to_be_committed(ws: &TestWorkspace, path: &str) -> Result<(), anyho
 
 /// For each pending change that names a committed file or folder, its path and the committed path of what it names:
 /// `"a2/b.txt -> a/b.txt"`. Sorted by pending path.
-async fn named(ws: &mut TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
+pub(crate) async fn named(ws: &mut TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
     let commit_id = ws.working_commit().await?.context("No working commit")?;
     let paths = ws.repo.file_ids(commit_id).await?.into_iter().map(|(path, file_id)| (file_id, path)).collect::<HashMap<FileId, String>>();
     let mut lines = vec![];
@@ -84,7 +84,7 @@ async fn named(ws: &mut TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
 }
 
 /// The pending changes `refresh_pending` gives for what's on disk now, from nothing pending. Leaves them pending.
-async fn as_refreshed(ws: &mut TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
+pub(crate) async fn as_refreshed(ws: &mut TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
     PendingFile::all().delete().exec(&mut open_workspace_db(&ws.dir).await?).await?;
     refresh_pending(&ws.dir).await?;
     ws.pending().await

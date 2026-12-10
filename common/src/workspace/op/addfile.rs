@@ -1,12 +1,36 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use dioxus::prelude::*;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::workspace_relative_slash_path, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, workspace::WorkspaceId}};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_slash_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::deletefile::delete_file, workspace::WorkspaceId}};
 
 pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), anyhow::Error> {
     info!("add_file() {:?}", file_path);
 
+    let mut workspace_db = open_workspace_db(workspace_dir).await?;
+    let mut db = open_db(workspace_dir).await?;
+    for pending_file in get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await? {
+        let (PendingFileType::Renamed { renamed_file_id } | PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: renamed_file_id }) = pending_file.pending_file_type else { continue; };
+        if PendingFile::renamed_from(&mut db, &pending_file.path, &renamed_file_id).await? != relative_path { continue; }
+
+        let renamed_path = workspace_absolute_path(workspace_dir, &pending_file.path);
+        delete_file(workspace_dir, &renamed_path).await?;
+        set_to_be_committed(&mut workspace_db, &relative_path, true).await?;
+        add_file_at(workspace_dir, &renamed_path, pending_file.path.clone()).await?;
+        set_to_be_committed(&mut workspace_db, &pending_file.path, pending_file.to_be_committed).await?;
+    }
+
+    add_file_at(workspace_dir, file_path, relative_path).await
+}
+
+async fn set_to_be_committed(workspace_db: &mut toasty::Db, path: &str, to_be_committed: bool) -> Result<(), anyhow::Error> {
+    if let Some(mut pending_file) = PendingFile::filter_by_path(path).first().exec(workspace_db).await? {
+        pending_file.update().to_be_committed(to_be_committed).exec(workspace_db).await?;
+    }
+    Ok(())
+}
+
+async fn add_file_at(workspace_dir: &PathBuf, file_path: &Path, relative_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -15,7 +39,7 @@ pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_pat
     let in_ignored_folder = ignore.in_ignored_folder(&relative_path);
 
     let mut tx = workspace_db.transaction().await?;
-    add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), workspace.merged_files(), &mut ignore, file_path.clone(), relative_path, true, in_ignored_folder).await?;
+    add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), workspace.merged_files(), &mut ignore, file_path.to_path_buf(), relative_path, true, in_ignored_folder).await?;
     tx.commit().await?;
 
     Ok(())
