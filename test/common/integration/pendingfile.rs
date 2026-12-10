@@ -1,7 +1,7 @@
 //! Which pending files a commit or an undo takes, starting from the ones marked to be committed, and the pending
 //! renames. `PendingFile::select_for_commit` pulls in the added and renamed folders a marked item is in, and leaves out
 //! a marked folder delete while something under it isn't taken. `PendingFile::select_for_undo` pulls in the deleted
-//! folders a marked item is in, and gives back the paths of everything else.
+//! folders a marked item is in, and the folders replaced by a file, and gives back the paths of everything else.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -20,6 +20,8 @@ use uuid::Uuid;
 enum Kind {
     Add,
     Changed,
+    /// A folder replaced by a file: changed, and not a folder, though what was in it is pending
+    ChangedToAFile,
     Renamed,
     RenamedAndChanged,
     Delete,
@@ -39,19 +41,19 @@ fn file_id(path: &str) -> FileId {
 fn pending_file_type(path: &str, kind: Kind) -> PendingFileType {
     match kind {
         Add => PendingFileType::Add,
-        Changed => PendingFileType::Changed { changed_file_id: file_id(path) },
+        Changed | ChangedToAFile => PendingFileType::Changed { changed_file_id: file_id(path) },
         Renamed => PendingFileType::Renamed { renamed_file_id: file_id(path) },
         RenamedAndChanged => PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: file_id(path) },
         Delete => PendingFileType::Delete { delete_file_id: file_id(path) },
     }
 }
 
-/// The pending files, as rows. A path with another one under it is a folder.
+/// The pending files, as rows. A path with another one under it is a folder, unless it's `ChangedToAFile`.
 fn pending(entries: &[(&str, Kind, bool)]) -> Vec<PendingFile> {
     entries.iter().map(|&(path, kind, to_be_committed)| PendingFile {
         path: path.to_string(),
         pending_file_type: pending_file_type(path, kind),
-        is_dir: entries.iter().any(|(other, ..)| other.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))),
+        is_dir: !matches!(kind, ChangedToAFile) && entries.iter().any(|(other, ..)| other.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))),
         to_be_committed,
         workspace_id: WorkspaceId::default(),
         workspace: Default::default(),
@@ -137,6 +139,10 @@ fn select_for_commit(#[case] entries: &[(&str, Kind, bool)], #[case] expected: &
 #[case::a_deleted_folder_further_up(&[("a", Delete, UNMARKED), ("a/b/c", Delete, MARKED)], &["a", "a/b/c"], &[])]
 #[case::not_an_added_folder(&[("n", Add, UNMARKED), ("n/x", Add, MARKED)], &["n/x"], &["n"])]
 #[case::not_a_changed_folder(&[("a", Changed, UNMARKED), ("a/x", Changed, MARKED)], &["a/x"], &["a"])]
+// The folders a marked item is in that a file replaced go in too, as it can't be put back in a file
+#[case::a_folder_replaced_by_a_file(&[("a", ChangedToAFile, UNMARKED), ("a/x", Delete, MARKED), ("a/y", Delete, UNMARKED)], &["a", "a/x"], &["a/y"])]
+#[case::a_folder_replaced_by_a_file_further_up(&[("a", ChangedToAFile, UNMARKED), ("a/b", Delete, UNMARKED), ("a/b/c", Delete, MARKED)], &["a", "a/b", "a/b/c"], &[])]
+#[case::a_marked_folder_replaced_by_a_file(&[("a", ChangedToAFile, MARKED), ("a/x", Delete, UNMARKED)], &["a"], &["a/x"])]
 #[case::not_a_renamed_folder(&[("b", Renamed, UNMARKED), ("b/x", Changed, MARKED)], &["b/x"], &["b"])]
 #[case::not_a_renamed_and_changed_folder(&[("b", RenamedAndChanged, UNMARKED), ("b/x", Changed, MARKED)], &["b/x"], &["b"])]
 #[case::not_a_folder_with_a_longer_name(&[("a", Delete, UNMARKED), ("a2/x", Delete, MARKED)], &["a2/x"], &["a"])]
@@ -175,7 +181,7 @@ fn no_renames() {
 }
 
 fn kind() -> impl Strategy<Value = Kind> {
-    prop_oneof![Just(Add), Just(Changed), Just(Renamed), Just(RenamedAndChanged), Just(Delete)]
+    prop_oneof![Just(Add), Just(Changed), Just(ChangedToAFile), Just(Renamed), Just(RenamedAndChanged), Just(Delete)]
 }
 
 /// Any set of pending paths up to 4 deep, with any kinds and marks. `a2` checks that a name that only starts with
@@ -194,6 +200,11 @@ fn is_added_or_renamed(pending_file: &PendingFile) -> bool {
 
 fn is_delete(pending_file: &PendingFile) -> bool {
     matches!(pending_file.pending_file_type, PendingFileType::Delete { .. })
+}
+
+/// A folder replaced by a file
+fn is_changed_to_a_file(pending_file: &PendingFile) -> bool {
+    matches!(pending_file.pending_file_type, PendingFileType::Changed { .. }) && !pending_file.is_dir
 }
 
 proptest! {
@@ -239,8 +250,8 @@ proptest! {
         for pending_file in &pending_files {
             let path = pending_file.path.as_str();
             let marked_under = pending_files.iter().any(|other| other.to_be_committed && is_under(&other.path, path));
-            let expected = pending_file.to_be_committed || is_delete(pending_file) && marked_under;
-            prop_assert_eq!(undone_paths.contains(path), expected, "{} is undone exactly when it's marked or a deleted folder with a marked item under it", path);
+            let expected = pending_file.to_be_committed || (is_delete(pending_file) || is_changed_to_a_file(pending_file)) && marked_under;
+            prop_assert_eq!(undone_paths.contains(path), expected, "{} is undone exactly when it's marked, or a deleted folder or one a file replaced with a marked item under it", path);
         }
     }
 }

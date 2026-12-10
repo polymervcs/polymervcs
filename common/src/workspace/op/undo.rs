@@ -1,6 +1,6 @@
 use std::{collections::HashSet, path::{Path, PathBuf}};
 
-use crate::{db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}};
+use crate::{db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, delete_file_entry, delete_file_entry_except_ignored, root_dir, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}};
 
 pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
@@ -15,21 +15,49 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let folders_with_kept = kept_paths.iter().flat_map(|path| PendingFile::parent_paths(path)).collect::<HashSet<_>>();
 
     pending_files.sort_by(|a, b| b.path.cmp(&a.path));
+    // The renames that are undone, which move what's in them back
+    let undone_renames = PendingFile::renames(pending_files.iter().filter(|pending_file| !folders_with_kept.contains(pending_file.path.as_str())));
+
+    // A folder replaced by a file: the file goes first, so what was in the folder can be put back in it
+    for pending_file in &pending_files {
+        let PendingFileType::Changed { changed_file_id } = &pending_file.pending_file_type else { continue; };
+        let current_path = workspace_absolute_path(&workspace_dir, &pending_file.path);
+        let is_non_folder = std::fs::symlink_metadata(&current_path).is_ok_and(|metadata| !metadata.is_dir());
+        if is_non_folder && changed_entry(&mut db, merged_files, &pending_file.path, changed_file_id).await?.is_dir() {
+            delete_file_entry(current_path).await?;
+        }
+    }
+
+    // Added files are moved aside rather than deleted, until the ignore rules are as the undo leaves them: a file they
+    // ignore then was there before it was pending (it was added when an edit to a .pvcsignore, or a rename of a folder
+    // it's in, stopped it being ignored), so it goes back. The folder is only deleted once the undo is done, so if it
+    // fails partway through, nothing in it is lost.
+    let stash_dir = tempfile::Builder::new().prefix("undo-").tempdir_in(root_dir(&workspace_dir))?.keep();
+    let mut stashed = vec![];
 
     let mut ignore = Ignore::new(&workspace_dir);
     let mut ignore_rules_folders = vec![];
     for pending_file in pending_files {
         ignore_rules_folders.extend(ignore_rules_folder(&pending_file.path));
         let current_path = workspace_absolute_path(&workspace_dir, &pending_file.path);
-        let merged_path = MergedFile::get(merged_files, &pending_file.path);
 
         match &pending_file.pending_file_type {
             PendingFileType::Add => {
                 if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
 
-                // Ignored files were never pending, so they stay
-                if current_path.try_exists()? {
-                    delete_file_entry_except_ignored(&workspace_dir, &mut ignore, &pending_file.path)?;
+                match std::fs::symlink_metadata(&current_path) {
+                    // Ignored files were never pending, so they stay
+                    Ok(metadata) if metadata.is_dir() => delete_file_entry_except_ignored(&workspace_dir, &mut ignore, &pending_file.path)?,
+                    Ok(_) => {
+                        // Reads the rules that apply here before the file goes, as deleting a folder does, so an added
+                        // .pvcsignore moved aside still decides what's kept in the added folder it's in
+                        ignore.is_ignored(&pending_file.path, false);
+                        let stash_path = stash_dir.join(stashed.len().to_string());
+                        tokio::fs::rename(&current_path, &stash_path).await?;
+                        stashed.push((stash_path, PendingFile::unrename(&mut db, &pending_file.path, &undone_renames).await?));
+                    },
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => {},
+                    Err(err) => return Err(err.into()),
                 }
 
                 for descendant in PendingFile::get_descendants(&mut workspace_db, &pending_file.path).await? {
@@ -45,10 +73,11 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
                 }
             },
             PendingFileType::Changed { changed_file_id } => {
-                let entry = match merged_path {
-                    MergedPath::Merged(MergedFile { entry: Some(entry), .. }) => entry.clone(),
-                    _ => get_committed_entry(&mut db, changed_file_id).await?,
-                };
+                let entry = changed_entry(&mut db, merged_files, &pending_file.path, changed_file_id).await?;
+                // A file replaced by a folder
+                if current_path.is_dir() && !entry.is_dir() {
+                    delete_file_entry(current_path.clone()).await?;
+                }
                 write_file_entry(current_path, blobs_dir.clone(), entry).await?;
             },
             PendingFileType::Delete { delete_file_id } => {
@@ -74,9 +103,44 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
         pending_file.delete().exec(&mut workspace_db).await?;
     }
 
+    let mut ignore = Ignore::new(&workspace_dir);
+    for (stash_path, path) in stashed {
+        if ignore.is_ignored(&path, false) && can_be_put_back(&workspace_dir, &path)? {
+            let absolute_path = workspace_absolute_path(&workspace_dir, &path);
+            if let Some(parent) = absolute_path.parent() {
+                tokio::fs::create_dir_all(parent).await?;
+            }
+            tokio::fs::rename(stash_path, absolute_path).await?;
+        }
+    }
+    tokio::fs::remove_dir_all(stash_dir).await?;
+
     refresh_ignored_folders(&workspace_dir, ignore_rules_folders).await?;
 
     Ok(())
+}
+
+// Whether nothing is at `path` and nothing but folders is where the folders it's in are
+fn can_be_put_back(workspace_dir: &Path, path: &str) -> Result<bool, anyhow::Error> {
+    let mut paths = std::iter::once(path).chain(PendingFile::parent_paths(path)).collect::<Vec<_>>();
+    // Outermost first, as looking under a file fails
+    paths.reverse();
+    for (i, check_path) in paths.iter().enumerate() {
+        match std::fs::symlink_metadata(workspace_absolute_path(workspace_dir, &check_path.to_string())) {
+            Ok(metadata) if metadata.is_dir() && i + 1 < paths.len() => {},
+            Ok(_) => return Ok(false),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+            Err(err) => return Err(err.into()),
+        }
+    }
+    Ok(false)
+}
+
+async fn changed_entry(db: &mut dyn toasty::Executor, merged_files: &[MergedFile], path: &str, changed_file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
+    match MergedFile::get(merged_files, path) {
+        MergedPath::Merged(MergedFile { entry: Some(entry), .. }) => Ok(entry.clone()),
+        _ => get_committed_entry(db, changed_file_id).await,
+    }
 }
 
 async fn base_writes(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, working_root: &Option<Ancestry>, merged_files: &[MergedFile], path: &str, file_id: Option<FileId>) -> Result<Vec<(String, FileEntry)>, anyhow::Error> {

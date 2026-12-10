@@ -65,6 +65,8 @@ mod refreshpending;
 #[cfg(feature = "non-wasm")]
 mod renamefile;
 #[cfg(feature = "non-wasm")]
+mod undo;
+#[cfg(feature = "non-wasm")]
 mod revision;
 #[cfg(feature = "non-wasm")]
 mod savedjson;

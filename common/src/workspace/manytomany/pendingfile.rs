@@ -121,15 +121,21 @@ impl PendingFile {
     }
 
     // Splits the pending files into the ones an undo takes and the paths it must leave alone, starting from the ones to be committed.
-    // A to-be-committed item's pending deleted folders go in too, since it can't be restored without them.
+    // A to-be-committed item's pending deleted folders go in too, since it can't be restored without them, and so do
+    // the folders it's in that a file replaced (changed, and no longer a folder).
     pub fn select_for_undo(pending_files: Vec<PendingFile>) -> (Vec<PendingFile>, HashSet<String>) {
         let mut included = HashSet::new();
         {
             let by_path = pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file)).collect::<HashMap<_, _>>();
+            let is_gone = |parent: &PendingFile| match parent.pending_file_type {
+                PendingFileType::Delete { .. } => true,
+                PendingFileType::Changed { .. } => !parent.is_dir,
+                _ => false,
+            };
             for pending_file in pending_files.iter().filter(|pending_file| pending_file.to_be_committed) {
                 included.insert(pending_file.path.clone());
                 for parent_path in Self::parent_paths(&pending_file.path) {
-                    if by_path.get(parent_path).is_some_and(|parent| matches!(parent.pending_file_type, PendingFileType::Delete { .. })) {
+                    if by_path.get(parent_path).is_some_and(|parent| is_gone(parent)) {
                         included.insert(parent_path.to_string());
                     }
                 }
