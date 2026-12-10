@@ -38,7 +38,6 @@ enum-iterator = { version = "2.3.0" }
 fake = { version = "5.1.0", features = ["derive", "uuid"] }
 fastcdc = { version = "5.0.0" }
 figment = { version = "0.10.19", features = ["env"] }
-filetime = { version = "0.2" }
 fs2 = { version = "0.4.3" }
 futures = { version = "0.3.34" }
 futures-util = { version = "0.3.34" }
@@ -143,6 +142,9 @@ inherits = "dev"
 #
 # The vendored dioxus-desktop also uses tao 0.37 instead of 0.34 (vendor/dioxus-desktop-0.7.10/Cargo.toml).
 # tao 0.34 sets its own GTK header bar on Wayland, which stops KWin from drawing the native title bar;
+#
+# Each vendored crate's src/lib.rs starts with `#![allow(warnings)]`, which silences its rustc and clippy warnings
+# (such as release builds' unused imports of debug-only code), since they're upstream's to fix.
 [patch.crates-io]
 dioxus-fullstack = { path = "vendor/dioxus-fullstack-0.7.10" }
 dioxus-desktop = { path = "vendor/dioxus-desktop-0.7.10" }

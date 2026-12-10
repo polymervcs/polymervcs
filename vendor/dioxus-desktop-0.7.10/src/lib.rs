@@ -1,3 +1,5 @@
+// Vendored (see [patch.crates-io] in the workspace Cargo.toml): its rustc and clippy warnings aren't ours to fix.
+#![allow(warnings)]
 #![doc = include_str!("readme.md")]
 #![doc(html_logo_url = "https://avatars.githubusercontent.com/u/79236386")]
 #![doc(html_favicon_url = "https://avatars.githubusercontent.com/u/79236386")]

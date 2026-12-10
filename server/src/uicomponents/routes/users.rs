@@ -178,7 +178,7 @@ pub fn Users() -> Element {
         role_drafts.write().retain(|user_id, role_id| user_roles.get(user_id).map(|role| &role.id) != Some(role_id));
     });
 
-    let mut onconfirmreset = move |forced: bool| async move {
+    let onconfirmreset = move |forced: bool| async move {
         let Some(user) = pending_reset.cloned() else { return; };
 
         pending_reset.set(None);

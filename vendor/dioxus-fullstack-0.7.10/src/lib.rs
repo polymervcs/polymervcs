@@ -1,3 +1,5 @@
+// Vendored (see [patch.crates-io] in the workspace Cargo.toml): its rustc and clippy warnings aren't ours to fix.
+#![allow(warnings)]
 // #![warn(missing_docs)]
 #![allow(clippy::manual_async_fn)]
 #![allow(clippy::needless_return)]

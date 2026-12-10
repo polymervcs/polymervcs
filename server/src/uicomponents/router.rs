@@ -5,33 +5,43 @@ use crate::uicomponents::hooks::uselocalstorageloginsession::set_bearer_headers;
 use crate::uicomponents::hooks::{uselocalstorageloginsession::{use_local_storage_login_session}, useloginsessionrefresher::{refresh_if_expiring, use_login_session_refresher}};
 use crate::uicomponents::{routes::{forgotpassword::ForgotPassword, home::Home, init::Init, invite::Invite, lockrules::LockRules, locks::Locks, resetpassword::ResetPassword, rolepermissions::RolePermissions, signin::Signin, user::User, users::Users}, navbar::Navbar};
 
-#[derive(Debug, Clone, Routable, PartialEq, Eq)]
-#[rustfmt::skip]
-pub enum Router {
-    #[route("/invite/:token")]
-    Invite { token: String },
-    #[route("/resetpassword/:token")]
-    ResetPassword { token: String },
-    #[layout(ForceRedirect)]
-    #[route("/init")]
-    Init,
-    #[route("/signin")]
-    Signin,
-    #[route("/forgotpassword")]
-    ForgotPassword,
-    #[layout(Navbar)]
-    #[route("/")]
-    Home,
-    #[route("/users")]
-    Users,
-    #[route("/rolepermissions")]
-    RolePermissions,
-    #[route("/lockrules")]
-    LockRules,
-    #[route("/locks")]
-    Locks,
-    #[route("/user")]
-    User,
+pub use route::Router;
+
+// dioxus-router-macro 0.7.10's Routable derive wraps each dynamic segment's parse error in a `RouterMatchError`
+// variant. A `String` segment's parse error is `Infallible`, so rustc reports that wrapping call as unreachable.
+// The derive's output lands next to the enum, so this module scopes the allow to the enum and its derived code.
+#[allow(unreachable_code)]
+mod route {
+    use super::*;
+
+    #[derive(Debug, Clone, Routable, PartialEq, Eq)]
+    #[rustfmt::skip]
+    pub enum Router {
+        #[route("/invite/:token")]
+        Invite { token: String },
+        #[route("/resetpassword/:token")]
+        ResetPassword { token: String },
+        #[layout(ForceRedirect)]
+        #[route("/init")]
+        Init,
+        #[route("/signin")]
+        Signin,
+        #[route("/forgotpassword")]
+        ForgotPassword,
+        #[layout(Navbar)]
+        #[route("/")]
+        Home,
+        #[route("/users")]
+        Users,
+        #[route("/rolepermissions")]
+        RolePermissions,
+        #[route("/lockrules")]
+        LockRules,
+        #[route("/locks")]
+        Locks,
+        #[route("/user")]
+        User,
+    }
 }
 
 #[component]
