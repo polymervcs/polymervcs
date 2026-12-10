@@ -53,6 +53,8 @@ mod locks;
 mod merge;
 #[cfg(feature = "non-wasm")]
 mod mergedfile;
+#[cfg(feature = "non-wasm")]
+mod oracle;
 mod paths;
 #[cfg(feature = "non-wasm")]
 mod pendingfile;
