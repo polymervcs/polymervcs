@@ -34,7 +34,8 @@ pub async fn refresh_ignored(workspace_dir: &PathBuf, folder: &str) -> Result<()
             let relative_path = String::from(workspace_relative_path(workspace_dir, &path)?.to_slash_lossy());
             let is_dir = path.is_dir();
             if pending_paths.contains(&relative_path) {
-                if is_dir { folders.push(path); }
+                // A tracked folder can be pending though it's ignored, but nothing untracked under it can be added
+                if is_dir && !ignore.matches(&relative_path, true) { folders.push(path); }
                 continue;
             }
             // Nothing under an ignored folder can be re-included, and what's tracked there doesn't need adding
@@ -94,3 +95,7 @@ pub(crate) async fn remove_ignored_pending(workspace_db: &mut dyn toasty::Execut
 
     Ok(pending_paths)
 }
+
+#[cfg(test)]
+#[path = "../../../../test/common/unit/workspace/op/refreshignored.rs"]
+mod tests;

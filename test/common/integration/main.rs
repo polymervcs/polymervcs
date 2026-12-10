@@ -61,6 +61,8 @@ mod pendingfiledb;
 #[cfg(feature = "keyring")]
 mod refresh;
 #[cfg(feature = "non-wasm")]
+mod refreshignored;
+#[cfg(feature = "non-wasm")]
 mod refreshpending;
 #[cfg(feature = "non-wasm")]
 mod renamefile;
