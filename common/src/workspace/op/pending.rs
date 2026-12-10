@@ -232,3 +232,7 @@ fn collect_all_children(set: &mut HashSet<PathBuf>, ignore: &mut Ignore, committ
 
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../../test/common/unit/workspace/op/pending.rs"]
+mod tests;
