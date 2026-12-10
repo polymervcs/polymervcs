@@ -320,3 +320,84 @@ mod modification_time {
         Ok(())
     }
 }
+
+/// With changes already pending, as the GUI's watcher records them, `refresh_pending` records only what it finds that
+/// they don't describe.
+mod with_changes_pending {
+    use common::workspace::op::{addfile::add_file, deletefile::delete_file, renamefile::rename_file};
+
+    use super::*;
+
+    async fn renamed(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
+        ws.rename(from, to)?;
+        rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+    }
+
+    /// Refreshes, and checks the pending changes describe the disk.
+    async fn refreshed_and_checked(ws: &mut TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
+        let pending = refreshed(ws).await?;
+        ws.check_disk().await?;
+        Ok(pending)
+    }
+
+    #[ignore = "refresh_pending reads a pending rename as a delete and a change, fix in progress"]
+    #[tokio::test]
+    async fn a_renamed_file_is_still_renamed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "g.txt", "h.txt").await?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["h.txt: Renamed from g.txt"]);
+        Ok(())
+    }
+
+    #[ignore = "refresh_pending reads a pending rename as a delete and a change, fix in progress"]
+    #[tokio::test]
+    async fn a_renamed_folder_is_still_renamed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "d", "d2").await?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["d2/: Renamed from d/"]);
+        Ok(())
+    }
+
+    #[ignore = "refresh_pending reads a pending rename as a delete and a change, fix in progress"]
+    #[tokio::test]
+    async fn a_renamed_file_edited_since_is_renamed_and_changed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        renamed(&ws, "a/b.txt", "a/b2.txt").await?;
+        ws.write("a/b2.txt", "edited")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["a/b2.txt: RenamedAndChanged from a/b.txt"]);
+        Ok(())
+    }
+
+    #[ignore = "refresh_pending keeps a pending add that's gone from disk, fix in progress"]
+    #[tokio::test]
+    async fn an_added_file_renamed_since_is_added_where_it_is() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.write("new.txt", "new")?;
+        add_file(&ws.dir, &ws.path("new.txt"), "new.txt".to_string()).await?;
+        ws.rename("new.txt", "new2.txt")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["new2.txt: Add"]);
+        Ok(())
+    }
+
+    #[ignore = "refresh_pending keeps a pending delete of what's back on disk, fix in progress"]
+    #[tokio::test]
+    async fn a_deleted_file_written_again_is_changed() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.remove("g.txt")?;
+        delete_file(&ws.dir, &ws.path("g.txt")).await?;
+        ws.write("g.txt", "new")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, ["g.txt: Changed"]);
+        Ok(())
+    }
+
+    #[ignore = "refresh_pending keeps a pending delete of what's back on disk, fix in progress"]
+    #[tokio::test]
+    async fn a_deleted_file_put_back_as_it_was_is_not_pending() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        ws.remove("g.txt")?;
+        delete_file(&ws.dir, &ws.path("g.txt")).await?;
+        ws.write("g.txt", "g")?;
+        assert_eq!(refreshed_and_checked(&mut ws).await?, Vec::<String>::new());
+        Ok(())
+    }
+}

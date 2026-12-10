@@ -236,6 +236,28 @@ mod each_kind {
         undone_back_to(&ws, &tree()).await
     }
 
+    // Moved back first, then made a file again
+    #[tokio::test]
+    async fn a_file_replaced_by_a_folder_then_renamed() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&tree()).await?;
+        deleted(&ws, "top.txt").await?;
+        ws.write("top.txt/n.txt", "n")?;
+        add(&ws, "top.txt").await?;
+        renamed(&ws, "top.txt", "top2.txt").await?;
+        assert_eq!(ws.pending().await?, ["top2.txt/: RenamedAndChanged from top.txt/", "top2.txt/n.txt: Add"]);
+        undone_back_to(&ws, &tree()).await
+    }
+
+    #[tokio::test]
+    async fn a_folder_replaced_by_a_file_then_renamed() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&tree()).await?;
+        deleted(&ws, "a").await?;
+        write_and_add(&ws, "a", "now a file").await?;
+        renamed(&ws, "a", "a2").await?;
+        assert_eq!(ws.pending().await?, ["a2: RenamedAndChanged from a", "a2/e.txt: Delete", "a2/empty/: Delete", "a2/sub/: Delete", "a2/sub/s.txt: Delete"]);
+        undone_back_to(&ws, &tree()).await
+    }
+
     #[tokio::test]
     async fn every_kind_at_once() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&tree()).await?;

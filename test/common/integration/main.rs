@@ -65,6 +65,8 @@ mod refresh;
 #[cfg(feature = "non-wasm")]
 mod refreshignored;
 #[cfg(feature = "non-wasm")]
+mod randomedits;
+#[cfg(feature = "non-wasm")]
 mod rebuildpending;
 #[cfg(feature = "non-wasm")]
 mod refreshpending;

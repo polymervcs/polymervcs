@@ -20,10 +20,16 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
     // A folder replaced by a file: the file goes first, so what was in the folder can be put back in it
     for pending_file in &pending_files {
-        let PendingFileType::Changed { changed_file_id } = &pending_file.pending_file_type else { continue; };
+        let entry = match &pending_file.pending_file_type {
+            PendingFileType::Changed { changed_file_id } => changed_entry(&mut db, merged_files, &pending_file.path, changed_file_id).await?,
+            PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } if !folders_with_kept.contains(pending_file.path.as_str()) => {
+                get_committed_entry(&mut db, renamed_and_changed_file_id).await?
+            },
+            _ => continue,
+        };
         let current_path = workspace_absolute_path(&workspace_dir, &pending_file.path);
         let is_non_folder = std::fs::symlink_metadata(&current_path).is_ok_and(|metadata| !metadata.is_dir());
-        if is_non_folder && changed_entry(&mut db, merged_files, &pending_file.path, changed_file_id).await?.is_dir() {
+        if is_non_folder && entry.is_dir() {
             delete_file_entry(current_path).await?;
         }
     }
@@ -93,9 +99,18 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             },
             PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
                 if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
-                ignore_rules_folders.extend(ignore_rules_folder(&PendingFile::renamed_from(&mut db, &pending_file.path, renamed_and_changed_file_id).await?));
-                let prev_path = move_back(&mut db, &workspace_dir, &pending_file.path, renamed_and_changed_file_id).await?;
+                let renamed_from = PendingFile::renamed_from(&mut db, &pending_file.path, renamed_and_changed_file_id).await?;
+                ignore_rules_folders.extend(ignore_rules_folder(&renamed_from));
                 let entry = get_committed_entry(&mut db, renamed_and_changed_file_id).await?;
+                let prev_path = workspace_absolute_path(&workspace_dir, &renamed_from);
+                // A file replaced by a folder
+                if current_path.is_dir() && !entry.is_dir() {
+                    delete_file_entry(current_path.clone()).await?;
+                }
+                // A folder replaced by a file was deleted above, and is there again if anything was put back in it
+                if std::fs::symlink_metadata(&current_path).is_ok() {
+                    tokio::fs::rename(&current_path, &prev_path).await?;
+                }
                 write_file_entry(prev_path, blobs_dir.clone(), entry).await?;
             },
         }
