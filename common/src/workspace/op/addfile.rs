@@ -1,11 +1,20 @@
 use std::path::{Path, PathBuf};
 
 use dioxus::prelude::*;
+use path_slash::PathBufExt;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_slash_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::deletefile::delete_file, workspace::WorkspaceId}};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_path, workspace_relative_slash_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::deletefile::delete_file, workspace::WorkspaceId}};
 
 pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), anyhow::Error> {
     info!("add_file() {:?}", file_path);
+
+    // A name that isn't valid UTF-8 can't be pending, so it's an error unless it's ignored. `relative_path` can't say:
+    // the GUI's watcher gives a lossy one, naming another path.
+    if let Ok(relative) = workspace_relative_path(workspace_dir, file_path) && relative.to_str().is_none() {
+        let mut ignore = Ignore::new(workspace_dir);
+        if ignore.is_ignored(&relative.to_slash_lossy(), file_path.is_dir()) { return Ok(()); }
+        return Err(anyhow::anyhow!("{} isn't valid UTF-8", file_path.display()));
+    }
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -107,7 +116,12 @@ pub(crate) async fn add_file_inner(
         if is_dir {
             for entry in std::fs::read_dir(&file_path)? {
                 let entry = entry?;
-                let child_relative_path = workspace_relative_slash_path(workspace_dir, &entry.path())?;
+                // A name that isn't valid UTF-8 can't be pending, so it's an error unless it's ignored
+                let child_relative_path = match workspace_relative_slash_path(workspace_dir, &entry.path()) {
+                    Ok(child_relative_path) => child_relative_path,
+                    Err(_) if is_ignored || ignore.matches(&workspace_relative_path(workspace_dir, &entry.path())?.to_slash_lossy(), entry.path().is_dir()) => continue,
+                    Err(err) => return Err(err),
+                };
                 to_add.push((entry.path(), child_relative_path, base_file_id.is_some(), is_ignored));
             }
         }

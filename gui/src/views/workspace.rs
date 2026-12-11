@@ -1,11 +1,10 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{workspace_exists, workspace_relative_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{workspace_exists, workspace_relative_path, workspace_relative_slash_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
 use notify::{event::{ModifyKind, RenameMode}, Config, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use path_slash::PathBufExt;
 use tokio::sync::mpsc;
 
 use crate::{
@@ -933,8 +932,9 @@ fn spawn_workspace_watcher(
             mut in_progress_rename: Signal<Option<String>>,
         ) {
             info!("path: {:?} | kind: {:?}", file_path, kind);
-            let relative_path = match workspace_relative_path(workspace_dir, file_path) {
-                Ok(relative_path) => String::from(relative_path.to_slash_lossy()),
+            // Outside the workspace, or a name that isn't valid UTF-8, which can't be pending (`refresh_pending` says so)
+            let relative_path = match workspace_relative_slash_path(workspace_dir, file_path) {
+                Ok(relative_path) => relative_path,
                 Err(err) => return warn!("{err}"),
             };
             match kind {
@@ -1039,8 +1039,7 @@ fn spawn_workspace_watcher(
                 // A .pvcsignore changes what's ignored under its folder. Where renames come as From/To pairs, that waits
                 // for the To, so the file at the new path isn't taken for a new one before the rename is followed.
                 if cfg!(not(unix)) && matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::From))) { continue; }
-                let Ok(relative_path) = workspace_relative_path(&watcher_workspace_dir, file_path) else { continue; };
-                let relative_path = String::from(relative_path.to_slash_lossy());
+                let Ok(relative_path) = workspace_relative_slash_path(&watcher_workspace_dir, file_path) else { continue; };
                 for path in std::iter::once(relative_path).chain(renamed_from) {
                     if let Some(folder) = ignore_rules_folder(&path) {
                         let _ = refresh_ignored(&watcher_workspace_dir, &folder).await;

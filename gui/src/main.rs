@@ -3,12 +3,13 @@ mod components;
 mod views;
 
 mod localconfig;
+mod logs;
 #[allow(dead_code)] // init_tray() is disabled in app() until Dioxus tray menu events work again
 mod tray;
 
 use common::{client::sessionstore::{KeyringLocked, load_session, subscribe_keyring_locked}, localconfig::localconfig::*};
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
-use dioxus::logger::tracing::Level;
+use tracing::Level;
 use dioxus::prelude::*;
 
 use crate::{components::modals::modal::Modal, localconfig::use_local_config_provider};
@@ -21,7 +22,8 @@ const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
 
 fn main() {
     common::install_crypto_provider();
-    dioxus::logger::init(Level::INFO).expect("failed to init logger");
+    // Before launch, which would otherwise set up its own logger
+    logs::init(Level::INFO).expect("failed to init logger");
     // GTK uses the program name as the Wayland app id (and X11 WM_CLASS), which desktops match against
     // .desktop file names to find the window's icon. Must match packaging/linux/pvcsgui.desktop, and the
     // pvcsgui.desktop that `dx bundle` names after the binary.

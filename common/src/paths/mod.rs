@@ -225,7 +225,9 @@ pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignor
     fn delete_folder_except_ignored(ignore: &mut Ignore, absolute_path: &std::path::Path, path: &str) -> Result<(), anyhow::Error> {
         for entry in std::fs::read_dir(absolute_path)? {
             let entry = entry?;
-            let child_path = format!("{path}/{}", entry.file_name().to_string_lossy());
+            // A name that isn't valid UTF-8 can't be pending, so nothing says it would be lost: kept, like what's ignored
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue; };
+            let child_path = format!("{path}/{name}");
             let is_dir = entry.file_type()?.is_dir();
             if ignore.matches(&child_path, is_dir) { continue; }
             match is_dir {

@@ -49,6 +49,7 @@ commonui = { workspace = true }
 
 anyhow = { workspace = true }
 dioxus = { workspace = true, default-features = true, features = ["desktop", "router"] }
+dioxus-cli-config = { workspace = true }
 dioxus-primitives = { workspace = true }
 futures = { workspace = true }
 hotswap-config = { workspace = true }
@@ -59,6 +60,8 @@ path-slash = { workspace = true }
 reqwest = { workspace = true, features = ["charset", "http2", "system-proxy"] }
 serde = { workspace = true }
 tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url = { workspace = true }
 uuid = { workspace = true }
 validator = { workspace = true }

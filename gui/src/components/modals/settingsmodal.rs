@@ -1,7 +1,10 @@
 use common::{check_for_update, localconfig::{difftool::DiffTool, localconfig::LocalConfigStoreExt, mergetool::MergeTool}};
-use dioxus::prelude::*;
+use std::time::Duration;
 
-use crate::{components::modals::modal::Modal, localconfig::use_local_config};
+use dioxus::prelude::*;
+use tracing::Level;
+
+use crate::{components::modals::modal::Modal, localconfig::use_local_config, logs};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -19,6 +22,7 @@ pub fn SettingsModal(onclose: Callback) -> Element {
             body: rsx! {
                 MergeToolSetting {}
                 DiffToolSetting {}
+                LogsSetting {}
             },
         }
     }
@@ -154,6 +158,104 @@ fn UpdateSetting() -> Element {
                     Some(latest) => rsx! { span { class: "text-success", "v{latest} is available" } },
                     None => rsx! { span { class: "opacity-70", "Up to date" } },
                 },
+            }
+        }
+    }
+}
+
+/// Keeps the log view scrolled to the bottom as lines arrive, until it's scrolled up, and again once it's scrolled
+/// back down. Done in the page, since it has to follow every change Dioxus makes to the lines.
+const LOG_AUTOSCROLL_JS: &str = r#"
+const el = document.getElementById("settings-log-lines");
+if (el && !el.dataset.autoscroll) {
+    el.dataset.autoscroll = "1";
+    let stick = true;
+    el.addEventListener("scroll", () => { stick = el.scrollHeight - el.scrollTop - el.clientHeight < 8; });
+    new MutationObserver(() => { if (stick) el.scrollTop = el.scrollHeight; })
+        .observe(el, { childList: true, subtree: true, characterData: true });
+    el.scrollTop = el.scrollHeight;
+}
+"#;
+
+const LEVELS: [Level; 5] = [Level::TRACE, Level::DEBUG, Level::INFO, Level::WARN, Level::ERROR];
+
+fn level_color(level: Level) -> &'static str {
+    match level {
+        Level::ERROR => "var(--color-error)",
+        Level::WARN => "var(--color-warning)",
+        Level::INFO => "var(--color-info)",
+        Level::DEBUG => "var(--color-success)",
+        Level::TRACE => "var(--color-base-content)",
+    }
+}
+
+#[component]
+fn LogsSetting() -> Element {
+    let mut lines = use_signal(logs::lines);
+    // The least severe level shown. Tracing orders levels from ERROR, the least, up to TRACE.
+    let mut min_level = use_signal(|| Level::TRACE);
+
+    use_future(move || async move {
+        let mut changed = logs::subscribe();
+        // Lines may have come between the signal's first read and subscribing
+        lines.set(logs::lines());
+        while changed.changed().await.is_ok() {
+            lines.set(logs::lines());
+            // Lines that come in a burst are shown together, rather than each costing a render
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+
+    let lines = lines.read();
+    let shown = lines.iter().filter(|line| line.level <= min_level()).collect::<Vec<_>>();
+
+    rsx! {
+        fieldset { class: "fieldset",
+            div { class: "flex items-center gap-4",
+                label { class: "font-semibold shrink-0 w-20", r#for: "log-level", "Logs" }
+                select {
+                    id: "log-level",
+                    class: "select flex-1",
+                    onchange: move |e| if let Some(level) = LEVELS.into_iter().find(|level| level.as_str() == e.value()) {
+                        min_level.set(level);
+                    },
+                    for level in LEVELS {
+                        option { value: level.as_str(), selected: level == min_level(), "{level} and up" }
+                    }
+                }
+                button {
+                    class: "btn",
+                    r#type: "button",
+                    onclick: move |_| logs::clear(),
+                    "Clear"
+                }
+            }
+            div {
+                id: "settings-log-lines",
+                class: "overflow-y-auto font-mono text-xs bg-base-200 rounded-box p-2",
+                style: "height: 40vh",
+                role: "log",
+                aria_label: "Log lines",
+                onmounted: move |_| { document::eval(LOG_AUTOSCROLL_JS); },
+                if shown.is_empty() {
+                    p { class: "opacity-60", "No log lines yet" }
+                }
+                {shown.into_iter().map(|line| {
+                    let full_time = line.time.strftime("%Y-%m-%d %H:%M:%S%.3f %Z").to_string();
+                    let time = line.time.strftime("%H:%M:%S%.3f").to_string();
+                    let level = format!("{:<5}", line.level.as_str());
+                    rsx! {
+                        div { key: "{line.id}", class: "whitespace-pre-wrap break-all",
+                            span { class: "opacity-60", title: "{full_time}", "{time} " }
+                            span { style: "color: {level_color(line.level)}", "{level} " }
+                            span { class: "opacity-60", "{line.target}: " }
+                            "{line.message}"
+                        }
+                    }
+                })}
+            }
+            p { class: "label whitespace-normal",
+                "The last {logs::CAPACITY} lines, with every level from PolymerVCS and the levels RUST_LOG sets (INFO and up by default) from the libraries it uses."
             }
         }
     }
