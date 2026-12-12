@@ -19,6 +19,13 @@ use crate::{
     }, localconfig::use_local_config
 };
 
+// An error from the file watcher, for its modal
+#[derive(Debug, Clone)]
+pub(crate) struct WatcherError {
+    operation: String,
+    err: CapturedError,
+}
+
 #[derive(Debug, PartialEq, Clone, Store)]
 pub(crate) enum ComponentState {
     None,
@@ -193,7 +200,10 @@ pub fn workspace(
     use_effect(move || workspace_store.set(workspace_resource.cloned()));
 
     let mut lock_warnings = use_signal(Vec::<(String, String)>::new);
-    let mut watcher_task = use_signal(|| Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+    // What adding (or, where renames come as pairs, renaming) a file the watcher was told of failed with, shown apart
+    // from `component_state`, as it can come while another operation's modal is open
+    let mut watcher_error = use_signal(|| None::<WatcherError>);
+    let mut watcher_task = use_signal(|| Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
     let mut component_state = use_store(|| ComponentState::None);
     let mut selected_tab = use_signal(|| WorkspaceTab::PendingChanges);
 
@@ -232,7 +242,7 @@ pub fn workspace(
         };
         
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
         
         Ok::<(), CapturedError>(())
     });
@@ -254,7 +264,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
 
         Ok::<(), CapturedError>(())
     });
@@ -338,7 +348,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
 
         Ok::<(), CapturedError>(())
     });
@@ -363,7 +373,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
 
         Ok::<(), CapturedError>(())
     });
@@ -385,7 +395,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
 
         Ok::<(), CapturedError>(())
     });
@@ -408,7 +418,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
 
         Ok::<(), CapturedError>(())
     });
@@ -425,7 +435,7 @@ pub fn workspace(
                         task.cancel();
                     }
                     let result = resolve_conflict_with_merge_tool_output(&dir, &merge_tool_output).await;
-                    watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+                    watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
                     result
                 },
                 Err(err) => Err(err),
@@ -547,7 +557,7 @@ pub fn workspace(
         };
 
         workspace_resource.restart();
-        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings)));
+        watcher_task.set(Some(spawn_workspace_watcher(workspace_dir.into(), workspace_resource, lock_warnings, watcher_error)));
 
         Ok::<(), CapturedError>(())
     });
@@ -909,6 +919,13 @@ pub fn workspace(
                         },
                     }
                     { modal },
+                    if let Some(WatcherError { operation, err }) = watcher_error.cloned() {
+                        OperationErrorModal {
+                            operation: operation,
+                            err: err,
+                            onclose: move |_| watcher_error.set(None),
+                        }
+                    }
                 },            
             },
         }
@@ -920,6 +937,7 @@ fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
     mut workspace_resource: Loader<WorkspaceResult>,
     mut lock_warnings: Signal<Vec<(String, String)>>,
+    watcher_error: Signal<Option<WatcherError>>,
 ) -> Task {
     spawn(async move {
         #[inline(always)]
@@ -930,7 +948,15 @@ fn spawn_workspace_watcher(
             // Only needed where renames arrive as From/To pairs
             #[cfg_attr(unix, allow(unused_variables, unused_mut))]
             mut in_progress_rename: Signal<Option<String>>,
+            mut watcher_error: Signal<Option<WatcherError>>,
         ) {
+            // Like a name no commit can have, which can't be pending
+            let mut show_error = move |operation: &'static str, result: Result<(), anyhow::Error>| {
+                if let Err(err) = result {
+                    error!("{operation} {}: {err:?}", file_path.display());
+                    watcher_error.set(Some(WatcherError { operation: operation.to_string(), err: err.into() }));
+                }
+            };
             info!("path: {:?} | kind: {:?}", file_path, kind);
             // Outside the workspace, or a name that isn't valid UTF-8, which can't be pending (`refresh_pending` says so)
             let relative_path = match workspace_relative_slash_path(workspace_dir, file_path) {
@@ -941,7 +967,7 @@ fn spawn_workspace_watcher(
                 EventKind::Any => { },
                 EventKind::Access(_) => { },
                 EventKind::Create(_) => {
-                    let _ = add_file(workspace_dir, &file_path, relative_path).await;
+                    show_error("Adding File", add_file(workspace_dir, &file_path, relative_path).await);
                 },
                 EventKind::Modify(modify_kind) => {
                     //debug!("path: {:?} | modify kind: {:?}", file_path, modify_kind);
@@ -970,14 +996,14 @@ fn spawn_workspace_watcher(
                                 RenameMode::To => {
                                     #[cfg(unix)]
                                     {
-                                        let _ = add_file(&workspace_dir, &file_path, relative_path).await;
+                                        show_error("Adding File", add_file(&workspace_dir, &file_path, relative_path).await);
                                     }
                                     #[cfg(not(unix))]
                                     {
                                         use common::workspace::op::renamefile::rename_file;
 
                                         let from_path = in_progress_rename.peek().clone().expect("in_progress_rename has no value!");
-                                        let _ = rename_file(&workspace_dir, &from_path, relative_path).await;
+                                        show_error("Renaming File", rename_file(&workspace_dir, &from_path, relative_path).await);
                                         #[allow(unused_assignments)]
                                         {
                                             in_progress_rename.set(None);
@@ -1034,7 +1060,7 @@ fn spawn_workspace_watcher(
             for file_path in &ev.paths {
                 let is_rename_to = matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::To)));
                 let renamed_from = if is_rename_to { in_progress_rename.peek().clone() } else { None };
-                handle_file(&watcher_workspace_dir, file_path, &ev.kind, in_progress_rename).await;
+                handle_file(&watcher_workspace_dir, file_path, &ev.kind, in_progress_rename, watcher_error).await;
 
                 // A .pvcsignore changes what's ignored under its folder. Where renames come as From/To pairs, that waits
                 // for the To, so the file at the new path isn't taken for a new one before the rename is followed.
