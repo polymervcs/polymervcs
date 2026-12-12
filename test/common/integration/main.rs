@@ -58,6 +58,9 @@ mod mergedfile;
 mod nonutf8;
 #[cfg(feature = "non-wasm")]
 mod caseonly;
+// Names no commit can have, which Linux and macOS allow on disk but Windows mostly refuses
+#[cfg(all(feature = "non-wasm", unix))]
+mod refusednames;
 #[cfg(feature = "non-wasm")]
 mod oracle;
 mod paths;

@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::workspace_absolute_path, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}};
+use crate::{db::{file::FileId, filepath::FilePath, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::workspace_absolute_path, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}};
 
 pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -36,12 +36,14 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
     // A delete and an add where there's no rename to keep track of: for merged paths, a move to where it's ignored,
     // a move of something untracked, e.g. because it was ignored, a move to another folder, since a pending rename
     // only keeps the name it was renamed from (see `PendingFile::renamed_from`), and a rename over something, which
-    // is deleted first, since a path only has one pending change
+    // is deleted first, since a path only has one pending change, and a move to a name no commit can have, which
+    // `add_file` refuses
     if PendingFile::parent_paths(from_path).next() != PendingFile::parent_paths(&to_path).next()
         || MergedFile::touches(workspace.merged_files(), from_path) || MergedFile::touches(workspace.merged_files(), &to_path)
         || Ignore::new(workspace_dir).is_ignored(&to_path, to_is_dir)
         || (!is_pending && committed_file_id.is_none())
         || replaces
+        || FilePath::check_path(&to_path).is_err()
     {
         delete_file(workspace_dir, &workspace_absolute_path(workspace_dir, from_path)).await?;
         if replaces {

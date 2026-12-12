@@ -172,14 +172,14 @@ mod get_descendants {
         Ok(())
     }
 
+    /// Only `/` separates names: elsewhere than Windows, `\` can be part of one
     #[tokio::test]
-    async fn a_backslash_separates_names_too() -> Result<(), anyhow::Error> {
+    async fn a_backslash_is_part_of_a_name() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         fx.add("dir\\new.txt", PendingFileType::Add, FILE).await?;
-        fx.add("dir\\new\\deep.txt", PendingFileType::Add, FILE).await?;
-        fx.add("dir2\\new.txt", PendingFileType::Add, FILE).await?;
-        assert_eq!(fx.descendants("dir").await?, ["dir\\new.txt", "dir\\new\\deep.txt"]);
-        assert_eq!(fx.descendants("dir\\new").await?, ["dir\\new\\deep.txt"]);
+        fx.add("dir/new\\deep.txt", PendingFileType::Add, FILE).await?;
+        assert_eq!(fx.descendants("dir").await?, ["dir/new\\deep.txt"]);
+        assert!(fx.descendants("dir/new").await?.is_empty());
         Ok(())
     }
 
@@ -271,7 +271,9 @@ mod renamed_from {
     #[case::in_a_renamed_folder("x/c2.txt", "a/b/c.txt", "x/c.txt")]
     #[case::from_a_folder_to_the_top("top.txt", "a/b/c.txt", "c.txt")]
     #[case::from_the_top_to_a_folder("a/b/g.txt", "f.txt", "a/b/f.txt")]
-    #[case::backslashes("a\\b\\c2.txt", "a/b/c.txt", "a\\b\\c.txt")]
+    // Only `/` separates names: elsewhere than Windows, `\` can be part of one
+    #[case::a_name_with_backslashes("a\\b\\c2.txt", "a/b/c.txt", "c.txt")]
+    #[case::in_a_folder_with_a_backslash("a\\b/c2.txt", "a/b/c.txt", "a\\b/c.txt")]
     #[tokio::test]
     async fn the_path_with_the_committed_name(#[case] path: &str, #[case] committed_path: &str, #[case] expected: &str) -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
@@ -304,7 +306,8 @@ mod unrename {
     #[case::both_folders("top/inner/c.txt", &[("top", "a"), ("top/inner", "a/b")], "a/b/c.txt")]
     #[case::both_folders_and_the_file("top/inner/c-renamed.txt", &[("top", "a"), ("top/inner", "a/b"), ("top/inner/c-renamed.txt", "a/b/c.txt")], "a/b/c.txt")]
     #[case::shorter_names("t/i/c.txt", &[("t", "a"), ("t/i", "a/b")], "a/b/c.txt")]
-    #[case::backslashes("top\\inner\\c.txt", &[("top", "a"), ("top\\inner", "a/b")], "a\\b\\c.txt")]
+    // Only `/` separates names: elsewhere than Windows, `\` can be part of one
+    #[case::a_name_starting_like_a_renamed_folder_and_a_backslash("top\\inner\\c.txt", &[("top", "a")], "top\\inner\\c.txt")]
     #[tokio::test]
     async fn undoes_the_renames_on_the_path(#[case] path: &str, #[case] renames: &[(&str, &str)], #[case] expected: &str) -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;

@@ -168,8 +168,6 @@ mod get {
     #[case::in_a_deleted_folder("d/x", "in deleted folder")]
     #[case::deep_in_a_deleted_folder("d/x/y", "in deleted folder")]
     #[case::in_a_deleted_folder_further_down("e/f/g", "in deleted folder")]
-    #[case::in_a_deleted_folder_with_a_backslash("d\\x", "in deleted folder")]
-    #[case::deep_in_a_deleted_folder_with_a_backslash("e/f\\g\\h", "in deleted folder")]
     // A folder that isn't deleted doesn't count, whatever else the merge did to it
     #[case::in_an_added_folder("n/y", "unmerged")]
     #[case::in_a_changed_folder("c/x", "unmerged")]
@@ -178,6 +176,9 @@ mod get {
     #[case::beside_a_deleted_folder("e/g", "unmerged")]
     #[case::a_name_starting_like_a_deleted_folder("d2", "unmerged")]
     #[case::in_a_folder_starting_like_a_deleted_one("d2/x", "unmerged")]
+    // Only `/` separates names: elsewhere than Windows, `\` can be part of one
+    #[case::a_name_starting_like_a_deleted_folder_and_a_backslash("d\\x", "unmerged")]
+    #[case::beside_a_deleted_folder_starting_like_it_and_a_backslash("e/f\\g\\h", "unmerged")]
     #[case::a_name_starting_like_a_merged_file("a.txt2", "unmerged")]
     #[case::not_merged("b.txt", "unmerged")]
     fn an_unmerged_path(#[case] path: &str, #[case] expected: &str) {
@@ -226,11 +227,12 @@ fn writes_under(#[case] path: &str, #[case] expected: &[&str]) {
     assert_eq!(writes, expected);
 }
 
+/// Only `/` separates names: elsewhere than Windows, `\` can be part of one, so `n\x` is beside `n`, not in it
 #[test]
-fn writes_under_a_backslash() {
-    let merged_files = merged(&[("n", Merged::Add, DIR), ("n\\x", Merged::Add, FILE)]);
+fn writes_under_leaves_out_a_name_starting_like_it_and_a_backslash() {
+    let merged_files = merged(&[("n", Merged::Add, DIR), ("n\\x", Merged::Add, FILE), ("n/y\\z", Merged::Add, FILE)]);
     let writes = MergedFile::writes_under(&merged_files, "n").into_iter().map(|(path, _)| path).collect::<Vec<_>>();
-    assert_eq!(writes, ["n", "n\\x"]);
+    assert_eq!(writes, ["n", "n/y\\z"]);
 }
 
 #[rstest]
@@ -240,13 +242,13 @@ fn writes_under_a_backslash() {
 #[case::a_deleted_folder("d", true)]
 #[case::a_folder_with_a_merged_file_in_it("e", true)]
 #[case::a_path_in_a_deleted_folder("d/x/y", true)]
-#[case::a_path_in_a_deleted_folder_with_a_backslash("d\\x", true)]
 // An added or changed folder isn't touched below what the merge wrote
 #[case::a_new_path_in_an_added_folder("n/y", false)]
 #[case::a_path_in_a_changed_folder("c/x", false)]
 #[case::beside_a_deleted_folder("e/g", false)]
 #[case::a_name_starting_like_a_merged_one("n2", false)]
 #[case::a_folder_starting_like_a_merged_one("a", false)]
+#[case::a_name_starting_like_a_deleted_folder_and_a_backslash("d\\x", false)]
 #[case::an_unmerged_path("b.txt", false)]
 fn touches(#[case] path: &str, #[case] expected: bool) {
     assert_eq!(MergedFile::touches(&a_merge(), path), expected);
@@ -268,7 +270,6 @@ fn nothing_is_touched_without_a_merge() {
 #[case::a_deleted_folder_with_a_merged_file_in_it(&["n/x"], &[("n", Delete, DIR)], Some("n"))]
 #[case::an_added_folder_with_a_merged_file_in_it(&["n/x"], &[("n", Add, DIR)], Some("n"))]
 #[case::a_renamed_folder_with_a_merged_file_in_it(&["n/x"], &[("n", Renamed, DIR)], Some("n"))]
-#[case::a_changed_file_with_a_backslash(&["n"], &[("n\\y", Changed, FILE)], Some("n\\y"))]
 // A folder's own change has nothing in it to lose
 #[case::not_a_folder_change_at_a_merged_folder(&["n"], &[("n", Changed, DIR)], None)]
 #[case::not_a_folder_change_above_a_merged_file(&["n/x"], &[("n", Changed, DIR)], None)]
@@ -276,6 +277,7 @@ fn nothing_is_touched_without_a_merge() {
 #[case::not_beside_a_merged_file(&["n/x"], &[("n/y", Changed, FILE)], None)]
 #[case::not_a_name_starting_like_a_merged_one(&["n"], &[("n2", Changed, FILE), ("n2/y", Add, FILE)], None)]
 #[case::not_a_folder_starting_like_a_merged_one(&["n2"], &[("n", Delete, DIR)], None)]
+#[case::not_a_name_starting_like_a_merged_folder_and_a_backslash(&["n"], &[("n\\y", Changed, FILE)], None)]
 #[case::the_first_in_order(&["a.txt", "n"], &[("b.txt", Changed, FILE), ("n/y", Add, FILE), ("a.txt", Changed, FILE)], Some("n/y"))]
 #[case::the_first_that_counts(&["n"], &[("n", Changed, DIR), ("n/y", Add, FILE)], Some("n/y"))]
 fn find_changed_since(#[case] merged_paths: &[&str], #[case] pending_entries: &[(&str, Pending, bool)], #[case] expected: Option<&str>) {

@@ -23,8 +23,9 @@ fn rename(new_path: &str, old_path: &str) -> Rename {
 #[case::at_the_root("a", &[])]
 #[case::one_folder_deep("a/b", &["a"])]
 #[case::innermost_first("a/b/c", &["a/b", "a"])]
-#[case::backslashes("a\\b\\c", &["a\\b", "a"])]
-#[case::mixed_separators("a\\b/c", &["a\\b", "a"])]
+// Only `/` separates names: elsewhere than Windows, `\` can be part of one
+#[case::backslashes("a\\b\\c", &[])]
+#[case::backslashes_and_slashes("a\\b/c\\d/e", &["a\\b/c\\d", "a\\b"])]
 #[case::dots_are_names("./a/../b", &["./a/..", "./a", "."])]
 // Paths in a commit have neither of these, but the results are what a caller would get
 #[case::trailing_slash_counts_as_an_empty_name("a/b/", &["a/b", "a"])]
@@ -35,10 +36,10 @@ fn parent_paths_lists_the_folders_a_path_is_in(#[case] path: &str, #[case] expec
 }
 
 proptest! {
-    /// Each folder is the path up to one of its separators, innermost first, so there's one per separator.
+    /// Each folder is the path up to one of its slashes, innermost first, so there's one per slash.
     #[test]
-    fn parent_paths_cut_the_path_at_each_separator(path in "[ab./\\\\]{0,16}") {
-        let expected = path.rmatch_indices(['/', '\\']).map(|(i, _)| &path[..i]).collect::<Vec<_>>();
+    fn parent_paths_cut_the_path_at_each_slash(path in "[ab./\\\\]{0,16}") {
+        let expected = path.rmatch_indices('/').map(|(i, _)| &path[..i]).collect::<Vec<_>>();
         prop_assert_eq!(parents(&path), expected);
     }
 }
@@ -76,7 +77,7 @@ fn renaming_changes() -> TreeChanges {
 #[case::name_starting_with_a_renamed_folder("new2/x.txt", "new2/x.txt")]
 #[case::name_starting_with_a_renamed_file("b.txt2", "b.txt2")]
 #[case::old_name_of_a_renamed_folder("old/x.txt", "old/x.txt")]
-#[case::backslash_after_a_renamed_folder("new\\x.txt", "old\\x.txt")]
+#[case::a_name_starting_like_a_renamed_folder_and_a_backslash("new\\x.txt", "new\\x.txt")]
 fn old_path_follows_renames_of_the_path_and_its_folders(#[case] path: &str, #[case] expected: &str) {
     assert_eq!(renaming_changes().old_path(path), expected);
 }
@@ -193,7 +194,6 @@ mod non_wasm {
     #[case::at_the_root(".pvcsignore", Some(""))]
     #[case::in_a_folder("a/.pvcsignore", Some("a"))]
     #[case::deeper("a/b/.pvcsignore", Some("a/b"))]
-    #[case::backslashes("a\\b\\.pvcsignore", Some("a\\b"))]
     #[case::other_case(".PVCSIGNORE", Some(""))]
     #[case::other_case_in_a_folder("a/.PvcsIgnore", Some("a"))]
     #[case::root("", None)]
@@ -202,6 +202,8 @@ mod non_wasm {
     #[case::name_ending_in_it("a/x.pvcsignore", None)]
     #[case::inside_a_folder_named_like_it(".pvcsignore/a", None)]
     #[case::trailing_slash("a/.pvcsignore/", None)]
+    // Only `/` separates names: elsewhere than Windows, `\` can be part of one
+    #[case::a_name_ending_in_it_after_a_backslash("a\\b\\.pvcsignore", None)]
     fn ignore_rules_folder_is_where_a_pvcsignore_is(#[case] path: &str, #[case] expected: Option<&str>) {
         assert_eq!(ignore_rules_folder(path).as_deref(), expected);
     }

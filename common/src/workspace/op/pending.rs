@@ -3,7 +3,7 @@ use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}};
 use fastcdc::v2020::StreamCDC;
 use path_slash::PathBufExt;
 
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_path, workspace_relative_slash_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_path, workspace_relative_pending_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file, refreshignored::remove_ignored_pending};
 
@@ -359,12 +359,12 @@ pub(crate) fn snapshot_entry(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &P
 }
 
 // Leaves out what's ignored and not tracked, without looking inside ignored folders for more than what's tracked there.
-// A name that isn't valid UTF-8 can't be pending, so it's an error unless it's ignored.
+// A name that isn't valid UTF-8, or that no commit can have, can't be pending, so it's an error unless it's ignored.
 fn collect_all_children(set: &mut HashSet<String>, ignore: &mut Ignore, tracked: &HashSet<String>, root_path: &PathBuf, current_path: &PathBuf, in_ignored_folder: bool) -> Result<(), anyhow::Error> {
     for entry in fs::read_dir(current_path)? {
         let path = entry?.path();
         let is_dir = path.is_dir();
-        let relative_path = match workspace_relative_slash_path(root_path, &path) {
+        let relative_path = match workspace_relative_pending_path(root_path, &path) {
             Ok(relative_path) => relative_path,
             Err(_) if in_ignored_folder || ignore.matches(&workspace_relative_path(root_path, &path)?.to_slash_lossy(), is_dir) => continue,
             Err(err) => return Err(err),

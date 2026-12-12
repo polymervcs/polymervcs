@@ -208,10 +208,13 @@ mod slash {
     }
 
     #[cfg(windows)]
-    #[test]
-    fn backslashes_become_slashes_on_windows() -> Result<(), anyhow::Error> {
-        let file_path = PathBuf::from(r"C:\Users\u\ws\a\b\c.txt");
-        assert_eq!(workspace_relative_slash_path(&PathBuf::from(WS), &file_path)?, "a/b/c.txt");
+    #[rstest]
+    #[case::all_backslashes(r"C:\Users\u\ws\a\b\c.txt")]
+    // The watcher joins what it's told onto the folder it watches, which has `/`
+    #[case::backslashes_after_the_workspace_folder(r"C:/Users/u/ws\a\b\c.txt")]
+    #[case::mixed(r"C:\Users/u\ws/a\b/c.txt")]
+    fn backslashes_become_slashes_on_windows(#[case] file_path: &str) -> Result<(), anyhow::Error> {
+        assert_eq!(workspace_relative_slash_path(&PathBuf::from(WS), Path::new(file_path))?, "a/b/c.txt");
         Ok(())
     }
 

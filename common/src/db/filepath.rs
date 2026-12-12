@@ -22,9 +22,10 @@ impl FilePath {
         Ok(path)
     }
 
-    // The folders `path` is in, innermost first, not including the root
+    // The folders `path` is in, innermost first, not including the root. Only `/` separates names: elsewhere than
+    // Windows, `\` can be part of one.
     pub fn parent_paths(path: &str) -> impl Iterator<Item = &str> {
-        std::iter::successors(Some(path), |path| path.rfind(['/', '\\']).map(|i| &path[..i])).skip(1)
+        std::iter::successors(Some(path), |path| path.rfind('/').map(|i| &path[..i])).skip(1)
     }
 
     /// Refuses a path no commit may have. Every client writes a commit's paths under its workspace folder, so a path

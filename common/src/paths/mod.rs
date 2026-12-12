@@ -168,6 +168,18 @@ pub fn workspace_relative_slash_path(workspace_dir: &PathBuf, file_path: &Path) 
 }
 
 #[cfg(feature = "non-wasm")]
+/// [`workspace_relative_slash_path`] for a file that could be pending, which only a name a commit can have can be: one
+/// [`component()`] refuses is an error too, naming the file. What finds one on disk leaves it alone if it's ignored.
+pub fn workspace_relative_pending_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<String, anyhow::Error> {
+    let path = workspace_relative_slash_path(workspace_dir, file_path)?;
+    if path.is_empty() { return Ok(path); }
+    match path.split('/').find_map(|name| component(name).err().map(|err| (name, err))) {
+        Some((name, err)) => Err(anyhow::anyhow!("{} can't be committed: {name:?} {err}", file_path.display())),
+        None => Ok(path),
+    }
+}
+
+#[cfg(feature = "non-wasm")]
 pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), anyhow::Error> {
     match file_entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
@@ -268,8 +280,10 @@ pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignor
     fn delete_folder_except_ignored(ignore: &mut Ignore, absolute_path: &std::path::Path, path: &str) -> Result<(), anyhow::Error> {
         for entry in std::fs::read_dir(absolute_path)? {
             let entry = entry?;
-            // A name that isn't valid UTF-8 can't be pending, so nothing says it would be lost: kept, like what's ignored
+            // A name that isn't valid UTF-8, or that no commit can have, can't be pending, so nothing says it would be
+            // lost: kept, like what's ignored
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue; };
+            if component(&name).is_err() { continue; }
             let child_path = format!("{path}/{name}");
             let is_dir = entry.file_type()?.is_dir();
             if ignore.matches(&child_path, is_dir) { continue; }

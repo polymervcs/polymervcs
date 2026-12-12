@@ -2,7 +2,7 @@ use std::{collections::HashSet, fs, path::PathBuf};
 
 use path_slash::PathBufExt;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_path, workspace_relative_slash_path}, workspace::{ignore::{Ignore, PVCS_IGNORE_FILE}, manytomany::pendingfile::{PendingFile, PendingFileType}}};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_path, workspace_relative_pending_path}, workspace::{ignore::{Ignore, PVCS_IGNORE_FILE}, manytomany::pendingfile::{PendingFile, PendingFileType}}};
 
 use super::addfile::add_file_inner;
 
@@ -32,8 +32,8 @@ pub async fn refresh_ignored(workspace_dir: &PathBuf, folder: &str) -> Result<()
         for entry in fs::read_dir(&dir)? {
             let path = entry?.path();
             let is_dir = path.is_dir();
-            // A name that isn't valid UTF-8 can't be pending, so it's an error unless it's ignored
-            let relative_path = match workspace_relative_slash_path(workspace_dir, &path) {
+            // A name that isn't valid UTF-8, or that no commit can have, can't be pending, so it's an error unless it's ignored
+            let relative_path = match workspace_relative_pending_path(workspace_dir, &path) {
                 Ok(relative_path) => relative_path,
                 Err(_) if ignore.matches(&workspace_relative_path(workspace_dir, &path)?.to_slash_lossy(), is_dir) => continue,
                 Err(err) => return Err(err),
@@ -62,7 +62,7 @@ pub async fn refresh_ignored(workspace_dir: &PathBuf, folder: &str) -> Result<()
 // to .PVCSIGNORE takes them away, and a watcher may only report the new name. Otherwise it's a refresh that changes
 // nothing.
 pub fn ignore_rules_folder(path: &str) -> Option<String> {
-    let (folder, name) = path.rfind(['/', '\\']).map_or(("", path), |i| (&path[..i], &path[i + 1..]));
+    let (folder, name) = path.rfind('/').map_or(("", path), |i| (&path[..i], &path[i + 1..]));
     name.eq_ignore_ascii_case(PVCS_IGNORE_FILE).then(|| folder.to_string())
 }
 

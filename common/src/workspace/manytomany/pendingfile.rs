@@ -33,7 +33,7 @@ impl PendingFile {
             .exec(db).await?
             .into_iter()
             // Only paths under file_path, not file_path itself or a sibling like "{file_path}2"
-            .filter(|pending_file| pending_file.path.strip_prefix(file_path).is_some_and(|rest| rest.starts_with(['/', '\\'])))
+            .filter(|pending_file| pending_file.path.strip_prefix(file_path).is_some_and(|rest| rest.starts_with('/')))
             .collect::<Vec<_>>())
     }
 
@@ -47,7 +47,7 @@ impl PendingFile {
     }
 
     pub async fn renamed_from(db: &mut dyn toasty::Executor, path: &str, renamed_file_id: &FileId) -> Result<String, anyhow::Error> {
-        let name_start = |path: &str| path.rfind(['/', '\\']).map_or(0, |i| i + 1);
+        let name_start = |path: &str| path.rfind('/').map_or(0, |i| i + 1);
         let old_path = FilePath::get_or_err(db, renamed_file_id).await?.path;
         Ok(format!("{}{}", &path[..name_start(path)], &old_path[name_start(&old_path)..]))
     }
