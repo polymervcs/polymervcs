@@ -93,6 +93,19 @@ impl TestWorkspace {
         Ok(ws)
     }
 
+    /// [`with_tree`](Self::with_tree) in a folder that ignores case, as file systems usually do on Windows and macOS,
+    /// where it fails if the folder doesn't. Elsewhere it's `None`, so a test of names that differ only by case returns
+    /// early, unless the temporary folder (`TMPDIR`) ignores case, like a Linux folder with case folding on
+    /// (`chattr +F`).
+    pub async fn with_tree_ignoring_case(tree: &Tree) -> Result<Option<Self>, anyhow::Error> {
+        let ws = Self::with_tree(tree).await?;
+        let ignores_case = ws.path(&PVCS_ROOT_DIR.to_uppercase()).exists();
+        if cfg!(any(windows, target_os = "macos")) && !ignores_case {
+            bail!("{} doesn't ignore case", ws.dir.display());
+        }
+        Ok(ignores_case.then_some(ws))
+    }
+
     /// Makes the workspace work from `parent` and be clean: no merge, no pending changes, and on disk exactly the
     /// tree of the commit `parent` works from (see [`TestRepo::parent_commit_id`]). Everything else in the folder but
     /// `.pvcs` is deleted, ignored files included.

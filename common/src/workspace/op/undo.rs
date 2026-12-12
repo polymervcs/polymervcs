@@ -1,6 +1,6 @@
-use std::{collections::HashSet, path::{Path, PathBuf}};
+use std::{cmp::Reverse, collections::HashSet, path::{Path, PathBuf}};
 
-use crate::{db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, delete_file_entry, delete_file_entry_except_ignored, root_dir, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}};
+use crate::{db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, delete_file_entry, delete_file_entry_except_ignored, rename, root_dir, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}};
 
 pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
@@ -14,7 +14,14 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let merged_files = workspace.merged_files();
     let folders_with_kept = kept_paths.iter().flat_map(|path| PendingFile::parent_paths(path)).collect::<HashSet<_>>();
 
-    pending_files.sort_by(|a, b| b.path.cmp(&a.path));
+    // Innermost first, so what's in a folder is undone before the folder. Paths that differ only by case are one path
+    // where file systems ignore case (as they usually do on Windows and macOS), so they're undone together, and what
+    // takes something away from its path (an add, a rename) goes first: a delete or a change undone first would write
+    // into what's then taken away.
+    pending_files.sort_by_cached_key(|pending_file| {
+        let writes_in_place = matches!(pending_file.pending_file_type, PendingFileType::Delete { .. } | PendingFileType::Changed { .. });
+        (Reverse(fold_case(&pending_file.path)), writes_in_place, Reverse(pending_file.path.clone()))
+    });
     // The renames that are undone, which move what's in them back
     let undone_renames = PendingFile::renames(pending_files.iter().filter(|pending_file| !folders_with_kept.contains(pending_file.path.as_str())));
 
@@ -109,7 +116,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
                 }
                 // A folder replaced by a file was deleted above, and is there again if anything was put back in it
                 if std::fs::symlink_metadata(&current_path).is_ok() {
-                    tokio::fs::rename(&current_path, &prev_path).await?;
+                    rename(&current_path, &prev_path)?;
                 }
                 write_file_entry(prev_path, blobs_dir.clone(), entry).await?;
             },
@@ -133,6 +140,12 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     refresh_ignored_folders(&workspace_dir, ignore_rules_folders).await?;
 
     Ok(())
+}
+
+// `path` in lower case, so paths that differ only by case are equal. Each character is lowered on its own, so a
+// folder's lowered path is still a prefix of what's in it.
+fn fold_case(path: &str) -> String {
+    path.chars().flat_map(char::to_lowercase).collect()
 }
 
 // Whether nothing is at `path` and nothing but folders is where the folders it's in are
@@ -189,6 +202,6 @@ async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) ->
 
 async fn move_back(db: &mut dyn toasty::Executor, workspace_dir: &Path, path: &String, file_id: &FileId) -> Result<PathBuf, anyhow::Error> {
     let prev_path = workspace_absolute_path(workspace_dir, &PendingFile::renamed_from(db, path, file_id).await?);
-    tokio::fs::rename(workspace_absolute_path(workspace_dir, path), &prev_path).await?;
+    rename(&workspace_absolute_path(workspace_dir, path), &prev_path)?;
     Ok(prev_path)
 }

@@ -171,9 +171,52 @@ pub fn workspace_relative_slash_path(workspace_dir: &PathBuf, file_path: &Path) 
 pub async fn write_file_entry(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, file_entry: FileEntry) -> Result<(), anyhow::Error> {
     match file_entry {
         FileEntry::File(blob_ids) => write_file_entry_file(absolute_workspace_file_path, blobs_dir, &blob_ids).await?,
-        FileEntry::Directory => create_dir_all(absolute_workspace_file_path).await?,
+        FileEntry::Directory => {
+            let was_there = tokio::fs::symlink_metadata(&absolute_workspace_file_path).await.is_ok();
+            create_dir_all(&absolute_workspace_file_path).await?;
+            if was_there {
+                rename_to_written_case(&absolute_workspace_file_path)?;
+            }
+        },
     }
     Ok(())
+}
+
+// Where file systems ignore case (as they usually do on Windows and macOS), a folder written where one is already there
+// in another case (`dir` where `Dir` is) would keep the name it has, as happens when a commit renames a folder only by
+// case and the folder stays for the ignored files in it. So the folder is renamed to the name written.
+#[cfg(feature = "non-wasm")]
+fn rename_to_written_case(path: &Path) -> Result<(), anyhow::Error> {
+    let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else { return Ok(()); };
+    let mut entries = std::fs::read_dir(folder)?.collect::<Result<Vec<_>, _>>()?;
+    if entries.iter().any(|entry| entry.file_name() == name) { return Ok(()); }
+    // Opens what's in the folder, so only once the name is known to differ
+    entries.retain(|entry| same_file::is_same_file(entry.path(), path).unwrap_or(false));
+    match entries.as_slice() {
+        [entry] => rename(&entry.path(), path),
+        _ => Ok(()),
+    }
+}
+
+/// Renames `from` to `to`, as [`std::fs::rename`] does, also when they're one path where file systems ignore case
+/// (`a.txt` to `A.txt`): Linux's case-folding folders take that as a rename to itself, which does nothing, so it's
+/// renamed in two steps, through a name that's free.
+#[cfg(feature = "non-wasm")]
+pub fn rename(from: &Path, to: &Path) -> Result<(), anyhow::Error> {
+    let to_name = to.file_name().ok_or_else(|| anyhow::anyhow!("{} has no name", to.display()))?;
+    if from.file_name() == Some(to_name) || !same_file::is_same_file(from, to).unwrap_or(false) {
+        return Ok(std::fs::rename(from, to)?);
+    }
+
+    let folder = to.parent().ok_or_else(|| anyhow::anyhow!("{} isn't in a folder", to.display()))?;
+    let free_path = (0..).map(|i| {
+        let mut free_name = to_name.to_os_string();
+        free_name.push(format!(".rename{i}"));
+        folder.join(free_name)
+    }).find(|free_path| matches!(std::fs::symlink_metadata(free_path), Err(err) if err.kind() == std::io::ErrorKind::NotFound));
+    let free_path = free_path.ok_or_else(|| anyhow::anyhow!("No free name to rename {} through", from.display()))?;
+    std::fs::rename(from, &free_path)?;
+    Ok(std::fs::rename(&free_path, to)?)
 }
 
 #[cfg(feature = "non-wasm")]

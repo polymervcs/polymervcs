@@ -57,6 +57,8 @@ mod mergedfile;
 #[cfg(all(feature = "non-wasm", any(target_os = "linux", windows)))]
 mod nonutf8;
 #[cfg(feature = "non-wasm")]
+mod caseonly;
+#[cfg(feature = "non-wasm")]
 mod oracle;
 mod paths;
 #[cfg(feature = "non-wasm")]

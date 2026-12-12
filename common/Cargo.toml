@@ -41,6 +41,7 @@ postcard = { workspace = true }
 rand = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["http3", "rustls-no-provider", "stream", "zstd"], optional = true }
 rustls = { workspace = true, optional = true }
+same-file = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_bytes = { workspace = true }
 serde_json = { workspace = true }
@@ -126,6 +127,7 @@ non-wasm = [
     "dep:path-slash",
     "dep:reqwest",
     "dep:rustls",
+    "dep:same-file",
     "dep:shlex",
     "dioxus/signals",
     "dep:tempfile",

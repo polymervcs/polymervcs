@@ -1577,6 +1577,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rstest",
  "rustls",
+ "same-file",
  "secret-service",
  "semver",
  "serde",
