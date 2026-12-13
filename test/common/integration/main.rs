@@ -63,6 +63,8 @@ mod caseonly;
 mod refusednames;
 #[cfg(feature = "non-wasm")]
 mod oracle;
+#[cfg(feature = "non-wasm")]
+mod namecollisions;
 mod namekeys;
 mod paths;
 #[cfg(feature = "non-wasm")]

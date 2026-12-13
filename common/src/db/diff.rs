@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::db::{committedfile::CommittedFile, file::{FileEntry, FileId}, filepath::FilePath, manytomany::ancestry::Ancestry};
+use crate::{db::{committedfile::CommittedFile, file::{FileEntry, FileId}, filepath::FilePath, manytomany::ancestry::Ancestry}, paths::name_key};
 
 // The new path comes first so that renames sort by it
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Debug, Clone)]
@@ -203,6 +203,88 @@ async fn collect_changes(db: &mut dyn toasty::Executor, found: &mut FoundChanges
     }
 
     Ok(())
+}
+
+/// Paths in the "to" tree that are one name on some file system ([`name_key()`], so `Readme.md` and `README.md`), or
+/// are exactly the same path, where at least one of them wasn't in its folder in the "from" tree. Each group of such
+/// paths gives a pair of its first path with each of the others, and the list is sorted.
+///
+/// Only names that weren't there before can make a new collision, so only folders that differ between the trees are
+/// looked in, and only those that gained a name have their unchanged names read too. A collision the "from" tree
+/// already had isn't reported. Works through a list of folders rather than recursing, as [`find_changes`] does.
+pub async fn find_name_collisions(db: &mut dyn toasty::Executor, from_dir_id: Option<FileId>, to_dir_id: Option<FileId>) -> Result<Vec<(String, String)>, anyhow::Error> {
+    let mut collisions = vec![];
+    let mut dir_ids = vec![(from_dir_id, to_dir_id)];
+    while let Some((from_dir_id, to_dir_id)) = dir_ids.pop() {
+        if from_dir_id == to_dir_id { continue; }
+
+        let from_children = get_children(db, from_dir_id).await?;
+        let to_children = get_children(db, to_dir_id).await?;
+
+        // As in `collect_changes`, a child that kept its FileId kept its path, so only the others are looked up first
+        let from_file_ids = from_children.iter().map(|ancestry| ancestry.child_file_id).collect::<HashSet<_>>();
+        let to_file_ids = to_children.iter().map(|ancestry| ancestry.child_file_id).collect::<HashSet<_>>();
+        let replaced = from_children.into_iter().map(|ancestry| ancestry.child_file_id).filter(|file_id| !to_file_ids.contains(file_id)).collect::<Vec<_>>();
+        let (unchanged, new) = to_children.into_iter()
+            .map(|ancestry| ancestry.child_file_id)
+            .partition::<Vec<_>, _>(|file_id| from_file_ids.contains(file_id));
+        if new.is_empty() { continue; }
+
+        let looked_up = replaced.iter().chain(&new).copied().collect::<Vec<_>>();
+        let mut paths = get_paths(db, looked_up.clone()).await?;
+        let entries = get_entries(db, looked_up).await?;
+        let mut path_and_entry = |file_id: &FileId| match (paths.remove(file_id), entries.get(file_id)) {
+            (Some(path), Some(entry)) => Ok((path, entry.is_dir())),
+            (None, _) => Err(anyhow::anyhow!("Path with {:?} not found", file_id)),
+            (Some(_), None) => Err(anyhow::anyhow!("CommittedFile {:?} not found", file_id)),
+        };
+        let mut replaced_by_path = HashMap::new();
+        for file_id in &replaced {
+            let (path, is_dir) = path_and_entry(file_id)?;
+            replaced_by_path.insert(path, (*file_id, is_dir));
+        }
+        let new = new.iter().map(|file_id| Ok((*file_id, path_and_entry(file_id)?))).collect::<Result<Vec<_>, anyhow::Error>>()?;
+
+        // A new name is one the folder didn't have, or one two of its new children have
+        let mut new_names = HashSet::new();
+        let mut seen = HashSet::new();
+        for (file_id, (path, is_dir)) in &new {
+            if !replaced_by_path.contains_key(path) || !seen.insert(path) {
+                new_names.insert(path.clone());
+            }
+            if *is_dir {
+                let from_dir_id = replaced_by_path.get(path).filter(|(_, was_dir)| *was_dir).map(|(file_id, _)| *file_id);
+                dir_ids.push((from_dir_id, Some(*file_id)));
+            }
+        }
+        if new_names.is_empty() { continue; }
+
+        let mut by_key = HashMap::<String, Vec<String>>::new();
+        let unchanged_paths = get_paths(db, unchanged.clone()).await?;
+        for file_id in &unchanged {
+            let Some(path) = unchanged_paths.get(file_id) else {
+                return Err(anyhow::anyhow!("Path with {:?} not found", file_id));
+            };
+            by_key.entry(name_key(name(path))).or_default().push(path.clone());
+        }
+        for (_, (path, _)) in new {
+            by_key.entry(name_key(name(&path))).or_default().push(path);
+        }
+        for mut same_name in by_key.into_values() {
+            if same_name.len() < 2 || !same_name.iter().any(|path| new_names.contains(path)) { continue; }
+            same_name.sort();
+            let first = same_name.remove(0);
+            collisions.extend(same_name.into_iter().map(|path| (first.clone(), path)));
+        }
+    }
+
+    collisions.sort();
+    Ok(collisions)
+}
+
+// The last name in `path`
+fn name(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
 // Finds what has to change on disk to turn the "from" directory into the "to" directory. A None directory is an empty tree.

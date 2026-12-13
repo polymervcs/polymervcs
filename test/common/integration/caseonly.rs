@@ -29,6 +29,9 @@ fn tree() -> Tree {
         .file("Dir/x.txt", "x")
         .file("low/y.txt", "y")
         .file("other.txt", "o")
+        // `é` as one code point, and `ï` as an `i` and a combining mark
+        .file("caf\u{E9}.txt", "c")
+        .file("nai\u{308}ve.txt", "n")
 }
 
 /// Renames on disk only by case: through another name, as Linux's case-folding folders take a rename to the same name
@@ -109,6 +112,43 @@ mod a_rename_only_by_case {
         refresh_pending(&ws.dir).await?;
 
         assert_undone(&mut ws, &[(&ignored, "log")]).await
+    }
+}
+
+// Linux's case-folding folders and APFS also read a name written with a letter and a combining mark as the same name
+// as one written with the letter that has the mark, as with case: NTFS doesn't, and there these are plain renames
+mod a_rename_only_by_normalization {
+    use super::*;
+
+    // Ordering paths by case alone, undoing the delete of the composed name came before the add of the decomposed one,
+    // so the committed file was written into the added one, which was then removed with it
+    #[rustfmt::skip]
+    #[rstest::rstest]
+    #[case::to_decomposed("caf\u{E9}.txt", "cafe\u{301}.txt", &["cafe\u{301}.txt: Add", "caf\u{E9}.txt: Delete"])]
+    #[case::to_composed("nai\u{308}ve.txt", "na\u{EF}ve.txt", &["nai\u{308}ve.txt: Delete", "na\u{EF}ve.txt: Add"])]
+    #[tokio::test]
+    async fn found_by_refresh_pending_is_a_delete_and_an_add(#[case] from: &str, #[case] to: &str, #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
+        let Some(mut ws) = TestWorkspace::with_tree_ignoring_case(&tree()).await? else { return Ok(()); };
+        rename_case(&ws, from, to)?;
+
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, expected);
+        ws.check_disk().await?;
+
+        assert_undone(&mut ws, &[]).await
+    }
+
+    #[tokio::test]
+    async fn written_after_the_committed_file_is_deleted_is_undone() -> Result<(), anyhow::Error> {
+        let Some(mut ws) = TestWorkspace::with_tree_ignoring_case(&tree()).await? else { return Ok(()); };
+        ws.remove("caf\u{E9}.txt")?;
+        ws.write("cafe\u{301}.txt", "new")?;
+
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, ["cafe\u{301}.txt: Add", "caf\u{E9}.txt: Delete"]);
+        ws.check_disk().await?;
+
+        assert_undone(&mut ws, &[]).await
     }
 }
 

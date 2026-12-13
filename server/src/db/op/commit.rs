@@ -13,7 +13,7 @@ use common::{
         },
         commitchange::CommitChange,
         committedfile::CommittedFile,
-        diff::find_changes,
+        diff::{find_changes, find_name_collisions},
         filepath::FilePath,
         manytomany::ancestry::Ancestry,
         onetomany::branchcommits::BranchCommits,
@@ -226,6 +226,12 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             },
             None => None,
         };
+        // A workspace on a system that reads both names as one could only write one of them. Merges are refused the
+        // same way, when their sides add such names.
+        if let Some((path, other_path)) = find_name_collisions(&mut tx, parent_root_file_id, Some(commit_args.root_file_id)).await?.into_iter().next() {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("{path:?} and {other_path:?} can't both be in a commit: some systems read them as one name")).into());
+        }
+
         let changes = find_changes(&mut tx, parent_root_file_id, Some(commit_args.root_file_id), &commit_args.renames).await?;
         for commit_change in CommitChange::from_tree_changes(commit_id, revision, changes) {
             toasty::create!(CommitChange {

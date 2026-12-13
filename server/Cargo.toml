@@ -94,6 +94,10 @@ url = { workspace = true, optional = true }
 uuid = { workspace = true }
 validator = { workspace = true }
 
+[dev-dependencies]
+# For `common::testing`'s repository fixture
+common = { workspace = true, features = ["test-util"] }
+
 [features]
 default = ["web"]
 web = [

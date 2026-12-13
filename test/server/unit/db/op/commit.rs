@@ -200,3 +200,118 @@ async fn a_frame_of_the_maximum_waits_for_its_bytes_then_decodes() -> Result<(),
     assert!(stream.next().await.is_none(), "more than one frame");
     Ok(())
 }
+
+/// `create_commit` refuses a commit holding two names that some file system reads as one, as a workspace there could
+/// only write one of them.
+mod name_collisions {
+    use common::{
+        auth::user::User,
+        db::{file::FileEntry, repository::{Repository, RepositoryId}},
+        testing::{TestRepo, Tree},
+    };
+
+    use super::*;
+
+    /// The rows a client sends for a commit from `parent` that adds an empty file at each of `added`, at the top beside
+    /// the parent commit's unchanged entries.
+    async fn adding(repo: &mut TestRepo, parent: CommitId, merge: Option<CommitId>, added: &[&str]) -> Result<CommitArgs, anyhow::Error> {
+        let creation_time = jiff::Timestamp::now();
+        let root_file_id = FileId::new(&creation_time);
+        let ancestry = |parent_file_id, child_file_id| Ancestry { creation_time, parent_file_id, child_file_id, ..Ancestry::default() };
+        let mut args = CommitArgs {
+            message: "Adding".to_owned(),
+            workspace_name: repo.workspace_name.clone(),
+            parent: Parent::Commit(parent),
+            merge,
+            root_file_id,
+            new_ancestries: vec![ancestry(FileId::default(), root_file_id)],
+            new_files: vec![CommittedFile { file_id: root_file_id, creation_time, entry: toasty::Json(FileEntry::Directory), ..CommittedFile::default() }],
+            new_paths: vec![FilePath { file_id: root_file_id, creation_time, path: String::new(), ..FilePath::default() }],
+            ..CommitArgs::default()
+        };
+        let parent_root_file_id = repo.root_file_id(parent).await?;
+        for unchanged in Ancestry::filter_by_parent_file_id(parent_root_file_id).exec(&mut repo.db).await? {
+            args.new_ancestries.push(ancestry(root_file_id, unchanged.child_file_id));
+        }
+        for path in added {
+            let file_id = FileId::new(&jiff::Timestamp::now());
+            args.new_ancestries.push(ancestry(root_file_id, file_id));
+            args.new_files.push(CommittedFile { file_id, creation_time, entry: toasty::Json(FileEntry::File(vec![])), ..CommittedFile::default() });
+            args.new_paths.push(FilePath { file_id, creation_time, path: (*path).to_owned(), ..FilePath::default() });
+        }
+        Ok(args)
+    }
+
+    fn user(repo: &TestRepo) -> User {
+        User { id: repo.user_id, ..User::default() }
+    }
+
+    async fn revision(repo: &mut TestRepo) -> Result<u64, anyhow::Error> {
+        Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?.revision)
+    }
+
+    /// Checks `create_commit` refused `args` with `message` and wrote nothing: no commit, no rows for `args`' root, and
+    /// the repository's revision where it was.
+    async fn assert_refused(repo: &mut TestRepo, args: CommitArgs, message: &str) -> Result<(), anyhow::Error> {
+        let revision_before = revision(repo).await?;
+        let commits_before = Commit::all().exec(&mut repo.db).await?.len();
+        let root_file_id = args.root_file_id;
+
+        let user = user(repo);
+        let err = create_commit(&mut repo.db, user, args).await.expect_err("refused");
+
+        let err = err.downcast_ref::<HttpError>().unwrap_or_else(|| panic!("not an HttpError: {err:#}"));
+        assert_eq!((err.status, err.message.clone().unwrap_or_default()), (StatusCode::BAD_REQUEST, message.to_owned()));
+        assert_eq!(revision(repo).await?, revision_before, "the revision moved");
+        assert_eq!(Commit::all().exec(&mut repo.db).await?.len(), commits_before, "a commit was written");
+        assert!(Ancestry::filter_by_parent_file_id(root_file_id).exec(&mut repo.db).await?.is_empty(), "the new root's rows were written");
+        assert!(FilePath::filter_by_file_id(root_file_id).first().exec(&mut repo.db).await?.is_none(), "the new root's path was written");
+        Ok(())
+    }
+
+    /// The fixture's rows make a commit `create_commit` takes, so the refusals below are for the names alone.
+    #[tokio::test]
+    async fn a_commit_adding_another_name_is_created() -> Result<(), anyhow::Error> {
+        let mut repo = TestRepo::new().await?;
+        let c1 = repo.commit(repo.main, &Tree::new().file("Readme.md", "readme")).await?;
+        let args = adding(&mut repo, c1, None, &["Other.md"]).await?;
+
+        let user = user(&repo);
+        let commit_id = create_commit(&mut repo.db, user, args).await?;
+
+        assert_eq!(repo.tree(commit_id).await?, Tree::new().file("Readme.md", "readme").file("Other.md", ""));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_commit_adding_a_name_in_another_case_is_refused() -> Result<(), anyhow::Error> {
+        let mut repo = TestRepo::new().await?;
+        let c1 = repo.commit(repo.main, &Tree::new().file("Readme.md", "readme")).await?;
+        let args = adding(&mut repo, c1, None, &["README.md"]).await?;
+
+        assert_refused(&mut repo, args, r#""README.md" and "Readme.md" can't both be in a commit: some systems read them as one name"#).await
+    }
+
+    #[tokio::test]
+    async fn a_commit_adding_two_names_differing_by_normalization_is_refused() -> Result<(), anyhow::Error> {
+        let mut repo = TestRepo::new().await?;
+        let c1 = repo.commit(repo.main, &Tree::new().file("a.txt", "a")).await?;
+        let args = adding(&mut repo, c1, None, &["caf\u{E9}", "cafe\u{301}"]).await?;
+
+        // The names are quoted as Rust's `Debug` does, which escapes a combining mark, so the two read differently
+        assert_refused(&mut repo, args, "\"cafe\\u{301}\" and \"caf\u{E9}\" can't both be in a commit: some systems read them as one name").await
+    }
+
+    /// Each side of the merge added one of the names, so neither side's own commit held both.
+    #[tokio::test]
+    async fn a_merge_whose_sides_add_one_name_in_two_cases_is_refused() -> Result<(), anyhow::Error> {
+        let mut repo = TestRepo::new().await?;
+        let c1 = repo.commit(repo.main, &Tree::new().file("a.txt", "a")).await?;
+        let feature = repo.branch("feature", Parent::Commit(c1)).await?;
+        let c2 = repo.commit(feature, &Tree::new().file("a.txt", "a").file("foo.txt", "")).await?;
+        let c3 = repo.commit(repo.main, &Tree::new().file("a.txt", "a").file("Foo.txt", "")).await?;
+        let args = adding(&mut repo, c3, Some(c2), &["foo.txt"]).await?;
+
+        assert_refused(&mut repo, args, r#""Foo.txt" and "foo.txt" can't both be in a commit: some systems read them as one name"#).await
+    }
+}
