@@ -91,6 +91,8 @@ tokio-retry = { version = "0.3.2" }
 tower-http = { version = "0.7.1", features = ["compression-zstd"] }
 tracing = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.23" }
+unicase = { version = "2.10.0" }
+unicode-normalization = { version = "0.1.26" }
 url = { version = "2.5.8", features = ["serde"] }
 uuid = { version = "1.29.0", features = ["fast-rng", "js", "serde", "v7"] }
 validator = { version = "0.21.0", features = ["derive"] }

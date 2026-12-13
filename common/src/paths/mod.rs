@@ -23,6 +23,9 @@
 #[cfg(feature = "non-wasm")]
 use std::path::{Path, PathBuf};
 
+use unicase::UniCase;
+use unicode_normalization::UnicodeNormalization;
+
 #[cfg(feature = "non-wasm")]
 use path_slash::PathBufExt;
 #[cfg(feature = "non-wasm")]
@@ -382,6 +385,24 @@ pub fn component(input: &str) -> Result<&str, component::Error> {
 /// read it. [`component()`] refuses these names, and they're always ignored.
 pub fn is_dot_pvcs(name: &str) -> bool {
     is_dot_hfs(name, ".PVCS") || is_dot_pvcs_ntfs(name)
+}
+
+/// What's left of `name` once case and Unicode normalization are taken away, so two names with the same key are one
+/// name on some file system: `README.md` and `Readme.md`, `straße` and `STRASSE`, or `é` as one code point and as two.
+/// It's Unicode's canonical caseless match (full case folding between canonical decompositions), the strictest of
+/// what APFS, NTFS and Linux's case-folding folders ignore, so a name no other name in its folder shares a key with
+/// keeps its own file everywhere. HFS+'s ignorable code points still count, as only macOS before 2017 skips them.
+pub fn name_key(name: &str) -> String {
+    // Folding can leave marks out of their canonical order (the combining iota subscript, U+0345, folds to a plain
+    // `ι`), so the folded name is decomposed again, as Unicode's definition does. An ASCII name has nothing to
+    // decompose.
+    if name.is_ascii() { return name.to_ascii_lowercase(); }
+    UniCase::unicode(name.nfd().collect::<String>()).to_folded_case().nfd().collect()
+}
+
+/// [`name_key()`] of each name in `path`, joined by `/`, so a folder's key is the start of the key of what's in it.
+pub fn path_key(path: &str) -> String {
+    path.split('/').map(name_key).collect::<Vec<_>>().join("/")
 }
 
 /// Return `true` if the path component at `input` looks like a Windows device, like `CON`

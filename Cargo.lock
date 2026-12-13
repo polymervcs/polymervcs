@@ -1591,6 +1591,8 @@ dependencies = [
  "tokio-retry",
  "tracing",
  "tracing-subscriber",
+ "unicase",
+ "unicode-normalization",
  "url",
  "uuid",
  "validator",

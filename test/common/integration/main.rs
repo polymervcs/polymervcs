@@ -63,6 +63,7 @@ mod caseonly;
 mod refusednames;
 #[cfg(feature = "non-wasm")]
 mod oracle;
+mod namekeys;
 mod paths;
 #[cfg(feature = "non-wasm")]
 mod pendingfile;
