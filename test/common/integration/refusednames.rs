@@ -65,14 +65,16 @@ mod refresh_pending {
     #[case::a_trailing_space("x ")]
     #[case::a_device("CON")]
     #[case::a_device_with_an_extension("aux.txt")]
-    #[case::pvcsignore_in_another_case(".PVCSIGNORE")]
+    // In a folder with no `.pvcsignore`: where file systems ignore case, writing it beside one only rewrites that one
+    #[case::pvcsignore_in_another_case("a/.PVCSIGNORE")]
     #[tokio::test]
-    async fn a_name_no_commit_can_have_is_an_error(#[case] name: &str) -> Result<(), anyhow::Error> {
+    async fn a_name_no_commit_can_have_is_an_error(#[case] path: &str) -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("new.txt", "new")?;
-        ws.write(name, "x")?;
+        ws.write(path, "x")?;
 
-        assert_refused(refresh_pending(&ws.dir).await.expect_err("refused"), &ws.path(name), name);
+        let name = path.rsplit('/').next().unwrap();
+        assert_refused(refresh_pending(&ws.dir).await.expect_err("refused"), &ws.path(path), name);
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }

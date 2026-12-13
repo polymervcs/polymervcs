@@ -94,12 +94,21 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
         if absolute_path.try_exists()? { ignore_rules_folders.push(path.clone()); }
     }
 
+    // Folders are written first, one at a time, before any file: writing one that's there in another case renames it
+    // (see write_file_entry), which Windows refuses while a file in it is open, and which a file being written in it at
+    // the same time could race with
+    let (folders, files): (Vec<_>, Vec<_>) = write.into_iter().partition(|(_, entry)| entry.is_dir());
+    for (path, entry) in folders {
+        ignore_rules_folders.extend(ignore_rules_folder(&path));
+        write_file_entry(workspace_absolute_path(workspace_dir, &path), blobs_dir(workspace_dir), entry).await?;
+    }
+
     {
         let mut join_set = JoinSet::new();
-        for (path, entry) in write {
+        for (path, entry) in files {
             ignore_rules_folders.extend(ignore_rules_folder(&path));
             let absolute_path = workspace_absolute_path(workspace_dir, &path);
-            if absolute_path.is_dir() && !entry.is_dir() {
+            if absolute_path.is_dir() {
                 delete_file_entry(absolute_path.clone()).await?;
             }
             join_set.spawn(write_file_entry(absolute_path, blobs_dir(workspace_dir), entry));
