@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use common::{
-    paths::component,
+    paths::{RepoPath, component, workspace_repo_path},
     workspace::ignore::{Case, Ignore, PVCS_IGNORE_FILE},
 };
 use proptest::prelude::*;
@@ -76,10 +76,21 @@ fn workspace(entries: &[(&str, &str)]) -> Result<TempDir, anyhow::Error> {
 /// Whether `path` is ignored in `dir`, checking that both case modes agree, as they should for paths in the same case
 /// as the patterns.
 fn ignored(dir: &TempDir, path: &str, is_dir: bool) -> bool {
-    let sensitive = Ignore::with_case(dir.path(), Case::Sensitive).is_ignored(&rp(path), is_dir);
-    let fold = Ignore::with_case(dir.path(), Case::Fold).is_ignored(&rp(path), is_dir);
+    ignored_names(dir, &rp(path), is_dir)
+}
+
+/// [`ignored`] for a path given as its names.
+fn ignored_names(dir: &TempDir, path: &RepoPath, is_dir: bool) -> bool {
+    let sensitive = Ignore::with_case(dir.path(), Case::Sensitive).is_ignored(path, is_dir);
+    let fold = Ignore::with_case(dir.path(), Case::Fold).is_ignored(path, is_dir);
     assert_eq!(sensitive, fold, "{path:?}: the case modes disagree");
     sensitive
+}
+
+/// The names [`workspace_repo_path`] splits `relative`, a path in `dir` written as this system writes paths, into.
+fn names_on_disk(dir: &TempDir, relative: &str) -> Result<RepoPath, anyhow::Error> {
+    let workspace_dir = dir.path().to_path_buf();
+    workspace_repo_path(&workspace_dir, &workspace_dir.join(relative))
 }
 
 /// A `.pvcsignore`'s patterns apply to everything under its folder; a deeper one's take precedence over a shallower
@@ -352,26 +363,30 @@ fn deeper_patterns_match_by_the_case_mode_given(#[case] case: Case, #[case] expe
     Ok(())
 }
 
-/// On Windows a path can come with `\` between its names.
+/// On Windows a path on disk can have `\` between its names. `Ignore` takes names, so it's [`workspace_repo_path`] that
+/// splits a path there, and the rules then apply as they would to the same path written with `/`.
 #[cfg(windows)]
 #[test]
 fn backslashes_separate_names_on_windows() -> Result<(), anyhow::Error> {
     let dir = workspace(&[(PVCS_IGNORE_FILE, "build/\n"), ("a/b/.pvcsignore", "*.log\n")])?;
-    assert!(ignored(&dir, "a\\b\\x.log", false));
-    assert!(ignored(&dir, "a\\build\\x.txt", false));
-    assert!(ignored(&dir, "a\\.PVCS\\x.txt", false));
-    assert!(!ignored(&dir, "a\\x.log", false));
+    assert_eq!(names_on_disk(&dir, "a\\b\\x.log")?, rp("a/b/x.log"));
+    assert!(ignored_names(&dir, &names_on_disk(&dir, "a\\b\\x.log")?, false));
+    assert!(ignored_names(&dir, &names_on_disk(&dir, "a\\build\\x.txt")?, false));
+    assert!(ignored_names(&dir, &names_on_disk(&dir, "a\\.PVCS\\x.txt")?, false));
+    assert!(!ignored_names(&dir, &names_on_disk(&dir, "a\\x.log")?, false));
     Ok(())
 }
 
-/// Elsewhere `\` is part of a name, so `a\x.log` is a file at the root, not in a folder `a`.
+/// Elsewhere `\` is part of a name, so [`workspace_repo_path`] keeps `a\x.log` as a file at the root, not in a folder
+/// `a`.
 #[cfg(not(windows))]
 #[test]
 fn backslashes_are_part_of_a_name_elsewhere() -> Result<(), anyhow::Error> {
     let dir = workspace(&[("a/.pvcsignore", "*.log\n")])?;
-    assert!(!ignored(&dir, "a\\x.log", false));
-    assert!(!ignored(&dir, "a\\.PVCS\\x.txt", false));
+    assert_eq!(names_on_disk(&dir, "a\\x.log")?, RepoPath::new(vec!["a\\x.log".to_owned()]));
+    assert!(!ignored_names(&dir, &names_on_disk(&dir, "a\\x.log")?, false));
+    assert!(!ignored_names(&dir, &names_on_disk(&dir, "a\\.PVCS\\x.txt")?, false));
     std::fs::write(dir.path().join(PVCS_IGNORE_FILE), "*.log\n")?;
-    assert!(ignored(&dir, "a\\x.log", false));
+    assert!(ignored_names(&dir, &names_on_disk(&dir, "a\\x.log")?, false));
     Ok(())
 }
