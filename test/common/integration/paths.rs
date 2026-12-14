@@ -1,21 +1,23 @@
-//! Helpers that work on paths in the repository as strings: the folders a path is in, where a path was before a
+//! Helpers that work on paths in the repository: the folders a path is in, where a path was before a
 //! commit's renames, and which folder's ignore rules a `.pvcsignore` path sets.
 
 use std::collections::HashSet;
 
-use common::db::{
-    diff::{Rename, TreeChanges},
-    filepath::FilePath,
+use common::{
+    db::diff::{Rename, TreeChanges},
+    paths::parent_paths,
+    testing::rp,
 };
 use proptest::prelude::*;
 use rstest::rstest;
 
-fn parents(path: &str) -> Vec<&str> {
-    FilePath::parent_paths(path).collect()
+/// The folders `path` is in, written with `/`
+fn parents(path: &str) -> Vec<String> {
+    parent_paths(&rp(path)).map(|parent| parent.join("/")).collect()
 }
 
 fn rename(new_path: &str, old_path: &str) -> Rename {
-    Rename { new_path: new_path.to_string(), old_path: old_path.to_string() }
+    Rename { new_path: rp(new_path), old_path: rp(old_path) }
 }
 
 #[rstest]
@@ -48,9 +50,9 @@ proptest! {
 /// folder `old` to `new`, and inside it renamed the folder `inner` to `inner2` and the file `f.txt` to `g.txt`.
 fn renaming_changes() -> TreeChanges {
     TreeChanges {
-        changed: vec!["new/changed.txt".to_string()],
-        added: vec!["added.txt".to_string()],
-        deleted: vec!["deleted.txt".to_string()],
+        changed: vec![rp("new/changed.txt")],
+        added: vec![rp("added.txt")],
+        deleted: vec![rp("deleted.txt")],
         renamed: vec![
             rename("b.txt", "a.txt"),
             rename("new", "old"),
@@ -58,7 +60,7 @@ fn renaming_changes() -> TreeChanges {
             rename("new/inner2", "old/inner"),
         ],
         renamed_and_changed: vec![rename("c2.txt", "c.txt")],
-        dir_paths: HashSet::from(["new".to_string(), "new/inner2".to_string()]),
+        dir_paths: HashSet::from([rp("new"), rp("new/inner2")]),
     }
 }
 
@@ -79,18 +81,18 @@ fn renaming_changes() -> TreeChanges {
 #[case::old_name_of_a_renamed_folder("old/x.txt", "old/x.txt")]
 #[case::a_name_starting_like_a_renamed_folder_and_a_backslash("new\\x.txt", "new\\x.txt")]
 fn old_path_follows_renames_of_the_path_and_its_folders(#[case] path: &str, #[case] expected: &str) {
-    assert_eq!(renaming_changes().old_path(path), expected);
+    assert_eq!(renaming_changes().old_path(&rp(path)), expected);
 }
 
 #[test]
 fn old_path_with_no_changes_is_the_path() {
-    assert_eq!(TreeChanges::default().old_path("a/b.txt"), "a/b.txt");
+    assert_eq!(TreeChanges::default().old_path(&rp("a/b.txt")), "a/b.txt");
 }
 
 #[rstest]
-#[case::changed(TreeChanges { changed: vec!["a".to_string()], ..TreeChanges::default() })]
-#[case::added(TreeChanges { added: vec!["a".to_string()], ..TreeChanges::default() })]
-#[case::deleted(TreeChanges { deleted: vec!["a".to_string()], ..TreeChanges::default() })]
+#[case::changed(TreeChanges { changed: vec![rp("a")], ..TreeChanges::default() })]
+#[case::added(TreeChanges { added: vec![rp("a")], ..TreeChanges::default() })]
+#[case::deleted(TreeChanges { deleted: vec![rp("a")], ..TreeChanges::default() })]
 #[case::renamed(TreeChanges { renamed: vec![rename("b", "a")], ..TreeChanges::default() })]
 #[case::renamed_and_changed(TreeChanges { renamed_and_changed: vec![rename("b", "a")], ..TreeChanges::default() })]
 fn changes_with_any_entry_are_not_empty(#[case] changes: TreeChanges) {
@@ -105,35 +107,20 @@ fn changes_with_nothing_listed_are_empty() {
 /// `dir_paths` only says which of the listed paths are folders, so it doesn't count as a change by itself.
 #[test]
 fn changes_with_only_folder_paths_are_empty() {
-    let changes = TreeChanges { dir_paths: HashSet::from(["a".to_string()]), ..TreeChanges::default() };
+    let changes = TreeChanges { dir_paths: HashSet::from([rp("a")]), ..TreeChanges::default() };
     assert!(changes.is_empty());
 }
 
 #[cfg(feature = "non-wasm")]
 mod non_wasm {
     use common::{
-        db::{
-            diff::find_changes,
-            filepath::FilePath,
-        },
-        testing::{TestRepo, Tree, TreeEntry},
-        workspace::{manytomany::pendingfile::PendingFile, op::refreshignored::ignore_rules_folder},
+        db::diff::find_changes,
+        testing::{TestRepo, Tree, TreeEntry, rp},
+        workspace::op::refreshignored::ignore_rules_folder,
     };
-    use proptest::prelude::*;
     use rstest::rstest;
 
     use super::rename;
-
-    proptest! {
-        /// `PendingFile` has its own name for the same function.
-        #[test]
-        fn pending_file_parent_paths_are_file_path_parent_paths(path in "[ab./\\\\]{0,16}") {
-            prop_assert_eq!(
-                PendingFile::parent_paths(&path).collect::<Vec<_>>(),
-                FilePath::parent_paths(&path).collect::<Vec<_>>(),
-            );
-        }
-    }
 
     /// `old_path` on the changes `find_changes` finds, rather than ones written by hand: every path in the new tree
     /// leads back to the same entry in the old one, apart from the file that was renamed and changed.
@@ -180,8 +167,8 @@ mod non_wasm {
         assert!(changes.added.is_empty() && changes.deleted.is_empty() && changes.changed.is_empty(), "{changes:?}");
 
         for (path, entry) in after.entries() {
-            let old_path = changes.old_path(path);
-            let old_entry = before.get(&old_path).unwrap_or_else(|| panic!("{path}'s old path {old_path} isn't in the old tree"));
+            let old_path = changes.old_path(&rp(path));
+            let old_entry = before.get(&old_path.to_slash()).unwrap_or_else(|| panic!("{path}'s old path {old_path} isn't in the old tree"));
             match path.as_str() {
                 "c2.txt" => assert!(matches!(old_entry, TreeEntry::File(_)), "{path} was {old_entry:?}"),
                 _ => assert_eq!(old_entry, entry, "{path} was {old_path}"),
@@ -205,6 +192,6 @@ mod non_wasm {
     // Only `/` separates names: elsewhere than Windows, `\` can be part of one
     #[case::a_name_ending_in_it_after_a_backslash("a\\b\\.pvcsignore", None)]
     fn ignore_rules_folder_is_where_a_pvcsignore_is(#[case] path: &str, #[case] expected: Option<&str>) {
-        assert_eq!(ignore_rules_folder(path).as_deref(), expected);
+        assert_eq!(ignore_rules_folder(&rp(path)).map(|folder| folder.to_slash()).as_deref(), expected);
     }
 }

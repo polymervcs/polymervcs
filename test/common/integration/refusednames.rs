@@ -8,7 +8,7 @@ use std::path::Path;
 
 use common::{
     paths::component,
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::op::{
         addfile::add_file,
         pending::refresh_pending,
@@ -130,7 +130,7 @@ mod refresh_ignored {
         ws.write("a/a?.tmp", "x")?;
         ws.write(".pvcsignore", "build/\n")?;
 
-        assert_refused(refresh_ignored(&ws.dir, "").await.expect_err("refused"), &ws.path("a/a?.tmp"), "a?.tmp");
+        assert_refused(refresh_ignored(&ws.dir, &rp("")).await.expect_err("refused"), &ws.path("a/a?.tmp"), "a?.tmp");
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }
@@ -141,7 +141,7 @@ mod refresh_ignored {
         ws.write("a/a?.tmp", "x")?;
         ws.write("a/new.txt", "new")?;
 
-        refresh_ignored(&ws.dir, "").await?;
+        refresh_ignored(&ws.dir, &rp("")).await?;
         assert_eq!(ws.pending().await?, ["a/new.txt: Add"]);
         Ok(())
     }
@@ -155,7 +155,7 @@ mod add_file {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("a/a?.txt", "x")?;
 
-        assert_refused(add_file(&ws.dir, &ws.path("a/a?.txt"), "a/a?.txt".to_string()).await.expect_err("refused"), &ws.path("a/a?.txt"), "a?.txt");
+        assert_refused(add_file(&ws.dir, &ws.path("a/a?.txt"), rp("a/a?.txt")).await.expect_err("refused"), &ws.path("a/a?.txt"), "a?.txt");
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }
@@ -165,7 +165,7 @@ mod add_file {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("a/a?.tmp", "x")?;
 
-        add_file(&ws.dir, &ws.path("a/a?.tmp"), "a/a?.tmp".to_string()).await?;
+        add_file(&ws.dir, &ws.path("a/a?.tmp"), rp("a/a?.tmp")).await?;
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }
@@ -176,7 +176,7 @@ mod add_file {
         ws.write("new/x.txt", "x")?;
         ws.write("new/a?.txt", "x")?;
 
-        assert_refused(add_file(&ws.dir, &ws.path("new"), "new".to_string()).await.expect_err("refused"), &ws.path("new/a?.txt"), "a?.txt");
+        assert_refused(add_file(&ws.dir, &ws.path("new"), rp("new")).await.expect_err("refused"), &ws.path("new/a?.txt"), "a?.txt");
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }
@@ -187,7 +187,7 @@ mod add_file {
         ws.write("new/x.txt", "x")?;
         ws.write("new/a?.tmp", "x")?;
 
-        add_file(&ws.dir, &ws.path("new"), "new".to_string()).await?;
+        add_file(&ws.dir, &ws.path("new"), rp("new")).await?;
         assert_eq!(ws.pending().await?, ["new/: Add", "new/x.txt: Add"]);
         Ok(())
     }
@@ -199,7 +199,7 @@ async fn renaming_a_file_to_such_a_name_deletes_it_and_is_an_error() -> Result<(
     let ws = TestWorkspace::with_tree(&tree()).await?;
     ws.rename("top.txt", "top?.txt")?;
 
-    let err = rename_file(&ws.dir, &"top.txt".to_string(), "top?.txt".to_string()).await.expect_err("refused");
+    let err = rename_file(&ws.dir, &rp("top.txt"), rp("top?.txt")).await.expect_err("refused");
     assert_refused(err, &ws.path("top?.txt"), "top?.txt");
     assert_eq!(ws.pending().await?, ["top.txt: Delete"]);
     Ok(())
@@ -211,7 +211,7 @@ async fn renaming_a_file_to_such_a_name_deletes_it_and_is_an_error() -> Result<(
 async fn undoing_an_added_folder_keeps_one() -> Result<(), anyhow::Error> {
     let ws = TestWorkspace::with_tree(&tree()).await?;
     ws.write("new/x.txt", "x")?;
-    add_file(&ws.dir, &ws.path("new"), "new".to_string()).await?;
+    add_file(&ws.dir, &ws.path("new"), rp("new")).await?;
     ws.write("new/sub/a?.txt", "x")?;
 
     undo(ws.dir.clone()).await?;
@@ -225,6 +225,6 @@ async fn undoing_an_added_folder_keeps_one() -> Result<(), anyhow::Error> {
 /// anywhere else
 #[test]
 fn a_pvcsignore_after_a_backslash_is_not_ignore_rules() {
-    assert_eq!(ignore_rules_folder("a\\.pvcsignore"), None);
-    assert_eq!(ignore_rules_folder("d/a\\.pvcsignore"), None);
+    assert_eq!(ignore_rules_folder(&rp("a\\.pvcsignore")), None);
+    assert_eq!(ignore_rules_folder(&rp("d/a\\.pvcsignore")), None);
 }

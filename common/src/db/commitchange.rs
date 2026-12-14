@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::db::{commit::CommitId, diff::{Rename, TreeChanges}};
+use crate::{db::{commit::CommitId, diff::{Rename, TreeChanges}}, paths::RepoPath};
 
 // What a commit changed from its parent commit, worked out by the server when the commit is made. Only for showing and
 // diffing a commit's changes. Anything that changes workspace files, like switching commits, merging or undoing, works
@@ -10,7 +10,7 @@ use crate::db::{commit::CommitId, diff::{Rename, TreeChanges}};
 pub struct CommitChange {
     pub commit_id: CommitId,
     #[index]
-    pub path: String,
+    pub path: RepoPath,
     pub change_type: CommitChangeType,
     pub is_dir: bool,
     #[index]
@@ -22,8 +22,8 @@ pub enum CommitChangeType {
     Added,
     Changed,
     Deleted,
-    Renamed { renamed_from: String },
-    RenamedAndChanged { renamed_and_changed_from: String },
+    Renamed { renamed_from: RepoPath },
+    RenamedAndChanged { renamed_and_changed_from: RepoPath },
 }
 
 impl CommitChange {

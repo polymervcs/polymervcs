@@ -3,7 +3,7 @@
 //! within a folder is recorded as one, and a move to another folder as a delete and an add.
 
 use common::{
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::op::{renamefile::rename_file, undo::undo},
 };
 
@@ -18,7 +18,7 @@ fn tree() -> Tree {
 /// Renames on disk, then tells `rename_file`, as the watcher does
 async fn rename(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
     ws.rename(from, to)?;
-    rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+    rename_file(&ws.dir, &rp(from), rp(to)).await
 }
 
 #[tokio::test]
@@ -78,7 +78,7 @@ mod what_is_pending {
     use crate::addchangedelete::{as_refreshed, named};
 
     async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-        add_file(&ws.dir, &ws.path(path), path.to_string()).await
+        add_file(&ws.dir, &ws.path(path), rp(path)).await
     }
 
     async fn changed(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
@@ -145,7 +145,7 @@ mod what_is_pending {
         ws.write("a/new.txt", "new")?;
         add(&ws, "a/new.txt").await?;
         for path in ["a/e.txt", "a/new.txt"] {
-            update_pending_file_to_be_committed(&ws.dir, false, path.to_string()).await?;
+            update_pending_file_to_be_committed(&ws.dir, false, rp(path)).await?;
         }
         rename(&ws, "a/e.txt", "a/e2.txt").await?;
         rename(&ws, "a/new.txt", "a/new2.txt").await?;
@@ -170,7 +170,7 @@ mod what_is_pending {
     async fn a_renamed_and_changed_file_renamed_back_is_changed() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
         changed(&ws, "a/e.txt").await?;
-        update_pending_file_to_be_committed(&ws.dir, false, "a/e.txt".to_string()).await?;
+        update_pending_file_to_be_committed(&ws.dir, false, rp("a/e.txt")).await?;
         rename(&ws, "a/e.txt", "a/e2.txt").await?;
         rename(&ws, "a/e2.txt", "a/e.txt").await?;
         assert_eq!(ws.pending().await?, ["a/e.txt: Changed (not to be committed)"]);
@@ -276,7 +276,7 @@ mod ignored_and_untracked {
     async fn what_a_renamed_folder_s_new_name_ignores_is_no_longer_pending() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("new/x.tmp", "x")?;
-        common::workspace::op::addfile::add_file(&ws.dir, &ws.path("new"), "new".to_string()).await?;
+        common::workspace::op::addfile::add_file(&ws.dir, &ws.path("new"), rp("new")).await?;
         assert_eq!(ws.pending().await?, ["new/: Add", "new/x.tmp: Add"]);
         rename(&ws, "new", "keep").await?;
         assert_eq!(ws.pending().await?, ["keep/: Add"]);
@@ -304,7 +304,7 @@ mod over_what_was_there {
     use crate::addchangedelete::{as_refreshed, named};
 
     async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-        add_file(&ws.dir, &ws.path(path), path.to_string()).await
+        add_file(&ws.dir, &ws.path(path), rp(path)).await
     }
 
     #[tokio::test]
@@ -383,7 +383,7 @@ mod over_what_was_there {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
         rename(&ws, "a/e.txt", "a/e2.txt").await?;
         ws.rename("a/sub/s.txt", "a/s.txt")?;
-        rename_file(&ws.dir, &"a/sub/s.txt".to_string(), "a/s.txt".to_string()).await?;
+        rename_file(&ws.dir, &rp("a/sub/s.txt"), rp("a/s.txt")).await?;
         ws.write("a/e3.txt", "e3")?;
         add(&ws, "a/e3.txt").await?;
         rename(&ws, "a/e3.txt", "a/e2.txt").await?;
@@ -403,11 +403,11 @@ mod renamed_to_a_backup {
     use crate::addchangedelete::{as_refreshed, named};
 
     async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-        add_file(&ws.dir, &ws.path(path), path.to_string()).await
+        add_file(&ws.dir, &ws.path(path), rp(path)).await
     }
 
     async fn not_to_be_committed(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-        update_pending_file_to_be_committed(&ws.dir, false, path.to_string()).await
+        update_pending_file_to_be_committed(&ws.dir, false, rp(path)).await
     }
 
     async fn saved(ws: &TestWorkspace) -> Result<(), anyhow::Error> {
@@ -528,13 +528,13 @@ mod renamed_to_a_backup {
         ws.write("a/e.txt", "new")?;
         add(&ws, "a").await?;
         let expected = [
+            "a/e.txt: Changed",
+            "a/sub/: Delete",
+            "a/sub/s.txt: Delete",
             "a.bak/: Add",
             "a.bak/e.txt: Add",
             "a.bak/sub/: Add",
             "a.bak/sub/s.txt: Add",
-            "a/e.txt: Changed",
-            "a/sub/: Delete",
-            "a/sub/s.txt: Delete",
         ];
         assert_eq!(ws.pending().await?, expected);
         assert_eq!(named(&mut ws).await?, ["a/e.txt -> a/e.txt", "a/sub -> a/sub", "a/sub/s.txt -> a/sub/s.txt"]);

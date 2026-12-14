@@ -1,8 +1,8 @@
-use std::{collections::{HashMap, HashSet}, path::PathBuf};
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::db::{commit::Commit, committedfile::CommittedFile, file::FileId, filepath::FilePath, onetomany::branchparents::Parent};
+use crate::{db::{commit::Commit, committedfile::CommittedFile, file::FileId, onetomany::branchparents::Parent}, paths::RepoPath};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone, toasty::Model)]
 #[key(parent_file_id, child_file_id)]
@@ -16,9 +16,6 @@ pub struct Ancestry {
     #[belongs_to(key = child_file_id, references = file_id)]
     #[serde(skip_serializing, default)]
     pub committed_file: toasty::Deferred<CommittedFile>,
-    #[belongs_to(key = child_file_id, references = file_id)]
-    #[serde(skip_serializing, default)]
-    pub file_path: toasty::Deferred<FilePath>,
 }
 
 impl Ancestry {
@@ -43,17 +40,8 @@ impl Ancestry {
 
     // Ancestry.child_file_id is the file_id at the given path
     // Ancestry.parent_file_id is the parent file_id, and one dir up from the given path
-    pub async fn get_at_path(db: &mut dyn toasty::Executor, root: &Ancestry, path: &String) -> Result<Option<Ancestry>, anyhow::Error> {
-        let mut hierarchy = vec![];
-        {
-            let mut path_buf = PathBuf::from(path);
-            hierarchy.push(path_buf.clone());
-            while path_buf.pop() {
-                hierarchy.push(path_buf.clone());
-            }
-            hierarchy.pop(); // don't include the empty root
-        }
-        get_at_path_inner(db, &mut hierarchy, root).await
+    pub async fn get_at_path(db: &mut dyn toasty::Executor, root: &Ancestry, path: &[String]) -> Result<Option<Ancestry>, anyhow::Error> {
+        get_at_path_inner(db, path, root).await
     }
 
     // The root of the commit a workspace is working from, or None if neither its branch nor any it was created from has commits yet
@@ -76,7 +64,7 @@ impl Ancestry {
     }
 
     // given a list of paths, populate the hierarchy up to the give root file_id
-    pub async fn get_hierarcy(db: &mut dyn toasty::Executor, root: &Ancestry, paths: &HashSet<String>) -> Result<HashMap<String, Ancestry>, anyhow::Error> {
+    pub async fn get_hierarcy(db: &mut dyn toasty::Executor, root: &Ancestry, paths: &HashSet<RepoPath>) -> Result<HashMap<RepoPath, Ancestry>, anyhow::Error> {
         let mut hierarchy = HashMap::new();
         for path in paths {
             if let Some(ancestry) = Ancestry::get_at_path(db, root, path).await? {
@@ -88,13 +76,14 @@ impl Ancestry {
 }
 
 // Looks the path up one folder at a time, without recursing, since a deeply nested tree would otherwise overflow the stack
-async fn get_at_path_inner(db: &mut dyn toasty::Executor, hierarchy: &mut Vec<PathBuf>, root: &Ancestry) -> Result<Option<Ancestry>, anyhow::Error> {
+async fn get_at_path_inner(db: &mut dyn toasty::Executor, path: &[String], root: &Ancestry) -> Result<Option<Ancestry>, anyhow::Error> {
     let mut ancestry = root.clone();
-    while let Some(last) = hierarchy.pop() {
+    // Each folder the path is in, outermost first, then the path itself
+    for len in 1..=path.len() {
         let mut found = None;
         for child in Ancestry::filter_by_parent_file_id(ancestry.child_file_id).exec(db).await? {
-            let path = child.file_path().exec(db).await?;
-            if path.path != last.to_str().unwrap() { continue; }
+            let child_file = child.committed_file().exec(db).await?;
+            if child_file.path != path[..len] { continue; }
             found = Some(child);
             break;
         }

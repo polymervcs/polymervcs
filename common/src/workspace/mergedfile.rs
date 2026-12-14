@@ -2,11 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, op::merge::ConflictResolution}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}};
+use crate::{db::{committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, op::merge::ConflictResolution}, paths::RepoPath, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct MergedFile {
-    pub path: String,
+    pub path: RepoPath,
     pub merged_file_type: MergedFileType,
     pub is_dir: bool,
     pub resolution: Option<ConflictResolution>,
@@ -44,12 +44,12 @@ impl MergedFileType {
 }
 
 impl MergedFile {
-    pub fn get<'a>(merged_files: &'a [MergedFile], path: &str) -> MergedPath<'a> {
+    pub fn get<'a>(merged_files: &'a [MergedFile], path: &[String]) -> MergedPath<'a> {
         if let Some(merged_file) = merged_files.iter().find(|merged_file| merged_file.path == path) {
             return MergedPath::Merged(merged_file);
         }
-        let deleted_paths = merged_files.iter().filter(|merged_file| merged_file.entry.is_none()).map(|merged_file| merged_file.path.as_str()).collect::<HashSet<_>>();
-        match PendingFile::parent_paths(path).any(|parent_path| deleted_paths.contains(parent_path)) {
+        let deleted_paths = merged_files.iter().filter(|merged_file| merged_file.entry.is_none()).map(|merged_file| merged_file.path.names()).collect::<HashSet<_>>();
+        match crate::paths::parent_paths(path).any(|parent_path| deleted_paths.contains(parent_path)) {
             true => MergedPath::InDeletedFolder,
             false => MergedPath::Unmerged,
         }
@@ -63,26 +63,26 @@ impl MergedFile {
         }
     }
 
-    pub fn writes_under(merged_files: &[MergedFile], path: &str) -> Vec<(String, FileEntry)> {
+    pub fn writes_under(merged_files: &[MergedFile], path: &[String]) -> Vec<(RepoPath, FileEntry)> {
         merged_files.iter()
-            .filter(|merged_file| is_at_or_under(&merged_file.path, path))
+            .filter(|merged_file| merged_file.path.is_at_or_under(path))
             .filter_map(|merged_file| Some((merged_file.path.clone(), merged_file.entry.clone()?)))
             .collect()
     }
 
-    pub fn touches(merged_files: &[MergedFile], path: &str) -> bool {
-        merged_files.iter().any(|merged_file| is_at_or_under(&merged_file.path, path)) || !matches!(Self::get(merged_files, path), MergedPath::Unmerged)
+    pub fn touches(merged_files: &[MergedFile], path: &[String]) -> bool {
+        merged_files.iter().any(|merged_file| merged_file.path.is_at_or_under(path)) || !matches!(Self::get(merged_files, path), MergedPath::Unmerged)
     }
 
     pub fn find_changed_since<'a>(merged_files: &[MergedFile], pending_files: &'a [PendingFile]) -> Option<&'a PendingFile> {
         pending_files.iter()
             .filter(|pending_file| !is_folder_change(pending_file))
-            .find(|pending_file| merged_files.iter().any(|merged_file| is_at_or_under(&merged_file.path, &pending_file.path) || is_at_or_under(&pending_file.path, &merged_file.path)))
+            .find(|pending_file| merged_files.iter().any(|merged_file| merged_file.path.is_at_or_under(&pending_file.path) || pending_file.path.is_at_or_under(&merged_file.path)))
     }
 }
 
 impl PendingFile {
-    pub async fn base_file_id(workspace_db: &mut dyn toasty::Executor, db: &mut dyn toasty::Executor, working_root: Option<&Ancestry>, merged_files: &[MergedFile], path: &str) -> Result<Option<FileId>, anyhow::Error> {
+    pub async fn base_file_id(workspace_db: &mut dyn toasty::Executor, db: &mut dyn toasty::Executor, working_root: Option<&Ancestry>, merged_files: &[MergedFile], path: &RepoPath) -> Result<Option<FileId>, anyhow::Error> {
         match MergedFile::get(merged_files, path) {
             MergedPath::Merged(MergedFile { merged_file_type, entry: Some(_), .. }) => Ok(Some(merged_file_type.file_id())),
             MergedPath::Merged(_) | MergedPath::InDeletedFolder => Ok(None),
@@ -94,7 +94,7 @@ impl PendingFile {
         }
     }
 
-    pub async fn base_is_dir(db: &mut dyn toasty::Executor, merged_files: &[MergedFile], path: &str, base_file_id: FileId) -> Result<bool, anyhow::Error> {
+    pub async fn base_is_dir(db: &mut dyn toasty::Executor, merged_files: &[MergedFile], path: &[String], base_file_id: FileId) -> Result<bool, anyhow::Error> {
         match MergedFile::get(merged_files, path) {
             MergedPath::Merged(MergedFile { entry: Some(entry), .. }) => Ok(entry.is_dir()),
             _ => Ok(CommittedFile::get_by_file_id(db, &base_file_id).await?.entry.0.is_dir()),
@@ -102,10 +102,10 @@ impl PendingFile {
     }
 
     pub fn flatten(merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Vec<PendingFile> {
-        let pending_by_path = pending_files.iter().map(|pending_file| (pending_file.path.as_str(), pending_file)).collect::<HashMap<_, _>>();
+        let pending_by_path = pending_files.iter().map(|pending_file| (pending_file.path.names(), pending_file)).collect::<HashMap<_, _>>();
         let pending_deleted = pending_files.iter()
             .filter(|pending_file| matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }))
-            .map(|pending_file| pending_file.path.as_str())
+            .map(|pending_file| pending_file.path.names())
             .collect::<HashSet<_>>();
 
         let mut flattened = vec![];
@@ -125,8 +125,8 @@ impl PendingFile {
         }
 
         for merged_file in merged_files {
-            if pending_by_path.contains_key(merged_file.path.as_str()) { continue; }
-            if PendingFile::parent_paths(&merged_file.path).any(|parent_path| pending_deleted.contains(parent_path)) { continue; }
+            if pending_by_path.contains_key(merged_file.path.names()) { continue; }
+            if merged_file.path.parent_paths().any(|parent_path| pending_deleted.contains(parent_path)) { continue; }
             flattened.push(PendingFile {
                 path: merged_file.path.clone(),
                 pending_file_type: merged_file.pending_file_type(),
@@ -144,11 +144,3 @@ impl PendingFile {
 pub fn is_folder_change(pending_file: &PendingFile) -> bool {
     pending_file.is_dir && matches!(pending_file.pending_file_type, PendingFileType::Changed { .. })
 }
-
-fn is_at_or_under(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-}
-
-#[cfg(test)]
-#[path = "../../../test/common/unit/workspace/mergedfile.rs"]
-mod tests;

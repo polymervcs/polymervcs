@@ -35,6 +35,7 @@ use anyhow::bail;
 
 use crate::{
     db::file::FileId,
+    paths::RepoPath,
     workspace::{ignore::Ignore, manytomany::pendingfile::PendingFileType},
 };
 
@@ -115,7 +116,7 @@ impl TestWorkspace {
         for pending_file in self.pending_files().await? {
             let (kind, file_id) = match pending_file.pending_file_type {
                 PendingFileType::Add => {
-                    added.push((pending_file.path, pending_file.is_dir));
+                    added.push((pending_file.path.to_slash(), pending_file.is_dir));
                     continue;
                 },
                 PendingFileType::Changed { changed_file_id } => ("Changed", changed_file_id),
@@ -123,7 +124,7 @@ impl TestWorkspace {
                 PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => ("RenamedAndChanged", renamed_and_changed_file_id),
                 PendingFileType::Delete { delete_file_id } => ("Delete", delete_file_id),
             };
-            let path = pending_file.path;
+            let path = pending_file.path.to_slash();
             let Some(committed_path) = committed_paths.get(&file_id) else {
                 problems.push(format!("{path}: {kind} names a file or folder that isn't committed"));
                 continue;
@@ -214,7 +215,7 @@ impl TestWorkspace {
                 continue;
             }
             let is_dir = *entry == TreeEntry::Dir;
-            let is_ignored = folder.is_some_and(|folder| ignored_folders.contains(folder)) || ignore.matches(path, is_dir);
+            let is_ignored = folder.is_some_and(|folder| ignored_folders.contains(folder)) || ignore.matches(&RepoPath::from_slash(path), is_dir);
             if is_ignored && !expected.contains_key(path) && !positions.contains(path) {
                 left_out.insert(path.as_str());
                 continue;

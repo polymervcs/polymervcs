@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use crate::{db::{file::FileId, filepath::FilePath, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::workspace_absolute_path, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}};
+use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, check_path, workspace_absolute_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}};
 
-pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: String) -> Result<(), anyhow::Error> {
+pub async fn rename_file(workspace_dir: &PathBuf, from_path: &RepoPath, to_path: RepoPath) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let working_parent = workspace.working_parent.clone();
@@ -12,7 +12,7 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
     let from_pending = PendingFile::filter_by_path(from_path).first().exec(&mut workspace_db).await?;
     let is_pending = from_pending.is_some();
     let working_root = Ancestry::get_working_root(&mut db, &working_parent).await?;
-    let committed_at = async |workspace_db: &mut toasty::Db, db: &mut toasty::Db, path: &str| -> Result<Option<FileId>, anyhow::Error> {
+    let committed_at = async |workspace_db: &mut toasty::Db, db: &mut toasty::Db, path: &RepoPath| -> Result<Option<FileId>, anyhow::Error> {
         let Some(working_root) = &working_root else { return Ok(None); };
         let committed_path = PendingFile::committed_path(workspace_db, db, path).await?;
         Ok(Ancestry::get_at_path(db, working_root, &committed_path).await?.map(|ancestry| ancestry.child_file_id))
@@ -38,12 +38,12 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
     // only keeps the name it was renamed from (see `PendingFile::renamed_from`), and a rename over something, which
     // is deleted first, since a path only has one pending change, and a move to a name no commit can have, which
     // `add_file` refuses
-    if PendingFile::parent_paths(from_path).next() != PendingFile::parent_paths(&to_path).next()
+    if from_path.parent() != to_path.parent()
         || MergedFile::touches(workspace.merged_files(), from_path) || MergedFile::touches(workspace.merged_files(), &to_path)
         || Ignore::new(workspace_dir).is_ignored(&to_path, to_is_dir)
         || (!is_pending && committed_file_id.is_none())
         || replaces
-        || FilePath::check_path(&to_path).is_err()
+        || check_path(&to_path).is_err()
     {
         delete_file(workspace_dir, &workspace_absolute_path(workspace_dir, from_path)).await?;
         if replaces {
@@ -95,7 +95,7 @@ pub async fn rename_file(workspace_dir: &PathBuf, from_path: &String, to_path: S
     }
 
     for mut descendant in PendingFile::get_descendants(&mut tx, from_path).await? {
-        let path = format!("{to_path}{}", &descendant.path[from_path.len()..]);
+        let path = descendant.path.moved(from_path, &to_path);
         descendant.update().path(path).exec(&mut tx).await?;
     }
 

@@ -1,6 +1,6 @@
 use globset::{GlobBuilder, GlobMatcher};
 
-use crate::db::{filepath::FilePath, lockrule::{LockRuleDestination, LockRuleDetails}};
+use crate::{db::lockrule::{LockRuleDestination, LockRuleDetails}, paths::parent_paths};
 
 pub struct LockRuleMatcher {
     rules: Vec<CompiledLockRule>,
@@ -59,7 +59,7 @@ impl BranchLockRules<'_> {
         self.rules.is_empty()
     }
 
-    pub fn destination(&self, path: &str) -> Option<&LockRuleDestination> {
+    pub fn destination(&self, path: &[String]) -> Option<&LockRuleDestination> {
         let (rule, destination) = self.rules.iter().rev().find(|(rule, _)| rule.matches(path))?;
         (!rule.is_negative).then_some(*destination)
     }
@@ -74,8 +74,9 @@ impl CompiledLockRule {
         Ok(Self { pattern, is_negative, folders_only, destinations: rule.destinations.clone(), excluded_branches })
     }
 
-    fn matches(&self, path: &str) -> bool {
-        (!self.folders_only && self.pattern.is_match(path)) || FilePath::parent_paths(path).any(|folder| self.pattern.is_match(folder))
+    // Patterns are written with `/` between names, so are matched against paths written that way
+    fn matches(&self, path: &[String]) -> bool {
+        (!self.folders_only && self.pattern.is_match(path.join("/"))) || parent_paths(path).any(|folder| self.pattern.is_match(folder.join("/")))
     }
 }
 

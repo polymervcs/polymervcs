@@ -6,23 +6,27 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
 };
 
-use common::db::{
-    commit::CommitId,
-    commitchange::{CommitChange, CommitChangeType},
-    diff::{Rename, TreeChanges},
+use common::{
+    db::{
+        commit::CommitId,
+        commitchange::{CommitChange, CommitChangeType},
+        diff::{Rename, TreeChanges},
+    },
+    paths::RepoPath,
+    testing::rp,
 };
 use proptest::prelude::*;
 
 fn rename(new_path: &str, old_path: &str) -> Rename {
-    Rename { new_path: new_path.to_string(), old_path: old_path.to_string() }
+    Rename { new_path: rp(new_path), old_path: rp(old_path) }
 }
 
-fn strings(paths: &[&str]) -> Vec<String> {
-    paths.iter().map(|path| path.to_string()).collect()
+fn paths(paths: &[&str]) -> Vec<RepoPath> {
+    paths.iter().map(|path| rp(path)).collect()
 }
 
 fn row(path: &str, change_type: CommitChangeType, is_dir: bool) -> CommitChange {
-    CommitChange { commit_id: CommitId(7), path: path.to_string(), change_type, is_dir, revision: 3 }
+    CommitChange { commit_id: CommitId(7), path: rp(path), change_type, is_dir, revision: 3 }
 }
 
 /// The lists sorted, as `to_tree_changes` gives them
@@ -38,23 +42,23 @@ fn sorted(mut changes: TreeChanges) -> TreeChanges {
 #[test]
 fn each_change_becomes_one_row_and_comes_back() {
     let changes = TreeChanges {
-        changed: strings(&["z.txt", "folder"]),
-        added: strings(&["new", "new/a.txt"]),
-        deleted: strings(&["gone.txt"]),
+        changed: paths(&["z.txt", "folder"]),
+        added: paths(&["new", "new/a.txt"]),
+        deleted: paths(&["gone.txt"]),
         renamed: vec![rename("moved", "was"), rename("b.txt", "a.txt")],
         renamed_and_changed: vec![rename("d.txt", "c.txt")],
-        dir_paths: HashSet::from(["folder", "new", "moved"].map(String::from)),
+        dir_paths: HashSet::from(["folder", "new", "moved"].map(rp)),
     };
 
     let mut rows = CommitChange::from_tree_changes(CommitId(7), 3, changes.clone());
     rows.sort_by(|a, b| a.path.cmp(&b.path));
     assert_eq!(rows, [
-        row("b.txt", CommitChangeType::Renamed { renamed_from: "a.txt".to_string() }, false),
-        row("d.txt", CommitChangeType::RenamedAndChanged { renamed_and_changed_from: "c.txt".to_string() }, false),
+        row("b.txt", CommitChangeType::Renamed { renamed_from: rp("a.txt") }, false),
+        row("d.txt", CommitChangeType::RenamedAndChanged { renamed_and_changed_from: rp("c.txt") }, false),
         row("folder", CommitChangeType::Changed, true),
         row("gone.txt", CommitChangeType::Deleted, false),
         // A renamed folder is a folder at its new path, the row's key
-        row("moved", CommitChangeType::Renamed { renamed_from: "was".to_string() }, true),
+        row("moved", CommitChangeType::Renamed { renamed_from: rp("was") }, true),
         row("new", CommitChangeType::Added, true),
         row("new/a.txt", CommitChangeType::Added, false),
         row("z.txt", CommitChangeType::Changed, false),
@@ -97,6 +101,7 @@ fn tree_changes() -> impl Strategy<Value = TreeChanges> {
         .prop_map(|entries| {
             let mut changes = TreeChanges::default();
             for (path, (kind, is_dir)) in entries {
+                let path = rp(&path);
                 if is_dir {
                     changes.dir_paths.insert(path.clone());
                 }
@@ -104,8 +109,8 @@ fn tree_changes() -> impl Strategy<Value = TreeChanges> {
                     Kind::Changed => changes.changed.push(path),
                     Kind::Added => changes.added.push(path),
                     Kind::Deleted => changes.deleted.push(path),
-                    Kind::Renamed(old_path) => changes.renamed.push(Rename { new_path: path, old_path }),
-                    Kind::RenamedAndChanged(old_path) => changes.renamed_and_changed.push(Rename { new_path: path, old_path }),
+                    Kind::Renamed(old_path) => changes.renamed.push(Rename { new_path: path, old_path: rp(&old_path) }),
+                    Kind::RenamedAndChanged(old_path) => changes.renamed_and_changed.push(Rename { new_path: path, old_path: rp(&old_path) }),
                 }
             }
             changes

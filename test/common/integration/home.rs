@@ -14,7 +14,7 @@ use common::{
         localconfig::{GuiState, LocalConfig, SignedInState},
         mergetool::MergeTool,
     },
-    testing::{TestHome, TestWorkspace, Tree, workspace::TEST_SERVER_URL},
+    testing::{TestHome, TestWorkspace, Tree, workspace::TEST_SERVER_URL, rp},
 };
 
 fn server_url() -> ServerUrl {
@@ -60,12 +60,12 @@ async fn run_merge_tool_reads_the_merge_tool_from_the_test_config() -> Result<()
     let home = TestHome::install()?;
     let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
 
-    let err = run_merge_tool(&ws.dir, "a.txt").await.err().unwrap();
+    let err = run_merge_tool(&ws.dir, &rp("a.txt")).await.err().unwrap();
     assert_eq!(err.to_string(), format!("No merge tool is set in {}", home.config_path.display()));
 
     // With a merge tool set, it gets as far as the workspace, which has no merge
     home.write_config(&LocalConfig { merge_tool: Some(MergeTool::Meld), ..LocalConfig::default() })?;
-    let err = run_merge_tool(&ws.dir, "a.txt").await.err().unwrap();
+    let err = run_merge_tool(&ws.dir, &rp("a.txt")).await.err().unwrap();
     assert_eq!(err.to_string(), "No active merge");
     Ok(())
 }
@@ -74,7 +74,7 @@ async fn run_merge_tool_reads_the_merge_tool_from_the_test_config() -> Result<()
 async fn open_diff_tool_reads_the_diff_tool_from_the_test_config() -> Result<(), anyhow::Error> {
     let home = TestHome::install()?;
     let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
-    let paths = ["a.txt".to_owned()];
+    let paths = [rp("a.txt")];
 
     let err = open_diff_tool(&ws.dir, &paths, DiffBase::Committed).await.unwrap_err();
     assert_eq!(err.to_string(), "No diff tool is set. Choose one in Settings.");

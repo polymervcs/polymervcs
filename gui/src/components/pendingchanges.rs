@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{client::lock::FileLock, db::user::UserId, localconfig::localconfig::*, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
+use common::{client::lock::FileLock, db::user::UserId, localconfig::localconfig::*, paths::RepoPath, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
 use commonui::components::icons::arrowpath::ArrowPath;
 use dioxus::{fullstack::Loader, prelude::*};
 use serde::{Deserialize, Serialize};
@@ -25,8 +25,8 @@ pub fn PendingChanges(
     workspace_view: Store<WorkspaceViewState>,
     workspace: ReadSignal<Workspace>,
     merge_from_branch_full_name: ReadSignal<Option<String>>,
-    file_locks: ReadSignal<HashMap<String, FileLock>>,
-    mut lock_warnings: Signal<Vec<(String, String)>>,
+    file_locks: ReadSignal<HashMap<RepoPath, FileLock>>,
+    mut lock_warnings: Signal<Vec<(Vec<RepoPath>, String)>>,
     user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let mut pending_comment = use_signal(|| String::new());
@@ -48,14 +48,14 @@ pub fn PendingChanges(
             .flat_map(|(pending_files, _)| pending_files.iter().map(|pending_file| pending_file.path.clone()))
             .collect::<Vec<_>>()
     });
-    let selection = use_selection::<String>();
+    let selection = use_selection::<RepoPath>();
     let selected_merged_paths = use_memo(move || {
         let workspace = workspace.read();
         let merged_paths = workspace.merged_files().iter()
             .filter(|merged_file| !merged_file.is_dir)
-            .map(|merged_file| merged_file.path.as_str())
+            .map(|merged_file| &merged_file.path)
             .collect::<HashSet<_>>();
-        selection.read().selected_in_order(&pending_paths.read()).into_iter().filter(|path| merged_paths.contains(path.as_str())).collect::<Vec<_>>()
+        selection.read().selected_in_order(&pending_paths.read()).into_iter().filter(|path| merged_paths.contains(path)).collect::<Vec<_>>()
     });
 
     rsx! {
@@ -90,9 +90,9 @@ pub fn PendingChanges(
                         }
                     }
                     ul { class: "text-sm",
-                        for (path, reason) in lock_warnings.read().iter() {
-                            li { key: "{path}",
-                                if reason.contains(path.as_str()) { "{reason}" } else { "{path}: {reason}" }
+                        for (paths, reason) in lock_warnings.read().iter().map(|(paths, reason)| (paths.iter().map(RepoPath::to_slash).collect::<Vec<_>>().join(", "), reason.clone())) {
+                            li { key: "{paths}",
+                                if reason.contains(paths.as_str()) { "{reason}" } else { "{paths}: {reason}" }
                             }
                         }
                     }
@@ -105,7 +105,7 @@ pub fn PendingChanges(
                 oninput: move |e| { pending_comment.set(e.value()) },
             },
             // One selection across the groups, so a range can run from one group into the next
-            Select::<String> { keys: pending_paths, selection,
+            Select::<RepoPath> { keys: pending_paths, selection,
                 pending_item_group {
                     send_workspace_msg,
                     keys: pending_paths,

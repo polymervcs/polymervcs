@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use common::{client::{diff::DiffBase, lock::FileLock}, db::{lock::LockType, user::UserId}, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
+use common::{client::{diff::DiffBase, lock::FileLock}, db::{lock::LockType, user::UserId}, paths::RepoPath, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
 use commonui::components::icons::lockclosed::LockClosed;
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
@@ -11,10 +11,10 @@ use crate::{components::select::{Selection, use_select_attributes}, views::works
 pub fn PendingItem(
     send_workspace_msg: Action<(Message,), ()>,
     pending_item: ReadSignal<PendingFile>,
-    keys: ReadSignal<Vec<String>>,
-    selection: Signal<Selection<String>>,
-    selected_merged_paths: ReadSignal<Vec<String>>,
-    file_locks: ReadSignal<HashMap<String, FileLock>>,
+    keys: ReadSignal<Vec<RepoPath>>,
+    selection: Signal<Selection<RepoPath>>,
+    selected_merged_paths: ReadSignal<Vec<RepoPath>>,
+    file_locks: ReadSignal<HashMap<RepoPath, FileLock>>,
     workspace: ReadSignal<Workspace>,
     user_emails_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {

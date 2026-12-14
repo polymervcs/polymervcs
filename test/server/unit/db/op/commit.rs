@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use common::db::{blob::Blob, branch::BranchId, diff::Rename, file::FileId, onetomany::branchparents::Parent};
+use common::{db::{blob::Blob, branch::BranchId, diff::Rename, file::FileId, onetomany::branchparents::Parent}, paths::RepoPath, testing::rp};
 use dioxus::fullstack::{
     MAX_REQUEST_FRAME_LEN, StreamingError,
     axum::{body::Body, extract::{FromRequest, Request}},
@@ -106,7 +106,11 @@ async fn a_blob_that_doesnt_match_its_id_is_refused() {
 }
 
 fn path(path: &str) -> CommitFrame {
-    CommitFrame::Path(FilePath { file_id: FileId::default(), path: path.to_owned(), ..FilePath::default() })
+    path_of_names(rp(path))
+}
+
+fn path_of_names(path: RepoPath) -> CommitFrame {
+    CommitFrame::File(CommittedFile { file_id: FileId::default(), path, ..CommittedFile::default() })
 }
 
 /// What `post_commit` reads from an upload of a meta frame with `renames`, and no other frames.
@@ -118,23 +122,34 @@ async fn read_commit_renaming(renames: Vec<Rename>) -> Result<CommitArgs, anyhow
 }
 
 /// Paths every client would write outside its workspace folder, or into its `.pvcs` folder, on some system.
-/// `FilePath::check_path`'s own tests cover the rest.
+/// `paths::check_path`'s own tests cover the rest.
 const OUT_OF_THE_WORKSPACE: [&str; 6] = ["../outside.txt", "/etc/passwd", ".pvcs/db/pvcs.db", ".PVCS/workspace.db", "a\\..\\..\\x", "C:/x"];
 
 #[tokio::test]
 async fn a_commit_with_a_path_out_of_the_workspace_is_refused() {
     for bad in OUT_OF_THE_WORKSPACE {
         let refused = refusal(read_commit(vec![path(""), path("a.txt"), path(bad)], READ_LEN).await);
-        let reason = FilePath::check_path(bad).expect_err("a bad path").to_string();
+        let reason = paths::check_path(&rp(bad)).expect_err("a bad path").to_string();
         assert_eq!(refused, (StatusCode::BAD_REQUEST, reason), "{bad}");
+    }
+}
+
+/// A path's names are stored joined by `/`, so a name holding one would be read back as two, which could be `..`.
+#[tokio::test]
+async fn a_commit_with_a_name_holding_a_slash_is_refused() {
+    for name in ["dir/b.txt", "../outside.txt", "a\\b"] {
+        let bad = RepoPath::new(vec!["dir".to_owned(), name.to_owned()]);
+        let refused = refusal(read_commit(vec![path(""), path("dir"), path_of_names(bad.clone())], READ_LEN).await);
+        let reason = paths::check_path(&bad).expect_err("a bad path").to_string();
+        assert_eq!(refused, (StatusCode::BAD_REQUEST, reason), "{name}");
     }
 }
 
 #[tokio::test]
 async fn a_commit_renaming_from_or_to_a_path_out_of_the_workspace_is_refused() {
     for bad in OUT_OF_THE_WORKSPACE {
-        let reason = FilePath::check_path(bad).expect_err("a bad path").to_string();
-        for rename in [Rename { new_path: bad.to_owned(), old_path: "a.txt".to_owned() }, Rename { new_path: "a.txt".to_owned(), old_path: bad.to_owned() }] {
+        let reason = paths::check_path(&rp(bad)).expect_err("a bad path").to_string();
+        for rename in [Rename { new_path: rp(bad), old_path: rp("a.txt") }, Rename { new_path: rp("a.txt"), old_path: rp(bad) }] {
             let refused = refusal(read_commit_renaming(vec![rename.clone()]).await);
             assert_eq!(refused, (StatusCode::BAD_REQUEST, reason.clone()), "{rename:?}");
         }
@@ -145,9 +160,9 @@ async fn a_commit_renaming_from_or_to_a_path_out_of_the_workspace_is_refused() {
 async fn a_commit_with_good_paths_and_renames_is_read() -> Result<(), anyhow::Error> {
     let paths = ["", "a.txt", "dir", "dir/.pvcsignore", "dir/b c.txt"];
     let commit_args = read_commit(paths.into_iter().map(path).collect(), READ_LEN).await?;
-    assert_eq!(commit_args.new_paths.iter().map(|path| path.path.as_str()).collect::<Vec<_>>(), paths);
+    assert_eq!(commit_args.new_files.iter().map(|file| &file.path).collect::<Vec<_>>(), paths);
 
-    let rename = Rename { new_path: "dir/b c.txt".to_owned(), old_path: "a.txt".to_owned() };
+    let rename = Rename { new_path: rp("dir/b c.txt"), old_path: rp("a.txt") };
     assert_eq!(read_commit_renaming(vec![rename.clone()]).await?.renames, [rename]);
     Ok(())
 }
@@ -225,8 +240,7 @@ mod name_collisions {
             merge,
             root_file_id,
             new_ancestries: vec![ancestry(FileId::default(), root_file_id)],
-            new_files: vec![CommittedFile { file_id: root_file_id, creation_time, entry: toasty::Json(FileEntry::Directory), ..CommittedFile::default() }],
-            new_paths: vec![FilePath { file_id: root_file_id, creation_time, path: String::new(), ..FilePath::default() }],
+            new_files: vec![CommittedFile { file_id: root_file_id, creation_time, path: RepoPath::root(), entry: toasty::Json(FileEntry::Directory), ..CommittedFile::default() }],
             ..CommitArgs::default()
         };
         let parent_root_file_id = repo.root_file_id(parent).await?;
@@ -236,8 +250,7 @@ mod name_collisions {
         for path in added {
             let file_id = FileId::new(&jiff::Timestamp::now());
             args.new_ancestries.push(ancestry(root_file_id, file_id));
-            args.new_files.push(CommittedFile { file_id, creation_time, entry: toasty::Json(FileEntry::File(vec![])), ..CommittedFile::default() });
-            args.new_paths.push(FilePath { file_id, creation_time, path: (*path).to_owned(), ..FilePath::default() });
+            args.new_files.push(CommittedFile { file_id, creation_time, path: rp(path), entry: toasty::Json(FileEntry::File(vec![])), ..CommittedFile::default() });
         }
         Ok(args)
     }
@@ -265,7 +278,7 @@ mod name_collisions {
         assert_eq!(revision(repo).await?, revision_before, "the revision moved");
         assert_eq!(Commit::all().exec(&mut repo.db).await?.len(), commits_before, "a commit was written");
         assert!(Ancestry::filter_by_parent_file_id(root_file_id).exec(&mut repo.db).await?.is_empty(), "the new root's rows were written");
-        assert!(FilePath::filter_by_file_id(root_file_id).first().exec(&mut repo.db).await?.is_none(), "the new root's path was written");
+        assert!(CommittedFile::filter_by_file_id(root_file_id).first().exec(&mut repo.db).await?.is_none(), "the new root's file was written");
         Ok(())
     }
 

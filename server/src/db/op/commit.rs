@@ -14,11 +14,11 @@ use common::{
         commitchange::CommitChange,
         committedfile::CommittedFile,
         diff::{find_changes, find_name_collisions},
-        filepath::FilePath,
         manytomany::ancestry::Ancestry,
         onetomany::branchcommits::BranchCommits,
         user::UserId,
     },
+    paths,
 };
 use crate::db::op::{lock::apply_commit_locks, revision::bump_revision};
 
@@ -101,7 +101,7 @@ pub async fn read_meta(stream: &mut ChunkedByteStream) -> Result<CommitMeta, any
 pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Result<CommitArgs, anyhow::Error> {
     let CommitMeta { message, workspace_name, parent, merge, root_file_id, renames } = meta;
     // Every client that syncs the commit writes its paths under its workspace folder
-    let check_path = |path: &str| FilePath::check_path(path).map_err(|err| anyhow::Error::from(HttpError::new(StatusCode::BAD_REQUEST, err.to_string())));
+    let check_path = |path: &[String]| paths::check_path(path).map_err(|err| anyhow::Error::from(HttpError::new(StatusCode::BAD_REQUEST, err.to_string())));
     for rename in &renames {
         check_path(&rename.new_path)?;
         check_path(&rename.old_path)?;
@@ -128,11 +128,8 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
                 commit_args.new_ancestries.push(ancestry);
             },
             CommitFrame::File(file) => {
+                check_path(&file.path)?;
                 commit_args.new_files.push(file);
-            },
-            CommitFrame::Path(path) => {
-                check_path(&path.path)?;
-                commit_args.new_paths.push(path);
             },
         };
     }
@@ -143,7 +140,7 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
 }
 
 // The transactional half of what used to be post_commit_impl: creates the Commit,
-// BranchCommits, Ancestry, CommittedFile and FilePath rows for a new commit and bumps the
+// BranchCommits, Ancestry and CommittedFile rows for a new commit and bumps the
 // repository's commit_count. Callers must write commit_args.new_blobs to blob storage
 // beforehand (see api::protected::commit::post_commit) - this function never reads that field.
 pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
@@ -206,16 +203,8 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
                 creation_time,
                 revision,
                 file_id: file.file_id,
+                path: file.path,
                 entry: file.entry,
-            }).exec(&mut tx).await?;
-        }
-
-        for path in commit_args.new_paths {
-            toasty::create!(FilePath {
-                creation_time,
-                revision,
-                file_id: path.file_id,
-                path: path.path,
             }).exec(&mut tx).await?;
         }
 

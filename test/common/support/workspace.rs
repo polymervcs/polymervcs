@@ -11,13 +11,13 @@
 //! editor would. They don't record pending changes: a test does that with the operation it checks.
 //!
 //! ```
-//! use common::{testing::{TestWorkspace, Tree}, workspace::op::{addfile::add_file, pending::refresh_pending}};
+//! use common::{testing::{TestWorkspace, Tree, rp}, workspace::op::{addfile::add_file, pending::refresh_pending}};
 //!
 //! # async fn example() -> Result<(), anyhow::Error> {
 //! let ws = TestWorkspace::with_tree(&Tree::new().file("a/b.txt", "b").file("c.txt", "c")).await?;
 //! ws.write("a/b.txt", "changed")?;
 //! ws.mkdir("new")?;
-//! add_file(&ws.dir, &ws.path("new"), "new".to_string()).await?;
+//! add_file(&ws.dir, &ws.path("new"), rp("new")).await?;
 //! refresh_pending(&ws.dir).await?;
 //! assert_eq!(ws.pending().await?, ["a/b.txt: Changed", "new/: Add"]);
 //! # Ok(())
@@ -34,10 +34,10 @@ use toasty_driver_turso::Turso;
 use crate::{
     PVCS_ROOT_DIR,
     auth::validation::serverurl::ServerUrl,
-    db::{commit::CommitId, file::FileId, filepath::FilePath, onetomany::branchparents::Parent},
+    db::{commit::CommitId, committedfile::CommittedFile, file::FileId, onetomany::branchparents::Parent},
     get_workspace,
     open_workspace_db,
-    paths::{blobs_dir, create_workspace_db},
+    paths::{RepoPath, blobs_dir, create_workspace_db},
     workspace_models,
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
@@ -279,10 +279,10 @@ fn files_matched_at() -> jiff::Timestamp {
 }
 
 /// The committed path of the file or folder that `path` was renamed from.
-async fn renamed_from(db: &mut toasty::Db, path: &str, renamed_file_id: FileId) -> Result<String, anyhow::Error> {
-    match FilePath::filter_by_file_id(renamed_file_id).first().exec(db).await? {
-        Some(file_path) => Ok(file_path.path),
-        None => Err(anyhow!("{path} was renamed from {renamed_file_id:?}, which has no FilePath")),
+async fn renamed_from(db: &mut toasty::Db, path: &RepoPath, renamed_file_id: FileId) -> Result<RepoPath, anyhow::Error> {
+    match CommittedFile::filter_by_file_id(renamed_file_id).first().exec(db).await? {
+        Some(committed_file) => Ok(committed_file.path),
+        None => Err(anyhow!("{path} was renamed from {renamed_file_id:?}, which has no CommittedFile")),
     }
 }
 
@@ -300,7 +300,7 @@ mod tests {
     use crate::{
         db::{blob::Blob, file::FileEntry},
         paths::{db_path, workspace_absolute_path, workspace_db_path},
-        testing::repo::TEST_BLOB_SIZE,
+        testing::{repo::TEST_BLOB_SIZE, rp},
         workspace::{activemerge::ActiveMerge, op::pending::refresh_pending},
     };
 
@@ -320,7 +320,7 @@ mod tests {
 
     async fn add_pending_file(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType, is_dir: bool, to_be_committed: bool) -> Result<(), anyhow::Error> {
         toasty::create!(PendingFile {
-            path,
+            path: rp(path),
             pending_file_type,
             is_dir,
             to_be_committed,
@@ -357,7 +357,7 @@ mod tests {
     async fn paths_are_the_ones_the_operations_use() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::new().await?;
         assert!(!ws.dir.to_string_lossy().contains('\\'));
-        assert_eq!(ws.path("a/b.txt"), workspace_absolute_path(&ws.dir, &"a/b.txt".to_string()));
+        assert_eq!(ws.path("a/b.txt"), workspace_absolute_path(&ws.dir, &rp("a/b.txt")));
         assert_eq!(ws.path("a/b.txt"), ws.dir.join("a").join("b.txt"));
         Ok(())
     }
@@ -459,7 +459,7 @@ mod tests {
 
         // Clones share it; another call makes a separate one
         toasty::create!(PendingFile {
-            path: "a.txt",
+            path: rp("a.txt"),
             pending_file_type: PendingFileType::Add,
             is_dir: false,
             to_be_committed: true,

@@ -18,7 +18,8 @@ use common::{
         file::{FileEntry, FileId},
         manytomany::ancestry::Ancestry,
     },
-    testing::{TestRepo, Tree},
+    paths::RepoPath,
+    testing::{TestRepo, Tree, rp},
 };
 use rstest::rstest;
 
@@ -28,7 +29,7 @@ fn file_entry(contents: &str) -> FileEntry {
 }
 
 /// The paths `find_diffs` gives, sorted, since it lists them in no particular order.
-fn sorted_paths(writes: &[(String, FileEntry)]) -> Vec<String> {
+fn sorted_paths(writes: &[(RepoPath, FileEntry)]) -> Vec<RepoPath> {
     let mut paths = writes.iter().map(|(path, _)| path.clone()).collect::<Vec<_>>();
     paths.sort();
     paths
@@ -38,13 +39,13 @@ mod wide {
     use super::*;
 
     /// `n` files in `dir`, named so they sort by number.
-    fn names(n: usize) -> Vec<String> {
-        (0..n).map(|i| format!("dir/{i:03}.txt")).collect()
+    fn names(n: usize) -> Vec<RepoPath> {
+        (0..n).map(|i| rp(&format!("dir/{i:03}.txt"))).collect()
     }
 
     /// `dir` with a file that never changes and `n` numbered files whose contents are `{prefix}{i}`.
     fn tree(n: usize, prefix: &str) -> Tree {
-        names(n).iter().enumerate().fold(Tree::new().file("dir/unchanged.txt", "u"), |tree, (i, name)| tree.file(name, format!("{prefix}{i}")))
+        names(n).iter().enumerate().fold(Tree::new().file("dir/unchanged.txt", "u"), |tree, (i, name)| tree.file(&name.to_slash(), format!("{prefix}{i}")))
     }
 
     /// Commits `before` and then `after` on `main`, giving the repository and the two commits' roots.
@@ -62,7 +63,7 @@ mod wide {
     }
 
     /// `find_diffs` from `before` to `after`, as (deletes sorted, writes sorted by path).
-    async fn diffs(before: &Tree, after: &Tree) -> Result<(Vec<String>, Vec<(String, FileEntry)>), anyhow::Error> {
+    async fn diffs(before: &Tree, after: &Tree) -> Result<(Vec<RepoPath>, Vec<(RepoPath, FileEntry)>), anyhow::Error> {
         let (mut repo, root1, root2) = two_commits(before, after).await?;
         let (mut delete, mut write) = (vec![], vec![]);
         find_diffs(&mut repo.db, &mut delete, &mut write, Some(root1), Some(root2)).await?;
@@ -103,8 +104,8 @@ mod wide {
         #[tokio::test]
         async fn renamed(#[values(99, 100, 101, 250)] n: usize) -> Result<(), anyhow::Error> {
             let after = names(n).iter().enumerate()
-                .fold(tree(0, ""), |tree, (i, name)| tree.file(&name.replace(".txt", ".moved"), i.to_string()));
-            let renames = names(n).iter().map(|name| Rename { new_path: name.replace(".txt", ".moved"), old_path: name.clone() }).collect::<Vec<_>>();
+                .fold(tree(0, ""), |tree, (i, name)| tree.file(&name.to_slash().replace(".txt", ".moved"), i.to_string()));
+            let renames = names(n).iter().map(|name| Rename { new_path: rp(&name.to_slash().replace(".txt", ".moved")), old_path: name.clone() }).collect::<Vec<_>>();
 
             let changes = changes(&tree(n, ""), &after, &renames).await?;
             assert_eq!(changes, TreeChanges { renamed: renames, ..TreeChanges::default() });
@@ -116,9 +117,9 @@ mod wide {
         #[tokio::test]
         async fn all_at_once(#[values(99, 100, 101, 250)] n: usize) -> Result<(), anyhow::Error> {
             let (deleted, changed) = (names(2 * n)[..n].to_vec(), names(2 * n)[n..].to_vec());
-            let added = (0..n).map(|i| format!("dir/{i:03}.new")).collect::<Vec<_>>();
+            let added = (0..n).map(|i| rp(&format!("dir/{i:03}.new"))).collect::<Vec<_>>();
             let after = changed.iter().chain(&added)
-                .fold(Tree::new().file("dir/unchanged.txt", "u"), |tree, name| tree.file(name, "changed"));
+                .fold(Tree::new().file("dir/unchanged.txt", "u"), |tree, name| tree.file(&name.to_slash(), "changed"));
 
             let changes = changes(&tree(2 * n, ""), &after, &[]).await?;
             assert_eq!(changes, TreeChanges { changed, added, deleted, ..TreeChanges::default() });
@@ -133,7 +134,7 @@ mod wide {
         #[tokio::test]
         async fn added(#[values(99, 100, 101, 250)] n: usize) -> Result<(), anyhow::Error> {
             let (delete, write) = diffs(&tree(0, ""), &tree(n, "")).await?;
-            assert_eq!(delete, Vec::<String>::new());
+            assert_eq!(delete, Vec::<RepoPath>::new());
             let expected = names(n).into_iter().enumerate().map(|(i, name)| (name, file_entry(&i.to_string()))).collect::<Vec<_>>();
             assert_eq!(write, expected);
             Ok(())
@@ -152,7 +153,7 @@ mod wide {
         #[tokio::test]
         async fn changed(#[values(99, 100, 101, 250)] n: usize) -> Result<(), anyhow::Error> {
             let (delete, write) = diffs(&tree(n, ""), &tree(n, "changed ")).await?;
-            assert_eq!(delete, Vec::<String>::new());
+            assert_eq!(delete, Vec::<RepoPath>::new());
             let expected = names(n).into_iter().enumerate().map(|(i, name)| (name, file_entry(&format!("changed {i}")))).collect::<Vec<_>>();
             assert_eq!(write, expected);
             Ok(())
@@ -163,9 +164,9 @@ mod wide {
         #[tokio::test]
         async fn a_folder_added(#[values(99, 100, 101, 250)] n: usize) -> Result<(), anyhow::Error> {
             let (delete, write) = diffs(&Tree::new().file("other.txt", "o"), &tree(n, "").file("other.txt", "o")).await?;
-            assert_eq!(delete, Vec::<String>::new());
+            assert_eq!(delete, Vec::<RepoPath>::new());
             let mut expected = names(n);
-            expected.extend(["dir".to_string(), "dir/unchanged.txt".to_string()]);
+            expected.extend([rp("dir"), rp("dir/unchanged.txt")]);
             expected.sort();
             assert_eq!(sorted_paths(&write), expected);
             Ok(())
@@ -180,11 +181,11 @@ mod wide {
         let c1 = repo.commit(repo.main, &tree(n, "")).await?;
         let root = repo.root_file_id(c1).await?;
         let mut paths = names(n).into_iter().collect::<HashSet<_>>();
-        paths.insert("dir".to_string());
+        paths.insert(rp("dir"));
 
         let entries = find_entries(&mut repo.db, Some(root), &paths).await?;
         let mut expected = names(n).into_iter().enumerate().map(|(i, name)| (name, file_entry(&i.to_string()))).collect::<BTreeMap<_, _>>();
-        expected.insert("dir".to_string(), FileEntry::Directory);
+        expected.insert(rp("dir"), FileEntry::Directory);
         assert_eq!(entries.into_iter().collect::<BTreeMap<_, _>>(), expected);
         Ok(())
     }
@@ -195,20 +196,20 @@ mod deep {
 
     /// How many folders deep the trees are: 2,048 folders named `d`, so the deepest file's path is just over 4,096 bytes,
     /// Linux's longest path (`PATH_MAX`). Windows (260 unless long paths are turned on) and macOS (1,024) allow less. Every
-    /// path is stored whole in its `FilePath` row, so a tree's paths take space growing with the square of its depth.
+    /// path is stored whole in its `CommittedFile` row, so a tree's paths take space growing with the square of its depth.
     const DEPTH: usize = 2048;
 
     /// The size of a tokio worker thread's stack, which the server, the GUI and `cmd` all run these functions on.
     const STACK_SIZE: usize = 2 * 1024 * 1024;
 
     /// The path of the folder `depth` folders down.
-    fn folder(depth: usize) -> String {
-        vec!["d"; depth].join("/")
+    fn folder(depth: usize) -> RepoPath {
+        vec!["d"; depth].into_iter().collect()
     }
 
     /// The file at the bottom of the tree.
-    fn deepest_file() -> String {
-        format!("{}/f.txt", folder(DEPTH))
+    fn deepest_file() -> RepoPath {
+        folder(DEPTH).join("f.txt")
     }
 
     /// Runs `future` to its end on a new thread with a tokio worker's stack, and gives back what it gives.
@@ -231,13 +232,13 @@ mod deep {
         async fn new() -> Result<Self, anyhow::Error> {
             let mut repo = TestRepo::new().await?;
             let shallow = repo.commit(repo.main, &Tree::new().file("a.txt", "a")).await?;
-            let deep = repo.commit(repo.main, &Tree::new().file("a.txt", "a").file(&deepest_file(), "f")).await?;
+            let deep = repo.commit(repo.main, &Tree::new().file("a.txt", "a").file(&deepest_file().to_slash(), "f")).await?;
             Ok(DeepRepo { repo, shallow, deep })
         }
 
         /// Commits the deepest file changed, which changes every folder above it.
         async fn change_deepest_file(&mut self) -> Result<CommitId, anyhow::Error> {
-            let tree = Tree::new().file("a.txt", "a").file(&deepest_file(), "changed");
+            let tree = Tree::new().file("a.txt", "a").file(&deepest_file().to_slash(), "changed");
             self.repo.commit(self.repo.main, &tree).await
         }
 
@@ -253,7 +254,7 @@ mod deep {
     }
 
     /// Every path the deep folders add: each folder, then the file.
-    fn deep_paths() -> Vec<String> {
+    fn deep_paths() -> Vec<RepoPath> {
         let mut paths = (1..=DEPTH).map(folder).collect::<Vec<_>>();
         paths.push(deepest_file());
         paths.sort();
@@ -297,13 +298,13 @@ mod deep {
 
             let (mut delete, mut write) = (vec![], vec![]);
             find_diffs(&mut deep.repo.db, &mut delete, &mut write, Some(shallow), Some(deep_root)).await?;
-            assert_eq!(delete, Vec::<String>::new());
+            assert_eq!(delete, Vec::<RepoPath>::new());
             assert_eq!(sorted_paths(&write), deep_paths());
 
             // Only the topmost folder is deleted, which takes everything under it
             let (mut delete, mut write) = (vec![], vec![]);
             find_diffs(&mut deep.repo.db, &mut delete, &mut write, Some(deep_root), Some(shallow)).await?;
-            assert_eq!(delete, vec!["d".to_string()]);
+            assert_eq!(delete, ["d"]);
             assert_eq!(write, vec![]);
             Ok(())
         })
@@ -319,7 +320,7 @@ mod deep {
 
             let (mut delete, mut write) = (vec![], vec![]);
             find_diffs(&mut deep.repo.db, &mut delete, &mut write, Some(from), Some(to)).await?;
-            assert_eq!(delete, Vec::<String>::new());
+            assert_eq!(delete, Vec::<RepoPath>::new());
             assert_eq!(write, vec![(deepest_file(), file_entry("changed"))]);
             Ok(())
         })
@@ -356,8 +357,8 @@ mod deep {
             let children = rows.iter().map(|row| row.child_file_id).collect::<Vec<_>>();
             assert_eq!(children.iter().copied().collect::<HashSet<_>>(), file_ids.values().copied().collect::<HashSet<_>>());
             assert_eq!(children.len(), file_ids.len(), "a row was given more than once");
-            let deep_chain = (1..=DEPTH).rev().map(|depth| file_ids[&folder(depth)]);
-            let expected_order = std::iter::once(file_ids[&deepest_file()]).chain(deep_chain).collect::<Vec<_>>();
+            let deep_chain = (1..=DEPTH).rev().map(|depth| file_ids[&folder(depth).to_slash()]);
+            let expected_order = std::iter::once(file_ids[&deepest_file().to_slash()]).chain(deep_chain).collect::<Vec<_>>();
             assert_eq!(children.into_iter().filter(|file_id| *file_id != file_ids["a.txt"]).collect::<Vec<_>>(), expected_order);
             Ok(())
         })
@@ -370,11 +371,11 @@ mod deep {
             let root = deep.root_row(deep.deep).await?;
             let file_ids = deep.repo.file_ids(deep.deep).await?;
 
-            for path in [deepest_file(), folder(DEPTH), folder(DEPTH / 2), "d".to_string()] {
+            for path in [deepest_file(), folder(DEPTH), folder(DEPTH / 2), rp("d")] {
                 let found = Ancestry::get_at_path(&mut deep.repo.db, &root, &path).await?;
-                assert_eq!(found.map(|row| row.child_file_id), Some(file_ids[&path]), "at {} folders deep", path.matches('/').count());
+                assert_eq!(found.map(|row| row.child_file_id), Some(file_ids[&path.to_slash()]), "at {} folders deep", path.len() - 1);
             }
-            let missing = format!("{}/missing.txt", folder(DEPTH));
+            let missing = folder(DEPTH).join("missing.txt");
             assert_eq!(Ancestry::get_at_path(&mut deep.repo.db, &root, &missing).await?, None);
             Ok(())
         })

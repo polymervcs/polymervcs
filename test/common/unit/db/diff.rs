@@ -2,22 +2,22 @@
 //! was added, `undo` to put back what a pending change replaced, and `merge` to put back what a merge changed.
 
 use super::*;
-use crate::{db::blob::BlobId, testing::{TestRepo, Tree, sorted}};
+use crate::{db::blob::BlobId, testing::{TestRepo, Tree, sorted, rp}};
 
 fn file_entry(contents: &str) -> FileEntry {
     FileEntry::File(vec![BlobId::new(contents.as_bytes())])
 }
 
-fn file(path: &str, contents: &str) -> (String, FileEntry) {
-    (path.to_string(), file_entry(contents))
+fn file(path: &str, contents: &str) -> (RepoPath, FileEntry) {
+    (rp(path), file_entry(contents))
 }
 
-fn dir(path: &str) -> (String, FileEntry) {
-    (path.to_string(), FileEntry::Directory)
+fn dir(path: &str) -> (RepoPath, FileEntry) {
+    (rp(path), FileEntry::Directory)
 }
 
-fn by_path(writes: &[(String, FileEntry)]) -> Vec<(&str, &FileEntry)> {
-    let mut writes = writes.iter().map(|(path, entry)| (path.as_str(), entry)).collect::<Vec<_>>();
+fn by_path(writes: &[(RepoPath, FileEntry)]) -> Vec<(&RepoPath, &FileEntry)> {
+    let mut writes = writes.iter().map(|(path, entry)| (path, entry)).collect::<Vec<_>>();
     writes.sort_by_key(|(path, _)| *path);
     writes
 }
@@ -46,7 +46,7 @@ async fn a_file_is_written_as_given() -> Result<(), anyhow::Error> {
     let no_rows = FileId::new(&jiff::Timestamp::now());
     let mut write = vec![];
 
-    add_writes(&mut repo.db, &mut write, "x.txt".to_string(), &no_rows, file_entry("x")).await?;
+    add_writes(&mut repo.db, &mut write, rp("x.txt"), &no_rows, file_entry("x")).await?;
 
     assert_eq!(write, vec![file("x.txt", "x")]);
     Ok(())
@@ -57,7 +57,7 @@ async fn a_folder_comes_first_then_everything_under_it() -> Result<(), anyhow::E
     let (mut repo, file_ids) = repo().await?;
     let mut write = vec![];
 
-    add_writes(&mut repo.db, &mut write, "b".to_string(), &file_ids["b"], FileEntry::Directory).await?;
+    add_writes(&mut repo.db, &mut write, rp("b"), &file_ids["b"], FileEntry::Directory).await?;
 
     assert_eq!(write[0], dir("b"));
     assert_eq!(by_path(&write[1..]), by_path(&[file("b/c.txt", "c"), dir("b/d"), file("b/d/e.txt", "e"), dir("b/empty")]));
@@ -69,7 +69,7 @@ async fn an_empty_folder_is_written_alone() -> Result<(), anyhow::Error> {
     let (mut repo, file_ids) = repo().await?;
     let mut write = vec![];
 
-    add_writes(&mut repo.db, &mut write, "b/empty".to_string(), &file_ids["b/empty"], FileEntry::Directory).await?;
+    add_writes(&mut repo.db, &mut write, rp("b/empty"), &file_ids["b/empty"], FileEntry::Directory).await?;
 
     assert_eq!(write, vec![dir("b/empty")]);
     Ok(())
@@ -82,7 +82,7 @@ async fn whats_under_a_folder_keeps_its_committed_path() -> Result<(), anyhow::E
     let (mut repo, file_ids) = repo().await?;
     let mut write = vec![];
 
-    add_writes(&mut repo.db, &mut write, "moved".to_string(), &file_ids["b/d"], FileEntry::Directory).await?;
+    add_writes(&mut repo.db, &mut write, rp("moved"), &file_ids["b/d"], FileEntry::Directory).await?;
 
     assert_eq!(write, vec![dir("moved"), file("b/d/e.txt", "e")]);
     Ok(())
@@ -94,7 +94,7 @@ async fn a_folder_given_as_a_file_is_written_alone() -> Result<(), anyhow::Error
     let (mut repo, file_ids) = repo().await?;
     let mut write = vec![];
 
-    add_writes(&mut repo.db, &mut write, "b".to_string(), &file_ids["b"], file_entry("b")).await?;
+    add_writes(&mut repo.db, &mut write, rp("b"), &file_ids["b"], file_entry("b")).await?;
 
     assert_eq!(write, vec![file("b", "b")]);
     Ok(())
@@ -105,7 +105,7 @@ async fn adds_to_what_the_list_already_holds() -> Result<(), anyhow::Error> {
     let (mut repo, file_ids) = repo().await?;
     let mut write = vec![dir("earlier")];
 
-    add_writes(&mut repo.db, &mut write, "b/d".to_string(), &file_ids["b/d"], FileEntry::Directory).await?;
+    add_writes(&mut repo.db, &mut write, rp("b/d"), &file_ids["b/d"], FileEntry::Directory).await?;
 
     assert_eq!(write, vec![dir("earlier"), dir("b/d"), file("b/d/e.txt", "e")]);
     Ok(())
@@ -120,9 +120,9 @@ async fn each_descendant_is_written_once() -> Result<(), anyhow::Error> {
     let file_ids = repo.file_ids(c1).await?;
     let mut write = vec![];
 
-    add_writes(&mut repo.db, &mut write, "x".to_string(), &file_ids["x"], FileEntry::Directory).await?;
+    add_writes(&mut repo.db, &mut write, rp("x"), &file_ids["x"], FileEntry::Directory).await?;
 
-    assert_eq!(sorted(write.into_iter().map(|(path, _)| path)), tree.paths().map(str::to_string).collect::<Vec<_>>());
+    assert_eq!(sorted(write.into_iter().map(|(path, _)| path.to_slash())), tree.paths().map(str::to_string).collect::<Vec<_>>());
     Ok(())
 }
 
@@ -131,31 +131,22 @@ async fn each_descendant_is_written_once() -> Result<(), anyhow::Error> {
 mod errors {
     use super::*;
 
-    /// Deletes the path or the committed file of `b/d/e.txt` and writes `b`, giving the error with that entry's
-    /// `FileId` replaced by `FILE_ID`.
-    async fn missing_row(delete_path: bool) -> Result<String, anyhow::Error> {
+    /// Deletes the committed file of `b/d/e.txt` and writes `b`, giving the error with that entry's `FileId` replaced
+    /// by `FILE_ID`.
+    async fn missing_row() -> Result<String, anyhow::Error> {
         let (mut repo, file_ids) = repo().await?;
         let file_id = file_ids["b/d/e.txt"];
-        match delete_path {
-            true => FilePath::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-            false => CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-        }
+        CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?;
 
         let mut write = vec![];
-        let err = add_writes(&mut repo.db, &mut write, "b".to_string(), &file_ids["b"], FileEntry::Directory).await
+        let err = add_writes(&mut repo.db, &mut write, rp("b"), &file_ids["b"], FileEntry::Directory).await
             .expect_err("wrote a folder with a row missing");
         Ok(format!("{err:#}").replace(&format!("{file_id:?}"), "FILE_ID"))
     }
 
     #[tokio::test]
-    async fn a_descendant_with_no_path_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(missing_row(true).await?, "record not found: FilePath");
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn a_descendant_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(missing_row(false).await?, "record not found: CommittedFile");
+        assert_eq!(missing_row().await?, "record not found: CommittedFile");
         Ok(())
     }
 }

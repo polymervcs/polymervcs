@@ -5,7 +5,7 @@
 //! `.pvcsignore` itself, as `write_rules` and `delete_rules` do here.
 
 use common::{
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::op::{
         addfile::add_file,
         changefile::change_file,
@@ -29,7 +29,7 @@ fn tree() -> Tree {
 }
 
 async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    add_file(&ws.dir, &ws.path(path), path.to_string()).await
+    add_file(&ws.dir, &ws.path(path), rp(path)).await
 }
 
 async fn refreshed(ws: &TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
@@ -46,7 +46,7 @@ async fn write_rules(ws: &TestWorkspace, folder: &str, rules: &str) -> Result<Ve
     };
     ws.write(&path, rules)?;
     add(ws, &path).await?;
-    refresh_ignored(&ws.dir, &ignore_rules_folder(&path).unwrap()).await?;
+    refresh_ignored(&ws.dir, &ignore_rules_folder(&rp(&path)).unwrap()).await?;
     ws.pending().await
 }
 
@@ -54,7 +54,7 @@ async fn write_rules(ws: &TestWorkspace, folder: &str, rules: &str) -> Result<Ve
 async fn delete_rules(ws: &TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
     ws.remove(".pvcsignore")?;
     delete_file(&ws.dir, &ws.path(".pvcsignore")).await?;
-    refresh_ignored(&ws.dir, "").await?;
+    refresh_ignored(&ws.dir, &rp("")).await?;
     ws.pending().await
 }
 
@@ -64,8 +64,8 @@ async fn nothing_changed_changes_nothing() -> Result<(), anyhow::Error> {
     ws.write("new.txt", "new")?;
     ws.write("x.log", "x")?;
     assert_eq!(refreshed(&ws).await?, ["new.txt: Add"]);
-    refresh_ignored(&ws.dir, "").await?;
-    refresh_ignored(&ws.dir, "a").await?;
+    refresh_ignored(&ws.dir, &rp("")).await?;
+    refresh_ignored(&ws.dir, &rp("a")).await?;
     assert_eq!(ws.pending().await?, ["new.txt: Add"]);
     Ok(())
 }
@@ -111,7 +111,7 @@ mod newly_ignored {
         refresh_pending(&ws.dir).await?;
 
         ws.write(".pvcsignore", "*.tmp\n")?;
-        refresh_ignored(&ws.dir, "a").await?;
+        refresh_ignored(&ws.dir, &rp("a")).await?;
         assert_eq!(ws.pending().await?, ["ab/y.tmp: Add", "x.tmp: Add"]);
         Ok(())
     }
@@ -128,7 +128,7 @@ mod newly_ignored {
         ws.remove("top.txt")?;
         delete_file(&ws.dir, &ws.path("top.txt")).await?;
         ws.rename("a/e.txt", "a/e.tmp")?;
-        rename_file(&ws.dir, &"a/e.txt".to_string(), "a/e.tmp".to_string()).await?;
+        rename_file(&ws.dir, &rp("a/e.txt"), rp("a/e.tmp")).await?;
         ws.write("a/new.md", "new")?;
         add(&ws, "a/new.md").await?;
         ws.write("x.tmp", "new")?;
@@ -158,7 +158,7 @@ mod newly_ignored {
         ws.write("new.txt", "new")?;
         ws.write("x.tmp", "new")?;
         refresh_pending(&ws.dir).await?;
-        update_pending_file_to_be_committed(&ws.dir, false, "new.txt".to_string()).await?;
+        update_pending_file_to_be_committed(&ws.dir, false, rp("new.txt")).await?;
 
         assert_eq!(write_rules(&ws, "", "*.tmp\n").await?, [".pvcsignore: Changed", "new.txt: Add (not to be committed)"]);
         Ok(())
@@ -260,7 +260,7 @@ mod newly_not_ignored {
     async fn what_is_in_a_renamed_folder_is_added() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.rename("a", "a2")?;
-        rename_file(&ws.dir, &"a".to_string(), "a2".to_string()).await?;
+        rename_file(&ws.dir, &rp("a"), rp("a2")).await?;
         ws.write("a2/y.log", "new")?;
         ws.write("a2/sub/z.log", "new")?;
         assert_eq!(ws.pending().await?, ["a2/: Renamed from a/"]);
@@ -314,7 +314,7 @@ mod pending_folders_that_are_ignored {
         add(&ws, "build").await?;
         assert_eq!(ws.pending().await?, ["build/: Changed"]);
 
-        refresh_ignored(&ws.dir, "").await?;
+        refresh_ignored(&ws.dir, &rp("")).await?;
         assert_eq!(ws.pending().await?, ["build/: Changed"]);
         assert_eq!(as_refreshed(&mut ws).await?, ["build/: Changed"]);
         Ok(())
@@ -324,7 +324,7 @@ mod pending_folders_that_are_ignored {
     async fn what_is_in_a_renamed_folder_whose_new_name_is_ignored_now_is_dropped() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.rename("a", "out")?;
-        rename_file(&ws.dir, &"a".to_string(), "out".to_string()).await?;
+        rename_file(&ws.dir, &rp("a"), rp("out")).await?;
         ws.write("out/new.txt", "new")?;
         add(&ws, "out/new.txt").await?;
         assert_eq!(ws.pending().await?, ["out/: Renamed from a/", "out/new.txt: Add"]);
@@ -347,7 +347,7 @@ async fn a_folder_that_is_not_there_changes_nothing(#[case] folder: &str) -> Res
     let ws = TestWorkspace::with_tree(&tree()).await?;
     ws.write("new.txt", "new")?;
     refresh_pending(&ws.dir).await?;
-    refresh_ignored(&ws.dir, folder).await?;
+    refresh_ignored(&ws.dir, &rp(folder)).await?;
     assert_eq!(ws.pending().await?, ["new.txt: Add"]);
     Ok(())
 }

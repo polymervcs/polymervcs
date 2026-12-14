@@ -1,4 +1,4 @@
-use common::{db::op::merge::{ConflictResolution, MergeFileType}, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
+use common::{db::op::merge::{ConflictResolution, MergeFileType}, paths::RepoPath, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -58,7 +58,7 @@ pub fn Merge(
             }
         }
         div { class: "grid grid-cols-1 gap-2 p-2",
-            Select::<String> { keys: conflict_files, selection,
+            Select::<RepoPath> { keys: conflict_files, selection,
                 MergeItemGroup {
                     group_name: "Conflicting items".to_string(),
                     badge_class: "badge-error".to_string(),
@@ -94,9 +94,9 @@ pub fn Merge(
 #[component]
 fn ConflictRow(
     send_workspace_msg: SendWorkspaceMsg,
-    path: String,
-    keys: ReadSignal<Vec<String>>,
-    selection: Signal<Selection<String>>,
+    path: RepoPath,
+    keys: ReadSignal<Vec<RepoPath>>,
+    selection: Signal<Selection<RepoPath>>,
     from_branch_full_name: ReadSignal<Option<String>>,
     workspace_branch_full_name: ReadSignal<String>,
 ) -> Element {
@@ -121,7 +121,7 @@ fn ConflictRow(
             div { class: "col-span-full",
                 ContextMenu {
                     ContextMenuTrigger {
-                        { path }
+                        "{path}"
                     }
                     div { onclick: move |e| e.stop_propagation(),
                         ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal", z_index: "10",

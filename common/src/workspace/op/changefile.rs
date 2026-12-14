@@ -1,13 +1,13 @@
 use std::path::{Path, PathBuf};
 
-use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, paths::workspace_relative_slash_path, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, workspace::WorkspaceId}};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_repo_path}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, workspace::WorkspaceId}};
 
 pub async fn change_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
 
-    let path = workspace_relative_slash_path(workspace_dir, file_path)?;
+    let path = workspace_repo_path(workspace_dir, file_path)?;
 
     match &workspace.working_parent {
         Parent::Branch(branch_id) => {
@@ -32,7 +32,7 @@ pub async fn change_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<()
     Ok(())
 }
 
-async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, merged_files: &[MergedFile], file_path: &Path, root: &Ancestry, path: String) -> Result<(), anyhow::Error> {
+async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, merged_files: &[MergedFile], file_path: &Path, root: &Ancestry, path: RepoPath) -> Result<(), anyhow::Error> {
     if let Some(mut pending_file) = PendingFile::filter_by_path(&path).first().exec(workspace_db).await? {
         if let PendingFileType::Renamed { renamed_file_id } = pending_file.pending_file_type && !pending_file.is_dir {
             pending_file.update()

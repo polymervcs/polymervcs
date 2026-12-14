@@ -2,7 +2,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, filepath::FilePath, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}};
+use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, paths::RepoPath};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
@@ -13,7 +13,7 @@ pub struct MergeArgs {
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
 pub struct MergeConflict {
     #[serde(default)]
-    pub path: String,
+    pub path: RepoPath,
     pub from: FileId,
     pub ancestor: FileId,
     pub to: FileId,
@@ -31,7 +31,7 @@ pub enum ConflictResolution {
 // A change from the commit being merged that doesn't conflict, so the merge can take it as is
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
 pub struct MergeFile {
-    pub path: String,
+    pub path: RepoPath,
     pub merge_file_type: MergeFileType,
     pub is_dir: bool,
 }
@@ -113,7 +113,7 @@ async fn find_common_ancestor(db: &mut dyn toasty::Executor, a: &CommitId, b: &C
     Ok(None)
 }
 
-async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<String, Ancestry>, ancestor_ancestries: &HashMap<String, Ancestry>, to_ancestries: &HashMap<String, Ancestry>) -> Result<Vec<MergeConflict>, anyhow::Error> {
+async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<RepoPath, Ancestry>, ancestor_ancestries: &HashMap<RepoPath, Ancestry>, to_ancestries: &HashMap<RepoPath, Ancestry>) -> Result<Vec<MergeConflict>, anyhow::Error> {
     let mut conflicts  = vec![];
 
     for (from_path, from_ancestry) in from_ancestries {
@@ -161,7 +161,7 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
 
 // The changes `to` made since the common ancestor where `from` left the path as it was, so the merge can take them as is.
 // Paths both sides changed are left to find_conflics.
-async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<String, Ancestry>, ancestor_ancestries: &HashMap<String, Ancestry>, to_ancestries: &HashMap<String, Ancestry>) -> Result<Vec<MergeFile>, anyhow::Error> {
+async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<RepoPath, Ancestry>, ancestor_ancestries: &HashMap<RepoPath, Ancestry>, to_ancestries: &HashMap<RepoPath, Ancestry>) -> Result<Vec<MergeFile>, anyhow::Error> {
     let mut clean_files = vec![];
     let mut folders_to_files = HashSet::new();
     let mut blocks_adds = HashMap::new();
@@ -171,7 +171,7 @@ async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashM
             // Added, unless `from` has no folder for it to go in
             (None, None) => {
                 let mut blocked = false;
-                for parent_path in FilePath::parent_paths(to_path) {
+                for parent_path in to_path.parent_paths() {
                     let blocks = match blocks_adds.get(parent_path) {
                         Some(blocks) => *blocks,
                         None => {
@@ -206,7 +206,7 @@ async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashM
                 if from_ancestry.child_file_id != ancestor_ancestry.child_file_id && get_entry(db, from_ancestry).await? != ancestor_entry { continue; }
 
                 if ancestor_entry.is_dir() && !to_entry.is_dir() {
-                    folders_to_files.insert(to_path.as_str());
+                    folders_to_files.insert(to_path.names());
                 }
                 clean_files.push(MergeFile {
                     path: to_path.clone(),
@@ -236,13 +236,13 @@ async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashM
 
     // A folder delete isn't clean while `from` has something in it that isn't also being deleted, and nor is changing
     // the folder into a file, which deletes what's in it too
-    let deleted_paths = deletes.iter().map(|delete| delete.path.as_str()).collect::<HashSet<_>>();
+    let deleted_paths = deletes.iter().map(|delete| delete.path.names()).collect::<HashSet<_>>();
     let has_kept_under = from_ancestries.keys()
-        .filter(|from_path| !deleted_paths.contains(from_path.as_str()))
-        .flat_map(|from_path| FilePath::parent_paths(from_path))
+        .filter(|from_path| !deleted_paths.contains(from_path.names()))
+        .flat_map(|from_path| from_path.parent_paths())
         .collect::<HashSet<_>>();
-    clean_files.retain(|clean_file| !(folders_to_files.contains(clean_file.path.as_str()) && has_kept_under.contains(clean_file.path.as_str())));
-    clean_files.extend(deletes.into_iter().filter(|delete| !has_kept_under.contains(delete.path.as_str())));
+    clean_files.retain(|clean_file| !(folders_to_files.contains(clean_file.path.names()) && has_kept_under.contains(clean_file.path.names())));
+    clean_files.extend(deletes.into_iter().filter(|delete| !has_kept_under.contains(delete.path.names())));
 
     clean_files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(clean_files)
@@ -250,7 +250,7 @@ async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashM
 
 // Whether `to` can't add anything under the path, since `from` has no folder there: `from` deleted the folder, or has
 // a file there of its own. A file `from` left as it was is fine, since `to` changing it into a folder is clean too.
-async fn blocks_adds_under(db: &mut dyn toasty::Executor, path: &str, from_ancestries: &HashMap<String, Ancestry>, ancestor_ancestries: &HashMap<String, Ancestry>) -> Result<bool, anyhow::Error> {
+async fn blocks_adds_under(db: &mut dyn toasty::Executor, path: &[String], from_ancestries: &HashMap<RepoPath, Ancestry>, ancestor_ancestries: &HashMap<RepoPath, Ancestry>) -> Result<bool, anyhow::Error> {
     let Some(from_ancestry) = from_ancestries.get(path) else {
         return Ok(ancestor_ancestries.contains_key(path));
     };
@@ -268,13 +268,13 @@ async fn get_entry(db: &mut dyn toasty::Executor, ancestry: &Ancestry) -> Result
     Ok(ancestry.committed_file().exec(db).await?.entry.0)
 }
 
-async fn populate_ancestries(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<HashMap<String, Ancestry>, anyhow::Error> {
+async fn populate_ancestries(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<HashMap<RepoPath, Ancestry>, anyhow::Error> {
     let mut lookup = HashMap::new();
     let mut ancestries = vec![];
     Ancestry::get_decendents(db, file_id, &mut ancestries).await?;
     for ancestry in ancestries {
-        let path = ancestry.file_path().exec(db).await?;
-        lookup.insert(path.path, ancestry);
+        let path = ancestry.committed_file().exec(db).await?.path;
+        lookup.insert(path, ancestry);
     }
     Ok(lookup)
 }

@@ -1,6 +1,6 @@
 use std::{cmp::Reverse, collections::HashSet, path::{Path, PathBuf}};
 
-use crate::{db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, delete_file_entry, delete_file_entry_except_ignored, path_key, rename, root_dir, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}};
+use crate::{db::{committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, parent_paths, path_key, rename, root_dir, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, op::refreshignored::{ignore_rules_folder, refresh_ignored_folders}}};
 
 pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
     let mut workspace_db = open_workspace_db(&workspace_dir).await?;
@@ -12,7 +12,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
     let (mut pending_files, kept_paths) = PendingFile::select_for_undo(workspace.pending_files().exec(&mut workspace_db).await?);
     let merged_files = workspace.merged_files();
-    let folders_with_kept = kept_paths.iter().flat_map(|path| PendingFile::parent_paths(path)).collect::<HashSet<_>>();
+    let folders_with_kept = kept_paths.iter().flat_map(|path| path.parent_paths()).collect::<HashSet<_>>();
 
     // Innermost first, so what's in a folder is undone before the folder. Paths with one `path_key` are one path where
     // file systems ignore case (as they usually do on Windows and macOS) or Unicode normalization (macOS), so they're
@@ -23,13 +23,13 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
         (Reverse(path_key(&pending_file.path)), writes_in_place, Reverse(pending_file.path.clone()))
     });
     // The renames that are undone, which move what's in them back
-    let undone_renames = PendingFile::renames(pending_files.iter().filter(|pending_file| !folders_with_kept.contains(pending_file.path.as_str())));
+    let undone_renames = PendingFile::renames(pending_files.iter().filter(|pending_file| !folders_with_kept.contains(pending_file.path.names())));
 
     // A folder replaced by a file: the file goes first, so what was in the folder can be put back in it
     for pending_file in &pending_files {
         let entry = match &pending_file.pending_file_type {
             PendingFileType::Changed { changed_file_id } => changed_entry(&mut db, merged_files, &pending_file.path, changed_file_id).await?,
-            PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } if !folders_with_kept.contains(pending_file.path.as_str()) => {
+            PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } if !folders_with_kept.contains(pending_file.path.names()) => {
                 get_committed_entry(&mut db, renamed_and_changed_file_id).await?
             },
             _ => continue,
@@ -56,7 +56,7 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
         match &pending_file.pending_file_type {
             PendingFileType::Add => {
-                if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
+                if folders_with_kept.contains(pending_file.path.names()) { continue; }
 
                 match std::fs::symlink_metadata(&current_path) {
                     // Ignored files were never pending, so they stay
@@ -95,17 +95,17 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
             },
             PendingFileType::Delete { delete_file_id } => {
                 for (path, entry) in base_writes(&mut db, &mut workspace_db, &working_root, merged_files, &pending_file.path, Some(*delete_file_id)).await? {
-                    if kept_paths.contains(&path) || PendingFile::parent_paths(&path).any(|parent_path| kept_paths.contains(parent_path)) { continue; }
+                    if kept_paths.contains(&path) || path.parent_paths().any(|parent_path| kept_paths.contains(parent_path)) { continue; }
                     write_file_entry(workspace_absolute_path(&workspace_dir, &path), blobs_dir.clone(), entry).await?;
                 }
             },
             PendingFileType::Renamed { renamed_file_id } => {
-                if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
+                if folders_with_kept.contains(pending_file.path.names()) { continue; }
                 ignore_rules_folders.extend(ignore_rules_folder(&PendingFile::renamed_from(&mut db, &pending_file.path, renamed_file_id).await?));
                 move_back(&mut db, &workspace_dir, &pending_file.path, renamed_file_id).await?;
             },
             PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => {
-                if folders_with_kept.contains(pending_file.path.as_str()) { continue; }
+                if folders_with_kept.contains(pending_file.path.names()) { continue; }
                 let renamed_from = PendingFile::renamed_from(&mut db, &pending_file.path, renamed_and_changed_file_id).await?;
                 ignore_rules_folders.extend(ignore_rules_folder(&renamed_from));
                 let entry = get_committed_entry(&mut db, renamed_and_changed_file_id).await?;
@@ -143,12 +143,12 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 }
 
 // Whether nothing is at `path` and nothing but folders is where the folders it's in are
-fn can_be_put_back(workspace_dir: &Path, path: &str) -> Result<bool, anyhow::Error> {
-    let mut paths = std::iter::once(path).chain(PendingFile::parent_paths(path)).collect::<Vec<_>>();
+fn can_be_put_back(workspace_dir: &Path, path: &[String]) -> Result<bool, anyhow::Error> {
+    let mut paths = std::iter::once(path).chain(parent_paths(path)).collect::<Vec<_>>();
     // Outermost first, as looking under a file fails
     paths.reverse();
     for (i, check_path) in paths.iter().enumerate() {
-        match std::fs::symlink_metadata(workspace_absolute_path(workspace_dir, &check_path.to_string())) {
+        match std::fs::symlink_metadata(workspace_absolute_path(workspace_dir, check_path)) {
             Ok(metadata) if metadata.is_dir() && i + 1 < paths.len() => {},
             Ok(_) => return Ok(false),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(true),
@@ -158,14 +158,14 @@ fn can_be_put_back(workspace_dir: &Path, path: &str) -> Result<bool, anyhow::Err
     Ok(false)
 }
 
-async fn changed_entry(db: &mut dyn toasty::Executor, merged_files: &[MergedFile], path: &str, changed_file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
+async fn changed_entry(db: &mut dyn toasty::Executor, merged_files: &[MergedFile], path: &[String], changed_file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
     match MergedFile::get(merged_files, path) {
         MergedPath::Merged(MergedFile { entry: Some(entry), .. }) => Ok(entry.clone()),
         _ => get_committed_entry(db, changed_file_id).await,
     }
 }
 
-async fn base_writes(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, working_root: &Option<Ancestry>, merged_files: &[MergedFile], path: &str, file_id: Option<FileId>) -> Result<Vec<(String, FileEntry)>, anyhow::Error> {
+async fn base_writes(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, working_root: &Option<Ancestry>, merged_files: &[MergedFile], path: &RepoPath, file_id: Option<FileId>) -> Result<Vec<(RepoPath, FileEntry)>, anyhow::Error> {
     let mut write = vec![];
     if !matches!(MergedFile::get(merged_files, path), MergedPath::Merged(MergedFile { merged_file_type: MergedFileType::Add { .. }, .. })) {
         let committed_path = PendingFile::committed_path(workspace_db, db, path).await?;
@@ -177,7 +177,10 @@ async fn base_writes(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toast
             let entry = get_committed_entry(db, &file_id).await?;
             add_writes(db, &mut write, committed_path.clone(), &file_id, entry).await?;
             write = write.into_iter()
-                .map(|(write_path, entry)| (write_path.strip_prefix(&committed_path).map_or(write_path.clone(), |rest| format!("{path}{rest}")), entry))
+                .map(|(write_path, entry)| match write_path.is_at_or_under(&committed_path) {
+                    true => (write_path.moved(&committed_path, path), entry),
+                    false => (write_path, entry),
+                })
                 .collect();
         }
     }
@@ -194,7 +197,7 @@ async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) ->
     Ok(committed_file.entry.0)
 }
 
-async fn move_back(db: &mut dyn toasty::Executor, workspace_dir: &Path, path: &String, file_id: &FileId) -> Result<PathBuf, anyhow::Error> {
+async fn move_back(db: &mut dyn toasty::Executor, workspace_dir: &Path, path: &[String], file_id: &FileId) -> Result<PathBuf, anyhow::Error> {
     let prev_path = workspace_absolute_path(workspace_dir, &PendingFile::renamed_from(db, path, file_id).await?);
     rename(&workspace_absolute_path(workspace_dir, path), &prev_path)?;
     Ok(prev_path)

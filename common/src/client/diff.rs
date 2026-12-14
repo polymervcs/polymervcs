@@ -1,8 +1,8 @@
-use std::{ffi::OsStr, path::{Path, PathBuf}};
+use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
-use crate::{client::{findcommits::find_commit_changes, merge::{download_missing_blobs, get_committed_entry}}, db::{commit::{Commit, CommitId}, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::{difftool::{DiffTool, DiffToolFiles}, localconfig::LocalConfig}, open_db, open_workspace_db, paths::{blobs_dir, workspace_absolute_path, write_file_entry}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}};
+use crate::{client::{findcommits::find_commit_changes, merge::{download_missing_blobs, get_committed_entry}}, db::{commit::{Commit, CommitId}, file::FileEntry, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_working_parent_branch_and_commit, get_workspace, localconfig::{difftool::{DiffTool, DiffToolFiles}, localconfig::LocalConfig}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, workspace_absolute_path, write_file_entry}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DiffBase {
@@ -10,7 +10,7 @@ pub enum DiffBase {
     MergeResolution,
 }
 
-pub async fn open_diff_tool(workspace_dir: &PathBuf, paths: &[String], base: DiffBase) -> Result<(), anyhow::Error> {
+pub async fn open_diff_tool(workspace_dir: &PathBuf, paths: &[RepoPath], base: DiffBase) -> Result<(), anyhow::Error> {
     let diff_tool = read_diff_tool()?;
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -33,12 +33,12 @@ pub async fn open_diff_tool(workspace_dir: &PathBuf, paths: &[String], base: Dif
 
     for pending_file in pending_files {
         let path = &pending_file.path;
-        let Some(new_file_name) = Path::new(path).file_name() else {
+        let Some(new_file_name) = path.name() else {
             return Err(anyhow::anyhow!("{} has no file name", path));
         };
 
         let old_path = PendingFile::unrename(&mut db, path, &renames).await?;
-        let Some(old_file_name) = Path::new(&old_path).file_name() else {
+        let Some(old_file_name) = old_path.name() else {
             return Err(anyhow::anyhow!("{} has no file name", old_path));
         };
 
@@ -87,7 +87,7 @@ pub async fn open_diff_tool(workspace_dir: &PathBuf, paths: &[String], base: Dif
     Ok(())
 }
 
-pub async fn open_merged_diff_tool(workspace_dir: &PathBuf, paths: &[String]) -> Result<(), anyhow::Error> {
+pub async fn open_merged_diff_tool(workspace_dir: &PathBuf, paths: &[RepoPath]) -> Result<(), anyhow::Error> {
     let diff_tool = read_diff_tool()?;
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -108,7 +108,7 @@ pub async fn open_merged_diff_tool(workspace_dir: &PathBuf, paths: &[String]) ->
 
     for merged_file in merged_files {
         let path = &merged_file.path;
-        let Some(file_name) = Path::new(path).file_name() else {
+        let Some(file_name) = path.name() else {
             return Err(anyhow::anyhow!("{} has no file name", path));
         };
 
@@ -135,7 +135,7 @@ pub async fn open_merged_diff_tool(workspace_dir: &PathBuf, paths: &[String]) ->
 }
 
 // Diffs each path in the commit to how it was in the commit's parent, following renames. A first commit is diffed to nothing.
-pub async fn open_commit_diff_tool(workspace_dir: &PathBuf, commit_id: &CommitId, paths: &[String]) -> Result<(), anyhow::Error> {
+pub async fn open_commit_diff_tool(workspace_dir: &PathBuf, commit_id: &CommitId, paths: &[RepoPath]) -> Result<(), anyhow::Error> {
     let diff_tool = read_diff_tool()?;
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -172,10 +172,10 @@ pub async fn open_commit_diff_tool(workspace_dir: &PathBuf, commit_id: &CommitId
     }
 
     for (path, old_path, old_entry, new_entry) in files {
-        let Some(new_file_name) = Path::new(path).file_name() else {
+        let Some(new_file_name) = path.name() else {
             return Err(anyhow::anyhow!("{} has no file name", path));
         };
-        let Some(old_file_name) = Path::new(&old_path).file_name() else {
+        let Some(old_file_name) = old_path.name() else {
             return Err(anyhow::anyhow!("{} has no file name", old_path));
         };
 
@@ -208,7 +208,7 @@ async fn get_commit_label(db: &mut dyn toasty::Executor, commit_id: &CommitId) -
     }
 }
 
-async fn get_entry_at(db: &mut dyn toasty::Executor, root: Option<&Ancestry>, path: &String) -> Result<Option<FileEntry>, anyhow::Error> {
+async fn get_entry_at(db: &mut dyn toasty::Executor, root: Option<&Ancestry>, path: &[String]) -> Result<Option<FileEntry>, anyhow::Error> {
     let Some(root) = root else { return Ok(None) };
     match Ancestry::get_at_path(db, root, path).await? {
         Some(ancestry) => Ok(Some(get_committed_entry(db, &ancestry.child_file_id).await?)),
@@ -227,7 +227,7 @@ fn read_diff_tool() -> Result<DiffTool, anyhow::Error> {
     LocalConfig::read(&LocalConfig::path())?.diff_tool.ok_or_else(|| anyhow::anyhow!("No diff tool is set. Choose one in Settings."))
 }
 
-async fn write_diff_side(temp_dir: &Path, side: &str, file_name: &OsStr, blobs_dir: PathBuf, entry: Option<FileEntry>) -> Result<PathBuf, anyhow::Error> {
+async fn write_diff_side(temp_dir: &Path, side: &str, file_name: &str, blobs_dir: PathBuf, entry: Option<FileEntry>) -> Result<PathBuf, anyhow::Error> {
     let file = temp_dir.join(side).join(file_name);
     tokio::fs::create_dir_all(file.parent().unwrap()).await?;
     match entry {

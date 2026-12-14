@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, filepath::FilePath, repository::{Repository, RepositoryId}}, get_workspace, open_workspace_db, paths::{blobs_dir, full_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, full_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -14,8 +14,8 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
         blobs_dir: &Path,
         creation_time: &jiff::Timestamp,
         pending_file: &PendingFile,
-        new_file_ids: &mut HashMap<String, FileId>,
-        new_leaf_paths: &mut HashSet<String>,
+        new_file_ids: &mut HashMap<RepoPath, FileId>,
+        new_leaf_paths: &mut HashSet<RepoPath>,
         new_committed_files: &mut Vec<CommittedFile>,
         new_blob_ids: &mut HashSet<BlobId>,
         written_blob_ids: &mut HashSet<BlobId>,
@@ -29,6 +29,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
         new_committed_files.push(CommittedFile {
             file_id,
             creation_time: *creation_time,
+            path: pending_file.path.clone(),
             entry: toasty::Json(create_file_entry(&full_path(workspace_dir, &pending_file.path), blob_size, blobs_dir, new_blob_ids, written_blob_ids)?),
             ..Default::default()
         });
@@ -46,13 +47,13 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
         creation_time: &jiff::Timestamp,
         old_file_id: FileId,
         pending_file: &PendingFile,
-        new_file_ids: &mut HashMap<String, FileId>,
-        new_leaf_paths: &mut HashSet<String>,
-        new_excluded_paths: &mut HashSet<String>,
+        new_file_ids: &mut HashMap<RepoPath, FileId>,
+        new_leaf_paths: &mut HashSet<RepoPath>,
+        new_excluded_paths: &mut HashSet<RepoPath>,
         new_committed_files: &mut Vec<CommittedFile>,
         new_blob_ids: &mut HashSet<BlobId>,
         written_blob_ids: &mut HashSet<BlobId>,
-        subtree_pull_forwards: &mut Vec<(FileId, String, String)>,
+        subtree_pull_forwards: &mut Vec<(FileId, RepoPath, RepoPath)>,
     ) -> Result<(), anyhow::Error> {
         let old_path = PendingFile::renamed_from(db, &pending_file.path, &old_file_id).await?;
         add_parent_path_to_new_file_ids(creation_time, new_file_ids, &old_path)?;
@@ -85,8 +86,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
         active_merge: &Option<ActiveMerge>,
         new_root_file_id: &FileId,
         renames: &[Rename],
-        new_ancestries: &HashMap<String, Ancestry>,
-        new_paths: &HashMap<String, FilePath>,
+        new_ancestries: &HashMap<RepoPath, Ancestry>,
         new_committed_files: &[CommittedFile],
         new_blob_ids: &HashSet<BlobId>,
         blobs_dir: &Path,
@@ -103,9 +103,8 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
             renames: renames.to_vec(),
         });
 
-        let mut frames = Vec::with_capacity(new_ancestries.len() + new_paths.len() + new_committed_files.len());
+        let mut frames = Vec::with_capacity(new_ancestries.len() + new_committed_files.len());
         frames.extend(new_ancestries.values().cloned().map(CommitFrame::Ancestry));
-        frames.extend(new_paths.values().cloned().map(CommitFrame::Path));
         frames.extend(new_committed_files.iter().cloned().map(CommitFrame::File));
 
         // The server takes this as a `ChunkedByteStream` (`Streaming<Bytes, CborEncoding>`), which
@@ -192,7 +191,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
     let prev_root = Ancestry::get_working_root(&mut db, &workspace.working_parent).await?;
 
     let mut new_file_ids = HashMap::new();
-    new_file_ids.insert(String::new(), new_root_file_id);
+    new_file_ids.insert(RepoPath::root(), new_root_file_id);
 
     let mut new_leaf_paths = HashSet::new();
     let mut new_excluded_paths = HashSet::new();
@@ -222,18 +221,18 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
 
         // Deletes rebuild their parent folders without them. A folder that's being renamed away isn't rebuilt,
         // since that would bring it back; its deleted contents are left out when the rest is pulled forward.
-        let renamed_away = subtree_pull_forwards.iter().map(|(_, old_dir_path, _)| old_dir_path.as_str()).collect::<HashSet<_>>();
+        let renamed_away = subtree_pull_forwards.iter().map(|(_, old_dir_path, _)| old_dir_path.names()).collect::<HashSet<_>>();
         for pending_file in &pending_files {
             if !matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }) { continue; }
-            if PendingFile::parent_paths(&pending_file.path).any(|parent_path| renamed_away.contains(parent_path)) { continue; }
+            if pending_file.path.parent_paths().any(|parent_path| renamed_away.contains(parent_path)) { continue; }
             add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.path)?;
         }
 
-        let (mut new_ancestries, mut new_paths) = build_new_ancestries_and_paths(&new_file_ids, &creation_time);
+        let mut new_ancestries = build_new_ancestries(&new_file_ids, &creation_time);
 
         for (path, file_id) in &new_file_ids {
             if new_leaf_paths.contains(path) { continue; }
-            new_committed_files.push(CommittedFile { file_id: *file_id, creation_time, entry: toasty::Json(FileEntry::Directory), ..Default::default() });
+            new_committed_files.push(CommittedFile { file_id: *file_id, creation_time, path: path.clone(), entry: toasty::Json(FileEntry::Directory), ..Default::default() });
         }
 
         if let Some(prev_root) = &prev_root {
@@ -246,7 +245,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
         }
 
         for (old_dir_id, old_dir_path, new_dir_path) in &subtree_pull_forwards {
-            pull_forward_renamed(&mut db, &creation_time, *old_dir_id, PathBuf::from(old_dir_path), PathBuf::from(new_dir_path), &new_excluded_paths, &new_leaf_paths, &mut new_file_ids, &mut new_ancestries, &mut new_paths, &mut new_committed_files).await?;
+            pull_forward_renamed(&mut db, &creation_time, *old_dir_id, old_dir_path.clone(), new_dir_path.clone(), &new_excluded_paths, &new_leaf_paths, &mut new_file_ids, &mut new_ancestries, &mut new_committed_files).await?;
         }
 
         // Where each renamed item was in the parent commit, following any renamed folders it's in
@@ -267,7 +266,6 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
             &new_root_file_id,
             &renames,
             &new_ancestries,
-            &new_paths,
             &new_committed_files,
             &new_blob_ids,
             &blobs_dir,
@@ -307,18 +305,15 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
     Ok(commit_id)
 }
 
-// Builds the Ancestry edge and FilePath row for every path in `new_file_ids`, keyed by the
-// path itself (each entry describes that path's own edge to its parent).
-fn build_new_ancestries_and_paths(new_file_ids: &HashMap<String, FileId>, creation_time: &jiff::Timestamp) -> (HashMap<String, Ancestry>, HashMap<String, FilePath>) {
+// Builds the Ancestry edge for every path in `new_file_ids`, keyed by the path itself (each entry describes that
+// path's own edge to its parent).
+fn build_new_ancestries(new_file_ids: &HashMap<RepoPath, FileId>, creation_time: &jiff::Timestamp) -> HashMap<RepoPath, Ancestry> {
     let mut new_ancestries = HashMap::new();
-    let mut new_paths = HashMap::new();
 
     for (path, file_id) in new_file_ids {
-        let parent_file_id = if path.is_empty() {
-            FileId::default()
-        } else {
-            let parent_path = get_parent_path(path).unwrap_or_default();
-            new_file_ids[&parent_path]
+        let parent_file_id = match path.parent() {
+            None => FileId::default(),
+            Some(parent_path) => new_file_ids[parent_path],
         };
 
         new_ancestries.insert(path.clone(), Ancestry {
@@ -327,30 +322,19 @@ fn build_new_ancestries_and_paths(new_file_ids: &HashMap<String, FileId>, creati
             child_file_id: *file_id,
             ..Default::default()
         });
-        new_paths.insert(path.clone(), FilePath {
-            creation_time: *creation_time,
-            file_id: *file_id,
-            path: path.clone(),
-            ..Default::default()
-        });
     }
 
-    (new_ancestries, new_paths)
+    new_ancestries
 }
 
-fn get_parent_path(child_path: &String) -> Option<String>{
-    let child_pathbuf = PathBuf::from(child_path);
-    let parent_path = child_pathbuf.parent()?;
-    Some(String::from(parent_path.to_string_lossy()))
-}
+// Gives the folders `child_path` is in, up to the root, file_ids of their own, unless they have them
+fn add_parent_path_to_new_file_ids(creation_time: &jiff::Timestamp, new_file_ids: &mut HashMap<RepoPath, FileId>, child_path: &[String]) -> Result<(), anyhow::Error> {
+    let Some((_, parent_path)) = child_path.split_last() else { return Ok(()); };
 
-fn add_parent_path_to_new_file_ids(creation_time: &jiff::Timestamp, new_file_ids: &mut HashMap<String, FileId>, child_path: &String) -> Result<(), anyhow::Error> {
-    let Some(parent_path_str) = get_parent_path(child_path) else { return Ok(()); };
+    if new_file_ids.contains_key(parent_path) { return Ok(()); };
+    new_file_ids.insert(RepoPath::from(parent_path), FileId::new(creation_time));
 
-    if new_file_ids.contains_key(&parent_path_str) { return Ok(()); };
-    new_file_ids.insert(parent_path_str.clone(), FileId::new(creation_time));
-
-    add_parent_path_to_new_file_ids(creation_time, new_file_ids, &parent_path_str)
+    add_parent_path_to_new_file_ids(creation_time, new_file_ids, parent_path)
 }
 
 // Re-attaches `prev_file_id`'s previous-commit children under `new_file_id`, reusing their
@@ -359,17 +343,17 @@ fn add_parent_path_to_new_file_ids(creation_time: &jiff::Timestamp, new_file_ids
 // are left alone.
 async fn add_old_children(
     db: &mut dyn toasty::Executor,
-    new_ancestries: &mut HashMap<String, Ancestry>,
+    new_ancestries: &mut HashMap<RepoPath, Ancestry>,
     creation_time: &jiff::Timestamp,
     prev_file_id: &FileId,
     new_file_id: &FileId,
-    excluded_paths: &HashSet<String>,
+    excluded_paths: &HashSet<RepoPath>,
 ) -> Result<(), anyhow::Error>{
     let children = Ancestry::filter_by_parent_file_id(prev_file_id).exec(db).await?;
     for ancestry in children {
-        let path = ancestry.file_path().exec(db).await?;
-        if excluded_paths.contains(&path.path) { continue; }
-        new_ancestries.entry(path.path).or_insert(Ancestry {
+        let path = ancestry.committed_file().exec(db).await?.path;
+        if excluded_paths.contains(&path) { continue; }
+        new_ancestries.entry(path).or_insert(Ancestry {
             creation_time: *creation_time,
             parent_file_id: *new_file_id,
             child_file_id: ancestry.child_file_id,
@@ -380,59 +364,51 @@ async fn add_old_children(
 }
 
 // Copies a renamed folder's previous-commit contents to its new path. Each copy gets a new
-// file_id, since a FilePath belongs to a file_id and the old ones still name the old path.
+// file_id, since a CommittedFile has the one path and the old ones still name the old path.
 // Paths staged this commit take precedence, and removed ones (`excluded_paths`) are skipped.
 fn pull_forward_renamed<'a>(
     db: &'a mut dyn toasty::Executor,
     creation_time: &'a jiff::Timestamp,
     old_dir_id: FileId,
-    old_dir_path: PathBuf,
-    new_dir_path: PathBuf,
-    excluded_paths: &'a HashSet<String>,
-    new_leaf_paths: &'a HashSet<String>,
-    new_file_ids: &'a mut HashMap<String, FileId>,
-    new_ancestries: &'a mut HashMap<String, Ancestry>,
-    new_paths: &'a mut HashMap<String, FilePath>,
+    old_dir_path: RepoPath,
+    new_dir_path: RepoPath,
+    excluded_paths: &'a HashSet<RepoPath>,
+    new_leaf_paths: &'a HashSet<RepoPath>,
+    new_file_ids: &'a mut HashMap<RepoPath, FileId>,
+    new_ancestries: &'a mut HashMap<RepoPath, Ancestry>,
     new_committed_files: &'a mut Vec<CommittedFile>,
 ) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
     Box::pin(async move {
-        let new_dir_id = new_file_ids[new_dir_path.to_string_lossy().as_ref()];
+        let new_dir_id = new_file_ids[&new_dir_path];
 
         for ancestry in Ancestry::filter_by_parent_file_id(old_dir_id).exec(db).await? {
-            // Only the name comes from the old FilePath, in case it names an out-of-date folder
-            let Some(name) = PathBuf::from(ancestry.file_path().exec(db).await?.path).file_name().map(|name| name.to_owned()) else { continue; };
-            let old_path = old_dir_path.join(&name);
-            let new_path = new_dir_path.join(&name);
-            let new_path_str = String::from(new_path.to_string_lossy());
-
-            if excluded_paths.contains(old_path.to_string_lossy().as_ref()) || excluded_paths.contains(&new_path_str) { continue; }
-            if new_leaf_paths.contains(&new_path_str) { continue; }
-
+            // Only the name comes from the old CommittedFile, in case it names an out-of-date folder
             let committed_file = ancestry.committed_file().exec(db).await?;
+            let Some(name) = committed_file.path.name().map(str::to_owned) else { continue; };
+            let old_path = old_dir_path.join(&name);
+            let new_path = new_dir_path.join(name);
+
+            if excluded_paths.contains(&old_path) || excluded_paths.contains(&new_path) { continue; }
+            if new_leaf_paths.contains(&new_path) { continue; }
+
             let is_dir = committed_file.entry.0.is_dir();
 
             // A folder already staged here (as the parent of something new under it) keeps its file_id
             // and just gets the rest of its old contents.
-            if !new_file_ids.contains_key(&new_path_str) {
+            if !new_file_ids.contains_key(&new_path) {
                 let file_id = FileId::new(creation_time);
-                new_file_ids.insert(new_path_str.clone(), file_id);
-                new_ancestries.insert(new_path_str.clone(), Ancestry {
+                new_file_ids.insert(new_path.clone(), file_id);
+                new_ancestries.insert(new_path.clone(), Ancestry {
                     creation_time: *creation_time,
                     parent_file_id: new_dir_id,
                     child_file_id: file_id,
                     ..Default::default()
                 });
-                new_paths.insert(new_path_str.clone(), FilePath {
-                    creation_time: *creation_time,
-                    file_id,
-                    path: new_path_str.clone(),
-                    ..Default::default()
-                });
-                new_committed_files.push(CommittedFile { file_id, creation_time: *creation_time, entry: committed_file.entry, ..Default::default() });
+                new_committed_files.push(CommittedFile { file_id, creation_time: *creation_time, path: new_path.clone(), entry: committed_file.entry, ..Default::default() });
             }
 
             if is_dir {
-                pull_forward_renamed(db, creation_time, ancestry.child_file_id, old_path, new_path, excluded_paths, new_leaf_paths, new_file_ids, new_ancestries, new_paths, new_committed_files).await?;
+                pull_forward_renamed(db, creation_time, ancestry.child_file_id, old_path, new_path, excluded_paths, new_leaf_paths, new_file_ids, new_ancestries, new_committed_files).await?;
             }
         }
 

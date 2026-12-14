@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use common::{
     db::file::FileId,
+    paths::RepoPath,
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
         workspace::WorkspaceId,
@@ -27,6 +28,7 @@ enum Kind {
     Delete,
 }
 use Kind::*;
+use common::testing::rp;
 
 const MARKED: bool = true;
 const UNMARKED: bool = false;
@@ -51,7 +53,7 @@ fn pending_file_type(path: &str, kind: Kind) -> PendingFileType {
 /// The pending files, as rows. A path with another one under it is a folder, unless it's `ChangedToAFile`.
 fn pending(entries: &[(&str, Kind, bool)]) -> Vec<PendingFile> {
     entries.iter().map(|&(path, kind, to_be_committed)| PendingFile {
-        path: path.to_string(),
+        path: rp(path),
         pending_file_type: pending_file_type(path, kind),
         is_dir: !matches!(kind, ChangedToAFile) && entries.iter().any(|(other, ..)| other.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))),
         to_be_committed,
@@ -60,25 +62,23 @@ fn pending(entries: &[(&str, Kind, bool)]) -> Vec<PendingFile> {
     }).collect()
 }
 
-fn sorted_paths<'a>(paths: impl IntoIterator<Item = &'a String>) -> Vec<&'a str> {
-    let mut paths = paths.into_iter().map(String::as_str).collect::<Vec<_>>();
+/// The paths written with `/`, in the order of those strings
+fn sorted_paths<'a>(paths: impl IntoIterator<Item = &'a RepoPath>) -> Vec<String> {
+    let mut paths = paths.into_iter().map(RepoPath::to_slash).collect::<Vec<_>>();
     paths.sort();
     paths
 }
 
-fn paths(pending_files: &[PendingFile]) -> Vec<&str> {
+fn paths(pending_files: &[PendingFile]) -> Vec<String> {
     sorted_paths(pending_files.iter().map(|pending_file| &pending_file.path))
 }
 
 /// The input's items whose paths are in `paths`, in the input's order and unchanged
 fn subset(pending_files: &[PendingFile], selected: &[PendingFile]) -> Vec<PendingFile> {
-    let selected_paths = selected.iter().map(|pending_file| pending_file.path.as_str()).collect::<HashSet<_>>();
-    pending_files.iter().filter(|pending_file| selected_paths.contains(pending_file.path.as_str())).cloned().collect()
+    let selected_paths = selected.iter().map(|pending_file| &pending_file.path).collect::<HashSet<_>>();
+    pending_files.iter().filter(|pending_file| selected_paths.contains(&pending_file.path)).cloned().collect()
 }
 
-fn is_under(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
-}
 
 #[rstest]
 #[case::nothing_pending(&[], &[])]
@@ -168,9 +168,9 @@ fn renames_are_the_renamed_paths_with_their_file_ids() {
         ("deleted", Delete, MARKED),
     ]);
     assert_eq!(PendingFile::renames(&pending_files), HashMap::from([
-        ("renamed".to_string(), file_id("renamed")),
-        ("renamed/inner".to_string(), file_id("renamed/inner")),
-        ("renamed_and_changed".to_string(), file_id("renamed_and_changed")),
+        (rp("renamed"), file_id("renamed")),
+        (rp("renamed/inner"), file_id("renamed/inner")),
+        (rp("renamed_and_changed"), file_id("renamed_and_changed")),
     ]));
 }
 
@@ -211,27 +211,27 @@ proptest! {
     #[test]
     fn select_for_commit_properties(pending_files in any_pending()) {
         let selected = PendingFile::select_for_commit(&pending_files);
-        let selected_paths = selected.iter().map(|pending_file| pending_file.path.as_str()).collect::<HashSet<_>>();
+        let selected_paths = selected.iter().map(|pending_file| &pending_file.path).collect::<HashSet<_>>();
 
         prop_assert_eq!(&selected, &subset(&pending_files, &selected), "the selected items are the input's, unchanged and in order");
 
         for pending_file in &pending_files {
-            let path = pending_file.path.as_str();
+            let path = &pending_file.path;
             let is_selected = selected_paths.contains(path);
             if pending_file.to_be_committed && !is_delete(pending_file) {
                 prop_assert!(is_selected, "a marked {path} that isn't a delete is selected");
             }
             if pending_file.to_be_committed && is_delete(pending_file) {
-                let all_under_selected = pending_files.iter().filter(|other| is_under(&other.path, path)).all(|other| selected_paths.contains(other.path.as_str()));
+                let all_under_selected = pending_files.iter().filter(|other| other.path.is_under(path)).all(|other| selected_paths.contains(&other.path));
                 prop_assert_eq!(is_selected, all_under_selected, "a marked delete of {} is selected exactly when everything under it is", path);
             }
             if !pending_file.to_be_committed && is_selected {
                 prop_assert!(is_added_or_renamed(pending_file), "an unmarked {path} is only selected when it's an added or renamed folder");
-                prop_assert!(selected.iter().any(|other| other.to_be_committed && is_under(&other.path, path)), "an unmarked {path} is only selected for a marked item under it that is too");
+                prop_assert!(selected.iter().any(|other| other.to_be_committed && other.path.is_under(path)), "an unmarked {path} is only selected for a marked item under it that is too");
             }
             if is_selected {
-                for parent in pending_files.iter().filter(|parent| is_under(path, &parent.path) && is_added_or_renamed(parent)) {
-                    prop_assert!(selected_paths.contains(parent.path.as_str()), "{path} is selected, so the added or renamed {} it's in is too", parent.path);
+                for parent in pending_files.iter().filter(|parent| path.is_under(&parent.path) && is_added_or_renamed(parent)) {
+                    prop_assert!(selected_paths.contains(&parent.path), "{path} is selected, so the added or renamed {} it's in is too", parent.path);
                 }
             }
         }
@@ -248,8 +248,8 @@ proptest! {
         prop_assert_eq!(undone_paths.union(&kept).cloned().collect::<HashSet<_>>(), all_paths, "every path is undone or kept");
 
         for pending_file in &pending_files {
-            let path = pending_file.path.as_str();
-            let marked_under = pending_files.iter().any(|other| other.to_be_committed && is_under(&other.path, path));
+            let path = &pending_file.path;
+            let marked_under = pending_files.iter().any(|other| other.to_be_committed && other.path.is_under(path));
             let expected = pending_file.to_be_committed || (is_delete(pending_file) || is_changed_to_a_file(pending_file)) && marked_under;
             prop_assert_eq!(undone_paths.contains(path), expected, "{} is undone exactly when it's marked, or a deleted folder or one a file replaced with a marked item under it", path);
         }

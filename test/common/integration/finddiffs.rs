@@ -14,9 +14,9 @@ use common::{
         committedfile::CommittedFile,
         diff::find_diffs,
         file::{FileEntry, FileId},
-        filepath::FilePath,
     },
-    testing::{TestRepo, Tree, TreeEntry},
+    paths::RepoPath,
+    testing::{TestRepo, Tree, TreeEntry, rp},
 };
 use proptest::prelude::*;
 
@@ -25,27 +25,27 @@ fn file_entry(contents: &str) -> FileEntry {
     FileEntry::File(vec![BlobId::new(contents.as_bytes())])
 }
 
-fn file(path: &str, contents: &str) -> (String, FileEntry) {
-    (path.to_string(), file_entry(contents))
+fn file(path: &str, contents: &str) -> (RepoPath, FileEntry) {
+    (rp(path), file_entry(contents))
 }
 
-fn dir(path: &str) -> (String, FileEntry) {
-    (path.to_string(), FileEntry::Directory)
+fn dir(path: &str) -> (RepoPath, FileEntry) {
+    (rp(path), FileEntry::Directory)
 }
 
-fn paths(paths: &[&str]) -> Vec<String> {
-    paths.iter().map(|path| path.to_string()).collect()
+fn paths(paths: &[&str]) -> Vec<RepoPath> {
+    paths.iter().map(|path| rp(path)).collect()
 }
 
 /// What `find_diffs` gave, each list sorted by path.
 #[derive(Debug, Default, PartialEq)]
 struct Diffs {
-    delete: Vec<String>,
-    write: Vec<(String, FileEntry)>,
+    delete: Vec<RepoPath>,
+    write: Vec<(RepoPath, FileEntry)>,
 }
 
 impl Diffs {
-    fn sorted(mut delete: Vec<String>, mut write: Vec<(String, FileEntry)>) -> Self {
+    fn sorted(mut delete: Vec<RepoPath>, mut write: Vec<(RepoPath, FileEntry)>) -> Self {
         delete.sort();
         write.sort_by(|(path1, _), (path2, _)| path1.cmp(path2));
         Diffs { delete, write }
@@ -377,23 +377,21 @@ async fn adds_to_what_the_lists_already_hold() -> Result<(), anyhow::Error> {
     Ok(())
 }
 
-/// Rows a tree's entries need that are missing. Paths are looked up in batches, which say which one is missing; entries
-/// are read through each entry's relation, whose errors are the database's own and don't say which.
+/// Rows a tree's entries need that are missing. A folder's children are looked up in batches, which say which one is
+/// missing; everything under an added folder is read through each entry's relation, whose errors are the database's
+/// own and don't say which.
 mod errors {
     use super::*;
 
-    /// Deletes the path or the committed file of the entry at `path` in the second commit, and gives the error, with
-    /// that entry's `FileId` replaced by `FILE_ID`.
-    async fn missing_row(to: &Tree, path: &str, delete_path: bool) -> Result<String, anyhow::Error> {
+    /// Deletes the committed file of the entry at `path` in the second commit, and gives the error, with that entry's
+    /// `FileId` replaced by `FILE_ID`.
+    async fn missing_row(to: &Tree, path: &str) -> Result<String, anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, &first_tree()).await?;
         let c2 = repo.commit(repo.main, to).await?;
         let (root1, root2) = (repo.root_file_id(c1).await?, repo.root_file_id(c2).await?);
         let file_id = repo.file_ids(c2).await?[path];
-        match delete_path {
-            true => FilePath::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-            false => CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-        }
+        CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?;
 
         let (mut delete, mut write) = (vec![], vec![]);
         let err = find_diffs(&mut repo.db, &mut delete, &mut write, Some(root1), Some(root2)).await.expect_err("found diffs with a row missing");
@@ -401,31 +399,17 @@ mod errors {
     }
 
     #[tokio::test]
-    async fn a_changed_entry_with_no_path_is_an_error() -> Result<(), anyhow::Error> {
-        let to = first_tree().file("b/d/e.txt", "changed");
-        assert_eq!(missing_row(&to, "b/d/e.txt", true).await?, "Path with FILE_ID not found");
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn a_changed_entry_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
         let to = first_tree().file("b/d/e.txt", "changed");
-        assert_eq!(missing_row(&to, "b/d/e.txt", false).await?, "record not found: CommittedFile");
+        assert_eq!(missing_row(&to, "b/d/e.txt").await?, "CommittedFile FILE_ID not found");
         Ok(())
     }
 
     /// Read while writing everything under an added folder.
     #[tokio::test]
-    async fn an_entry_with_no_path_in_an_added_folder_is_an_error() -> Result<(), anyhow::Error> {
-        let to = first_tree().file("x/y/z.txt", "z");
-        assert_eq!(missing_row(&to, "x/y/z.txt", true).await?, "record not found: FilePath");
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn an_entry_with_no_committed_file_in_an_added_folder_is_an_error() -> Result<(), anyhow::Error> {
         let to = first_tree().file("x/y/z.txt", "z");
-        assert_eq!(missing_row(&to, "x/y/z.txt", false).await?, "record not found: CommittedFile");
+        assert_eq!(missing_row(&to, "x/y/z.txt").await?, "record not found: CommittedFile");
         Ok(())
     }
 }
@@ -435,17 +419,13 @@ mod applying {
     use super::*;
 
     /// A tree's entries as `find_diffs` gives them.
-    fn entries(tree: &Tree) -> BTreeMap<String, FileEntry> {
+    fn entries(tree: &Tree) -> BTreeMap<RepoPath, FileEntry> {
         tree.entries().iter()
-            .map(|(path, entry)| (path.clone(), match entry {
+            .map(|(path, entry)| (rp(path), match entry {
                 TreeEntry::Dir => FileEntry::Directory,
                 TreeEntry::File(contents) => FileEntry::File(vec![BlobId::new(contents)]),
             }))
             .collect()
-    }
-
-    fn is_under(path: &str, folder: &str) -> bool {
-        path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
     }
 
     /// Deletes and then writes the diffs between `from` and `to` on `from`'s entries, as `switch` does on disk, and
@@ -459,7 +439,7 @@ mod applying {
             anyhow::ensure!(entries.contains_key(path), "{path} is deleted, but isn't there (deletes: {delete:?})");
             let kept = to_entries.get(path).is_some_and(|entry| entry.is_dir() == from_entries[path].is_dir());
             anyhow::ensure!(!kept, "{path} is deleted, but is still a {} after", if from_entries[path].is_dir() { "folder" } else { "file" });
-            entries.retain(|other_path, _| other_path != path && !is_under(other_path, path));
+            entries.retain(|other_path, _| !other_path.is_at_or_under(path));
         }
 
         let mut written = std::collections::HashSet::new();

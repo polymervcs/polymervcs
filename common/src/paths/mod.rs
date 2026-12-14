@@ -11,7 +11,7 @@
 //!   commits have no symbolic links or submodules.
 //! - Every protection is always on, whatever system runs it: a commit made on one system is written on all of them.
 //!   So there's no `Options`, and no `Mode`.
-//! - Names are `&str`, as paths are `String`s throughout PolymerVCS.
+//! - Names are `&str`, as each name in a [`RepoPath`] is a `String`.
 //! - `.pvcs` is matched in any case by Unicode's rules, not only ASCII's, so `.pvcſ` (a long s) is `.pvcs` too, as
 //!   file systems that fold case by Unicode's rules read it. Windows short names `PVCS~<n>` are refused for any `n`,
 //!   not only `1`.
@@ -19,6 +19,10 @@
 //!   refused, so a commit can't hold a file that looks like a folder's ignore rules but isn't, or that some systems
 //!   would write over them.
 //! - The messages are written to follow the name they're about.
+
+mod repopath;
+
+pub use repopath::{RepoPath, parent_paths};
 
 #[cfg(feature = "non-wasm")]
 use std::path::{Path, PathBuf};
@@ -44,8 +48,8 @@ pub fn current_dir() -> Result<PathBuf, anyhow::Error> {
 }
 
 #[cfg(feature = "non-wasm")]
-pub fn full_path(workspace_dir: &Path, file_path: &String) -> PathBuf {
-    PathBuf::from(String::from(workspace_dir.join(file_path).to_slash_lossy()))
+pub fn full_path(workspace_dir: &Path, file_path: &[String]) -> PathBuf {
+    workspace_absolute_path(workspace_dir, file_path)
 }
 
 #[cfg(feature = "non-wasm")]
@@ -143,9 +147,13 @@ pub fn server_auth_secret_path(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_SECRET_PATH).to_slash_lossy()))
 }
 
+/// Where `path` is on disk in the workspace folder `workspace_dir`: each name a folder in the last, with `/` between
+/// them on every system, as the workspace's other paths are.
 #[cfg(feature = "non-wasm")]
-pub fn workspace_absolute_path(workspace_dir: &Path, pending_file_path: &String) -> PathBuf {
-    PathBuf::from(String::from(workspace_dir.join(pending_file_path).to_slash_lossy()))
+pub fn workspace_absolute_path(workspace_dir: &Path, path: &[String]) -> PathBuf {
+    let mut absolute_path = workspace_dir.to_path_buf();
+    absolute_path.extend(path);
+    PathBuf::from(String::from(absolute_path.to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
@@ -160,23 +168,27 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> Res
 }
 
 #[cfg(feature = "non-wasm")]
-/// [`workspace_relative_path`] as a commit and pending files name it: with `/` between names on every system (on
-/// Windows, a folder's listing and the file watcher give `\`). A name that isn't valid UTF-8 is an error.
-pub fn workspace_relative_slash_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<String, anyhow::Error> {
+/// [`workspace_relative_path`] as a commit and pending files name it: the names it's made of. A name that isn't valid
+/// UTF-8 is an error.
+pub fn workspace_repo_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
     let relative_path = workspace_relative_path(workspace_dir, file_path)?;
-    match relative_path.to_slash() {
-        Some(relative_path) => Ok(relative_path.into_owned()),
-        None => Err(anyhow::anyhow!("{} isn't valid UTF-8", file_path.display())),
-    }
+    RepoPath::from_relative(&relative_path).map_err(|_| anyhow::anyhow!("{} isn't valid UTF-8", file_path.display()))
 }
 
 #[cfg(feature = "non-wasm")]
-/// [`workspace_relative_slash_path`] for a file that could be pending, which only a name a commit can have can be: one
+/// [`workspace_repo_path`], but a name that isn't valid UTF-8 has what isn't replaced by `�`. Only for matching ignore
+/// rules against a path that can't be pending.
+pub fn workspace_repo_path_lossy(workspace_dir: &PathBuf, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
+    let relative_path = workspace_relative_path(workspace_dir, file_path)?;
+    Ok(relative_path.iter().map(|name| name.to_string_lossy().into_owned()).collect())
+}
+
+#[cfg(feature = "non-wasm")]
+/// [`workspace_repo_path`] for a file that could be pending, which only a name a commit can have can be: one
 /// [`component()`] refuses is an error too, naming the file. What finds one on disk leaves it alone if it's ignored.
-pub fn workspace_relative_pending_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<String, anyhow::Error> {
-    let path = workspace_relative_slash_path(workspace_dir, file_path)?;
-    if path.is_empty() { return Ok(path); }
-    match path.split('/').find_map(|name| component(name).err().map(|err| (name, err))) {
+pub fn workspace_relative_pending_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
+    let path = workspace_repo_path(workspace_dir, file_path)?;
+    match path.iter().find_map(|name| component(name).err().map(|err| (name, err))) {
         Some((name, err)) => Err(anyhow::anyhow!("{} can't be committed: {name:?} {err}", file_path.display())),
         None => Ok(path),
     }
@@ -266,8 +278,8 @@ pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<
 // Like delete_file_entry, but a folder keeps the ignored files in it, and the folders they're in.
 // Writing something else in their place has to delete them first.
 #[cfg(feature = "non-wasm")]
-pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignore, path: &str) -> Result<(), anyhow::Error> {
-    let absolute_path = workspace_absolute_path(workspace_dir, &path.to_string());
+pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignore, path: &[String]) -> Result<(), anyhow::Error> {
+    let absolute_path = workspace_absolute_path(workspace_dir, path);
     let is_dir = std::fs::symlink_metadata(&absolute_path)?.is_dir();
     // Checked before anything is removed, which also reads the rules that apply here first: `ignore` keeps them, so a
     // .pvcsignore removed here still decides what's kept in later calls
@@ -280,14 +292,14 @@ pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignor
         false => remove_non_folder(&absolute_path),
     };
 
-    fn delete_folder_except_ignored(ignore: &mut Ignore, absolute_path: &std::path::Path, path: &str) -> Result<(), anyhow::Error> {
+    fn delete_folder_except_ignored(ignore: &mut Ignore, absolute_path: &std::path::Path, path: &[String]) -> Result<(), anyhow::Error> {
         for entry in std::fs::read_dir(absolute_path)? {
             let entry = entry?;
             // A name that isn't valid UTF-8, or that no commit can have, can't be pending, so nothing says it would be
             // lost: kept, like what's ignored
             let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue; };
             if component(&name).is_err() { continue; }
-            let child_path = format!("{path}/{name}");
+            let child_path = RepoPath::from(path).join(name);
             let is_dir = entry.file_type()?.is_dir();
             if ignore.matches(&child_path, is_dir) { continue; }
             match is_dir {
@@ -381,6 +393,23 @@ pub fn component(input: &str) -> Result<&str, component::Error> {
     Ok(input)
 }
 
+/// Refuses a path no commit may have. Every client writes a commit's paths under its workspace folder, so a path
+/// that, on any system, would be written outside that folder or into its `.pvcs` folder would let one commit
+/// overwrite other users' files or their workspace database, and one that Windows can't write would stop every
+/// Windows client from syncing, switching or merging it. The server checks the paths of each commit it's sent,
+/// and clients check what they sync, in case a server didn't.
+///
+/// A path is the names of the folders it's in, then its own, relative to the workspace folder; the root has no
+/// names. Each name is checked by [`component()`], on every system.
+pub fn check_path(path: &[String]) -> Result<(), anyhow::Error> {
+    for name in path {
+        if let Err(err) = component(name) {
+            return Err(anyhow::anyhow!("The path {:?} can't be committed: {name:?} {err}", path.join("/")));
+        }
+    }
+    Ok(())
+}
+
 /// Whether some system reads `name` as the workspace's `.pvcs` folder: `.pvcs` in any case, or as NTFS or HFS+ also
 /// read it. [`component()`] refuses these names, and they're always ignored.
 pub fn is_dot_pvcs(name: &str) -> bool {
@@ -400,9 +429,9 @@ pub fn name_key(name: &str) -> String {
     UniCase::unicode(name.nfd().collect::<String>()).to_folded_case().nfd().collect()
 }
 
-/// [`name_key()`] of each name in `path`, joined by `/`, so a folder's key is the start of the key of what's in it.
-pub fn path_key(path: &str) -> String {
-    path.split('/').map(name_key).collect::<Vec<_>>().join("/")
+/// [`name_key()`] of each name in `path`, so a folder's key is the start of the key of what's in it.
+pub fn path_key(path: &[String]) -> RepoPath {
+    path.iter().map(|name| name_key(name)).collect()
 }
 
 /// Return `true` if the path component at `input` looks like a Windows device, like `CON`

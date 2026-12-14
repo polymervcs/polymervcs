@@ -1,4 +1,4 @@
-//! Which paths a commit may have: `FilePath::check_path`, which the server runs on each commit it's sent and clients
+//! Which paths a commit may have: `paths::check_path`, which the server runs on each commit it's sent and clients
 //! run on what they sync. Every client writes a commit's paths under its workspace folder, so a path that some system
 //! would write outside that folder, or into its `.pvcs` folder, would let one commit overwrite other users' files or
 //! their workspace database, and one Windows can't write would stop Windows clients syncing it. It checks each name
@@ -7,13 +7,14 @@
 
 use std::path::{Component, Path};
 
-use common::db::filepath::FilePath;
+use common::paths::check_path;
 use proptest::prelude::*;
 use rstest::rstest;
+use common::testing::rp;
 
 /// Why `path` is refused: the message after what every refusal starts with.
 fn reason(path: &str) -> String {
-    let message = FilePath::check_path(path).expect_err("refused").to_string();
+    let message = check_path(&rp(path)).expect_err("refused").to_string();
     let start = format!("The path {path:?} can't be committed: ");
     message.strip_prefix(&start).unwrap_or_else(|| panic!("{message:?} doesn't start with {start:?}")).to_string()
 }
@@ -33,7 +34,7 @@ fn reason(path: &str) -> String {
 #[case::pvcs_as_an_extension("a.pvcs")]
 #[case::git(".git/config")]
 fn a_path_every_system_writes_in_the_workspace_is_accepted(#[case] path: &str) {
-    if let Err(err) = FilePath::check_path(path) {
+    if let Err(err) = check_path(&rp(path)) {
         panic!("{path:?} refused: {err}");
     }
 }
@@ -82,7 +83,7 @@ fn a_path_some_system_writes_elsewhere_or_not_at_all_is_refused(#[case] path: &s
 
 #[test]
 fn the_message_names_the_path_the_name_and_why() {
-    let err = FilePath::check_path("a/../../outside.txt").expect_err("refused");
+    let err = check_path(&rp("a/../../outside.txt")).expect_err("refused");
     assert_eq!(err.to_string(), r#"The path "a/../../outside.txt" can't be committed: ".." names the folder it's in, or the one above it"#);
 }
 
@@ -100,7 +101,7 @@ proptest! {
         3 => prop::collection::vec("[a. ~1PVCSpvcs\u{200C}?]{0,6}", 1..4).prop_map(|names| names.join("/")),
         1 => "[a./\\\\: ~1PVCSpvcs\u{200C}?]{0,12}",
     ]) {
-        if path.is_empty() || FilePath::check_path(&path).is_err() { return Ok(()); }
+        if path.is_empty() || check_path(&rp(&path)).is_err() { return Ok(()); }
         for component in Path::new(&path).components() {
             let Component::Normal(name) = component else {
                 return Err(TestCaseError::fail(format!("{path:?} has {component:?}")));
@@ -122,6 +123,6 @@ proptest! {
     fn a_path_of_ordinary_names_is_accepted(names in prop::collection::vec("[a-zA-Z0-9_-]([a-zA-Z0-9_. -]{0,6}[a-zA-Z0-9_-])?", 1..5)) {
         prop_assume!(!names.iter().any(|name| common::paths::component_is_windows_device(name)));
         let path = names.join("/");
-        prop_assert!(FilePath::check_path(&path).is_ok(), "{:?} refused", path);
+        prop_assert!(check_path(&rp(&path)).is_ok(), "{:?} refused", path);
     }
 }

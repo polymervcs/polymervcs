@@ -10,7 +10,7 @@ use common::{
     new_workspace,
     open_db,
     open_workspace_db,
-    testing::{TestRepo, TestWorkspace, Tree},
+    testing::{TestRepo, TestWorkspace, Tree, rp},
     workspace::{op::pending::{MTIME_MARGIN, refresh_pending}, workspace::{Workspace, WorkspaceId}},
 };
 
@@ -330,11 +330,11 @@ mod with_changes_pending {
 
     async fn renamed(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
         ws.rename(from, to)?;
-        rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+        rename_file(&ws.dir, &rp(from), rp(to)).await
     }
 
     async fn added(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-        add_file(&ws.dir, &ws.path(path), path.to_string()).await
+        add_file(&ws.dir, &ws.path(path), rp(path)).await
     }
 
     async fn deleted(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
@@ -343,7 +343,7 @@ mod with_changes_pending {
     }
 
     async fn not_to_be_committed(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-        update_pending_file_to_be_committed(&ws.dir, false, path.to_string()).await
+        update_pending_file_to_be_committed(&ws.dir, false, rp(path)).await
     }
 
     /// Undoes everything, and checks that gives back the committed tree.
@@ -390,7 +390,7 @@ mod with_changes_pending {
     async fn an_added_file_renamed_since_is_added_where_it_is() -> Result<(), anyhow::Error> {
         let mut ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("new.txt", "new")?;
-        add_file(&ws.dir, &ws.path("new.txt"), "new.txt".to_string()).await?;
+        add_file(&ws.dir, &ws.path("new.txt"), rp("new.txt")).await?;
         ws.rename("new.txt", "new2.txt")?;
         assert_eq!(refreshed_and_checked(&mut ws).await?, ["new2.txt: Add"]);
         Ok(())

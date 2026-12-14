@@ -24,6 +24,12 @@ pub use repo::{TestRepo, Tree, TreeEntry};
 #[cfg(feature = "non-wasm")]
 pub use workspace::{TestWorkspace, in_memory_workspace_db};
 
+/// The [`RepoPath`](crate::paths::RepoPath) that `slash` names, with `/` between its names (`""` for the root), so a
+/// test can write a path as text.
+pub fn rp(slash: &str) -> crate::paths::RepoPath {
+    crate::paths::RepoPath::from_slash(slash)
+}
+
 /// Collects `items` into a sorted `Vec`.
 ///
 /// Many results come out of a `HashMap` or `HashSet`, whose iteration order changes from run to run. Sort them with

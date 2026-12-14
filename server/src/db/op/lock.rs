@@ -1,12 +1,12 @@
 use std::collections::{HashMap, HashSet};
 
-use common::db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, diff::{find_changes, find_entries}, file::{FileEntry, FileId}, lock::{DeletedLock, Lock, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent, user::UserId};
+use common::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, diff::{find_changes, find_entries}, file::{FileEntry, FileId}, lock::{DeletedLock, Lock, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent, user::UserId}, paths::{RepoPath, check_path}};
 use dioxus::prelude::*;
 
 use crate::db::op::revision::bump_revision;
 
 struct LockTarget {
-    path: String,
+    path: RepoPath,
     destination: LockRuleDestination,
     lock: Option<Lock>,
 }
@@ -27,10 +27,17 @@ pub async fn get_lock_owners(db: &mut dyn toasty::Executor, lock_ids: &[LockId])
     Ok(owners)
 }
 
-pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspace_name: String, working_parent: Parent, merge_from: Option<CommitId>, paths: Vec<String>) -> Result<Vec<LockId>, anyhow::Error> {
+pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspace_name: String, working_parent: Parent, merge_from: Option<CommitId>, paths: Vec<RepoPath>) -> Result<Vec<LockId>, anyhow::Error> {
     let paths = paths.into_iter().collect::<HashSet<_>>();
     if paths.is_empty() {
         return Err(HttpError::new(StatusCode::BAD_REQUEST, "Choose at least one file to lock").into());
+    }
+    // Only a path a commit can have can be locked. A lock's path is stored with `/` between its names, so this also
+    // keeps out a name holding one, which would be read back as two.
+    for path in &paths {
+        if path.is_root() || check_path(path).is_err() {
+            return Err(HttpError::new(StatusCode::BAD_REQUEST, format!("{path:?} can't be locked, as no commit can have it")).into());
+        }
     }
 
     let now = jiff::Timestamp::now();
@@ -220,7 +227,7 @@ async fn check_can_lock(tx: &mut toasty::Transaction<'_>, user_id: &UserId, targ
     }
 
     let mut destination_latest = HashMap::<BranchId, Option<CommitId>>::new();
-    let mut latest_by_commit = HashMap::<Option<CommitId>, HashSet<String>>::new();
+    let mut latest_by_commit = HashMap::<Option<CommitId>, HashSet<RepoPath>>::new();
     let mut latest_commit_ids = vec![];
     for target in &to_check {
         let latest_commit_id = match target.lock.as_ref().and_then(|lock| lock.holder_commit_id) {
@@ -265,7 +272,7 @@ async fn check_can_lock(tx: &mut toasty::Transaction<'_>, user_id: &UserId, targ
     Ok(())
 }
 
-async fn files_at(db: &mut dyn toasty::Executor, commit_id: Option<CommitId>, paths: &HashSet<String>) -> Result<HashMap<String, FileEntry>, anyhow::Error> {
+async fn files_at(db: &mut dyn toasty::Executor, commit_id: Option<CommitId>, paths: &HashSet<RepoPath>) -> Result<HashMap<RepoPath, FileEntry>, anyhow::Error> {
     let Some(commit_id) = commit_id else { return Ok(HashMap::new()) };
     let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(db).await? else {
         return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
@@ -277,7 +284,7 @@ async fn files_at(db: &mut dyn toasty::Executor, commit_id: Option<CommitId>, pa
         .collect())
 }
 
-async fn find_lock(db: &mut dyn toasty::Executor, path: &str, destination_branch_id: &BranchId) -> Result<Option<Lock>, anyhow::Error> {
+async fn find_lock(db: &mut dyn toasty::Executor, path: &RepoPath, destination_branch_id: &BranchId) -> Result<Option<Lock>, anyhow::Error> {
     Ok(Lock::filter(Lock::fields().file_path().eq(path).and(Lock::fields().destination_branch_id().eq(destination_branch_id)))
         .first()
         .exec(db).await?)

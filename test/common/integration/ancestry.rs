@@ -4,7 +4,7 @@
 //! so a `FileId` can be in several folders, one per commit.
 //!
 //! - `get_decendents`, every row under a folder.
-//! - `get_at_path`, the row of a path in a commit's tree. `FilePath` holds each file's whole path, so the path is
+//! - `get_at_path`, the row of a path in a commit's tree. `CommittedFile` holds each file's whole path, so the path is
 //!   looked up one folder at a time by its whole path up to that folder.
 //! - `get_working_root`, the root row of the commit a workspace works from.
 //! - `get_hierarcy`, `get_at_path` for several paths.
@@ -16,11 +16,11 @@ use common::{
         branch::BranchId,
         commit::CommitId,
         file::FileId,
-        filepath::FilePath,
+        committedfile::CommittedFile,
         manytomany::ancestry::Ancestry,
         onetomany::branchparents::Parent,
     },
-    testing::{TestRepo, Tree},
+    testing::{TestRepo, Tree, rp},
 };
 use rstest::rstest;
 use uuid::Uuid;
@@ -195,7 +195,7 @@ mod get_at_path {
     use super::*;
 
     async fn at_path(repo: &mut TestRepo, root: &Ancestry, path: &str) -> Result<Option<(FileId, FileId)>, anyhow::Error> {
-        Ok(Ancestry::get_at_path(&mut repo.db, root, &path.to_owned()).await?.as_ref().map(pair))
+        Ok(Ancestry::get_at_path(&mut repo.db, root, &rp(path)).await?.as_ref().map(pair))
     }
 
     #[tokio::test]
@@ -313,7 +313,7 @@ mod get_at_path {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, &first_tree()).await?;
         let root = root_row(&mut repo, c1).await?;
-        let folder = Ancestry::get_at_path(&mut repo.db, &root, &"b".to_owned()).await?
+        let folder = Ancestry::get_at_path(&mut repo.db, &root, &rp("b")).await?
             .ok_or_else(|| anyhow::anyhow!("b not found"))?;
 
         assert_eq!(at_path(&mut repo, &folder, path).await?, None);
@@ -321,16 +321,16 @@ mod get_at_path {
         Ok(())
     }
 
-    /// A row in the way whose `FilePath` is gone is an error, not a path that isn't there.
+    /// A row in the way whose `CommittedFile` is gone is an error, not a path that isn't there.
     #[tokio::test]
-    async fn a_row_with_no_file_path_is_an_error() -> Result<(), anyhow::Error> {
+    async fn a_row_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, &first_tree()).await?;
         let root = root_row(&mut repo, c1).await?;
         let file_ids = repo.file_ids(c1).await?;
-        FilePath::filter_by_file_id(file_ids["b"]).delete().exec(&mut repo.db).await?;
+        CommittedFile::filter_by_file_id(file_ids["b"]).delete().exec(&mut repo.db).await?;
 
-        assert!(Ancestry::get_at_path(&mut repo.db, &root, &"b/c.txt".to_owned()).await.is_err());
+        assert!(Ancestry::get_at_path(&mut repo.db, &root, &rp(&"b/c.txt".to_owned())).await.is_err());
         Ok(())
     }
 }
@@ -507,10 +507,10 @@ mod get_hierarcy {
     use super::*;
 
     async fn hierarchy(repo: &mut TestRepo, root: &Ancestry, paths: &[&str]) -> Result<HashMap<String, (FileId, FileId)>, anyhow::Error> {
-        let paths = paths.iter().map(|path| path.to_string()).collect();
+        let paths = paths.iter().map(|path| rp(path)).collect();
         Ok(Ancestry::get_hierarcy(&mut repo.db, root, &paths).await?
             .into_iter()
-            .map(|(path, ancestry)| (path, pair(&ancestry)))
+            .map(|(path, ancestry)| (path.to_slash(), pair(&ancestry)))
             .collect())
     }
 
@@ -586,7 +586,7 @@ mod get_hierarcy {
         let c1 = repo.commit(repo.main, &first_tree()).await?;
         let root = root_row(&mut repo, c1).await?;
         let file_ids = repo.file_ids(c1).await?;
-        FilePath::filter_by_file_id(file_ids["f"]).delete().exec(&mut repo.db).await?;
+        CommittedFile::filter_by_file_id(file_ids["f"]).delete().exec(&mut repo.db).await?;
 
         assert!(hierarchy(&mut repo, &root, &["a.txt", "f/g.txt"]).await.is_err());
         Ok(())

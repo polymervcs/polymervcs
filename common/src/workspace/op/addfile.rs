@@ -1,19 +1,18 @@
 use std::path::{Path, PathBuf};
 
 use dioxus::prelude::*;
-use path_slash::PathBufExt;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{workspace_absolute_path, workspace_relative_path, workspace_relative_pending_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::deletefile::delete_file, workspace::WorkspaceId}};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::deletefile::delete_file, workspace::WorkspaceId}};
 
-pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: String) -> Result<(), anyhow::Error> {
+pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: RepoPath) -> Result<(), anyhow::Error> {
     info!("add_file() {:?}", file_path);
 
     // A name that isn't valid UTF-8, or that no commit can have, can't be pending, so it's an error unless it's
     // ignored. It's checked on the file's own path, as `relative_path` may be another: the GUI's watcher gives a lossy
     // one for a name that isn't valid UTF-8.
-    if let Ok(relative) = workspace_relative_path(workspace_dir, file_path) && let Err(err) = workspace_relative_pending_path(workspace_dir, file_path) {
+    if let Ok(relative) = workspace_repo_path_lossy(workspace_dir, file_path) && let Err(err) = workspace_relative_pending_path(workspace_dir, file_path) {
         let mut ignore = Ignore::new(workspace_dir);
-        if ignore.is_ignored(&relative.to_slash_lossy(), file_path.is_dir()) { return Ok(()); }
+        if ignore.is_ignored(&relative, file_path.is_dir()) { return Ok(()); }
         return Err(err);
     }
 
@@ -33,14 +32,14 @@ pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_pat
     add_file_at(workspace_dir, file_path, relative_path).await
 }
 
-async fn set_to_be_committed(workspace_db: &mut toasty::Db, path: &str, to_be_committed: bool) -> Result<(), anyhow::Error> {
+async fn set_to_be_committed(workspace_db: &mut toasty::Db, path: &RepoPath, to_be_committed: bool) -> Result<(), anyhow::Error> {
     if let Some(mut pending_file) = PendingFile::filter_by_path(path).first().exec(workspace_db).await? {
         pending_file.update().to_be_committed(to_be_committed).exec(workspace_db).await?;
     }
     Ok(())
 }
 
-async fn add_file_at(workspace_dir: &PathBuf, file_path: &Path, relative_path: String) -> Result<(), anyhow::Error> {
+async fn add_file_at(workspace_dir: &PathBuf, file_path: &Path, relative_path: RepoPath) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -63,7 +62,7 @@ pub(crate) async fn add_file_inner(
     merged_files: &[MergedFile],
     ignore: &mut Ignore,
     file_path: PathBuf,
-    relative_path: String,
+    relative_path: RepoPath,
     // False under a folder that isn't in what pending changes are made on top of, since nothing under it can be either
     may_have_base: bool,
     in_ignored_folder: bool,
@@ -121,7 +120,7 @@ pub(crate) async fn add_file_inner(
                 // it's ignored
                 let child_relative_path = match workspace_relative_pending_path(workspace_dir, &entry.path()) {
                     Ok(child_relative_path) => child_relative_path,
-                    Err(_) if is_ignored || ignore.matches(&workspace_relative_path(workspace_dir, &entry.path())?.to_slash_lossy(), entry.path().is_dir()) => continue,
+                    Err(_) if is_ignored || ignore.matches(&workspace_repo_path_lossy(workspace_dir, &entry.path())?, entry.path().is_dir()) => continue,
                     Err(err) => return Err(err),
                 };
                 to_add.push((entry.path(), child_relative_path, base_file_id.is_some(), is_ignored));

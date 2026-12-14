@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use uuid::{NoContext, Timestamp, Uuid};
 
-use crate::db::{branch::BranchId, commit::CommitId, user::UserId};
+use crate::{db::{branch::BranchId, commit::CommitId, user::UserId}, paths::RepoPath};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Embed)]
 pub enum LockType {
@@ -26,7 +26,7 @@ pub struct Lock {
     #[key]
     pub lock_id: LockId,
     #[index]
-    pub file_path: String,
+    pub file_path: RepoPath,
     #[index]
     pub destination_branch_id: BranchId,
     #[index]

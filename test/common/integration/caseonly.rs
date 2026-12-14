@@ -11,7 +11,7 @@
 //! commits is tested in its unit tests.
 
 use common::{
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::op::{
         addfile::add_file,
         changefile::change_file,
@@ -88,7 +88,7 @@ mod a_rename_only_by_case {
         let Some(mut ws) = TestWorkspace::with_tree_ignoring_case(&tree()).await? else { return Ok(()); };
         rename_case(&ws, from, to)?;
 
-        rename_file(&ws.dir, &from.to_string(), to.to_string()).await?;
+        rename_file(&ws.dir, &rp(from), rp(to)).await?;
         assert_eq!(ws.pending().await?, [expected]);
         ws.check_disk().await?;
         refresh_pending(&ws.dir).await?;
@@ -178,7 +178,7 @@ mod written_in_another_case {
         refresh_pending(&ws.dir).await?;
         ws.rename("other.txt", "A.txt")?;
 
-        rename_file(&ws.dir, &"other.txt".to_string(), "A.txt".to_string()).await?;
+        rename_file(&ws.dir, &rp("other.txt"), rp("A.txt")).await?;
         assert_eq!(ws.pending().await?, ["A.txt: Renamed from other.txt", "a.txt: Delete"]);
         ws.check_disk().await?;
 
@@ -227,7 +227,7 @@ mod a_path_given_in_another_case {
 
         change_file(&ws.dir, &ws.path("A.TXT")).await?;
         assert!(ws.pending().await?.is_empty());
-        add_file(&ws.dir, &ws.path("A.TXT"), "A.TXT".to_string()).await?;
+        add_file(&ws.dir, &ws.path("A.TXT"), rp("A.TXT")).await?;
         assert_eq!(ws.pending().await?, ["A.TXT: Add"]);
 
         refresh_pending(&ws.dir).await?;

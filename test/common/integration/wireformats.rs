@@ -15,7 +15,6 @@ use common::{
         committedfile::CommittedFile,
         diff::Rename,
         file::{FileEntry, FileId},
-        filepath::FilePath,
         lock::{Lock, LockId, LockType},
         lockrule::{LockRule, LockRuleId},
         manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations},
@@ -30,6 +29,7 @@ use common::{
 use ciborium::Value;
 use dioxus::fullstack::{CborEncoding, Encoding};
 use uuid::Uuid;
+use common::testing::rp;
 
 fn uuid(n: u128) -> Uuid {
     Uuid::from_u128(n)
@@ -45,8 +45,8 @@ fn blob() -> Blob {
     Blob { blob_id: BlobId::new(&bytes), bytes }
 }
 
-fn committed_file(n: u128, entry: FileEntry) -> CommittedFile {
-    CommittedFile { file_id: FileId(uuid(n)), creation_time: time(n as i64), revision: 7, entry: toasty::Json(entry) }
+fn committed_file(n: u128, path: &str, entry: FileEntry) -> CommittedFile {
+    CommittedFile { file_id: FileId(uuid(n)), creation_time: time(n as i64), revision: 7, path: rp(path), entry: toasty::Json(entry) }
 }
 
 /// A file of two blobs
@@ -63,7 +63,7 @@ fn commit_frames() -> Vec<CommitFrame> {
             parent: Parent::Branch(BranchId(uuid(1))),
             merge: Some(CommitId(5)),
             root_file_id: FileId(uuid(2)),
-            renames: vec![Rename { new_path: "b.txt".to_owned(), old_path: "a.txt".to_owned() }],
+            renames: vec![Rename { new_path: rp("b.txt"), old_path: rp("a.txt") }],
         }),
         CommitFrame::Blob(blob()),
         CommitFrame::Ancestry(Ancestry {
@@ -72,11 +72,9 @@ fn commit_frames() -> Vec<CommitFrame> {
             parent_file_id: FileId(uuid(2)),
             child_file_id: FileId(uuid(3)),
             committed_file: Default::default(),
-            file_path: Default::default(),
         }),
-        CommitFrame::Path(FilePath { file_id: FileId(uuid(3)), creation_time: time(3), revision: 0, path: "b.txt".to_owned() }),
-        CommitFrame::File(committed_file(3, file_entry())),
-        CommitFrame::File(committed_file(2, FileEntry::Directory)),
+        CommitFrame::File(committed_file(3, "b.txt", file_entry())),
+        CommitFrame::File(committed_file(2, "", FileEntry::Directory)),
     ]
 }
 
@@ -130,26 +128,24 @@ fn sync_response() -> SyncResponse {
             parent: Parent::Commit(CommitId(1)),
             branch: Default::default(),
         }],
-        committed_files: vec![committed_file(3, file_entry())],
-        file_paths: vec![FilePath { file_id: FileId(uuid(3)), creation_time: time(3), revision: 3, path: "b.txt".to_owned() }],
+        committed_files: vec![committed_file(3, "b.txt", file_entry())],
         ancestries: vec![Ancestry {
             creation_time: time(3),
             revision: 3,
             parent_file_id: FileId(uuid(2)),
             child_file_id: FileId(uuid(3)),
             committed_file: Default::default(),
-            file_path: Default::default(),
         }],
         commit_changes: vec![CommitChange {
             commit_id: CommitId(2),
-            path: "b.txt".to_owned(),
+            path: rp("b.txt"),
             change_type: CommitChangeType::Added,
             is_dir: false,
             revision: 2,
         }],
         locks: vec![Lock {
             lock_id: LockId(uuid(14)),
-            file_path: "b.txt".to_owned(),
+            file_path: rp("b.txt"),
             destination_branch_id: branch_id,
             holder_branch_id: branch_id,
             holder_commit_id: None,
@@ -267,8 +263,8 @@ fn commit_frames_are_sent_as_pinned() {
         "root_file_id": h'00000000000000000000000000000002',
         "renames": [
           {
-            "new_path": "b.txt",
-            "old_path": "a.txt",
+            "new_path": ["b.txt"],
+            "old_path": ["a.txt"],
           },
         ],
       },
@@ -288,18 +284,11 @@ fn commit_frames_are_sent_as_pinned() {
       },
     }
     {
-      "Path": {
-        "file_id": h'00000000000000000000000000000003',
-        "creation_time": "2026-01-01T00:00:03Z",
-        "revision": 0,
-        "path": "b.txt",
-      },
-    }
-    {
       "File": {
         "file_id": h'00000000000000000000000000000003',
         "creation_time": "2026-01-01T00:00:03Z",
         "revision": 7,
+        "path": ["b.txt"],
         "entry": {
           "File": [h'22896bcbc3d1c76a0b90c4c3523dbea532ad63196fafdbd52cced52200d3dae4', h'cd85637651ec7a557bddd61c5ddd1df21ad8bbbaf6c3c098482b3ed1c1014964'],
         },
@@ -310,6 +299,7 @@ fn commit_frames_are_sent_as_pinned() {
         "file_id": h'00000000000000000000000000000002',
         "creation_time": "2026-01-01T00:00:02Z",
         "revision": 7,
+        "path": [],
         "entry": "Directory",
       },
     }
@@ -377,17 +367,10 @@ fn the_sync_response_is_sent_as_pinned() {
           "file_id": h'00000000000000000000000000000003',
           "creation_time": "2026-01-01T00:00:03Z",
           "revision": 7,
+          "path": ["b.txt"],
           "entry": {
             "File": [h'22896bcbc3d1c76a0b90c4c3523dbea532ad63196fafdbd52cced52200d3dae4', h'cd85637651ec7a557bddd61c5ddd1df21ad8bbbaf6c3c098482b3ed1c1014964'],
           },
-        },
-      ],
-      "file_paths": [
-        {
-          "file_id": h'00000000000000000000000000000003',
-          "creation_time": "2026-01-01T00:00:03Z",
-          "revision": 3,
-          "path": "b.txt",
         },
       ],
       "ancestries": [
@@ -401,7 +384,7 @@ fn the_sync_response_is_sent_as_pinned() {
       "commit_changes": [
         {
           "commit_id": 2,
-          "path": "b.txt",
+          "path": ["b.txt"],
           "change_type": "Added",
           "is_dir": false,
           "revision": 2,
@@ -410,7 +393,7 @@ fn the_sync_response_is_sent_as_pinned() {
       "locks": [
         {
           "lock_id": h'0000000000000000000000000000000e',
-          "file_path": "b.txt",
+          "file_path": ["b.txt"],
           "destination_branch_id": h'0000000000000000000000000000000a',
           "holder_branch_id": h'0000000000000000000000000000000a',
           "holder_commit_id": null,

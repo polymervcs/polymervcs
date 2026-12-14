@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use tokio::task::JoinSet;
 
-use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, get_workspace, open_workspace_db, paths::{blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]
@@ -65,7 +65,7 @@ async fn open_for_switch(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty:
 // Rewrites the workspace's files from `from`'s commit to `to`'s and makes `to` the working parent. Unlike
 // switch, a branch isn't moved on to its latest commit, and pending changes aren't checked for. Gives back the folders
 // whose ignore rules may have changed, for refresh_ignored_folders.
-pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &Path) -> Result<Vec<String>, anyhow::Error> {
+pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &Path) -> Result<Vec<RepoPath>, anyhow::Error> {
     let files_matched_at = jiff::Timestamp::now();
     let from_commit = get_working_commit(db, from).await?;
     let to_commit = get_working_commit(db, &to).await?;

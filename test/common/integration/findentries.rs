@@ -10,25 +10,25 @@ use common::{
         committedfile::CommittedFile,
         diff::find_entries,
         file::{FileEntry, FileId},
-        filepath::FilePath,
     },
-    testing::{TestRepo, Tree},
+    paths::RepoPath,
+    testing::{TestRepo, Tree, rp},
 };
 
 fn file_entry(contents: &str) -> FileEntry {
     FileEntry::File(vec![BlobId::new(contents.as_bytes())])
 }
 
-fn file(path: &str, contents: &str) -> (String, FileEntry) {
-    (path.to_string(), file_entry(contents))
+fn file(path: &str, contents: &str) -> (RepoPath, FileEntry) {
+    (rp(path), file_entry(contents))
 }
 
-fn dir(path: &str) -> (String, FileEntry) {
-    (path.to_string(), FileEntry::Directory)
+fn dir(path: &str) -> (RepoPath, FileEntry) {
+    (rp(path), FileEntry::Directory)
 }
 
-fn paths(paths: &[&str]) -> HashSet<String> {
-    paths.iter().map(|path| path.to_string()).collect()
+fn paths(paths: &[&str]) -> HashSet<RepoPath> {
+    paths.iter().map(|path| rp(path)).collect()
 }
 
 /// Files and folders at three depths, with an empty folder.
@@ -41,7 +41,7 @@ fn first_tree() -> Tree {
 }
 
 /// Commits `tree` on `main` and finds the entries at `wanted` in it, sorted by path.
-async fn entries_in(tree: &Tree, wanted: &[&str]) -> Result<BTreeMap<String, FileEntry>, anyhow::Error> {
+async fn entries_in(tree: &Tree, wanted: &[&str]) -> Result<BTreeMap<RepoPath, FileEntry>, anyhow::Error> {
     let mut repo = TestRepo::new().await?;
     let c1 = repo.commit(repo.main, tree).await?;
     let root = repo.root_file_id(c1).await?;
@@ -155,17 +155,14 @@ async fn gives_the_entries_of_the_commit_asked_for() -> Result<(), anyhow::Error
 mod errors {
     use super::*;
 
-    /// Commits the first tree, deletes the path or the committed file of `b/d/e.txt`, and finds the entries at
-    /// `wanted`, giving the error with that entry's `FileId` replaced by `FILE_ID`.
-    async fn with_a_row_missing(wanted: &[&str], delete_path: bool) -> Result<Result<BTreeMap<String, FileEntry>, String>, anyhow::Error> {
+    /// Commits the first tree, deletes the committed file of `b/d/e.txt`, and finds the entries at `wanted`, giving the
+    /// error with that entry's `FileId` replaced by `FILE_ID`.
+    async fn with_a_row_missing(wanted: &[&str]) -> Result<Result<BTreeMap<RepoPath, FileEntry>, String>, anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, &first_tree()).await?;
         let root = repo.root_file_id(c1).await?;
         let file_id = repo.file_ids(c1).await?["b/d/e.txt"];
-        match delete_path {
-            true => FilePath::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-            false => CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-        }
+        CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?;
 
         Ok(find_entries(&mut repo.db, Some(root), &paths(wanted)).await
             .map(|entries| entries.into_iter().collect())
@@ -173,16 +170,11 @@ mod errors {
     }
 
     #[tokio::test]
-    async fn an_entry_with_no_path_in_a_folder_read_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(with_a_row_missing(&["b/d/e.txt"], true).await?, Err("Path with FILE_ID not found".to_string()));
-        // Its folder is read for another path
-        assert_eq!(with_a_row_missing(&["b/d/other.txt"], true).await?, Err("Path with FILE_ID not found".to_string()));
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn an_entry_found_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(with_a_row_missing(&["a.txt", "b/d/e.txt"], false).await?, Err("CommittedFile FILE_ID not found".to_string()));
+    async fn an_entry_with_no_committed_file_in_a_folder_read_is_an_error() -> Result<(), anyhow::Error> {
+        let err = Err("CommittedFile FILE_ID not found".to_string());
+        assert_eq!(with_a_row_missing(&["a.txt", "b/d/e.txt"]).await?, err);
+        // Its folder is read for another path, and its path is in the row
+        assert_eq!(with_a_row_missing(&["b/d/other.txt"]).await?, err);
         Ok(())
     }
 
@@ -190,15 +182,7 @@ mod errors {
     async fn a_broken_entry_in_a_folder_not_read_doesnt_matter() -> Result<(), anyhow::Error> {
         let wanted = ["a.txt", "b/c.txt", "b/d"];
         let expected = BTreeMap::from([file("a.txt", "a"), file("b/c.txt", "c"), dir("b/d")]);
-        assert_eq!(with_a_row_missing(&wanted, true).await?, Ok(expected.clone()));
-        assert_eq!(with_a_row_missing(&wanted, false).await?, Ok(expected));
-        Ok(())
-    }
-
-    /// Its folder is read and its path found, but it isn't asked for, so its entry isn't looked up.
-    #[tokio::test]
-    async fn an_entry_with_no_committed_file_beside_one_asked_for_doesnt_matter() -> Result<(), anyhow::Error> {
-        assert_eq!(with_a_row_missing(&["b/d/other.txt"], false).await?, Ok(BTreeMap::new()));
+        assert_eq!(with_a_row_missing(&wanted).await?, Ok(expected));
         Ok(())
     }
 }

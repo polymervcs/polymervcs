@@ -4,7 +4,7 @@
 //! `renamefile.rs`.
 
 use common::{
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::op::{
         addfile::add_file,
         changefile::change_file,
@@ -31,7 +31,7 @@ fn varied_bytes(len: u32) -> Vec<u8> {
 }
 
 async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    add_file(&ws.dir, &ws.path(path), path.to_string()).await
+    add_file(&ws.dir, &ws.path(path), rp(path)).await
 }
 
 async fn write_and_add(ws: &TestWorkspace, path: &str, contents: &str) -> Result<(), anyhow::Error> {
@@ -51,12 +51,12 @@ async fn deleted(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
 
 async fn renamed(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
     ws.rename(from, to)?;
-    rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+    rename_file(&ws.dir, &rp(from), rp(to)).await
 }
 
 async fn not_to_be_committed(ws: &TestWorkspace, paths: &[&str]) -> Result<(), anyhow::Error> {
     for path in paths {
-        update_pending_file_to_be_committed(&ws.dir, false, path.to_string()).await?;
+        update_pending_file_to_be_committed(&ws.dir, false, rp(path)).await?;
     }
     Ok(())
 }
@@ -171,7 +171,7 @@ mod each_kind {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         deleted(&ws, "a").await?;
         for path in ["a/e.txt", "a/empty", "a/sub", "a/sub/s.txt"] {
-            common::workspace::manytomany::pendingfile::PendingFile::filter_by_path(path.to_string())
+            common::workspace::manytomany::pendingfile::PendingFile::filter_by_path(rp(path))
                 .delete()
                 .exec(&mut common::open_workspace_db(&ws.dir).await?).await?;
         }
@@ -319,7 +319,7 @@ mod partly {
 
         // And undone later, once they're marked again
         for path in ["a/e.txt", "kept.txt", "a/sub/s2.txt", "a/empty"] {
-            update_pending_file_to_be_committed(&ws.dir, true, path.to_string()).await?;
+            update_pending_file_to_be_committed(&ws.dir, true, rp(path)).await?;
         }
         undone_back_to(&ws, &tree()).await
     }
@@ -330,7 +330,7 @@ mod partly {
         changed(&ws, "top.txt").await?;
         deleted(&ws, "a").await?;
         let pending = ws.pending().await?;
-        let paths = ws.pending_files().await?.into_iter().map(|pending_file| pending_file.path).collect::<Vec<_>>();
+        let paths = ws.pending_files().await?.into_iter().map(|pending_file| pending_file.path.to_slash()).collect::<Vec<_>>();
         not_to_be_committed(&ws, &paths.iter().map(String::as_str).collect::<Vec<_>>()).await?;
         let disk = ws.disk_tree()?;
 
@@ -582,7 +582,7 @@ mod ignore_rules {
             true => change_file(&ws.dir, &ws.path(&path)).await?,
             false => add(ws, &path).await?,
         }
-        refresh_ignored(&ws.dir, folder).await
+        refresh_ignored(&ws.dir, &rp(folder)).await
     }
 
     #[tokio::test]
@@ -644,7 +644,7 @@ mod ignore_rules {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("a/x.tmp", "ignored")?;
         deleted(&ws, "a/.pvcsignore").await?;
-        refresh_ignored(&ws.dir, "a").await?;
+        refresh_ignored(&ws.dir, &rp("a")).await?;
         assert_eq!(ws.pending().await?, ["a/.pvcsignore: Delete", "a/x.tmp: Add"]);
 
         undone(&ws).await?;
@@ -658,7 +658,7 @@ mod ignore_rules {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("a/x.tmp", "ignored")?;
         renamed(&ws, "a/.pvcsignore", "a/.pvcsignore.old").await?;
-        refresh_ignored(&ws.dir, "a").await?;
+        refresh_ignored(&ws.dir, &rp("a")).await?;
         assert_eq!(ws.pending().await?, ["a/.pvcsignore.old: Renamed from a/.pvcsignore", "a/x.tmp: Add"]);
         not_to_be_committed(&ws, &["a/x.tmp"]).await?;
 

@@ -14,6 +14,7 @@ use common::{
         op::merge::{ConflictResolution, MergeConflict, MergeFile, MergeFileType},
         user::UserId,
     },
+    paths::RepoPath,
     workspace::{
         activemerge::ActiveMerge,
         manytomany::pendingfile::{PendingFile, PendingFileType},
@@ -43,6 +44,7 @@ enum Pending {
     Delete,
 }
 use Pending::*;
+use common::testing::rp;
 
 const DIR: bool = true;
 const FILE: bool = false;
@@ -93,7 +95,7 @@ fn entry(path: &str, kind: Merged, is_dir: bool) -> Option<FileEntry> {
 
 fn merged_file(path: &str, kind: Merged, is_dir: bool) -> MergedFile {
     MergedFile {
-        path: path.to_string(),
+        path: rp(path),
         merged_file_type: merged_file_type(path, kind),
         is_dir,
         resolution: None,
@@ -108,7 +110,7 @@ fn merged(entries: &[(&str, Merged, bool)]) -> Vec<MergedFile> {
 
 fn pending_file(path: &str, kind: Pending, is_dir: bool, to_be_committed: bool) -> PendingFile {
     PendingFile {
-        path: path.to_string(),
+        path: rp(path),
         pending_file_type: pending_file_type(path, kind),
         is_dir,
         to_be_committed,
@@ -124,10 +126,6 @@ fn pending(entries: &[(&str, Pending, bool)]) -> Vec<PendingFile> {
 fn sorted_by_path(mut pending_files: Vec<PendingFile>) -> Vec<PendingFile> {
     pending_files.sort_by(|a, b| a.path.cmp(&b.path));
     pending_files
-}
-
-fn is_under(path: &str, folder: &str) -> bool {
-    path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }
 
 /// A merge that added a folder with a file in it, changed a file, deleted a folder, and deleted a folder further down
@@ -154,9 +152,9 @@ mod get {
     #[case::a_changed_folder("c", Some("c"))]
     fn a_merged_path_is_its_merged_file(#[case] path: &str, #[case] expected: Option<&str>) {
         let merged_files = a_merge();
-        match MergedFile::get(&merged_files, path) {
+        match MergedFile::get(&merged_files, &rp(path)) {
             MergedPath::Merged(merged_file) => {
-                assert_eq!(Some(merged_file.path.as_str()), expected);
+                assert_eq!(Some(merged_file.path.to_slash().as_str()), expected);
                 assert!(std::ptr::eq(merged_file, merged_files.iter().find(|merged_file| merged_file.path == path).unwrap()), "it's the one in the list");
             },
             MergedPath::InDeletedFolder => panic!("{path} is merged, not in a deleted folder"),
@@ -182,7 +180,7 @@ mod get {
     #[case::a_name_starting_like_a_merged_file("a.txt2", "unmerged")]
     #[case::not_merged("b.txt", "unmerged")]
     fn an_unmerged_path(#[case] path: &str, #[case] expected: &str) {
-        let found = match MergedFile::get(&a_merge(), path) {
+        let found = match MergedFile::get(&a_merge(), &rp(path)) {
             MergedPath::Merged(merged_file) => panic!("{path} isn't merged, but got {}", merged_file.path),
             MergedPath::InDeletedFolder => "in deleted folder",
             MergedPath::Unmerged => "unmerged",
@@ -192,8 +190,8 @@ mod get {
 
     #[test]
     fn nothing_is_merged_without_a_merge() {
-        assert!(matches!(MergedFile::get(&[], "a.txt"), MergedPath::Unmerged));
-        assert!(matches!(MergedFile::get(&[], "d/x"), MergedPath::Unmerged));
+        assert!(matches!(MergedFile::get(&[], &rp("a.txt")), MergedPath::Unmerged));
+        assert!(matches!(MergedFile::get(&[], &rp("d/x")), MergedPath::Unmerged));
     }
 
     // A resolved conflict where the workspace's delete was kept is a delete with nothing written: it's what has no
@@ -201,7 +199,7 @@ mod get {
     #[test]
     fn a_folder_with_no_entry_counts_as_deleted() {
         let merged_files = vec![MergedFile { entry: None, ..merged_file("k", Merged::Changed, DIR) }];
-        assert!(matches!(MergedFile::get(&merged_files, "k/x"), MergedPath::InDeletedFolder));
+        assert!(matches!(MergedFile::get(&merged_files, &rp("k/x")), MergedPath::InDeletedFolder));
     }
 }
 
@@ -218,11 +216,11 @@ mod get {
 #[case::not_an_unmerged_path("b.txt", &[])]
 fn writes_under(#[case] path: &str, #[case] expected: &[&str]) {
     let merged_files = a_merge();
-    let mut writes = MergedFile::writes_under(&merged_files, path);
+    let mut writes = MergedFile::writes_under(&merged_files, &rp(path));
     writes.sort_by(|a, b| a.0.cmp(&b.0));
     let expected = expected.iter().map(|&path| {
         let merged_file = merged_files.iter().find(|merged_file| merged_file.path == path).unwrap();
-        (path.to_string(), merged_file.entry.clone().unwrap())
+        (rp(path), merged_file.entry.clone().unwrap())
     }).collect::<Vec<_>>();
     assert_eq!(writes, expected);
 }
@@ -231,7 +229,7 @@ fn writes_under(#[case] path: &str, #[case] expected: &[&str]) {
 #[test]
 fn writes_under_leaves_out_a_name_starting_like_it_and_a_backslash() {
     let merged_files = merged(&[("n", Merged::Add, DIR), ("n\\x", Merged::Add, FILE), ("n/y\\z", Merged::Add, FILE)]);
-    let writes = MergedFile::writes_under(&merged_files, "n").into_iter().map(|(path, _)| path).collect::<Vec<_>>();
+    let writes = MergedFile::writes_under(&merged_files, &rp("n")).into_iter().map(|(path, _)| path).collect::<Vec<_>>();
     assert_eq!(writes, ["n", "n/y\\z"]);
 }
 
@@ -251,12 +249,12 @@ fn writes_under_leaves_out_a_name_starting_like_it_and_a_backslash() {
 #[case::a_name_starting_like_a_deleted_folder_and_a_backslash("d\\x", false)]
 #[case::an_unmerged_path("b.txt", false)]
 fn touches(#[case] path: &str, #[case] expected: bool) {
-    assert_eq!(MergedFile::touches(&a_merge(), path), expected);
+    assert_eq!(MergedFile::touches(&a_merge(), &rp(path)), expected);
 }
 
 #[test]
 fn nothing_is_touched_without_a_merge() {
-    assert!(!MergedFile::touches(&[], "a.txt"));
+    assert!(!MergedFile::touches(&[], &rp("a.txt")));
 }
 
 #[rstest]
@@ -284,7 +282,7 @@ fn find_changed_since(#[case] merged_paths: &[&str], #[case] pending_entries: &[
     let merged_files = merged_paths.iter().map(|&path| merged_file(path, Merged::Changed, FILE)).collect::<Vec<_>>();
     let pending_files = pending(pending_entries);
     let found = MergedFile::find_changed_since(&merged_files, &pending_files);
-    assert_eq!(found.map(|pending_file| pending_file.path.as_str()), expected);
+    assert_eq!(found.map(|pending_file| pending_file.path.to_slash()).as_deref(), expected);
     if let Some(found) = found {
         assert!(std::ptr::eq(found, pending_files.iter().find(|pending_file| pending_file.path == found.path).unwrap()), "it's the one in the list");
     }
@@ -391,7 +389,7 @@ mod flatten {
     fn a_merged_file_with_nothing_pending_becomes_a_marked_pending_change(#[case] kind: Merged, #[case] is_dir: bool) {
         let merged_files = vec![merged_file("p", kind, is_dir)];
         assert_eq!(PendingFile::flatten(&merged_files, &[]), [PendingFile {
-            path: "p".to_string(),
+            path: rp("p"),
             pending_file_type: merged_files[0].pending_file_type(),
             is_dir,
             to_be_committed: true,
@@ -433,7 +431,7 @@ mod flatten {
         let merged_files = merged(&[("a/x", Merged::Changed, FILE), ("a/m/y", Merged::Add, FILE), ("a/m/z", Merged::Delete, FILE), ("a2/x", Merged::Changed, FILE), ("b/x", Merged::Changed, FILE)]);
         let pending_files = vec![pending_file("a", Delete, DIR, true), pending_file("b", Renamed, DIR, true)];
         let flattened = sorted_by_path(PendingFile::flatten(&merged_files, &pending_files));
-        let paths = flattened.iter().map(|pending_file| pending_file.path.as_str()).collect::<Vec<_>>();
+        let paths = flattened.iter().map(|pending_file| &pending_file.path).collect::<Vec<_>>();
         // A pending rename of the folder doesn't take them out, nor does a delete of a folder whose name starts the same
         assert_eq!(paths, ["a", "a2/x", "b", "b/x"]);
     }
@@ -497,27 +495,27 @@ mod flatten {
         fn each_path_comes_once_and_only_merged_ones_change(merged_files in any_merged(), pending_files in any_pending()) {
             let flattened = PendingFile::flatten(&merged_files, &pending_files);
 
-            let paths = flattened.iter().map(|pending_file| pending_file.path.as_str()).collect::<Vec<_>>();
+            let paths = flattened.iter().map(|pending_file| &pending_file.path).collect::<Vec<_>>();
             let unique = paths.iter().copied().collect::<HashSet<_>>();
             prop_assert_eq!(unique.len(), paths.len(), "a path came more than once: {:?}", paths);
 
-            let merged_by_path = |path: &str| merged_files.iter().find(|merged_file| merged_file.path == path);
-            let pending_by_path = |path: &str| pending_files.iter().find(|pending_file| pending_file.path == path);
+            let merged_by_path = |path: &RepoPath| merged_files.iter().find(|merged_file| merged_file.path == *path);
+            let pending_by_path = |path: &RepoPath| pending_files.iter().find(|pending_file| pending_file.path == *path);
             let pending_deleted = pending_files.iter()
                 .filter(|pending_file| matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }))
-                .map(|pending_file| pending_file.path.as_str())
+                .map(|pending_file| &pending_file.path)
                 .collect::<Vec<_>>();
 
             // Each pending path stays, unless the merge added it and it's been deleted since
             let mut expected = pending_files.iter()
                 .filter(|pending_file| !(matches!(pending_file.pending_file_type, PendingFileType::Delete { .. })
                     && merged_by_path(&pending_file.path).is_some_and(|merged_file| matches!(merged_file.merged_file_type, MergedFileType::Add { .. }))))
-                .map(|pending_file| pending_file.path.as_str())
+                .map(|pending_file| &pending_file.path)
                 .collect::<HashSet<_>>();
             // And each merged path joins them, unless it's in a folder deleted since
             expected.extend(merged_files.iter()
-                .filter(|merged_file| pending_by_path(&merged_file.path).is_none() && !pending_deleted.iter().any(|folder| is_under(&merged_file.path, folder)))
-                .map(|merged_file| merged_file.path.as_str()));
+                .filter(|merged_file| pending_by_path(&merged_file.path).is_none() && !pending_deleted.iter().any(|folder| merged_file.path.is_under(folder)))
+                .map(|merged_file| &merged_file.path));
             prop_assert_eq!(unique, expected);
 
             for pending_file in &flattened {
@@ -541,7 +539,7 @@ mod active_merge {
     use super::*;
 
     fn conflict(path: &str) -> MergeConflict {
-        MergeConflict { path: path.to_string(), from: hash_id("from"), ancestor: hash_id("ancestor"), to: hash_id("to"), resolution: None }
+        MergeConflict { path: rp(path), from: hash_id("from"), ancestor: hash_id("ancestor"), to: hash_id("to"), resolution: None }
     }
 
     fn resolved(path: &str) -> MergedFile {
@@ -556,7 +554,7 @@ mod active_merge {
         ActiveMerge::ResolvingMerge {
             from_commit_id,
             conflicts: toasty::Json(vec![conflict("c.txt")]),
-            clean_files: toasty::Json(vec![MergeFile { path: "clean.txt".to_string(), merge_file_type: MergeFileType::Add { added_file_id: hash_id("clean") }, is_dir: FILE }]),
+            clean_files: toasty::Json(vec![MergeFile { path: rp("clean.txt"), merge_file_type: MergeFileType::Add { added_file_id: hash_id("clean") }, is_dir: FILE }]),
             merged_files: toasty::Json(merged_files),
         }
     }

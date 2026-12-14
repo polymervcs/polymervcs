@@ -12,7 +12,7 @@ use anyhow::Context;
 use common::{
     db::file::FileId,
     open_workspace_db,
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
         op::{
@@ -36,7 +36,7 @@ fn tree() -> Tree {
 }
 
 async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    add_file(&ws.dir, &ws.path(path), path.to_string()).await
+    add_file(&ws.dir, &ws.path(path), rp(path)).await
 }
 
 async fn change(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
@@ -56,11 +56,11 @@ async fn removed(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
 /// Renames on disk, then tells `rename_file`, as the watcher does on Windows.
 async fn renamed(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
     ws.rename(from, to)?;
-    rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+    rename_file(&ws.dir, &rp(from), rp(to)).await
 }
 
 async fn not_to_be_committed(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    update_pending_file_to_be_committed(&ws.dir, false, path.to_string()).await
+    update_pending_file_to_be_committed(&ws.dir, false, rp(path)).await
 }
 
 /// For each pending change that names a committed file or folder, its path and the committed path of what it names:

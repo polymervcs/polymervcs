@@ -3,7 +3,7 @@ use std::collections::HashSet;
 
 #[cfg(feature = "server")]
 use common::auth::IAuth;
-use common::db::{commit::CommitId, lock::{Lock, LockDisplayData, LockId}, onetomany::branchparents::Parent};
+use common::{db::{commit::CommitId, lock::{Lock, LockDisplayData, LockId}, onetomany::branchparents::Parent}, paths::RepoPath};
 #[cfg(feature = "server")]
 use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
 use dioxus::prelude::*;
@@ -36,7 +36,7 @@ pub(crate) async fn get_all_lock_details() -> Result<Vec<LockDisplayData>, anyho
     Extension(mut db): Extension<toasty::Db>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
-pub(crate) async fn post_locks(paths: Vec<String>, working_parent: Parent, merge_from: Option<CommitId>, workspace_name: String) -> Result<Vec<LockId>, anyhow::Error> {
+pub(crate) async fn post_locks(paths: Vec<RepoPath>, working_parent: Parent, merge_from: Option<CommitId>, workspace_name: String) -> Result<Vec<LockId>, anyhow::Error> {
     let user = auth.authorize_create_lock(&bearer).await?;
     lock_files(&mut db, user.id, workspace_name, working_parent, merge_from, paths).await
 }

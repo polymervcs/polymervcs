@@ -17,7 +17,8 @@ use common::{
         manytomany::ancestry::Ancestry,
         onetomany::branchparents::Parent,
     },
-    testing::{TestRepo, Tree, TreeEntry, in_memory_workspace_db, sorted},
+    paths::RepoPath,
+    testing::{TestRepo, Tree, TreeEntry, in_memory_workspace_db, sorted, rp},
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
         mergedfile::{MergedFile, MergedFileType},
@@ -41,7 +42,7 @@ fn tree() -> Tree {
         .dir("empty")
 }
 
-/// A file ID no `FilePath` has
+/// A file ID no `CommittedFile` has
 fn unknown_id() -> FileId {
     FileId(Uuid::from_u128(0xdead))
 }
@@ -72,7 +73,7 @@ impl Fixture {
 
     async fn add(&mut self, path: &str, pending_file_type: PendingFileType, is_dir: bool) -> Result<(), anyhow::Error> {
         toasty::create!(PendingFile {
-            path,
+            path: rp(path),
             pending_file_type,
             is_dir,
             to_be_committed: true,
@@ -88,21 +89,21 @@ impl Fixture {
     }
 
     /// `PendingFile::renames` of pending renames to the given committed paths
-    fn renames(&self, renames: &[(&str, &str)]) -> HashMap<String, FileId> {
-        renames.iter().map(|&(path, committed_path)| (path.to_string(), self.id(committed_path))).collect()
+    fn renames(&self, renames: &[(&str, &str)]) -> HashMap<RepoPath, FileId> {
+        renames.iter().map(|&(path, committed_path)| (rp(path), self.id(committed_path))).collect()
     }
 
-    async fn descendants(&mut self, folder: &str) -> Result<Vec<String>, anyhow::Error> {
-        let descendants = PendingFile::get_descendants(&mut self.workspace_db, folder).await?;
+    async fn descendants(&mut self, folder: &str) -> Result<Vec<RepoPath>, anyhow::Error> {
+        let descendants = PendingFile::get_descendants(&mut self.workspace_db, &rp(folder)).await?;
         Ok(sorted(descendants.into_iter().map(|pending_file| pending_file.path)))
     }
 
-    async fn committed_path(&mut self, path: &str) -> Result<String, anyhow::Error> {
-        PendingFile::committed_path(&mut self.workspace_db, &mut self.repo.db, path).await
+    async fn committed_path(&mut self, path: &str) -> Result<RepoPath, anyhow::Error> {
+        PendingFile::committed_path(&mut self.workspace_db, &mut self.repo.db, &rp(path)).await
     }
 
     async fn base_file_id(&mut self, merged_files: &[MergedFile], path: &str) -> Result<Option<FileId>, anyhow::Error> {
-        PendingFile::base_file_id(&mut self.workspace_db, &mut self.repo.db, Some(&self.root), merged_files, path).await
+        PendingFile::base_file_id(&mut self.workspace_db, &mut self.repo.db, Some(&self.root), merged_files, &rp(path)).await
     }
 
     /// Removes the `Workspace` row, as in a workspace database that was never set up
@@ -142,7 +143,8 @@ mod get_descendants {
     #[case::the_start_of_a_name("di", &[])]
     #[case::other_case("DIR", &[])]
     #[case::a_trailing_slash("dir/", &[])]
-    #[case::the_root("", &[])]
+    // Everything is under the root, which is never pending itself
+    #[case::the_root("", &["a/b/n.txt", "a/dir/q.txt", "dir", "dir/new", "dir/new/deep.txt", "dir/x.txt", "dir-x.txt", "dir2/z.txt", "dirt.txt", "f.txt"])]
     #[tokio::test]
     async fn only_what_is_under_the_folder(#[case] folder: &str, #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
         let mut fx = with_pending().await?;
@@ -155,18 +157,18 @@ mod get_descendants {
         let mut fx = Fixture::new().await?;
         let renamed_file_id = fx.id("a/b/c.txt");
         toasty::create!(PendingFile {
-            path: "a/b/c2.txt",
+            path: rp("a/b/c2.txt"),
             pending_file_type: PendingFileType::Renamed { renamed_file_id },
             is_dir: false,
             to_be_committed: false,
             workspace_id: WorkspaceId::default(),
         }).exec(&mut fx.workspace_db).await?;
 
-        let descendants = PendingFile::get_descendants(&mut fx.workspace_db, "a").await?;
+        let descendants = PendingFile::get_descendants(&mut fx.workspace_db, &rp("a")).await?;
         assert_eq!(descendants.len(), 1);
         let pending_file = &descendants[0];
         assert_eq!(
-            (pending_file.path.as_str(), &pending_file.pending_file_type, pending_file.is_dir, pending_file.to_be_committed),
+            (pending_file.path.to_slash().as_str(), &pending_file.pending_file_type, pending_file.is_dir, pending_file.to_be_committed),
             ("a/b/c2.txt", &PendingFileType::Renamed { renamed_file_id }, false, false),
         );
         Ok(())
@@ -194,7 +196,7 @@ mod get_descendants {
     async fn needs_the_workspace_row() -> Result<(), anyhow::Error> {
         let mut fx = with_pending().await?;
         fx.remove_workspace().await?;
-        assert!(PendingFile::get_descendants(&mut fx.workspace_db, "dir").await.is_err());
+        assert!(PendingFile::get_descendants(&mut fx.workspace_db, &rp("dir")).await.is_err());
         Ok(())
     }
 }
@@ -219,7 +221,7 @@ mod has_any {
     async fn any_one_pending_file(#[case] pending_file_type: PendingFileType, #[values(true, false)] to_be_committed: bool) -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         toasty::create!(PendingFile {
-            path: "a.txt",
+            path: rp("a.txt"),
             pending_file_type,
             is_dir: false,
             to_be_committed,
@@ -278,15 +280,15 @@ mod renamed_from {
     async fn the_path_with_the_committed_name(#[case] path: &str, #[case] committed_path: &str, #[case] expected: &str) -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         let renamed_file_id = fx.id(committed_path);
-        assert_eq!(PendingFile::renamed_from(&mut fx.repo.db, path, &renamed_file_id).await?, expected);
+        assert_eq!(PendingFile::renamed_from(&mut fx.repo.db, &rp(path), &renamed_file_id).await?, expected);
         Ok(())
     }
 
     #[tokio::test]
     async fn a_file_id_with_no_path_is_an_error() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
-        let err = PendingFile::renamed_from(&mut fx.repo.db, "a/e2.txt", &unknown_id()).await.unwrap_err();
-        assert_eq!(err.to_string(), format!("Path with {:?} not found", unknown_id()));
+        let err = PendingFile::renamed_from(&mut fx.repo.db, &rp("a/e2.txt"), &unknown_id()).await.unwrap_err();
+        assert_eq!(err.to_string(), format!("CommittedFile {:?} not found", unknown_id()));
         Ok(())
     }
 }
@@ -312,7 +314,7 @@ mod unrename {
     async fn undoes_the_renames_on_the_path(#[case] path: &str, #[case] renames: &[(&str, &str)], #[case] expected: &str) -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         let renames = fx.renames(renames);
-        assert_eq!(PendingFile::unrename(&mut fx.repo.db, path, &renames).await?, expected);
+        assert_eq!(PendingFile::unrename(&mut fx.repo.db, &rp(path), &renames).await?, expected);
         Ok(())
     }
 
@@ -325,24 +327,24 @@ mod unrename {
     async fn ignores_renames_not_on_the_path(#[case] path: &str, #[case] renames: &[(&str, &str)]) -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         let renames = fx.renames(renames);
-        assert_eq!(PendingFile::unrename(&mut fx.repo.db, path, &renames).await?, path);
+        assert_eq!(PendingFile::unrename(&mut fx.repo.db, &rp(path), &renames).await?, path);
         Ok(())
     }
 
     #[tokio::test]
     async fn a_rename_on_the_path_with_no_file_path_is_an_error() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
-        let renames = HashMap::from([("top".to_string(), unknown_id())]);
-        let err = PendingFile::unrename(&mut fx.repo.db, "top/c.txt", &renames).await.unwrap_err();
-        assert_eq!(err.to_string(), format!("Path with {:?} not found", unknown_id()));
+        let renames = HashMap::from([(rp("top"), unknown_id())]);
+        let err = PendingFile::unrename(&mut fx.repo.db, &rp("top/c.txt"), &renames).await.unwrap_err();
+        assert_eq!(err.to_string(), format!("CommittedFile {:?} not found", unknown_id()));
         Ok(())
     }
 
     #[tokio::test]
     async fn a_rename_off_the_path_is_never_read() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
-        let renames = HashMap::from([("elsewhere".to_string(), unknown_id())]);
-        assert_eq!(PendingFile::unrename(&mut fx.repo.db, "top/c.txt", &renames).await?, "top/c.txt");
+        let renames = HashMap::from([(rp("elsewhere"), unknown_id())]);
+        assert_eq!(PendingFile::unrename(&mut fx.repo.db, &rp("top/c.txt"), &renames).await?, "top/c.txt");
         Ok(())
     }
 }
@@ -421,11 +423,11 @@ mod committed_path {
     }
 
     #[tokio::test]
-    async fn a_folder_renamed_from_a_file_id_with_no_path_is_an_error() -> Result<(), anyhow::Error> {
+    async fn a_folder_renamed_from_a_file_id_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         fx.add("top", PendingFileType::Renamed { renamed_file_id: unknown_id() }, DIR).await?;
         let err = fx.committed_path("top/x.txt").await.unwrap_err();
-        assert_eq!(err.to_string(), format!("Path with {:?} not found", unknown_id()));
+        assert_eq!(err.to_string(), format!("CommittedFile {:?} not found", unknown_id()));
         // Not read for a path outside it
         assert_eq!(fx.committed_path("a/x.txt").await?, "a/x.txt");
         Ok(())
@@ -445,7 +447,7 @@ mod base_file_id {
             (_, DIR) => Some(FileEntry::Directory),
             (_, FILE) => Some(FileEntry::File(vec![BlobId::new(path.as_bytes())])),
         };
-        MergedFile { path: path.to_string(), merged_file_type, is_dir, resolution: None, entry, pre_merge: None }
+        MergedFile { path: rp(path), merged_file_type, is_dir, resolution: None, entry, pre_merge: None }
     }
 
     #[rstest]
@@ -511,7 +513,7 @@ mod base_file_id {
     #[tokio::test]
     async fn nothing_without_a_working_root() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
-        let base_file_id = PendingFile::base_file_id(&mut fx.workspace_db, &mut fx.repo.db, None, &[], "f.txt").await?;
+        let base_file_id = PendingFile::base_file_id(&mut fx.workspace_db, &mut fx.repo.db, None, &[], &rp("f.txt")).await?;
         assert_eq!(base_file_id, None);
         Ok(())
     }
@@ -527,7 +529,7 @@ mod base_file_id {
         let merged_files = [merged_file(path, merged_file_type, FILE), merged_file("a/e.txt", MergedFileType::Add { added_file_id: merged_id(9) }, FILE)];
         assert_eq!(fx.base_file_id(&merged_files, path).await?, Some(expected));
         // With or without a working root
-        let base_file_id = PendingFile::base_file_id(&mut fx.workspace_db, &mut fx.repo.db, None, &merged_files, path).await?;
+        let base_file_id = PendingFile::base_file_id(&mut fx.workspace_db, &mut fx.repo.db, None, &merged_files, &rp(path)).await?;
         assert_eq!(base_file_id, Some(expected));
         Ok(())
     }

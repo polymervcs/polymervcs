@@ -23,23 +23,23 @@ use common::{
         onetomany::branchparents::Parent,
         op::merge::{merge, MergeConflict, MergeFile, MergeFileType},
     },
-    testing::{TestRepo, Tree},
+    testing::{TestRepo, Tree, rp},
 };
 
 fn add(path: &str, added_file_id: FileId, is_dir: bool) -> MergeFile {
-    MergeFile { path: path.to_string(), merge_file_type: MergeFileType::Add { added_file_id }, is_dir }
+    MergeFile { path: rp(path), merge_file_type: MergeFileType::Add { added_file_id }, is_dir }
 }
 
 fn changed(path: &str, changed_file_id: FileId, is_dir: bool) -> MergeFile {
-    MergeFile { path: path.to_string(), merge_file_type: MergeFileType::Changed { changed_file_id }, is_dir }
+    MergeFile { path: rp(path), merge_file_type: MergeFileType::Changed { changed_file_id }, is_dir }
 }
 
 fn delete(path: &str, delete_file_id: FileId, is_dir: bool) -> MergeFile {
-    MergeFile { path: path.to_string(), merge_file_type: MergeFileType::Delete { delete_file_id }, is_dir }
+    MergeFile { path: rp(path), merge_file_type: MergeFileType::Delete { delete_file_id }, is_dir }
 }
 
 fn conflict(path: &str, from: FileId, ancestor: FileId, to: FileId) -> MergeConflict {
-    MergeConflict { path: path.to_string(), from, ancestor, to, resolution: None }
+    MergeConflict { path: rp(path), from, ancestor, to, resolution: None }
 }
 
 /// Files and folders at three depths.
@@ -408,7 +408,7 @@ mod conflicts {
             &base_tree().without("a.txt").file("a.txt/x.txt", "workspace").file("a.txt/both.txt", "workspace").dir("new"),
             &base_tree().without("a.txt").file("a.txt/y.txt", "incoming").file("a.txt/both.txt", "incoming").file("new", "incoming"),
         ).await?;
-        let paths = conflicts.iter().map(|conflict| conflict.path.as_str()).collect::<Vec<_>>();
+        let paths = conflicts.iter().map(|conflict| conflict.path.to_slash()).collect::<Vec<_>>();
         assert_eq!(paths, ["a.txt/both.txt"]);
         Ok(())
     }
@@ -421,7 +421,7 @@ mod conflicts {
         });
         let (_, conflicts, _) = merged(&base_tree(), &workspace, &incoming).await?;
 
-        let conflict_paths = conflicts.iter().map(|conflict| conflict.path.as_str()).collect::<Vec<_>>();
+        let conflict_paths = conflicts.iter().map(|conflict| conflict.path.to_slash()).collect::<Vec<_>>();
         assert_eq!(conflict_paths, ["a.txt", "b/c.txt", "b/d/e.txt", "b/new.txt", "f.txt", "m/n.txt", "z.txt"]);
         Ok(())
     }

@@ -6,6 +6,7 @@ use common::db::{branch::BranchId, lockrule::{LockRuleDestination, LockRuleDetai
 use proptest::prelude::*;
 use rstest::rstest;
 use uuid::Uuid;
+use common::testing::rp;
 
 /// A rule, as the server stores it. Branch IDs come from the names, so tests only need the names.
 fn rule(pattern: &str, destinations: &[&str], excluded_branches: &[&str]) -> LockRuleDetails {
@@ -26,7 +27,7 @@ fn destination(full_branch_name: &str) -> LockRuleDestination {
 /// The destination branch a file on `branch` locks to, by name.
 fn locks_to(rules: &[LockRuleDetails], branch: &str, path: &str) -> Option<String> {
     let matcher = LockRuleMatcher::new(rules.to_vec());
-    let destination = matcher.for_branch(branch).destination(path).cloned();
+    let destination = matcher.for_branch(branch).destination(&rp(path)).cloned();
     if let Some(destination) = &destination {
         assert_eq!(destination, &self::destination(&destination.full_branch_name), "the destination keeps its branch ID");
     }
@@ -223,7 +224,7 @@ fn each_rule_has_its_own_destination() {
 fn no_rules_lock_nothing() {
     let matcher = LockRuleMatcher::new(vec![]);
     assert!(matcher.for_branch("main").is_empty());
-    assert_eq!(matcher.for_branch("main").destination("a.png"), None);
+    assert_eq!(matcher.for_branch("main").destination(&rp("a.png")), None);
 }
 
 #[test]
@@ -283,7 +284,7 @@ const BRANCH: &str = "main/feature/fix";
 fn locks_to_each(rules: &[LockRuleDetails], paths: &[String]) -> Vec<Option<String>> {
     let matcher = LockRuleMatcher::new(rules.to_vec());
     let rules = matcher.for_branch(BRANCH);
-    paths.iter().map(|path| rules.destination(path).map(|destination| destination.full_branch_name.clone())).collect()
+    paths.iter().map(|path| rules.destination(&rp(&path)).map(|destination| destination.full_branch_name.clone())).collect()
 }
 
 proptest! {

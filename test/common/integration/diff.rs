@@ -13,21 +13,21 @@ use common::{
         committedfile::CommittedFile,
         diff::{Rename, TreeChanges, find_changes},
         file::FileId,
-        filepath::FilePath,
     },
-    testing::{TestRepo, Tree},
+    paths::RepoPath,
+    testing::{TestRepo, Tree, rp},
 };
 
 fn rename(new_path: &str, old_path: &str) -> Rename {
-    Rename { new_path: new_path.to_string(), old_path: old_path.to_string() }
+    Rename { new_path: rp(new_path), old_path: rp(old_path) }
 }
 
-fn paths(paths: &[&str]) -> Vec<String> {
-    paths.iter().map(|path| path.to_string()).collect()
+fn paths(paths: &[&str]) -> Vec<RepoPath> {
+    paths.iter().map(|path| rp(path)).collect()
 }
 
-fn dirs(paths: &[&str]) -> HashSet<String> {
-    paths.iter().map(|path| path.to_string()).collect()
+fn dirs(paths: &[&str]) -> HashSet<RepoPath> {
+    paths.iter().map(|path| rp(path)).collect()
 }
 
 /// Every order of `renames`, since the client sends them in no particular order (they come out of a `HashMap`).
@@ -614,30 +614,21 @@ mod no_tree {
 mod errors {
     use super::*;
 
-    async fn missing_row(delete_path: bool) -> Result<String, anyhow::Error> {
+    async fn missing_row() -> Result<String, anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, &first_tree()).await?;
         let c2 = repo.commit(repo.main, &first_tree().file("b/d/e.txt", "changed")).await?;
         let (root1, root2) = (repo.root_file_id(c1).await?, repo.root_file_id(c2).await?);
         let file_id = repo.file_ids(c2).await?["b/d/e.txt"];
-        match delete_path {
-            true => FilePath::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-            false => CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-        }
+        CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?;
 
         let err = find_changes(&mut repo.db, Some(root1), Some(root2), &[]).await.expect_err("found changes with a row missing");
         Ok(format!("{err:#}").replace(&format!("{file_id:?}"), "FILE_ID"))
     }
 
     #[tokio::test]
-    async fn an_entry_with_no_path_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(missing_row(true).await?, "Path with FILE_ID not found");
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn an_entry_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(missing_row(false).await?, "CommittedFile FILE_ID not found");
+        assert_eq!(missing_row().await?, "CommittedFile FILE_ID not found");
         Ok(())
     }
 }

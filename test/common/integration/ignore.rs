@@ -9,6 +9,7 @@ use common::{
 use proptest::prelude::*;
 use rstest::rstest;
 use tempfile::TempDir;
+use common::testing::rp;
 
 // A workspace folder holding only a root .pvcsignore with `patterns`
 fn workspace_with_ignore_file(patterns: &str) -> Result<(TempDir, PathBuf), anyhow::Error> {
@@ -41,8 +42,8 @@ fn patterns_match_by_the_case_mode_given(
     #[case] ignored_if_fold: bool,
 ) -> Result<(), anyhow::Error> {
     let (_temp_dir, dir) = workspace_with_ignore_file(PATTERNS)?;
-    assert_eq!(Ignore::with_case(&dir, Case::Sensitive).is_ignored(path, is_dir), ignored_if_sensitive, "Sensitive");
-    assert_eq!(Ignore::with_case(&dir, Case::Fold).is_ignored(path, is_dir), ignored_if_fold, "Fold");
+    assert_eq!(Ignore::with_case(&dir, Case::Sensitive).is_ignored(&rp(path), is_dir), ignored_if_sensitive, "Sensitive");
+    assert_eq!(Ignore::with_case(&dir, Case::Fold).is_ignored(&rp(path), is_dir), ignored_if_fold, "Fold");
     Ok(())
 }
 
@@ -50,8 +51,8 @@ fn patterns_match_by_the_case_mode_given(
 fn new_matches_case_the_way_the_platform_usually_does() -> Result<(), anyhow::Error> {
     let (_temp_dir, dir) = workspace_with_ignore_file("*.png\n")?;
     let folds_case = cfg!(any(windows, target_os = "macos"));
-    assert_eq!(Ignore::new(&dir).is_ignored("a.PNG", false), folds_case);
-    assert!(Ignore::new(&dir).is_ignored("a.png", false));
+    assert_eq!(Ignore::new(&dir).is_ignored(&rp("a.PNG"), false), folds_case);
+    assert!(Ignore::new(&dir).is_ignored(&rp("a.png"), false));
     Ok(())
 }
 
@@ -75,8 +76,8 @@ fn workspace(entries: &[(&str, &str)]) -> Result<TempDir, anyhow::Error> {
 /// Whether `path` is ignored in `dir`, checking that both case modes agree, as they should for paths in the same case
 /// as the patterns.
 fn ignored(dir: &TempDir, path: &str, is_dir: bool) -> bool {
-    let sensitive = Ignore::with_case(dir.path(), Case::Sensitive).is_ignored(path, is_dir);
-    let fold = Ignore::with_case(dir.path(), Case::Fold).is_ignored(path, is_dir);
+    let sensitive = Ignore::with_case(dir.path(), Case::Sensitive).is_ignored(&rp(path), is_dir);
+    let fold = Ignore::with_case(dir.path(), Case::Fold).is_ignored(&rp(path), is_dir);
     assert_eq!(sensitive, fold, "{path:?}: the case modes disagree");
     sensitive
 }
@@ -149,13 +150,13 @@ fn nothing_under_an_ignored_folder_is_re_included() -> Result<(), anyhow::Error>
     for path in ["build/keep.txt", "build/sub/keep.txt", "build/.pvcsignore"] {
         assert!(ignored(&dir, path, false), "{path:?}");
         let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
-        assert!(ignore.in_ignored_folder(path), "{path:?}");
+        assert!(ignore.in_ignored_folder(&rp(path)), "{path:?}");
         // Its own name isn't ignored, only the folder it's in
-        assert!(!ignore.matches(path, false), "{path:?}");
+        assert!(!ignore.matches(&rp(path), false), "{path:?}");
     }
     let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
-    assert!(!ignore.in_ignored_folder("build"));
-    assert!(ignore.is_ignored("build", true));
+    assert!(!ignore.in_ignored_folder(&rp("build")));
+    assert!(ignore.is_ignored(&rp("build"), true));
     // A folder negated after a folder pattern isn't ignored, and neither is what's in it
     assert!(ignored(&dir, "b/out/x.txt", false));
     assert!(!ignored(&dir, "a/out", true));
@@ -188,7 +189,7 @@ fn only_a_file_named_exactly_pvcsignore_holds_rules(#[case] name: &str) -> Resul
     let dir = workspace(&[(name, "*.txt\n"), (&format!("a/{name}"), "*.txt\n")])?;
     for path in ["x.txt", "a/x.txt"] {
         assert!(!ignored(&dir, path, false), "{path:?}");
-        assert!(!Ignore::new(dir.path()).is_ignored(path, false), "{path:?}");
+        assert!(!Ignore::new(dir.path()).is_ignored(&rp(path), false), "{path:?}");
     }
     Ok(())
 }
@@ -196,8 +197,8 @@ fn only_a_file_named_exactly_pvcsignore_holds_rules(#[case] name: &str) -> Resul
 #[test]
 fn a_file_named_pvcsignore_holds_rules() -> Result<(), anyhow::Error> {
     let dir = workspace(&[(PVCS_IGNORE_FILE, "*.txt\n"), ("a/.pvcsignore", "*.log\n")])?;
-    assert!(Ignore::new(dir.path()).is_ignored("x.txt", false));
-    assert!(Ignore::new(dir.path()).is_ignored("a/x.log", false));
+    assert!(Ignore::new(dir.path()).is_ignored(&rp("x.txt"), false));
+    assert!(Ignore::new(dir.path()).is_ignored(&rp("a/x.log"), false));
     Ok(())
 }
 
@@ -232,7 +233,7 @@ fn a_name_some_system_reads_as_pvcs_is_always_ignored(#[case] name: &str) -> Res
     for path in [name.to_string(), format!("a/{name}"), format!("a/b/{name}")] {
         for is_dir in [true, false] {
             assert!(ignored(&dir, &path, is_dir), "{path:?}, is_dir: {is_dir}");
-            assert!(Ignore::with_case(dir.path(), Case::Sensitive).matches(&path, is_dir), "{path:?}, is_dir: {is_dir}");
+            assert!(Ignore::with_case(dir.path(), Case::Sensitive).matches(&rp(&path), is_dir), "{path:?}, is_dir: {is_dir}");
         }
         assert!(ignored(&dir, &format!("{path}/x.txt"), false), "in {path:?}");
     }
@@ -279,8 +280,8 @@ proptest! {
         prop_assume!(name != "." && name != "..");
         let dir = TempDir::new().unwrap();
         let refused_as_pvcs = component(&name) == Err(common::paths::component::Error::DotPvcsDir);
-        prop_assert_eq!(Ignore::with_case(dir.path(), Case::Sensitive).is_ignored(&name, is_dir), refused_as_pvcs, "Sensitive");
-        prop_assert_eq!(Ignore::with_case(dir.path(), Case::Fold).is_ignored(&name, is_dir), refused_as_pvcs, "Fold");
+        prop_assert_eq!(Ignore::with_case(dir.path(), Case::Sensitive).is_ignored(&rp(&name), is_dir), refused_as_pvcs, "Sensitive");
+        prop_assert_eq!(Ignore::with_case(dir.path(), Case::Fold).is_ignored(&rp(&name), is_dir), refused_as_pvcs, "Fold");
     }
 }
 
@@ -326,14 +327,14 @@ fn a_pvcsignore_that_is_a_folder_has_no_patterns() -> Result<(), anyhow::Error> 
 fn rules_are_read_once() -> Result<(), anyhow::Error> {
     let dir = workspace(&[(PVCS_IGNORE_FILE, "*.txt\n"), ("a/", "")])?;
     let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
-    assert!(ignore.is_ignored("a/x.txt", false));
+    assert!(ignore.is_ignored(&rp("a/x.txt"), false));
     std::fs::write(dir.path().join(PVCS_IGNORE_FILE), "*.log\n")?;
     std::fs::write(dir.path().join("a/.pvcsignore"), "!x.txt\n")?;
-    assert!(ignore.is_ignored("a/x.txt", false));
-    assert!(!ignore.is_ignored("a/x.log", false));
+    assert!(ignore.is_ignored(&rp("a/x.txt"), false));
+    assert!(!ignore.is_ignored(&rp("a/x.log"), false));
     let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
-    assert!(!ignore.is_ignored("a/x.txt", false));
-    assert!(ignore.is_ignored("a/x.log", false));
+    assert!(!ignore.is_ignored(&rp("a/x.txt"), false));
+    assert!(ignore.is_ignored(&rp("a/x.log"), false));
     Ok(())
 }
 
@@ -344,10 +345,10 @@ fn rules_are_read_once() -> Result<(), anyhow::Error> {
 fn deeper_patterns_match_by_the_case_mode_given(#[case] case: Case, #[case] expected: bool) -> Result<(), anyhow::Error> {
     let dir = workspace(&[("a/.pvcsignore", "*.TMP\n/Out/\n")])?;
     let mut ignore = Ignore::with_case(dir.path(), case);
-    assert_eq!(ignore.is_ignored("a/x.tmp", false), expected);
-    assert_eq!(ignore.is_ignored("a/out", true), expected);
-    assert_eq!(ignore.is_ignored("a/out/x.txt", false), expected);
-    assert!(!ignore.is_ignored("a/b/out", true));
+    assert_eq!(ignore.is_ignored(&rp("a/x.tmp"), false), expected);
+    assert_eq!(ignore.is_ignored(&rp("a/out"), true), expected);
+    assert_eq!(ignore.is_ignored(&rp("a/out/x.txt"), false), expected);
+    assert!(!ignore.is_ignored(&rp("a/b/out"), true));
     Ok(())
 }
 

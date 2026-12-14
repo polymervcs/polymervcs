@@ -15,7 +15,8 @@ use common::{
         onetomany::branchparents::Parent,
         user::UserId,
     },
-    testing::{TestRepo, Tree},
+    paths::RepoPath,
+    testing::{TestRepo, Tree, rp},
     workspace::workspace::{Workspace, WorkspaceId},
 };
 use rstest::rstest;
@@ -223,7 +224,7 @@ mod lock_display_data {
             ("art/z.png", "main", "main/feature"),
             ("b.png", "main", "main"),
         ];
-        assert_eq!(locks, expected.map(|(path, destination, holder)| (path.to_string(), destination.to_string(), holder.to_string())));
+        assert_eq!(locks, expected.map(|(path, destination, holder)| (rp(path), destination.to_string(), holder.to_string())));
         Ok(())
     }
 
@@ -245,15 +246,15 @@ mod file_locks {
     use super::*;
 
     /// What `find_file_locks` gives a workspace working from `branch`'s latest commit, or `branch` itself with none.
-    async fn find(repo: &mut TestRepo, branch: BranchId, paths: &[&str]) -> Result<HashMap<String, FileLock>, anyhow::Error> {
+    async fn find(repo: &mut TestRepo, branch: BranchId, paths: &[&str]) -> Result<HashMap<RepoPath, FileLock>, anyhow::Error> {
         let working_parent = repo.working_parent(branch).await?;
-        find_file_locks(&mut repo.db, &working_parent, paths.iter().map(|path| path.to_string())).await
+        find_file_locks(&mut repo.db, &working_parent, paths.iter().map(|path| rp(path))).await
     }
 
     /// The full name of the branch each path locks toward, and whether it has a lock there.
     async fn summary(repo: &mut TestRepo, branch: BranchId, paths: &[&str]) -> Result<Vec<(String, String, bool)>, anyhow::Error> {
         let mut summary = find(repo, branch, paths).await?.into_iter()
-            .map(|(path, file_lock)| (path, file_lock.destination.full_branch_name, file_lock.lock.is_some()))
+            .map(|(path, file_lock)| (path.to_slash(), file_lock.destination.full_branch_name, file_lock.lock.is_some()))
             .collect::<Vec<_>>();
         summary.sort();
         Ok(summary)
@@ -273,7 +274,7 @@ mod file_locks {
 
         let deleted = repo.commit(main, &tree("1")).await?;
         repo.delete_commit(deleted).await?;
-        let result = find_file_locks(&mut repo.db, &Parent::Commit(deleted), ["a.png".to_string()]).await?;
+        let result = find_file_locks(&mut repo.db, &Parent::Commit(deleted), [rp("a.png")]).await?;
         assert_eq!(result, HashMap::new());
         Ok(())
     }
@@ -284,7 +285,7 @@ mod file_locks {
         let main = repo.main;
         repo.lock_rule("*.png", &[main], &[]).await?;
 
-        let expected = HashMap::from([("art/a.png".to_string(), FileLock { destination: destination(&mut repo, main).await?, lock: None })]);
+        let expected = HashMap::from([(rp("art/a.png"), FileLock { destination: destination(&mut repo, main).await?, lock: None })]);
         assert_eq!(find(&mut repo, main, &["art/a.png"]).await?, expected);
         Ok(())
     }
@@ -297,7 +298,7 @@ mod file_locks {
         repo.lock_rule("*.png", &[main], &[]).await?;
         let lock_id = repo.lock("a.png", main, fix).await?;
 
-        let expected = HashMap::from([("a.png".to_string(), FileLock {
+        let expected = HashMap::from([(rp("a.png"), FileLock {
             destination: destination(&mut repo, main).await?,
             lock: Some(lock_row(&mut repo, lock_id).await?),
         })]);
@@ -316,7 +317,7 @@ mod file_locks {
         let lock_id = repo.retained_lock("a.png", main, holder_commit).await?;
 
         let file_locks = find(&mut repo, main, &["a.png"]).await?;
-        assert_eq!(file_locks["a.png"].lock, Some(lock_row(&mut repo, lock_id).await?));
+        assert_eq!(file_locks[rp("a.png").names()].lock, Some(lock_row(&mut repo, lock_id).await?));
         Ok(())
     }
 
@@ -428,8 +429,8 @@ mod file_locks {
 
         let older = repo.commit(feature, &tree("feature 1")).await?;
         repo.commit(feature, &tree("feature 2")).await?;
-        let file_locks = find_file_locks(&mut repo.db, &Parent::Commit(older), ["a.png".to_string()]).await?;
-        assert_eq!(file_locks["a.png"].destination.full_branch_name, "main/feature");
+        let file_locks = find_file_locks(&mut repo.db, &Parent::Commit(older), [rp("a.png")]).await?;
+        assert_eq!(file_locks[rp("a.png").names()].destination.full_branch_name, "main/feature");
         Ok(())
     }
 
@@ -441,7 +442,7 @@ mod file_locks {
         let deleted = repo.commit(main, &tree("1")).await?;
         repo.delete_commit(deleted).await?;
 
-        let err = find_file_locks(&mut repo.db, &Parent::Commit(deleted), ["a.png".to_string()]).await.unwrap_err();
+        let err = find_file_locks(&mut repo.db, &Parent::Commit(deleted), [rp("a.png")]).await.unwrap_err();
         assert_eq!(err.to_string(), "The workspace's branch no longer exists");
         Ok(())
     }
@@ -488,7 +489,7 @@ mod is_locked_by {
             destination: LockRuleDestination { branch_id, full_branch_name: "main".to_string() },
             lock: lock.map(|(lock_type, user_id, workspace_name)| Lock {
                 lock_id: LockId(Uuid::from_u128(4)),
-                file_path: "a.png".to_string(),
+                file_path: rp("a.png"),
                 destination_branch_id: branch_id,
                 holder_branch_id: branch_id,
                 holder_commit_id: None,

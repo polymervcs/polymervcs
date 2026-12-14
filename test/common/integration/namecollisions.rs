@@ -8,19 +8,19 @@ use common::{
         committedfile::CommittedFile,
         diff::find_name_collisions,
         file::{FileEntry, FileId},
-        filepath::FilePath,
         manytomany::ancestry::Ancestry,
     },
-    testing::{TestRepo, Tree},
+    paths::RepoPath,
+    testing::{TestRepo, Tree, rp},
 };
 use rstest::rstest;
 
-fn pairs(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
-    pairs.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+fn pairs(pairs: &[(&str, &str)]) -> Vec<(RepoPath, RepoPath)> {
+    pairs.iter().map(|(a, b)| (rp(a), rp(b))).collect()
 }
 
 /// Commits `before` and then `after` on `main`, and finds the collisions `after` brings.
-async fn collisions(before: &Tree, after: &Tree) -> Result<Vec<(String, String)>, anyhow::Error> {
+async fn collisions(before: &Tree, after: &Tree) -> Result<Vec<(RepoPath, RepoPath)>, anyhow::Error> {
     let mut repo = TestRepo::new().await?;
     let c1 = repo.commit(repo.main, before).await?;
     let c2 = repo.commit(repo.main, after).await?;
@@ -135,7 +135,7 @@ mod refused {
 
         let found = collisions(&before, &after).await?;
 
-        let mut expected = [format!("docs/{unchanged}"), format!("docs/{added}")];
+        let mut expected = [rp(&format!("docs/{unchanged}")), rp(&format!("docs/{added}"))];
         expected.sort();
         assert_eq!(found, vec![(expected[0].clone(), expected[1].clone())]);
         Ok(())
@@ -268,7 +268,7 @@ mod the_same_path {
     use super::*;
 
     /// Commits `before` and then `after`, then gives the second commit's root another child at `path`.
-    async fn with_a_second(before: &Tree, after: &Tree, path: &str) -> Result<Vec<(String, String)>, anyhow::Error> {
+    async fn with_a_second(before: &Tree, after: &Tree, path: &str) -> Result<Vec<(RepoPath, RepoPath)>, anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, before).await?;
         let c2 = repo.commit(repo.main, after).await?;
@@ -277,8 +277,7 @@ mod the_same_path {
         let creation_time = jiff::Timestamp::now();
         let file_id = FileId::new(&creation_time);
         toasty::create!(Ancestry { creation_time, revision: 100, parent_file_id: root2, child_file_id: file_id }).exec(&mut repo.db).await?;
-        toasty::create!(CommittedFile { file_id, creation_time, revision: 100, entry: toasty::Json(FileEntry::Directory) }).exec(&mut repo.db).await?;
-        toasty::create!(FilePath { file_id, creation_time, revision: 100, path }).exec(&mut repo.db).await?;
+        toasty::create!(CommittedFile { file_id, creation_time, revision: 100, path: rp(path), entry: toasty::Json(FileEntry::Directory) }).exec(&mut repo.db).await?;
 
         find_name_collisions(&mut repo.db, Some(root1), Some(root2)).await
     }
@@ -313,45 +312,36 @@ mod the_same_path {
 mod errors {
     use super::*;
 
-    async fn missing_row(delete_path: bool) -> Result<String, anyhow::Error> {
+    async fn missing_row() -> Result<String, anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, &docs()).await?;
         let c2 = repo.commit(repo.main, &docs().file("docs/guide/new.md", "new")).await?;
         let (root1, root2) = (repo.root_file_id(c1).await?, repo.root_file_id(c2).await?);
         let file_id = repo.file_ids(c2).await?["docs/guide/new.md"];
-        match delete_path {
-            true => FilePath::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-            false => CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?,
-        }
+        CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?;
 
         let err = find_name_collisions(&mut repo.db, Some(root1), Some(root2)).await.expect_err("found collisions with a row missing");
         Ok(format!("{err:#}").replace(&format!("{file_id:?}"), "FILE_ID"))
     }
 
     #[tokio::test]
-    async fn an_entry_with_no_path_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(missing_row(true).await?, "Path with FILE_ID not found");
-        Ok(())
-    }
-
-    #[tokio::test]
     async fn an_entry_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
-        assert_eq!(missing_row(false).await?, "CommittedFile FILE_ID not found");
+        assert_eq!(missing_row().await?, "CommittedFile FILE_ID not found");
         Ok(())
     }
 
     /// An unchanged name is only read once the folder gained one.
     #[tokio::test]
-    async fn an_unchanged_entry_with_no_path_is_an_error() -> Result<(), anyhow::Error> {
+    async fn an_unchanged_entry_with_no_committed_file_is_an_error() -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let c1 = repo.commit(repo.main, &docs()).await?;
         let c2 = repo.commit(repo.main, &docs().file("docs/guide/new.md", "new")).await?;
         let (root1, root2) = (repo.root_file_id(c1).await?, repo.root_file_id(c2).await?);
         let file_id = repo.file_ids(c2).await?["docs/guide/intro.md"];
-        FilePath::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?;
+        CommittedFile::filter_by_file_id(file_id).delete().exec(&mut repo.db).await?;
 
         let err = find_name_collisions(&mut repo.db, Some(root1), Some(root2)).await.expect_err("found collisions with a row missing");
-        assert_eq!(format!("{err:#}").replace(&format!("{file_id:?}"), "FILE_ID"), "Path with FILE_ID not found");
+        assert_eq!(format!("{err:#}").replace(&format!("{file_id:?}"), "FILE_ID"), "CommittedFile FILE_ID not found");
         Ok(())
     }
 }

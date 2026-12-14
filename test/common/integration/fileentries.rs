@@ -14,6 +14,7 @@ use common::{
 };
 use rstest::rstest;
 use tempfile::TempDir;
+use common::testing::rp;
 
 fn blob(bytes: &[u8]) -> Blob {
     Blob { blob_id: BlobId::new(bytes), bytes: bytes.to_vec() }
@@ -415,7 +416,7 @@ mod delete_file_entry_except_ignored {
     /// Deletes `path` in a workspace holding `entries`, matching case as on Linux, and gives back what's left.
     fn delete(entries: &[&str], path: &str) -> Result<Vec<String>, anyhow::Error> {
         let dir = workspace(entries)?;
-        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), path)?;
+        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp(path))?;
         on_disk(&dir)
     }
 
@@ -510,7 +511,7 @@ mod delete_file_entry_except_ignored {
     #[case::fold(Case::Fold, &["a/", "a/f.tmp"])]
     fn patterns_match_by_the_case_mode_given(#[case] case: Case, #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
         let dir = workspace(&[".pvcsignore=*.TMP", "a/f.tmp", "a/f.txt"])?;
-        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), case), "a")?;
+        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), case), &rp("a"))?;
         let left = on_disk(&dir)?;
         assert_eq!(left.iter().filter(|path| *path != PVCS_IGNORE_FILE).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
         Ok(())
@@ -527,7 +528,7 @@ mod delete_file_entry_except_ignored {
         let dir = workspace(&["a/.pvcsignore=*.tmp", "a/sub/f.txt", "a/sub/cache.tmp", "a/kept.txt"])?;
         let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
         for path in paths {
-            delete_file_entry_except_ignored(dir.path(), &mut ignore, path)?;
+            delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp(path))?;
         }
         assert_eq!(on_disk(&dir)?, ["a/", "a/kept.txt", "a/sub/", "a/sub/cache.tmp"]);
         Ok(())
@@ -538,8 +539,8 @@ mod delete_file_entry_except_ignored {
     fn nothing_there_is_an_error() -> Result<(), anyhow::Error> {
         let dir = workspace(&[])?;
         let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
-        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, "missing").is_err());
-        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, "missing/f.txt").is_err());
+        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing")).is_err());
+        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing/f.txt")).is_err());
         Ok(())
     }
 
@@ -576,7 +577,7 @@ mod delete_file_entry_except_ignored {
             // Named to match a folder pattern, which a link isn't
             let dir = workspace(&[".pvcsignore=build/"])?;
             symlink(outside.path().join(target), dir.path().join("build"))?;
-            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), "build")?;
+            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("build"))?;
             assert_eq!(on_disk(&dir)?, [".pvcsignore"]);
             assert_outside_kept(&outside)
         }
@@ -589,7 +590,7 @@ mod delete_file_entry_except_ignored {
             symlink(outside.path().join("folder"), dir.path().join("a/build"))?;
             symlink(outside.path().join("kept.txt"), dir.path().join("a/file_link"))?;
             symlink(outside.path().join("missing"), dir.path().join("a/dangling"))?;
-            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), "a")?;
+            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("a"))?;
             assert_eq!(on_disk(&dir)?, [".pvcsignore"]);
             assert_outside_kept(&outside)
         }
@@ -600,7 +601,7 @@ mod delete_file_entry_except_ignored {
             let outside = outside()?;
             let dir = workspace(&[".pvcsignore=*.tmp", "a/f.txt"])?;
             symlink(outside.path().join("folder"), dir.path().join("a/link.tmp"))?;
-            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), "a")?;
+            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("a"))?;
             assert_eq!(on_disk(&dir)?, [".pvcsignore", "a/", "a/link.tmp"]);
             assert_outside_kept(&outside)
         }

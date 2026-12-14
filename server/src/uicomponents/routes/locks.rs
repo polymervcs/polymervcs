@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use common::{auth::permission::PermissionType, db::lock::{LockId, LockType}};
+use common::{auth::permission::PermissionType, db::lock::{LockId, LockType}, paths::RepoPath};
 use dioxus::prelude::*;
 
 use crate::{api::protected::{locks::{get_all_lock_details, post_release_locks, post_remove_locks}, permissions::get_permissions_for_user, users::get_all_users}, uicomponents::hooks::uselocalstorageloginsession::use_local_storage_login_session};
@@ -22,7 +22,7 @@ enum LockAction {
 #[derive(Clone, PartialEq)]
 struct LockRow {
     lock_id: LockId,
-    path: String,
+    path: RepoPath,
     is_locked: bool,
     is_committed: bool,
     destination: String,
@@ -181,8 +181,9 @@ pub fn Locks() -> Element {
                                         class: "align-top",
                                         code {
                                             class: "font-mono",
-                                            for part in row.path.split_inclusive('/') {
-                                                "{part}"
+                                            for (i, name) in row.path.iter().enumerate() {
+                                                "{name}"
+                                                if i + 1 < row.path.len() { "/" }
                                                 wbr {}
                                             }
                                         }

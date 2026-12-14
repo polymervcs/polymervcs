@@ -31,10 +31,9 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
         let mut join_set = JoinSet::new();
         for ancestry in ancestries {
             let committed_file = ancestry.committed_file().exec(db).await?;
-            let path = ancestry.file_path().exec(db).await?;
             join_set.spawn(
                 write_file_entry(
-                    workspace_absolute_path(workspace_dir, &path.path),
+                    workspace_absolute_path(workspace_dir, &committed_file.path),
                     blobs_dir(workspace_dir),
                     committed_file.entry.0
                 )

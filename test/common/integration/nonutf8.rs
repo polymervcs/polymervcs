@@ -7,7 +7,7 @@
 use std::{ffi::OsString, path::{Path, PathBuf}};
 
 use common::{
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::op::{
         addfile::add_file,
         pending::refresh_pending,
@@ -111,7 +111,7 @@ mod refresh_ignored {
         let path = write_bad(&ws, "a", "bad", ".tmp")?;
         ws.write(".pvcsignore", "build/\n")?;
 
-        assert_not_utf8(refresh_ignored(&ws.dir, "").await.expect_err("not UTF-8"), &path);
+        assert_not_utf8(refresh_ignored(&ws.dir, &rp("")).await.expect_err("not UTF-8"), &path);
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }
@@ -122,7 +122,7 @@ mod refresh_ignored {
         write_bad(&ws, "a", "bad", ".tmp")?;
         ws.write("a/new.txt", "new")?;
 
-        refresh_ignored(&ws.dir, "").await?;
+        refresh_ignored(&ws.dir, &rp("")).await?;
         assert_eq!(ws.pending().await?, ["a/new.txt: Add"]);
         Ok(())
     }
@@ -137,7 +137,7 @@ mod add_file {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         let path = write_bad(&ws, "a", "bad", ".txt")?;
 
-        assert_not_utf8(add_file(&ws.dir, &path, "a/bad\u{FFFD}.txt".to_string()).await.expect_err("not UTF-8"), &path);
+        assert_not_utf8(add_file(&ws.dir, &path, rp("a/bad\u{FFFD}.txt")).await.expect_err("not UTF-8"), &path);
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }
@@ -147,7 +147,7 @@ mod add_file {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         let path = write_bad(&ws, "a", "bad", ".tmp")?;
 
-        add_file(&ws.dir, &path, "a/bad\u{FFFD}.tmp".to_string()).await?;
+        add_file(&ws.dir, &path, rp("a/bad\u{FFFD}.tmp")).await?;
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }
@@ -158,7 +158,7 @@ mod add_file {
         ws.write("new/x.txt", "x")?;
         write_bad(&ws, "new", "bad", ".tmp")?;
 
-        add_file(&ws.dir, &ws.path("new"), "new".to_string()).await?;
+        add_file(&ws.dir, &ws.path("new"), rp("new")).await?;
         assert_eq!(ws.pending().await?, ["new/: Add", "new/x.txt: Add"]);
         Ok(())
     }
@@ -173,7 +173,7 @@ mod deleting_a_folder {
     async fn undoing_an_added_folder_keeps_one() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&tree()).await?;
         ws.write("new/x.txt", "x")?;
-        add_file(&ws.dir, &ws.path("new"), "new".to_string()).await?;
+        add_file(&ws.dir, &ws.path("new"), rp("new")).await?;
         let path = write_bad(&ws, "new/sub", "bad", ".txt")?;
 
         undo(ws.dir.clone()).await?;

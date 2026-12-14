@@ -6,6 +6,7 @@ use common::paths::{name_key, path_key};
 use proptest::prelude::*;
 use rstest::rstest;
 use unicode_normalization::UnicodeNormalization;
+use common::testing::rp;
 
 #[rstest]
 #[case::ascii_case("README.md", "readme.MD")]
@@ -46,8 +47,8 @@ fn two_names(#[case] a: &str, #[case] b: &str) {
 
 #[test]
 fn a_path_key_is_each_names_key() {
-    assert_eq!(path_key("Docs/STRAẞE/Read\u{E9}.MD"), "docs/strasse/reade\u{301}.md");
-    assert_eq!(path_key(""), "");
+    assert_eq!(path_key(&rp("Docs/STRAẞE/Read\u{E9}.MD")), "docs/strasse/reade\u{301}.md");
+    assert_eq!(path_key(&rp("")), "");
 }
 
 proptest! {
@@ -72,9 +73,9 @@ proptest! {
 
     // `undo` sorts by path key so what's in a folder comes next to it
     #[test]
-    fn a_folders_key_starts_the_key_of_what_is_in_it(folder in "[^/]{1,6}(/[^/]{1,6}){0,2}", name in "[^/]{1,6}") {
-        let inside_key = path_key(&format!("{folder}/{name}"));
-        let folder_key = path_key(&folder) + "/";
-        prop_assert!(inside_key.starts_with(&folder_key), "{inside_key:?} doesn't start with {folder_key:?}");
+    fn a_folders_key_is_a_folder_of_the_key_of_what_is_in_it(folder in "[^/]{1,6}(/[^/]{1,6}){0,2}", name in "[^/]{1,6}") {
+        let inside_key = path_key(&rp(&format!("{folder}/{name}")));
+        let folder_key = path_key(&rp(&folder));
+        prop_assert!(inside_key.is_under(&folder_key), "{inside_key:?} isn't under {folder_key:?}");
     }
 }

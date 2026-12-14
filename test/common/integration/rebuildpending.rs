@@ -8,7 +8,7 @@ use common::{
     db::{manytomany::ancestry::Ancestry, onetomany::branchparents::Parent},
     get_workspace,
     open_workspace_db,
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::{
         manytomany::pendingfile::PendingFile,
         op::{
@@ -77,7 +77,7 @@ async fn move_to(ws: &TestWorkspace, to: Parent) -> Result<Vec<String>, anyhow::
 
 async fn rename(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
     ws.rename(from, to)?;
-    rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+    rename_file(&ws.dir, &rp(from), rp(to)).await
 }
 
 /// The paths a commit would take now, a folder's ending in `/`.
@@ -90,7 +90,7 @@ async fn for_commit(ws: &TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
 }
 
 async fn not_to_be_committed(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    update_pending_file_to_be_committed(&ws.dir, false, path.to_string()).await
+    update_pending_file_to_be_committed(&ws.dir, false, rp(path)).await
 }
 
 #[tokio::test]
@@ -355,7 +355,7 @@ mod to_be_committed {
         ws.write("b/e.txt", "edited")?;
         change_file(&ws.dir, &ws.path("b/e.txt")).await?;
         ws.write("b/added.txt", "added")?;
-        add_file(&ws.dir, &ws.path("b/added.txt"), "b/added.txt".to_string()).await?;
+        add_file(&ws.dir, &ws.path("b/added.txt"), rp("b/added.txt")).await?;
         not_to_be_committed(&ws, "b").await?;
         not_to_be_committed(&ws, "b/added.txt").await?;
         assert_eq!(ws.pending().await?, [
@@ -412,7 +412,7 @@ mod to_be_committed {
         let (mut ws, _) = on_second().await?;
         rename(&ws, "a", "b").await?;
         ws.write("b2.txt", "b2")?;
-        add_file(&ws.dir, &ws.path("b2.txt"), "b2.txt".to_string()).await?;
+        add_file(&ws.dir, &ws.path("b2.txt"), rp("b2.txt")).await?;
         not_to_be_committed(&ws, "b").await?;
         not_to_be_committed(&ws, "b2.txt").await?;
         // Moves to a commit with a2.txt, which isn't on disk

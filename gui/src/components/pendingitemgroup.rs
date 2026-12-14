@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use common::{client::lock::FileLock, db::user::UserId, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
+use common::{client::lock::FileLock, db::user::UserId, paths::RepoPath, workspace::{manytomany::pendingfile::PendingFile, workspace::Workspace}};
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
@@ -9,10 +9,10 @@ use crate::{components::{icons, pendingitem::PendingItem, select::Selection}, vi
 #[component]
 pub fn pending_item_group(
     send_workspace_msg: Action<(Message,), ()>,
-    keys: ReadSignal<Vec<String>>,
-    selection: Signal<Selection<String>>,
-    selected_merged_paths: ReadSignal<Vec<String>>,
-    file_locks: ReadSignal<HashMap<String, FileLock>>,
+    keys: ReadSignal<Vec<RepoPath>>,
+    selection: Signal<Selection<RepoPath>>,
+    selected_merged_paths: ReadSignal<Vec<RepoPath>>,
+    file_locks: ReadSignal<HashMap<RepoPath, FileLock>>,
     workspace: ReadSignal<Workspace>,
     user_emails_by_id: Loader<HashMap<UserId, String>>,
     group_name: String, 

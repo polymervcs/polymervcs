@@ -1454,7 +1454,6 @@ dependencies = [
  "anyhow",
  "clap",
  "common",
- "path-slash",
  "rpassword",
  "tokio",
  "tracing",

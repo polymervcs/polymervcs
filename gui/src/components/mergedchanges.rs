@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{db::op::merge::ConflictResolution, workspace::{activemerge::ActiveMerge, mergedfile::MergedFileType, workspace::Workspace}};
+use common::{db::op::merge::ConflictResolution, paths::RepoPath, workspace::{activemerge::ActiveMerge, mergedfile::MergedFileType, workspace::Workspace}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -42,7 +42,7 @@ pub fn MergedChanges(
     }
     let [changed_files, added_files, deleted_files] = paths_by_group(&workspace.read());
 
-    let render_item = Callback::new(move |path: String| {
+    let render_item = Callback::new(move |path: RepoPath| {
         let resolution = resolutions.get(&path).copied();
         let is_dir = dir_paths.contains(&path);
         rsx! {
@@ -58,7 +58,7 @@ pub fn MergedChanges(
             }
             div { class: "grid grid-cols-1 gap-2 p-2",
                 // One selection across the groups, so a range can run from one group into the next
-                Select::<String> { keys: merged_paths, selection,
+                Select::<RepoPath> { keys: merged_paths, selection,
                     MergeItemGroup {
                         group_name: "Merged changed items".to_string(),
                         badge_class: "badge-info".to_string(),
@@ -95,12 +95,12 @@ pub fn MergedChanges(
 #[component]
 fn MergedItem(
     send_workspace_msg: SendWorkspaceMsg,
-    path: String,
+    path: RepoPath,
     is_dir: bool,
     resolution: Option<ConflictResolution>,
     can_unresolve: bool,
-    keys: ReadSignal<Vec<String>>,
-    selection: Signal<Selection<String>>,
+    keys: ReadSignal<Vec<RepoPath>>,
+    selection: Signal<Selection<RepoPath>>,
 ) -> Element {
     let select_attributes = use_select_attributes(path.clone(), keys, selection);
 
@@ -121,7 +121,7 @@ fn MergedItem(
             div { class: "col-span-full",
                 ContextMenu {
                     ContextMenuTrigger {
-                        { path.clone() }
+                        "{path}"
                         if let Some(resolution) = resolution {
                             span { class: "text-xs opacity-60 ml-2", { resolution_label(resolution) } }
                         }
@@ -155,7 +155,7 @@ fn MergedItem(
 }
 
 // Changed, added and deleted, each sorted
-fn paths_by_group(workspace: &Workspace) -> [Vec<String>; 3] {
+fn paths_by_group(workspace: &Workspace) -> [Vec<RepoPath>; 3] {
     let (mut changed_files, mut added_files, mut deleted_files) = (vec![], vec![], vec![]);
     for merged_file in workspace.merged_files() {
         match merged_file.merged_file_type {

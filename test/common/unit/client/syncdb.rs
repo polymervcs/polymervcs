@@ -23,7 +23,7 @@ use crate::{
         lockrule::LockRuleId,
         onetomany::branchparents::Parent,
     },
-    testing::{TestRepo, Tree},
+    testing::{TestRepo, Tree, rp},
 };
 
 /// An empty client database, as `open_or_create_db` makes one.
@@ -47,7 +47,6 @@ async fn server_sync(db: &mut Db, since_revision: u64) -> Result<SyncResponse, a
         branch_commits: BranchCommits::filter(BranchCommits::fields().revision().gt(since)).exec(&mut *db).await?,
         branch_parents: BranchParents::filter(BranchParents::fields().revision().gt(since)).exec(&mut *db).await?,
         committed_files: CommittedFile::filter(CommittedFile::fields().revision().gt(since)).exec(&mut *db).await?,
-        file_paths: FilePath::filter(FilePath::fields().revision().gt(since)).exec(&mut *db).await?,
         ancestries: Ancestry::filter(Ancestry::fields().revision().gt(since)).exec(&mut *db).await?,
         commit_changes: CommitChange::filter(CommitChange::fields().revision().gt(since)).exec(&mut *db).await?,
         locks: Lock::filter(Lock::fields().revision().gt(since)).exec(&mut *db).await?,
@@ -99,7 +98,6 @@ async fn rows(db: &mut Db) -> Result<BTreeMap<&'static str, Vec<String>>, anyhow
         ("BranchCommits", json(BranchCommits::all().exec(&mut *db).await?)?),
         ("BranchParents", json(BranchParents::all().exec(&mut *db).await?)?),
         ("CommittedFile", json(CommittedFile::all().exec(&mut *db).await?)?),
-        ("FilePath", json(FilePath::all().exec(&mut *db).await?)?),
         ("Ancestry", json(Ancestry::all().exec(&mut *db).await?)?),
         ("CommitChange", json(CommitChange::all().exec(&mut *db).await?)?),
         ("Lock", json(Lock::all().exec(&mut *db).await?)?),
@@ -184,7 +182,7 @@ async fn record_changes(repo: &mut TestRepo, commit_id: CommitId, paths: &[&str]
     for path in paths {
         toasty::create!(CommitChange {
             commit_id,
-            path: *path,
+            path: rp(path),
             change_type: CommitChangeType::Added,
             is_dir: false,
             revision,
@@ -386,7 +384,6 @@ async fn a_deleted_commit_takes_its_branch_commits_and_changes() -> Result<(), a
     assert!(CommitChange::filter_by_commit_id(c2).first().exec(&mut client).await?.is_none());
     assert!(BranchCommits::filter_by_commit_id(c1).first().exec(&mut client).await?.is_some());
     // Its files stay, as they do on the server
-    assert!(FilePath::filter_by_file_id(c2_root).first().exec(&mut client).await?.is_some());
     assert!(CommittedFile::filter_by_file_id(c2_root).first().exec(&mut client).await?.is_some());
     Ok(())
 }
@@ -485,7 +482,7 @@ async fn a_response_that_fails_partway_changes_nothing() -> Result<(), anyhow::E
 }
 
 /// Every client writes a commit's paths under its workspace folder, so a response with a path that would end up
-/// outside it, or in its `.pvcs` folder, is refused whole, whatever the server accepted. `FilePath::check_path`'s own
+/// outside it, or in its `.pvcs` folder, is refused whole, whatever the server accepted. `paths::check_path`'s own
 /// tests cover which paths those are.
 mod paths {
     use rstest::rstest;
@@ -495,7 +492,7 @@ mod paths {
     /// Where in a response a path is.
     #[derive(Debug, Clone, Copy)]
     enum Place {
-        FilePath,
+        CommittedFile,
         CommitChange,
         RenamedFrom,
         RenamedAndChangedFrom,
@@ -511,13 +508,13 @@ mod paths {
         let commit = repo.commit(main, &Tree::new().file("a.txt", "a3").file("f.txt", "f")).await?;
         record_changes(&mut repo, commit, &["f.txt"]).await?;
         let mut response = server_sync(&mut repo.db, client_revision(&mut client).await?).await?;
-        let file_path = response.file_paths.iter_mut().find(|file_path| file_path.path == "f.txt").unwrap();
+        let committed_file = response.committed_files.iter_mut().find(|committed_file| committed_file.path == "f.txt").unwrap();
         let commit_change = response.commit_changes.iter_mut().find(|commit_change| commit_change.path == "f.txt").unwrap();
         match place {
-            Place::FilePath => file_path.path = bad.to_string(),
-            Place::CommitChange => commit_change.path = bad.to_string(),
-            Place::RenamedFrom => commit_change.change_type = CommitChangeType::Renamed { renamed_from: bad.to_string() },
-            Place::RenamedAndChangedFrom => commit_change.change_type = CommitChangeType::RenamedAndChanged { renamed_and_changed_from: bad.to_string() },
+            Place::CommittedFile => committed_file.path = rp(&bad),
+            Place::CommitChange => commit_change.path = rp(&bad),
+            Place::RenamedFrom => commit_change.change_type = CommitChangeType::Renamed { renamed_from: rp(&bad) },
+            Place::RenamedAndChangedFrom => commit_change.change_type = CommitChangeType::RenamedAndChanged { renamed_and_changed_from: rp(&bad) },
         }
         Ok((client, response))
     }
@@ -525,7 +522,7 @@ mod paths {
     #[rstest]
     #[tokio::test]
     async fn a_response_with_a_path_out_of_the_workspace_changes_nothing(
-        #[values(Place::FilePath, Place::CommitChange, Place::RenamedFrom, Place::RenamedAndChangedFrom)] place: Place,
+        #[values(Place::CommittedFile, Place::CommitChange, Place::RenamedFrom, Place::RenamedAndChangedFrom)] place: Place,
         #[values("../outside.txt", "/etc/passwd", ".pvcs/db/pvcs.db", ".PVCS/workspace.db", "a\\..\\..\\x", "C:/x")] bad: &str,
     ) -> Result<(), anyhow::Error> {
         let (mut client, response) = bad_response(place, bad).await?;
@@ -542,7 +539,7 @@ mod paths {
     #[rstest]
     #[tokio::test]
     async fn the_same_response_with_a_good_path_is_applied(
-        #[values(Place::FilePath, Place::CommitChange, Place::RenamedFrom, Place::RenamedAndChangedFrom)] place: Place,
+        #[values(Place::CommittedFile, Place::CommitChange, Place::RenamedFrom, Place::RenamedAndChangedFrom)] place: Place,
     ) -> Result<(), anyhow::Error> {
         let (mut client, response) = bad_response(place, "dir/.pvcsignore").await?;
         apply_sync_response(&mut client, response).await?;

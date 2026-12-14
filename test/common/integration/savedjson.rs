@@ -19,7 +19,7 @@ use common::{
         mergetool::MergeTool,
     },
     open_workspace_db,
-    testing::TestWorkspace,
+    testing::{TestWorkspace, rp},
     workspace::{
         activemerge::ActiveMerge,
         manytomany::pendingfile::PendingFileType,
@@ -60,19 +60,19 @@ fn resolving_merge() -> ActiveMerge {
     ActiveMerge::ResolvingMerge {
         from_commit_id: CommitId(7),
         conflicts: toasty::Json(vec![MergeConflict {
-            path: "art/hero.png".to_owned(),
+            path: rp("art/hero.png"),
             from: file_id(1),
             ancestor: file_id(2),
             to: file_id(3),
             resolution: Some(ConflictResolution::KeepIncoming),
         }]),
         clean_files: toasty::Json(vec![MergeFile {
-            path: "levels".to_owned(),
+            path: rp("levels"),
             merge_file_type: MergeFileType::Add { added_file_id: file_id(4) },
             is_dir: true,
         }]),
         merged_files: toasty::Json(vec![MergedFile {
-            path: "readme.txt".to_owned(),
+            path: rp("readme.txt"),
             merged_file_type: MergedFileType::Changed { changed_file_id: file_id(5) },
             is_dir: false,
             resolution: Some(ConflictResolution::Merged),
@@ -93,7 +93,7 @@ fn merge_ready() -> ActiveMerge {
         from_commit_id: CommitId(8),
         merged_files: toasty::Json(vec![
             MergedFile {
-                path: "new".to_owned(),
+                path: rp("new"),
                 merged_file_type: MergedFileType::Add { added_file_id: file_id(6) },
                 is_dir: true,
                 resolution: None,
@@ -101,7 +101,7 @@ fn merge_ready() -> ActiveMerge {
                 pre_merge: None,
             },
             MergedFile {
-                path: "old".to_owned(),
+                path: rp("old"),
                 merged_file_type: MergedFileType::Delete { delete_file_id: file_id(7) },
                 is_dir: true,
                 resolution: None,
@@ -239,7 +239,10 @@ fn a_merge_with_conflicts_is_saved_like_this() -> Result<(), anyhow::Error> {
         "from_commit_id": 7,
         "conflicts": [
           {
-            "path": "art/hero.png",
+            "path": [
+              "art",
+              "hero.png"
+            ],
             "from": "00000000-0000-0000-0000-000000000001",
             "ancestor": "00000000-0000-0000-0000-000000000002",
             "to": "00000000-0000-0000-0000-000000000003",
@@ -248,7 +251,9 @@ fn a_merge_with_conflicts_is_saved_like_this() -> Result<(), anyhow::Error> {
         ],
         "clean_files": [
           {
-            "path": "levels",
+            "path": [
+              "levels"
+            ],
             "merge_file_type": {
               "Add": {
                 "added_file_id": "00000000-0000-0000-0000-000000000004"
@@ -259,7 +264,9 @@ fn a_merge_with_conflicts_is_saved_like_this() -> Result<(), anyhow::Error> {
         ],
         "merged_files": [
           {
-            "path": "readme.txt",
+            "path": [
+              "readme.txt"
+            ],
             "merged_file_type": {
               "Changed": {
                 "changed_file_id": "00000000-0000-0000-0000-000000000005"
@@ -333,7 +340,9 @@ fn a_merge_ready_to_commit_is_saved_like_this() -> Result<(), anyhow::Error> {
         "from_commit_id": 8,
         "merged_files": [
           {
-            "path": "new",
+            "path": [
+              "new"
+            ],
             "merged_file_type": {
               "Add": {
                 "added_file_id": "00000000-0000-0000-0000-000000000006"
@@ -345,7 +354,9 @@ fn a_merge_ready_to_commit_is_saved_like_this() -> Result<(), anyhow::Error> {
             "pre_merge": null
           },
           {
-            "path": "old",
+            "path": [
+              "old"
+            ],
             "merged_file_type": {
               "Delete": {
                 "delete_file_id": "00000000-0000-0000-0000-000000000007"

@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{workspace_exists, workspace_relative_path, workspace_relative_slash_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -68,23 +68,23 @@ pub(crate) enum Message {
     Commit{ message: Signal<String> },
     DeleteBranch { branch: ReadSignal<Branch> },
     DeleteCommit{ commit: ReadSignal<Commit> },
-    DiffCommitInExternalTool { commit_id: CommitId, paths: Vec<String> },
-    DiffInExternalTool { paths: Vec<String>, base: DiffBase },
-    DiffMergedInExternalTool { paths: Vec<String> },
+    DiffCommitInExternalTool { commit_id: CommitId, paths: Vec<RepoPath> },
+    DiffInExternalTool { paths: Vec<RepoPath>, base: DiffBase },
+    DiffMergedInExternalTool { paths: Vec<RepoPath> },
     EditCommitMessage{ commit: ReadSignal<Commit> },
-    LockFiles { paths: Vec<String> },
+    LockFiles { paths: Vec<RepoPath> },
     MergeFromCommit{ commit: ReadSignal<Commit> },
-    MergeInExternalTool { paths: Vec<String> },
+    MergeInExternalTool { paths: Vec<RepoPath> },
     Refresh,
-    ReleaseLocks { paths: Vec<String> },
+    ReleaseLocks { paths: Vec<RepoPath> },
     RenameBranch { branch: ReadSignal<Branch> },
-    ResolveConflicts { paths: Vec<String>, resolution: ConflictResolution },
+    ResolveConflicts { paths: Vec<RepoPath>, resolution: ConflictResolution },
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     UpdatePendingFileToBeCommitted{ pending_file: ReadSignal<PendingFile>, to_be_committed: bool },
     UpdatePendingFilesToBeCommitted{ pending_files: ReadStore<Vec<PendingFile>>, to_be_committed: bool },
     Undo,
-    UnresolveConflict { path: String },
+    UnresolveConflict { path: RepoPath },
 }
 
 pub(crate) type SendWorkspaceMsg = Action<(Message,), ()>;
@@ -110,7 +110,7 @@ pub(crate) struct WorkspaceResult {
     pub branches_display_data: Vec<BranchDisplayData>,
     // Only the branches that can't be deleted, with the reason
     pub branch_delete_blockers: HashMap<BranchId, String>,
-    pub file_locks: HashMap<String, FileLock>,
+    pub file_locks: HashMap<RepoPath, FileLock>,
 }
 
 #[component]
@@ -199,7 +199,7 @@ pub fn workspace(
     let mut workspace_store = use_store(|| workspace_resource.cloned());
     use_effect(move || workspace_store.set(workspace_resource.cloned()));
 
-    let mut lock_warnings = use_signal(Vec::<(String, String)>::new);
+    let mut lock_warnings = use_signal(Vec::<(Vec<RepoPath>, String)>::new);
     // What adding (or, where renames come as pairs, renaming) a file the watcher was told of failed with, shown apart
     // from `component_state`, as it can come while another operation's modal is open
     let mut watcher_error = use_signal(|| None::<WatcherError>);
@@ -270,10 +270,10 @@ pub fn workspace(
     });
 
     let lock_files_operation = use_signal(|| "Locking Files".to_string());
-    let mut on_lock_files = use_action(move |paths: Vec<String>| async move {
+    let mut on_lock_files = use_action(move |paths: Vec<RepoPath>| async move {
         match lock_files(&*workspace_dir.read(), paths.clone()).await {
             Ok(_) => {
-                lock_warnings.write().retain(|(path, _)| !paths.contains(path));
+                lock_warnings.write().retain(|(warning_paths, _)| !warning_paths.iter().any(|path| paths.contains(path)));
                 component_state.set(ComponentState::None);
             },
             Err(err) => {
@@ -288,7 +288,7 @@ pub fn workspace(
     });
 
     let release_locks_operation = use_signal(|| "Releasing Locks".to_string());
-    let mut on_release_locks = use_action(move |paths: Vec<String>| async move {
+    let mut on_release_locks = use_action(move |paths: Vec<RepoPath>| async move {
         let lock_ids = {
             let result = workspace_store.read();
             paths.iter()
@@ -379,7 +379,7 @@ pub fn workspace(
     });
 
     let unresolve_conflict_operation = use_signal(|| "Undoing Resolution".to_string());
-    let mut on_unresolve_conflict = use_action(move |path: String| async move {
+    let mut on_unresolve_conflict = use_action(move |path: RepoPath| async move {
         if let Some(task) = watcher_task.write().take() {
             task.cancel();
         }
@@ -401,7 +401,7 @@ pub fn workspace(
     });
 
     let resolve_conflicts_operation = use_signal(|| "Resolving Conflicts".to_string());
-    let mut on_resolve_conflicts = use_action(move |paths: Vec<String>, resolution: ConflictResolution| async move {
+    let mut on_resolve_conflicts = use_action(move |paths: Vec<RepoPath>, resolution: ConflictResolution| async move {
         // Resolving writes the file and its pending change itself, so the watcher mustn't pick up the write.
         if let Some(task) = watcher_task.write().take() {
             task.cancel();
@@ -424,7 +424,7 @@ pub fn workspace(
     });
 
     let merge_in_external_tool_operation = use_signal(|| "Merging in External Tool".to_string());
-    let mut on_merge_in_external_tool = use_action(move |paths: Vec<String>| async move {
+    let mut on_merge_in_external_tool = use_action(move |paths: Vec<RepoPath>| async move {
         let dir = workspace_dir.cloned();
         let mut result = Ok(());
         for path in paths {
@@ -459,7 +459,7 @@ pub fn workspace(
     });
 
     let diff_in_external_tool_operation = use_signal(|| "Opening Diff Tool".to_string());
-    let mut on_diff_in_external_tool = use_action(move |paths: Vec<String>, base: DiffBase| async move {
+    let mut on_diff_in_external_tool = use_action(move |paths: Vec<RepoPath>, base: DiffBase| async move {
         match open_diff_tool(&*workspace_dir.read(), &paths, base).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
@@ -473,7 +473,7 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
-    let mut on_diff_commit_in_external_tool = use_action(move |commit_id: CommitId, paths: Vec<String>| async move {
+    let mut on_diff_commit_in_external_tool = use_action(move |commit_id: CommitId, paths: Vec<RepoPath>| async move {
         match open_commit_diff_tool(&*workspace_dir.read(), &commit_id, &paths).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
@@ -487,7 +487,7 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
-    let mut on_diff_merged_in_external_tool = use_action(move |paths: Vec<String>| async move {
+    let mut on_diff_merged_in_external_tool = use_action(move |paths: Vec<RepoPath>| async move {
         match open_merged_diff_tool(&*workspace_dir.read(), &paths).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
@@ -521,7 +521,7 @@ pub fn workspace(
 
     // Whether a file is to be committed is only stored in the workspace db, so like refresh the watcher can keep running.
     let update_to_be_committed_operation = use_signal(|| "Updating Pending Files".to_string());
-    let mut on_update_pending_files_to_be_committed = use_action(move |paths: Vec<String>, to_be_committed: bool| async move {
+    let mut on_update_pending_files_to_be_committed = use_action(move |paths: Vec<RepoPath>, to_be_committed: bool| async move {
         match update_pending_files_to_be_committed(&*workspace_dir.read(), to_be_committed, paths).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
@@ -936,7 +936,7 @@ pub fn workspace(
 fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
     mut workspace_resource: Loader<WorkspaceResult>,
-    mut lock_warnings: Signal<Vec<(String, String)>>,
+    mut lock_warnings: Signal<Vec<(Vec<RepoPath>, String)>>,
     watcher_error: Signal<Option<WatcherError>>,
 ) -> Task {
     spawn(async move {
@@ -947,7 +947,7 @@ fn spawn_workspace_watcher(
             kind: &EventKind,
             // Only needed where renames arrive as From/To pairs
             #[cfg_attr(unix, allow(unused_variables, unused_mut))]
-            mut in_progress_rename: Signal<Option<String>>,
+            mut in_progress_rename: Signal<Option<RepoPath>>,
             mut watcher_error: Signal<Option<WatcherError>>,
         ) {
             // Like a name no commit can have, which can't be pending
@@ -959,7 +959,7 @@ fn spawn_workspace_watcher(
             };
             info!("path: {:?} | kind: {:?}", file_path, kind);
             // Outside the workspace, or a name that isn't valid UTF-8, which can't be pending (`refresh_pending` says so)
-            let relative_path = match workspace_relative_slash_path(workspace_dir, file_path) {
+            let relative_path = match workspace_repo_path(workspace_dir, file_path) {
                 Ok(relative_path) => relative_path,
                 Err(err) => return warn!("{err}"),
             };
@@ -1065,7 +1065,7 @@ fn spawn_workspace_watcher(
                 // A .pvcsignore changes what's ignored under its folder. Where renames come as From/To pairs, that waits
                 // for the To, so the file at the new path isn't taken for a new one before the rename is followed.
                 if cfg!(not(unix)) && matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::From))) { continue; }
-                let Ok(relative_path) = workspace_relative_slash_path(&watcher_workspace_dir, file_path) else { continue; };
+                let Ok(relative_path) = workspace_repo_path(&watcher_workspace_dir, file_path) else { continue; };
                 for path in std::iter::once(relative_path).chain(renamed_from) {
                     if let Some(folder) = ignore_rules_folder(&path) {
                         let _ = refresh_ignored(&watcher_workspace_dir, &folder).await;
@@ -1074,12 +1074,14 @@ fn spawn_workspace_watcher(
                 }
             }
             if !changed_paths.is_empty() {
+                // Each warning names the paths it's about: one for each that couldn't be locked, or all of them if
+                // looking for what needed locking failed
                 let failed = match auto_lock(&watcher_workspace_dir, changed_paths.clone()).await {
-                    Ok(failed) => failed,
-                    Err(err) => vec![(changed_paths.join(", "), err.to_string())],
+                    Ok(failed) => failed.into_iter().map(|(path, reason)| (vec![path], reason)).collect::<Vec<_>>(),
+                    Err(err) => vec![(changed_paths.clone(), err.to_string())],
                 };
                 let mut lock_warnings = lock_warnings.write();
-                lock_warnings.retain(|(path, _)| !changed_paths.contains(path) && !failed.iter().any(|(failed_path, _)| failed_path == path));
+                lock_warnings.retain(|(warning_paths, _)| !warning_paths.iter().any(|path| changed_paths.contains(path) || failed.iter().any(|(failed_paths, _)| failed_paths.contains(path))));
                 lock_warnings.extend(failed);
             }
             if ev.paths.len() > 0 {

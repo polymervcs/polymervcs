@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use common::{
     db::file::FileId,
     open_workspace_db,
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::{
         activemerge::ActiveMerge,
         manytomany::pendingfile::{PendingFile, PendingFileType},
@@ -53,7 +53,7 @@ async fn file_ids(ws: &mut TestWorkspace) -> Result<BTreeMap<String, FileId>, an
 /// Writes a pending row as it's given, whatever the disk holds.
 async fn row(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType, is_dir: bool) -> Result<(), anyhow::Error> {
     toasty::create!(PendingFile {
-        path,
+        path: rp(path),
         pending_file_type,
         is_dir,
         to_be_committed: true,
@@ -63,13 +63,13 @@ async fn row(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType,
 }
 
 async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    add_file(&ws.dir, &ws.path(path), path.to_string()).await
+    add_file(&ws.dir, &ws.path(path), rp(path)).await
 }
 
 /// Renames on disk, then tells `rename_file`, as the watcher does on Windows.
 async fn renamed(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
     ws.rename(from, to)?;
-    rename_file(&ws.dir, &from.to_string(), to.to_string()).await
+    rename_file(&ws.dir, &rp(from), rp(to)).await
 }
 
 /// Deletes on disk, then tells `delete_file`.

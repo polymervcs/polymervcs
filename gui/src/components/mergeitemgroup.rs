@@ -1,3 +1,4 @@
+use common::paths::RepoPath;
 use dioxus::prelude::*;
 use dioxus_primitives::collapsible::{Collapsible, CollapsibleContent, CollapsibleTrigger};
 
@@ -8,10 +9,10 @@ pub fn MergeItemGroup(
     group_name: String,
     badge_class: String,
     badge_letter: String,
-    paths: Vec<String>,
+    paths: Vec<RepoPath>,
     // Renders an item's whole row from its path, e.g. to give it a context menu; otherwise the path is shown as is
     #[props(default)]
-    render_item: Option<Callback<String, Element>>,
+    render_item: Option<Callback<RepoPath, Element>>,
     #[props(default = true)]
     default_open: bool,
     #[props(default)]
@@ -39,7 +40,7 @@ pub fn MergeItemGroup(
                     for path in paths {
                         match render_item {
                             Some(render_item) => render_item.call(path),
-                            None => rsx! { li { class: "list-row py-0.5 pl-13", { path } } },
+                            None => rsx! { li { class: "list-row py-0.5 pl-13", "{path}" } },
                         }
                     }
                 }

@@ -24,7 +24,7 @@ use common::{
         onetomany::branchparents::{BranchParents, Parent},
     },
     open_workspace_db,
-    testing::{TestRepo, TestWorkspace, Tree},
+    testing::{TestRepo, TestWorkspace, Tree, rp},
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
         workspace::{Workspace, WorkspaceId},
@@ -304,7 +304,7 @@ mod pending_file_type {
 
     async fn add_pending_file(ws: &TestWorkspace, pending_file_type: PendingFileType) -> Result<(), anyhow::Error> {
         toasty::create!(PendingFile {
-            path: "a.txt",
+            path: rp("a.txt"),
             pending_file_type,
             is_dir: false,
             to_be_committed: true,
@@ -360,7 +360,7 @@ mod commit_change_type {
     async fn add_commit_change(repo: &mut TestRepo, change_type: CommitChangeType) -> Result<(), anyhow::Error> {
         toasty::create!(CommitChange {
             commit_id: CommitId(1),
-            path: "a.txt",
+            path: rp("a.txt"),
             change_type,
             is_dir: false,
             revision: 2,
@@ -372,8 +372,8 @@ mod commit_change_type {
     #[case::added(CommitChangeType::Added, vec![text("added"), Value::Null, Value::Null])]
     #[case::changed(CommitChangeType::Changed, vec![text("changed"), Value::Null, Value::Null])]
     #[case::deleted(CommitChangeType::Deleted, vec![text("deleted"), Value::Null, Value::Null])]
-    #[case::renamed(CommitChangeType::Renamed { renamed_from: "old/a.txt".to_string() }, vec![text("renamed"), text("old/a.txt"), Value::Null])]
-    #[case::renamed_and_changed(CommitChangeType::RenamedAndChanged { renamed_and_changed_from: "old/a.txt".to_string() }, vec![text("renamed_and_changed"), Value::Null, text("old/a.txt")])]
+    #[case::renamed(CommitChangeType::Renamed { renamed_from: rp("old/a.txt") }, vec![text("renamed"), text("old/a.txt"), Value::Null])]
+    #[case::renamed_and_changed(CommitChangeType::RenamedAndChanged { renamed_and_changed_from: rp("old/a.txt") }, vec![text("renamed_and_changed"), Value::Null, text("old/a.txt")])]
     #[tokio::test]
     async fn is_saved_like_this(#[case] change_type: CommitChangeType, #[case] columns: Vec<Value>) -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
@@ -387,15 +387,15 @@ mod commit_change_type {
     #[case::added(CommitChangeType::Added, vec![text("added"), Value::Null, Value::Null])]
     #[case::changed(CommitChangeType::Changed, vec![text("changed"), Value::Null, Value::Null])]
     #[case::deleted(CommitChangeType::Deleted, vec![text("deleted"), Value::Null, Value::Null])]
-    #[case::renamed(CommitChangeType::Renamed { renamed_from: "old/a.txt".to_string() }, vec![text("renamed"), text("old/a.txt"), Value::Null])]
-    #[case::renamed_and_changed(CommitChangeType::RenamedAndChanged { renamed_and_changed_from: "old/a.txt".to_string() }, vec![text("renamed_and_changed"), Value::Null, text("old/a.txt")])]
+    #[case::renamed(CommitChangeType::Renamed { renamed_from: rp("old/a.txt") }, vec![text("renamed"), text("old/a.txt"), Value::Null])]
+    #[case::renamed_and_changed(CommitChangeType::RenamedAndChanged { renamed_and_changed_from: rp("old/a.txt") }, vec![text("renamed_and_changed"), Value::Null, text("old/a.txt")])]
     #[tokio::test]
     async fn loads_from_these_columns(#[case] change_type: CommitChangeType, #[case] columns: Vec<Value>) -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let another = match change_type {
             CommitChangeType::Renamed { .. } => CommitChangeType::Added,
             CommitChangeType::Added | CommitChangeType::Changed | CommitChangeType::Deleted | CommitChangeType::RenamedAndChanged { .. } => {
-                CommitChangeType::Renamed { renamed_from: "elsewhere.txt".to_string() }
+                CommitChangeType::Renamed { renamed_from: rp("elsewhere.txt") }
             }
         };
         add_commit_change(&mut repo, another).await?;
@@ -462,13 +462,13 @@ mod unexpected_rows {
         ws.repo.lock("a.txt", main, main).await?;
         toasty::create!(CommitChange {
             commit_id: CommitId(1),
-            path: "a.txt",
+            path: rp("a.txt"),
             change_type: CommitChangeType::Added,
             is_dir: false,
             revision: 2,
         }).exec(&mut ws.repo.db).await?;
         toasty::create!(PendingFile {
-            path: "a.txt",
+            path: rp("a.txt"),
             pending_file_type: PendingFileType::Add,
             is_dir: false,
             to_be_committed: true,

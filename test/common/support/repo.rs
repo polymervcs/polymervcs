@@ -25,7 +25,6 @@ use crate::{
         commitchange::CommitChange,
         committedfile::CommittedFile,
         file::{FileEntry, FileId},
-        filepath::FilePath,
         lock::{Lock, LockId, LockType},
         lockrule::{LockRule, LockRuleId},
         manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations},
@@ -34,7 +33,7 @@ use crate::{
         user::UserId,
     },
     db_models,
-    paths::{blobs_dir, db_dir, db_path},
+    paths::{RepoPath, blobs_dir, db_dir, db_path},
 };
 
 /// The repository's blob size: the smallest `fastcdc` allows, so a file of a few KB is split into several blobs.
@@ -471,14 +470,8 @@ impl TestRepo {
             file_id,
             creation_time,
             revision,
+            path: RepoPath::from_slash(path),
             entry: toasty::Json(entry),
-        }).exec(&mut self.db).await?;
-
-        toasty::create!(FilePath {
-            file_id,
-            creation_time,
-            revision,
-            path,
         }).exec(&mut self.db).await?;
 
         Ok(())
@@ -491,7 +484,7 @@ impl TestRepo {
 
         toasty::create!(Lock {
             lock_id,
-            file_path,
+            file_path: RepoPath::from_slash(file_path),
             destination_branch_id: destination,
             holder_branch_id: holder,
             holder_commit_id: holder_commit,
@@ -533,13 +526,10 @@ impl TestRepo {
     }
 
     async fn read_file(&mut self, file_id: FileId) -> Result<(String, FileEntry), anyhow::Error> {
-        let Some(file_path) = FilePath::filter_by_file_id(file_id).first().exec(&mut self.db).await? else {
-            return Err(anyhow!("{file_id:?} has no FilePath"));
-        };
         let Some(committed_file) = CommittedFile::filter_by_file_id(file_id).first().exec(&mut self.db).await? else {
-            return Err(anyhow!("{file_id:?} ({}) has no CommittedFile", file_path.path));
+            return Err(anyhow!("{file_id:?} has no CommittedFile"));
         };
-        Ok((file_path.path, committed_file.entry.0))
+        Ok((committed_file.path.to_slash(), committed_file.entry.0))
     }
 
     /// Splits `contents` into blobs as a workspace splits a file, and keeps them.
@@ -898,8 +888,7 @@ mod tests {
 
         let mut revisions = Ancestry::all().exec(&mut repo.db).await?.into_iter().map(|row| row.revision).collect::<Vec<_>>();
         revisions.extend(CommittedFile::all().exec(&mut repo.db).await?.into_iter().map(|row| row.revision));
-        revisions.extend(FilePath::all().exec(&mut repo.db).await?.into_iter().map(|row| row.revision));
-        assert_eq!(revisions.len(), 3 * 9, "the root and the 8 paths of first_tree");
+        assert_eq!(revisions.len(), 2 * 9, "the root and the 8 paths of first_tree");
         assert!(revisions.iter().all(|revision| *revision == 2));
         assert_eq!(Branch::get_by_branch_id(&mut repo.db, feature).await?.revision, 3);
         assert_eq!(Lock::get_by_lock_id(&mut repo.db, lock_id).await?.revision, 5);
@@ -955,7 +944,7 @@ mod tests {
         let locked_id = repo.lock("a.png", main, feature).await?;
         let locked = Lock::get_by_lock_id(&mut repo.db, locked_id).await?;
         assert_eq!(
-            (locked.file_path.as_str(), locked.destination_branch_id, locked.holder_branch_id, locked.holder_commit_id, locked.lock_type),
+            (locked.file_path.to_slash().as_str(), locked.destination_branch_id, locked.holder_branch_id, locked.holder_commit_id, locked.lock_type),
             ("a.png", main, feature, None, LockType::Locked),
         );
         assert_eq!((locked.user_id, locked.workspace_name.as_str()), (repo.user_id, "Workspace"));
@@ -963,7 +952,7 @@ mod tests {
         let retained_id = repo.retained_lock("b.png", main, f1).await?;
         let retained = Lock::get_by_lock_id(&mut repo.db, retained_id).await?;
         assert_eq!(
-            (retained.file_path.as_str(), retained.destination_branch_id, retained.holder_branch_id, retained.holder_commit_id, retained.lock_type),
+            (retained.file_path.to_slash().as_str(), retained.destination_branch_id, retained.holder_branch_id, retained.holder_commit_id, retained.lock_type),
             ("b.png", main, feature, Some(f1), LockType::Retained),
         );
         Ok(())
@@ -1037,10 +1026,10 @@ mod tests {
     proptest::proptest! {
         // Tree paths only use "/", where the fixture's own copy must agree with the one the code under test uses
         #[test]
-        fn parent_paths_agree_with_file_path(path in "[ab./]{0,16}") {
+        fn parent_paths_agree_with_repo_paths(path in "[ab./]{0,16}") {
             proptest::prop_assert_eq!(
                 parent_paths(&path).collect::<Vec<_>>(),
-                crate::db::filepath::FilePath::parent_paths(&path).collect::<Vec<_>>(),
+                crate::paths::parent_paths(&RepoPath::from_slash(&path)).map(|parent| parent.join("/")).collect::<Vec<_>>(),
             );
         }
     }

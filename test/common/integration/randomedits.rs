@@ -5,7 +5,7 @@
 //! put back the committed tree.
 
 use common::{
-    testing::{TestWorkspace, Tree, TreeEntry},
+    testing::{TestWorkspace, Tree, TreeEntry, rp},
     workspace::op::{
         addfile::add_file,
         changefile::change_file,
@@ -51,7 +51,7 @@ fn outermost_missing(ws: &TestWorkspace, path: &str) -> String {
 }
 
 async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    add_file(&ws.dir, &ws.path(path), path.to_string()).await
+    add_file(&ws.dir, &ws.path(path), rp(path)).await
 }
 
 /// Makes the edit on disk and records it, as the watcher does or with `refresh_pending` (`by_refresh`), giving what it
@@ -93,7 +93,7 @@ async fn apply(ws: &TestWorkspace, edit: &Edit, by_refresh: bool, step: usize) -
             let into_itself = to == from || to.starts_with(&format!("{from}/"));
             if !folder_is_there || !replaces_a_file_with_a_file || into_itself { return Ok(None); }
             ws.rename(from, to)?;
-            if !by_refresh { rename_file(&ws.dir, from, to.clone()).await?; }
+            if !by_refresh { rename_file(&ws.dir, &rp(from), rp(to)).await?; }
             format!("rename {from} to {to}")
         },
     };

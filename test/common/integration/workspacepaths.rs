@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use common::{
     paths::{
         blobs_dir, db_dir, db_path, full_path, plain_windows_path, root_dir, workspace_absolute_path, workspace_db_path,
-        workspace_exists, workspace_relative_path, workspace_relative_slash_path,
+        workspace_exists, workspace_relative_path, workspace_repo_path,
     },
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file},
 };
 use rstest::rstest;
@@ -37,12 +37,12 @@ fn a_workspaces_own_files_are_in_its_pvcs_folder() {
 #[rstest]
 #[case::a_file("a.txt", "/a.txt")]
 #[case::nested("a/b/c.txt", "/a/b/c.txt")]
-// The root's path in a commit, which `refresh_ignored` passes for the whole workspace
-#[case::the_root("", "/")]
+// The root, which `refresh_ignored` passes for the whole workspace, is the workspace folder itself
+#[case::the_root("", "")]
 fn a_path_in_the_workspace_is_under_its_folder(#[case] path: &str, #[case] expected: &str) {
     let ws = Path::new(WS);
-    assert_eq!(text(full_path(ws, &path.to_string())), format!("{WS}{expected}"));
-    assert_eq!(text(workspace_absolute_path(ws, &path.to_string())), format!("{WS}{expected}"));
+    assert_eq!(text(full_path(ws, &rp(path))), format!("{WS}{expected}"));
+    assert_eq!(text(workspace_absolute_path(ws, &rp(path))), format!("{WS}{expected}"));
 }
 
 /// Windows takes `\` between names too, and what's built from a folder given either way is the same.
@@ -65,7 +65,7 @@ fn backslashes_become_slashes() {
 fn a_backslash_stays_in_a_name() {
     let ws = Path::new("/home/u/a\\b");
     assert_eq!(text(root_dir(ws)), "/home/u/a\\b/.pvcs");
-    assert_eq!(text(full_path(ws, &"c\\d.txt".to_string())), "/home/u/a\\b/c\\d.txt");
+    assert_eq!(text(full_path(ws, &rp("c\\d.txt"))), "/home/u/a\\b/c\\d.txt");
 }
 
 #[cfg(feature = "server")]
@@ -194,7 +194,7 @@ mod relative {
     }
 }
 
-/// `workspace_relative_slash_path`, and the operations the watcher calls with paths as the system gives them. On
+/// `workspace_repo_path`, and the operations the watcher calls with paths as the system gives them. On
 /// Windows those have `\` between names (a folder's listing joins with it, and so does the watcher), which pending
 /// files and commits never have: the server refuses a `\` in a commit.
 mod slash {
@@ -203,7 +203,7 @@ mod slash {
     #[test]
     fn a_path_joined_natively_has_slashes() -> Result<(), anyhow::Error> {
         let file_path = Path::new(WS).join("a").join("b").join("c.txt");
-        assert_eq!(workspace_relative_slash_path(&PathBuf::from(WS), &file_path)?, "a/b/c.txt");
+        assert_eq!(workspace_repo_path(&PathBuf::from(WS), &file_path)?, "a/b/c.txt");
         Ok(())
     }
 
@@ -214,14 +214,14 @@ mod slash {
     #[case::backslashes_after_the_workspace_folder(r"C:/Users/u/ws\a\b\c.txt")]
     #[case::mixed(r"C:\Users/u\ws/a\b/c.txt")]
     fn backslashes_become_slashes_on_windows(#[case] file_path: &str) -> Result<(), anyhow::Error> {
-        assert_eq!(workspace_relative_slash_path(&PathBuf::from(WS), Path::new(file_path))?, "a/b/c.txt");
+        assert_eq!(workspace_repo_path(&PathBuf::from(WS), Path::new(file_path))?, "a/b/c.txt");
         Ok(())
     }
 
     #[test]
     fn a_path_outside_the_workspace_is_still_an_error() {
         let file_path = Path::new("/srv/other").join("a.txt");
-        assert!(workspace_relative_slash_path(&PathBuf::from(WS), &file_path).is_err());
+        assert!(workspace_repo_path(&PathBuf::from(WS), &file_path).is_err());
     }
 
     /// Adding a folder adds what's in it under paths made from its listing
@@ -230,7 +230,7 @@ mod slash {
         let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
         ws.write("d/sub/x.txt", "x")?;
         ws.write("d/y.txt", "y")?;
-        add_file(&ws.dir, &ws.dir.join("d"), "d".to_owned()).await?;
+        add_file(&ws.dir, &ws.dir.join("d"), rp("d")).await?;
         assert_eq!(ws.pending().await?, ["d/: Add", "d/sub/: Add", "d/sub/x.txt: Add", "d/y.txt: Add"]);
         Ok(())
     }
@@ -259,10 +259,10 @@ mod slash {
         std::fs::write(&file_path, "x")?;
 
         let expected = format!("{} isn't valid UTF-8", file_path.display());
-        assert_eq!(workspace_relative_slash_path(&ws.dir, &file_path).expect_err("not UTF-8").to_string(), expected);
+        assert_eq!(workspace_repo_path(&ws.dir, &file_path).expect_err("not UTF-8").to_string(), expected);
         assert_eq!(change_file(&ws.dir, &file_path).await.expect_err("not UTF-8").to_string(), expected);
         assert_eq!(delete_file(&ws.dir, &file_path).await.expect_err("not UTF-8").to_string(), expected);
-        assert_eq!(add_file(&ws.dir, &ws.dir.join("d"), "d".to_owned()).await.expect_err("not UTF-8").to_string(), expected);
+        assert_eq!(add_file(&ws.dir, &ws.dir.join("d"), rp("d")).await.expect_err("not UTF-8").to_string(), expected);
         assert!(ws.pending().await?.is_empty());
         Ok(())
     }

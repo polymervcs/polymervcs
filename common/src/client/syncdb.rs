@@ -7,7 +7,7 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, filepath::FilePath, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_models, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, db_dir, db_path, workspace_db_path}, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}};
+use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_models, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, check_path, db_dir, db_path, workspace_db_path}, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
@@ -223,8 +223,8 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
         };
         std::iter::once(&commit_change.path).chain(renamed_from)
     });
-    for path in response.file_paths.iter().map(|file_path| &file_path.path).chain(change_paths) {
-        FilePath::check_path(path).map_err(|err| anyhow::anyhow!("The server sent a commit no workspace can have: {err}"))?;
+    for path in response.committed_files.iter().map(|committed_file| &committed_file.path).chain(change_paths) {
+        check_path(path).map_err(|err| anyhow::anyhow!("The server sent a commit no workspace can have: {err}"))?;
     }
 
     let mut tx = db.transaction().await?;
@@ -291,15 +291,8 @@ async fn apply_sync_response(db: &mut Db, response: SyncResponse) -> Result<(), 
             CommittedFile::upsert_by_file_id(committed_file.file_id)
                 .creation_time(committed_file.creation_time)
                 .revision(committed_file.revision)
+                .path(committed_file.path)
                 .entry(committed_file.entry)
-            .exec(&mut tx).await?;
-        }
-    
-        for file_path in response.file_paths {
-            FilePath::upsert_by_file_id(file_path.file_id)
-                .creation_time(file_path.creation_time)
-                .revision(file_path.revision)
-                .path(file_path.path)
             .exec(&mut tx).await?;
         }
     

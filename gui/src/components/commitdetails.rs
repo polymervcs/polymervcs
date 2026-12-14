@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::PathBuf};
 
-use common::{client::findcommits::find_commit_changes, db::{commit::{Commit, CommitId}, diff::TreeChanges, user::UserId}};
+use common::{client::findcommits::find_commit_changes, db::{commit::{Commit, CommitId}, diff::TreeChanges, user::UserId}, paths::RepoPath};
 use dioxus::{fullstack::Loader, prelude::*};
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 use jiff::tz::TimeZone;
@@ -89,7 +89,7 @@ pub fn CommitDetails(
                             .collect::<HashMap<_, _>>();
                         let dir_paths = changes.dir_paths.clone();
                         let commit_id = commit_id();
-                        let render_item = Callback::new(move |path: String| {
+                        let render_item = Callback::new(move |path: RepoPath| {
                             let old_path = old_paths.get(&path).cloned();
                             let is_dir = dir_paths.contains(&path);
                             rsx! {
@@ -99,7 +99,7 @@ pub fn CommitDetails(
                         rsx! {
                             div { class: "grid grid-cols-1 gap-2",
                                 // One selection across the groups, so a range can run from one group into the next
-                                Select::<String> { keys: change_paths, selection,
+                                Select::<RepoPath> { keys: change_paths, selection,
                                     MergeItemGroup {
                                         group_name: "Changed items".to_string(),
                                         badge_class: "badge-info".to_string(),
@@ -147,7 +147,7 @@ pub fn CommitDetails(
 }
 
 // Renamed and changed items go with the renamed ones, as in Pending Changes
-fn renamed_paths(changes: &TreeChanges) -> Vec<String> {
+fn renamed_paths(changes: &TreeChanges) -> Vec<RepoPath> {
     let mut paths = changes.renamed.iter().chain(&changes.renamed_and_changed).map(|rename| rename.new_path.clone()).collect::<Vec<_>>();
     paths.sort();
     paths
@@ -158,11 +158,11 @@ fn CommitChangeItem(
     send_workspace_msg: SendWorkspaceMsg,
     commit_id: CommitId,
     has_parent: bool,
-    path: String,
-    old_path: Option<String>,
+    path: RepoPath,
+    old_path: Option<RepoPath>,
     is_dir: bool,
-    keys: ReadSignal<Vec<String>>,
-    selection: Signal<Selection<String>>,
+    keys: ReadSignal<Vec<RepoPath>>,
+    selection: Signal<Selection<RepoPath>>,
 ) -> Element {
     let select_attributes = use_select_attributes(path.clone(), keys, selection);
 
@@ -185,7 +185,7 @@ fn CommitChangeItem(
             div { class: "col-span-full",
                 ContextMenu {
                     ContextMenuTrigger {
-                        { path.clone() }
+                        "{path}"
                         if let Some(old_path) = old_path {
                             span { class: "text-xs opacity-60 ml-2", "from {old_path}" }
                         }

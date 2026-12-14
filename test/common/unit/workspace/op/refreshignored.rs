@@ -10,7 +10,7 @@ use rstest::rstest;
 use super::*;
 use crate::{
     db::file::FileId,
-    testing::{TestWorkspace, Tree},
+    testing::{TestWorkspace, Tree, rp},
     workspace::{op::pending::refresh_pending, workspace::WorkspaceId},
 };
 
@@ -44,7 +44,7 @@ mod refresh_ignored_folders {
         assert!(ws.pending().await?.is_empty());
 
         ws.write(".pvcsignore", "")?;
-        refresh_ignored_folders(&ws.dir, folders.iter().map(|folder| folder.to_string()).collect()).await?;
+        refresh_ignored_folders(&ws.dir, folders.iter().map(|folder| rp(folder)).collect()).await?;
         assert_eq!(ws.pending().await?, expected);
         Ok(())
     }
@@ -54,7 +54,7 @@ mod remove_ignored_pending {
     use super::*;
 
     async fn pending(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType, is_dir: bool) -> Result<(), anyhow::Error> {
-        PendingFile::upsert_by_path(path.to_string())
+        PendingFile::upsert_by_path(rp(path))
             .pending_file_type(pending_file_type)
             .is_dir(is_dir)
             .to_be_committed(true)
@@ -86,9 +86,9 @@ mod remove_ignored_pending {
 
     async fn removed(ws: &TestWorkspace, filter: impl Fn(&str) -> bool) -> Result<BTreeSet<String>, anyhow::Error> {
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
-        let pending_files = PendingFile::all().exec(&mut workspace_db).await?.into_iter().filter(|pending_file| filter(&pending_file.path)).collect();
+        let pending_files = PendingFile::all().exec(&mut workspace_db).await?.into_iter().filter(|pending_file| filter(&pending_file.path.to_slash())).collect();
         let still_pending = remove_ignored_pending(&mut workspace_db, &mut Ignore::new(&ws.dir), pending_files).await?;
-        Ok(still_pending.into_iter().collect())
+        Ok(still_pending.into_iter().map(|path| path.to_slash()).collect())
     }
 
     #[tokio::test]
