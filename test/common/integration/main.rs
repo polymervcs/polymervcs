@@ -86,6 +86,8 @@ mod refreshpending;
 #[cfg(feature = "non-wasm")]
 mod renamefile;
 #[cfg(feature = "non-wasm")]
+mod resolveconflicts;
+#[cfg(feature = "non-wasm")]
 mod undo;
 #[cfg(feature = "non-wasm")]
 mod revision;

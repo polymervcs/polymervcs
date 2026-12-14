@@ -212,10 +212,21 @@ async fn find_moved_away_paths(db: &mut dyn toasty::Executor, pending_files: &[P
     Ok(moved_away_paths)
 }
 
-async fn ensure_parents_not_moved_away(db: &mut dyn toasty::Executor, pending_files: &[PendingFile], path: &RepoPath) -> Result<(), anyhow::Error> {
+// A conflict is resolved at its committed path, so neither it nor a folder it's in can have been moved away locally: the
+// resolution and the pending changes would both name the committed file. A local delete or edit of the file itself is a
+// workspace change the resolution keeps or replaces, and takes back when it's undone. Pending changes under it (where
+// the workspace has made the file a folder) aren't kept with it, so they have to be undone first.
+async fn ensure_can_resolve(db: &mut dyn toasty::Executor, pending_files: &[PendingFile], path: &RepoPath) -> Result<(), anyhow::Error> {
     let moved_away_paths = find_moved_away_paths(db, pending_files).await?;
     if let Some(parent_path) = path.parent_paths().find(|parent_path| moved_away_paths.contains(*parent_path)) {
         return Err(anyhow::anyhow!("{} has been deleted or renamed, so undo that before resolving {}", RepoPath::from(parent_path), path));
+    }
+    let deleted_here = pending_files.iter().any(|pending_file| pending_file.path == *path && matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }));
+    if moved_away_paths.contains(path) && !deleted_here {
+        return Err(anyhow::anyhow!("{} has been renamed, so undo that before resolving it", path));
+    }
+    if pending_files.iter().any(|pending_file| pending_file.path.parent_paths().any(|parent_path| parent_path == path.names())) {
+        return Err(anyhow::anyhow!("{} has pending changes in it, so undo them before resolving it", path));
     }
     Ok(())
 }
@@ -284,7 +295,7 @@ pub async fn run_merge_tool(workspace_dir: &PathBuf, path: &RepoPath) -> Result<
             None => None,
         };
         // Checked before the merge tool's opened, so the merge isn't done for nothing
-        ensure_parents_not_moved_away(&mut db, &pending_files, path).await?;
+        ensure_can_resolve(&mut db, &pending_files, path).await?;
 
         // `from` is the workspace's version and `to` the incoming one, see db::op::merge::merge
         let workspace_entry = get_committed_entry(&mut db, &conflict.from).await?;
@@ -377,7 +388,7 @@ async fn write_resolution(workspace_dir: &PathBuf, path: &RepoPath, resolution: 
     let workspace_file_id = conflict.from;
 
     let mut db = open_db(workspace_dir).await?;
-    ensure_parents_not_moved_away(&mut db, &pending_files, path).await?;
+    ensure_can_resolve(&mut db, &pending_files, path).await?;
     let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
     let blobs_dir = blobs_dir(workspace_dir);
     let absolute_path = workspace_absolute_path(workspace_dir, path);
@@ -399,12 +410,16 @@ async fn write_resolution(workspace_dir: &PathBuf, path: &RepoPath, resolution: 
         ConflictResolution::KeepWorkspace if pending_file.is_none() => Some(workspace_file_id),
         ConflictResolution::KeepWorkspace | ConflictResolution::Merged => None,
     };
+    // A file written where the workspace has made a folder replaces the folder, which holds no pending changes (see ensure_can_resolve)
+    let replaces_folder = (keep_file_id.is_some() || merged_file.is_some()) && absolute_path.is_dir();
     let entry = if let Some(keep_file_id) = keep_file_id {
         let entry = get_committed_entry(&mut db, &keep_file_id).await?;
         download_missing_blobs(&workspace.server_url, workspace_dir, [&entry]).await?;
+        if replaces_folder { delete_file_entry(absolute_path.clone()).await?; }
         write_file_entry(absolute_path, blobs_dir, entry.clone()).await?;
         Some(entry)
     } else if let Some(merged_file) = merged_file {
+        if replaces_folder { delete_file_entry(absolute_path.clone()).await?; }
         tokio::fs::create_dir_all(absolute_path.parent().unwrap()).await?;
         tokio::fs::copy(merged_file, &absolute_path).await?;
         snapshot_entry(&absolute_path, &blob_size, &blobs_dir)?
