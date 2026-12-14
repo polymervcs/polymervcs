@@ -174,8 +174,10 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
-// Applying a clean file over a local change would lose it, so the clean file's path, anything under a clean delete,
-// and folders deleted or renamed away locally all have to be free of pending changes.
+// Applying a clean file over a local change would lose it, so the clean file's path and anything under a clean file
+// that leaves no folder there (a delete, or a file, which replaces whatever folder is on disk) have to be free of
+// pending changes. Nor can the clean file or a folder it's in have been deleted or renamed away locally, since writing
+// or deleting it at its committed path would leave the merge and the pending changes both naming the committed file.
 // A folder's own pending change has nothing in it to lose, so it doesn't count.
 async fn find_clean_file_over_pending<'a>(db: &mut dyn toasty::Executor, clean_files: &'a [MergeFile], pending_files: &[PendingFile]) -> Result<Option<&'a RepoPath>, anyhow::Error> {
     let pending_paths = pending_files.iter()
@@ -187,9 +189,11 @@ async fn find_clean_file_over_pending<'a>(db: &mut dyn toasty::Executor, clean_f
 
     Ok(clean_files.iter().find(|clean_file| {
         let path = clean_file.path.names();
+        let leaves_no_folder = !clean_file.is_dir || matches!(clean_file.merge_file_type, MergeFileType::Delete { .. });
         pending_paths.contains(path)
+            || moved_away_paths.contains(path)
             || parent_paths(path).any(|parent_path| moved_away_paths.contains(parent_path))
-            || (matches!(clean_file.merge_file_type, MergeFileType::Delete { .. }) && pending_paths.iter().any(|pending_path| parent_paths(pending_path).any(|parent_path| parent_path == path)))
+            || (leaves_no_folder && pending_paths.iter().any(|pending_path| parent_paths(pending_path).any(|parent_path| parent_path == path)))
     }).map(|clean_file| &clean_file.path))
 }
 

@@ -34,13 +34,15 @@ use toasty_driver_turso::Turso;
 use crate::{
     PVCS_ROOT_DIR,
     auth::validation::serverurl::ServerUrl,
-    db::{commit::CommitId, committedfile::CommittedFile, file::FileId, onetomany::branchparents::Parent},
+    db::{commit::CommitId, committedfile::CommittedFile, file::FileId, onetomany::branchparents::Parent, op::merge::merge},
     get_workspace,
     open_workspace_db,
     paths::{RepoPath, blobs_dir, create_workspace_db},
     workspace_models,
     workspace::{
+        activemerge::ActiveMerge,
         manytomany::pendingfile::{PendingFile, PendingFileType},
+        mergedfile::MergedFileType,
         workspace::{Workspace, WorkspaceId},
     },
 };
@@ -250,6 +252,75 @@ impl TestWorkspace {
             lines.push(format!("{}{slash}: {kind}{not_to_be_committed}", pending_file.path));
         }
         Ok(lines)
+    }
+
+    /// A workspace partway through a merge: `ancestor` committed on `main`, `incoming` committed on a branch named
+    /// `incoming` made from it, and `workspace` committed on `main` after `ancestor`. The workspace works from that last
+    /// commit, with its files on disk and nothing pending, and has started merging the incoming commit into it (see
+    /// [`start_merge`](Self::start_merge)). Gives the incoming commit too.
+    pub async fn merging(ancestor: &Tree, workspace: &Tree, incoming: &Tree) -> Result<(Self, CommitId), anyhow::Error> {
+        let mut ws = Self::with_tree(ancestor).await?;
+        let ancestor_commit = ws.working_commit().await?.ok_or_else(|| anyhow!("No commit"))?;
+        let incoming_branch = ws.repo.branch("incoming", Parent::Commit(ancestor_commit)).await?;
+        let incoming_commit = ws.repo.commit(incoming_branch, incoming).await?;
+        let workspace_commit = ws.repo.commit(ws.repo.main, workspace).await?;
+        ws.reset_to(Parent::Commit(workspace_commit)).await?;
+        ws.start_merge(incoming_commit).await?;
+        Ok((ws, incoming_commit))
+    }
+
+    /// Starts merging `from` into the commit the workspace works from, as `merge_from_commit` does once the server has
+    /// allowed it and the repository is synced, without either: the `Workspace` row's `active_merge` becomes
+    /// `ResolvingMerge`, holding the conflicts and clean files that `db::op::merge::merge` gives, with nothing resolved
+    /// or merged yet. The disk and the pending changes are left as they are. Every committed blob is already in
+    /// `.pvcs/blobs`, so the merge operations never download one, and never reach the (missing) server.
+    pub async fn start_merge(&mut self, from: CommitId) -> Result<(), anyhow::Error> {
+        let mut workspace_db = open_workspace_db(&self.dir).await?;
+        let Parent::Commit(to) = get_workspace(&mut workspace_db).await?.working_parent else {
+            bail!("A merge needs the workspace to work from a commit, not a branch");
+        };
+        let (conflicts, clean_files) = merge(&mut self.repo.db, &to, &from).await?;
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
+                from_commit_id: from,
+                conflicts: toasty::Json(conflicts),
+                clean_files: toasty::Json(clean_files),
+                merged_files: toasty::Json(vec![]),
+            })))
+            .exec(&mut workspace_db).await?;
+        Ok(())
+    }
+
+    /// The workspace's merge, if it has one.
+    pub async fn active_merge(&self) -> Result<Option<ActiveMerge>, anyhow::Error> {
+        Ok(self.workspace().await?.active_merge.0)
+    }
+
+    /// The merge's merged files, sorted by path, each described in a line like [`pending`](Self::pending)'s: its path
+    /// (ending in `/` for a folder), its kind, and the resolution of a conflict.
+    ///
+    /// ```text
+    /// a.txt: Add
+    /// b/: Delete
+    /// c.txt: Changed (KeepIncoming)
+    /// ```
+    ///
+    /// Empty without a merge. The `FileId`s and entries aren't shown: use [`active_merge`](Self::active_merge) to check
+    /// them.
+    pub async fn merged(&self) -> Result<Vec<String>, anyhow::Error> {
+        let Some(active_merge) = self.active_merge().await? else { return Ok(vec![]) };
+        let mut merged_files = active_merge.merged_files().to_vec();
+        merged_files.sort_by(|a, b| a.path.cmp(&b.path));
+        Ok(merged_files.iter().map(|merged_file| {
+            let slash = if merged_file.is_dir { "/" } else { "" };
+            let kind = match merged_file.merged_file_type {
+                MergedFileType::Add { .. } => "Add",
+                MergedFileType::Changed { .. } => "Changed",
+                MergedFileType::Delete { .. } => "Delete",
+            };
+            let resolution = merged_file.resolution.map(|resolution| format!(" ({resolution:?})")).unwrap_or_default();
+            format!("{}{slash}: {kind}{resolution}", merged_file.path)
+        }).collect())
     }
 }
 
@@ -562,6 +633,63 @@ mod tests {
         // remove deletes the link, not what it points to
         ws.remove("link")?;
         assert_eq!(ws.disk_tree()?, first_tree());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn merging_starts_a_merge_of_the_incoming_commit_with_nothing_merged() -> Result<(), anyhow::Error> {
+        let ancestor = first_tree();
+        let workspace = first_tree().file("g.txt", "workspace").file("w.txt", "w");
+        let incoming = first_tree().file("g.txt", "incoming").file("n.txt", "n");
+        let (mut ws, from) = TestWorkspace::merging(&ancestor, &workspace, &incoming).await?;
+        assert_eq!(ws.disk_tree()?, workspace);
+        assert!(ws.pending().await?.is_empty());
+        assert_eq!(ws.repo.tree(from).await?, incoming);
+
+        let to = ws.working_commit().await?.ok_or_else(|| anyhow!("No commit"))?;
+        assert_eq!(ws.repo.tree(to).await?, workspace);
+        let (conflicts, clean_files) = merge(&mut ws.repo.db, &to, &from).await?;
+        assert_eq!((conflicts.len(), clean_files.len()), (1, 1));
+        let expected = ActiveMerge::ResolvingMerge {
+            from_commit_id: from,
+            conflicts: toasty::Json(conflicts),
+            clean_files: toasty::Json(clean_files),
+            merged_files: toasty::Json(vec![]),
+        };
+        assert_eq!(ws.active_merge().await?, Some(expected));
+        assert!(ws.merged().await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn merged_describes_each_merged_file_in_path_order() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&first_tree()).await?;
+        assert!(ws.merged().await?.is_empty());
+        let merged_file = |path: &str, merged_file_type, is_dir, resolution| crate::workspace::mergedfile::MergedFile {
+            path: rp(path), merged_file_type, is_dir, resolution, entry: None, pre_merge: None,
+        };
+        let file_id = FileId::default();
+        let merged_files = vec![
+            merged_file("g.txt", MergedFileType::Changed { changed_file_id: file_id }, false, Some(crate::db::op::merge::ConflictResolution::KeepIncoming)),
+            merged_file("a", MergedFileType::Delete { delete_file_id: file_id }, true, None),
+            merged_file("n.txt", MergedFileType::Add { added_file_id: file_id }, false, None),
+        ];
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id: CommitId::new(0), merged_files: toasty::Json(merged_files) })))
+            .exec(&mut open_workspace_db(&ws.dir).await?).await?;
+        assert_eq!(ws.merged().await?, ["a/: Delete", "g.txt: Changed (KeepIncoming)", "n.txt: Add"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn start_merge_needs_a_commit_to_merge_into() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&first_tree()).await?;
+        let commit = ws.working_commit().await?.ok_or_else(|| anyhow!("No commit"))?;
+        let main = ws.repo.main;
+        ws.reset_to(Parent::Branch(main)).await?;
+        let err = ws.start_merge(commit).await.err().ok_or_else(|| anyhow!("start_merge didn't fail"))?;
+        assert_eq!(err.to_string(), "A merge needs the workspace to work from a commit, not a branch");
+        assert_eq!(ws.active_merge().await?, None);
         Ok(())
     }
 }

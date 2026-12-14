@@ -7,6 +7,8 @@ mod home;
 #[cfg(feature = "non-wasm")]
 mod addchangedelete;
 #[cfg(feature = "non-wasm")]
+mod applymerge;
+#[cfg(feature = "non-wasm")]
 mod ancestry;
 mod auth;
 #[cfg(feature = "non-wasm")]
