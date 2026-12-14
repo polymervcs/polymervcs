@@ -55,8 +55,8 @@ fn backslashes_become_slashes() {
     assert_eq!(text(db_path(ws)), "C:/Users/u/ws/.pvcs/db/pvcs.db");
     assert_eq!(text(workspace_db_path(ws)), "C:/Users/u/ws/.pvcs/workspace.db");
     assert_eq!(text(blobs_dir(ws)), "C:/Users/u/ws/.pvcs/blobs");
-    assert_eq!(text(full_path(ws, &"a\\b.txt".to_string())), "C:/Users/u/ws/a/b.txt");
-    assert_eq!(text(workspace_absolute_path(ws, &"a\\b.txt".to_string())), "C:/Users/u/ws/a/b.txt");
+    assert_eq!(text(full_path(ws, &rp("a/b.txt"))), "C:/Users/u/ws/a/b.txt");
+    assert_eq!(text(workspace_absolute_path(ws, &rp("a/b.txt"))), "C:/Users/u/ws/a/b.txt");
 }
 
 /// Elsewhere `\` is part of a name, and stays.
