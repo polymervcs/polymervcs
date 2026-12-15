@@ -181,6 +181,21 @@ mod a_merge {
         Ok(())
     }
 
+    /// What the merge deleted is gone from what pending changes are made on top of, so an ignored file written where it
+    /// was is untracked and left out, as `refresh_pending` leaves it, unlike one written where a pending delete is.
+    #[tokio::test]
+    async fn an_ignored_file_written_where_it_deleted_one_is_left_out() -> Result<(), anyhow::Error> {
+        let (mut ws, _) = TestWorkspace::merging(&tree(), &tree(), &tree().without("tracked.log").without("build")).await?;
+        apply_merge(&ws.dir).await?;
+        assert_eq!(ws.merged().await?, ["build/: Delete", "build/keep.txt: Delete", "tracked.log: Delete"]);
+        ws.write("tracked.log", "again")?;
+        ws.write("build/keep.txt", "again")?;
+        assert_eq!(ws.disk_mismatches().await?, Vec::<String>::new());
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, Vec::<String>::new());
+        Ok(())
+    }
+
     /// Everything in a folder the merge deleted needs a delete of its own, as everything in one deleted by hand has.
     #[tokio::test]
     async fn a_folder_deleted_without_what_it_held() -> Result<(), anyhow::Error> {

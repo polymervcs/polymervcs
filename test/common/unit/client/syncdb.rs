@@ -803,9 +803,10 @@ mod random {
     }
 }
 
-/// `recover_workspace`, which a sync runs before applying a response that deletes the commit the workspace works from.
-/// What it makes of the pending changes is `rebuild_pending`'s, tested in the integration tests; these check that it's
-/// given the right commits.
+/// `recover_workspace`, which a sync runs before applying a response that deletes the commit the workspace works from,
+/// or the commit it's merging from. What it makes of the pending changes after moving is `rebuild_pending`'s, tested in
+/// the integration tests; these check that it's given the right commits, and that a merge it drops leaves its changes
+/// pending.
 mod recover_workspace {
     use super::*;
     use crate::{testing::TestWorkspace, workspace::op::pending::refresh_pending};
@@ -855,5 +856,259 @@ mod recover_workspace {
         assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(c1));
         assert_eq!(ws.pending().await?, ["a.txt: Changed"]);
         Ok(())
+    }
+
+    /// A merge dropped because a commit it depends on was deleted: what it merged becomes pending, folded into what was
+    /// pending on top of it as a commit would take them, with nothing on disk touched. Each test checks the oracle
+    /// agrees and that `refresh_pending` then changes nothing.
+    mod with_a_merge {
+        use rstest::rstest;
+
+        use super::*;
+        use crate::{
+            client::merge::{apply_merge, resolve_conflicts},
+            db::op::merge::ConflictResolution,
+            testing::TestWorkspace,
+            workspace::op::pending::{refresh_pending, update_pending_file_to_be_committed},
+        };
+
+        /// Files and folders at three depths.
+        fn base_tree() -> Tree {
+            Tree::new()
+                .file("a.txt", "a")
+                .file("b/c.txt", "c")
+                .file("b/d/e.txt", "e")
+                .file("f.txt", "f")
+        }
+
+        /// The workspace's commit: the base tree and a file only it added, which the merge doesn't list.
+        fn workspace_tree() -> Tree {
+            base_tree().file("w.txt", "w")
+        }
+
+        /// The incoming commit: adds a file and a folder with a file and an empty folder in it, changes a file, and
+        /// deletes a file and a folder.
+        fn incoming_tree() -> Tree {
+            base_tree()
+                .file("n.txt", "n")
+                .file("new/x.txt", "x")
+                .dir("new/empty")
+                .file("b/c.txt", "incoming")
+                .without("f.txt")
+                .without("b/d")
+        }
+
+        /// What `incoming_tree` merges once applied, which is pending once the merge is dropped with nothing changed
+        /// since.
+        const MERGED: [&str; 8] = ["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"];
+
+        /// A workspace with the incoming tree's merge applied, and nothing pending. Gives the workspace's and the
+        /// incoming commit.
+        async fn applied() -> Result<(TestWorkspace, CommitId, CommitId), anyhow::Error> {
+            let (mut ws, incoming) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming_tree()).await?;
+            apply_merge(&ws.dir).await?;
+            assert_eq!(ws.merged().await?, MERGED);
+            assert!(ws.pending().await?.is_empty());
+            let workspace = ws.working_commit().await?.unwrap();
+            Ok((ws, workspace, incoming))
+        }
+
+        /// Runs `recover_workspace` for a sync that deletes `deleted`.
+        async fn recover(ws: &mut TestWorkspace, deleted: &[CommitId]) -> Result<(), anyhow::Error> {
+            let mut response = server_sync(&mut ws.repo.db, 0).await?;
+            response.deleted_commits = deleted.to_vec();
+            recover_workspace(&mut ws.repo.db.clone(), &ws.dir, &response).await
+        }
+
+        /// Recovers from a sync that deletes `deleted`, then checks the merge is gone, the workspace works from
+        /// `working_commit`, the disk is as it was, `pending` is pending, the oracle agrees, and `refresh_pending` then
+        /// changes nothing.
+        async fn assert_recovered(ws: &mut TestWorkspace, deleted: &[CommitId], working_commit: CommitId, pending: &[&str]) -> Result<(), anyhow::Error> {
+            let disk = ws.disk_tree()?;
+            recover(ws, deleted).await?;
+            assert_eq!(ws.active_merge().await?, None);
+            assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(working_commit));
+            assert_eq!(ws.disk_tree()?, disk, "recovering changed the disk");
+            assert_eq!(ws.pending().await?, pending);
+            ws.check_disk().await?;
+            refresh_pending(&ws.dir).await?;
+            assert_eq!(ws.pending().await?, pending, "refresh_pending changed the pending files");
+            Ok(())
+        }
+
+        #[tokio::test]
+        async fn applied_with_nothing_changed_since() -> Result<(), anyhow::Error> {
+            let (mut ws, workspace, incoming) = applied().await?;
+            assert_recovered(&mut ws, &[incoming], workspace, &MERGED).await
+        }
+
+        /// A change made after the merge was applied, folded into what it merged.
+        #[rstest]
+        #[case::an_added_file_edited("n.txt edited", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::a_changed_file_edited("b/c.txt edited", &MERGED)]
+        #[case::an_added_file_deleted("n.txt deleted", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::a_changed_file_deleted("b/c.txt deleted", &["b/c.txt: Delete", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::an_added_folder_deleted("new deleted", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add"])]
+        #[case::an_added_file_made_a_folder("n.txt made a folder", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt/: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::an_added_folder_made_a_file("new made a file", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new: Add"])]
+        #[case::a_file_added_in_an_added_folder("new/y.txt added", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add", "new/y.txt: Add"])]
+        #[case::a_deleted_file_written_again("f.txt written again", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Changed", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        // The folder is back as committed, and what it held is still deleted unless it's back too
+        #[case::a_deleted_folder_made_again("b/d made again", &["b/c.txt: Changed", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::a_deleted_folder_made_again_with_what_it_held("b/d made again with e.txt", &["b/c.txt: Changed", "b/d/e.txt: Changed", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::a_deleted_folder_made_a_file("b/d made a file", &["b/c.txt: Changed", "b/d: Changed", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::a_committed_file_the_merge_left_edited("a.txt edited", &["a.txt: Changed", "b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        // What the merge changed or deleted in it is deleted with it, and what it added in it is gone
+        #[case::a_committed_folder_holding_merged_paths_deleted("b deleted", &["b/: Delete", "b/c.txt: Delete", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[case::a_file_added("local.txt added", &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "local.txt: Add", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"])]
+        #[tokio::test]
+        async fn a_change_since(#[case] change: &str, #[case] pending: &[&str]) -> Result<(), anyhow::Error> {
+            let (mut ws, workspace, incoming) = applied().await?;
+            match change {
+                "n.txt edited" => ws.write("n.txt", "local")?,
+                "b/c.txt edited" => ws.write("b/c.txt", "local")?,
+                "n.txt deleted" => ws.remove("n.txt")?,
+                "b/c.txt deleted" => ws.remove("b/c.txt")?,
+                "new deleted" => ws.remove("new")?,
+                "n.txt made a folder" => {
+                    ws.remove("n.txt")?;
+                    ws.mkdir("n.txt")?;
+                },
+                "new made a file" => {
+                    ws.remove("new")?;
+                    ws.write("new", "local")?;
+                },
+                "new/y.txt added" => ws.write("new/y.txt", "y")?,
+                "f.txt written again" => ws.write("f.txt", "local")?,
+                "b/d made again" => ws.mkdir("b/d")?,
+                "b/d made again with e.txt" => ws.write("b/d/e.txt", "e")?,
+                "b/d made a file" => ws.write("b/d", "d")?,
+                "a.txt edited" => ws.write("a.txt", "local")?,
+                "b deleted" => ws.remove("b")?,
+                "local.txt added" => ws.write("local.txt", "local")?,
+                _ => unreachable!("{change}"),
+            }
+            refresh_pending(&ws.dir).await?;
+            assert_recovered(&mut ws, &[incoming], workspace, pending).await
+        }
+
+        /// What's not to be committed stays so, and what the merge merged is to be committed.
+        #[tokio::test]
+        async fn a_change_not_to_be_committed() -> Result<(), anyhow::Error> {
+            let (mut ws, workspace, incoming) = applied().await?;
+            ws.write("a.txt", "local")?;
+            ws.write("n.txt", "local")?;
+            refresh_pending(&ws.dir).await?;
+            update_pending_file_to_be_committed(&ws.dir, false, rp("a.txt")).await?;
+            update_pending_file_to_be_committed(&ws.dir, false, rp("n.txt")).await?;
+            assert_recovered(&mut ws, &[incoming], workspace, &[
+                "a.txt: Changed (not to be committed)",
+                "b/c.txt: Changed",
+                "b/d/: Delete",
+                "b/d/e.txt: Delete",
+                "f.txt: Delete",
+                "n.txt: Add (not to be committed)",
+                "new/: Add",
+                "new/empty/: Add",
+                "new/x.txt: Add",
+            ]).await
+        }
+
+        /// While resolving, only the resolved conflicts are merged, so only they become pending; the clean files were
+        /// never written.
+        #[rstest]
+        #[case::keeping_incoming(ConflictResolution::KeepIncoming)]
+        #[case::keeping_the_workspaces(ConflictResolution::KeepWorkspace)]
+        #[tokio::test]
+        async fn while_resolving(#[case] resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+            let workspace_tree = workspace_tree().file("a.txt", "workspace");
+            let (mut ws, incoming) = TestWorkspace::merging(&base_tree(), &workspace_tree, &incoming_tree().file("a.txt", "incoming")).await?;
+            let workspace = ws.working_commit().await?.unwrap();
+            resolve_conflicts(&ws.dir, &[rp("a.txt")], resolution).await?;
+            assert_recovered(&mut ws, &[incoming], workspace, &["a.txt: Changed"]).await
+        }
+
+        /// A local edit the incoming file replaced is gone with the merge, as it would be once the merge was committed.
+        #[tokio::test]
+        async fn while_resolving_over_a_local_edit() -> Result<(), anyhow::Error> {
+            let workspace_tree = workspace_tree().file("a.txt", "workspace");
+            let (mut ws, incoming) = TestWorkspace::merging(&base_tree(), &workspace_tree, &incoming_tree().file("a.txt", "incoming")).await?;
+            let workspace = ws.working_commit().await?.unwrap();
+            ws.write("a.txt", "local")?;
+            ws.write("w.txt", "local")?;
+            refresh_pending(&ws.dir).await?;
+            resolve_conflicts(&ws.dir, &[rp("a.txt")], ConflictResolution::KeepIncoming).await?;
+            assert_eq!(ws.pending().await?, ["w.txt: Changed"]);
+            assert_recovered(&mut ws, &[incoming], workspace, &["a.txt: Changed", "w.txt: Changed"]).await?;
+            assert_eq!(std::fs::read_to_string(ws.path("a.txt"))?, "incoming");
+            Ok(())
+        }
+
+        /// The workspace's own commit deleted: the merge is dropped, as it was into that commit, and the pending changes
+        /// are rebuilt against the commit the workspace moves to, by content.
+        #[rstest]
+        #[case::only_the_workspaces(false)]
+        #[case::and_the_incoming_one(true)]
+        #[tokio::test]
+        async fn the_workspaces_commit_deleted(#[case] incoming_deleted: bool) -> Result<(), anyhow::Error> {
+            let (mut ws, workspace, incoming) = applied().await?;
+            let ancestor = Commit::get_by_commit_id(&mut ws.repo.db, workspace).await?.parent_commit_id.unwrap();
+            ws.write("a.txt", "local")?;
+            refresh_pending(&ws.dir).await?;
+            let deleted = match incoming_deleted {
+                true => vec![workspace, incoming],
+                false => vec![workspace],
+            };
+            assert_recovered(&mut ws, &deleted, ancestor, &[
+                "a.txt: Changed",
+                "b/c.txt: Changed",
+                "b/d/: Delete",
+                "b/d/e.txt: Delete",
+                "f.txt: Delete",
+                "n.txt: Add",
+                "new/: Add",
+                "new/empty/: Add",
+                "new/x.txt: Add",
+                "w.txt: Add",
+            ]).await
+        }
+
+        /// A sync that deletes neither commit leaves the merge as it is.
+        #[tokio::test]
+        async fn a_sync_that_deletes_another_commit_leaves_it() -> Result<(), anyhow::Error> {
+            let (mut ws, workspace, _) = applied().await?;
+            let feature = ws.repo.branch("feature", Parent::Commit(workspace)).await?;
+            let other = ws.repo.commit(feature, &Tree::new().file("a.txt", "2")).await?;
+            ws.write("n.txt", "local")?;
+            refresh_pending(&ws.dir).await?;
+            let active_merge = ws.active_merge().await?;
+            recover(&mut ws, &[other]).await?;
+            assert_eq!(ws.active_merge().await?, active_merge);
+            assert_eq!(ws.pending().await?, ["n.txt: Changed"]);
+            ws.check_disk().await?;
+            Ok(())
+        }
+
+        /// A merged add an ignore rule matches was tracked only by the merge, so it's untracked without it, and stays on
+        /// disk, whether the workspace moves or not.
+        #[rstest]
+        #[case::merging_from_a_deleted_commit(false)]
+        #[case::the_workspaces_commit_deleted(true)]
+        #[tokio::test]
+        async fn an_added_file_an_ignore_rule_matches(#[case] moving: bool) -> Result<(), anyhow::Error> {
+            let ancestor = base_tree().file(".pvcsignore", "*.log\nlogs/\n");
+            let incoming = ancestor.clone().file("x.log", "x").file("logs/y.txt", "y").file("n.txt", "n");
+            let (mut ws, incoming) = TestWorkspace::merging(&ancestor, &ancestor.clone().file("w.txt", "w"), &incoming).await?;
+            let workspace = ws.working_commit().await?.unwrap();
+            apply_merge(&ws.dir).await?;
+            assert_eq!(ws.merged().await?, ["logs/: Add", "logs/y.txt: Add", "n.txt: Add", "x.log: Add"]);
+            match moving {
+                true => {
+                    let parent = Commit::get_by_commit_id(&mut ws.repo.db, workspace).await?.parent_commit_id.unwrap();
+                    assert_recovered(&mut ws, &[workspace], parent, &["n.txt: Add", "w.txt: Add"]).await
+                },
+                false => assert_recovered(&mut ws, &[incoming], workspace, &["n.txt: Add"]).await,
+            }
+        }
     }
 }

@@ -75,7 +75,10 @@ mod oracle;
 mod mergedpending;
 #[cfg(feature = "non-wasm")]
 mod mergedrename;
+#[cfg(feature = "non-wasm")]
 mod mergedundo;
+#[cfg(feature = "non-wasm")]
+mod mergedignored;
 #[cfg(feature = "non-wasm")]
 mod namecollisions;
 mod namekeys;

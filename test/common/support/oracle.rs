@@ -21,8 +21,9 @@
 //!
 //! The disk is compared with that, leaving out what isn't tracked and is ignored, as `refresh_pending` does: a path is
 //! tracked if something should be there or something committed was there before it was deleted or renamed (a file
-//! written where a tracked file was deleted is a change, whatever the rules say). Ignored rules are read from the
-//! `.pvcsignore` files on disk now, by `Ignore`, which has its own tests.
+//! written where a tracked file was deleted is a change, whatever the rules say). What the merge deleted doesn't count:
+//! it's gone from what pending changes are made on top of, so a file written there again is new, and left out if it's
+//! ignored. Ignored rules are read from the `.pvcsignore` files on disk now, by `Ignore`, which has its own tests.
 //!
 //! A merge's merged files are folded into the pending rows first, by `PendingFile::flatten`, as `commit` does: so the
 //! rows checked are the ones a merge commit would be built from, and the rules above hold for them too. A merge being
@@ -42,7 +43,7 @@ use anyhow::bail;
 use crate::{
     db::file::FileId,
     paths::RepoPath,
-    workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFileType},
+    workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}},
 };
 
 use super::{TestWorkspace, Tree, TreeEntry};
@@ -154,9 +155,10 @@ impl TestWorkspace {
         }
 
         // Where each committed file or folder is now (`working`), and where it would be without its own rename
-        // (`positions`). Sorted by path, so each folder comes before what's in it.
+        // (`positions`), and which of those the merge deleted. Sorted by path, so each folder comes before what's in it.
         let mut working = HashMap::<&str, String>::new();
         let mut positions = HashSet::new();
+        let mut merge_deleted = HashSet::new();
         let mut expected = BTreeMap::new();
         for (committed_path, entry) in committed.entries() {
             let file_id = file_ids[committed_path];
@@ -171,6 +173,9 @@ impl TestWorkspace {
                 None => position.clone(),
             };
             positions.insert(position.clone());
+            if matches!(MergedFile::get(workspace.merged_files(), &RepoPath::from_slash(&position)), MergedPath::Merged(MergedFile { entry: None, .. }) | MergedPath::InDeletedFolder) {
+                merge_deleted.insert(position.clone());
+            }
             working.insert(committed_path, working_path.clone());
 
             let is_dir = *entry == TreeEntry::Dir;
@@ -230,7 +235,8 @@ impl TestWorkspace {
             }
             let is_dir = *entry == TreeEntry::Dir;
             let is_ignored = folder.is_some_and(|folder| ignored_folders.contains(folder)) || ignore.matches(&RepoPath::from_slash(path), is_dir);
-            if is_ignored && !expected.contains_key(path) && !positions.contains(path) {
+            let was_tracked = positions.contains(path) && !merge_deleted.contains(path);
+            if is_ignored && !expected.contains_key(path) && !was_tracked {
                 left_out.insert(path.as_str());
                 continue;
             }

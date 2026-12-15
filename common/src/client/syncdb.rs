@@ -7,7 +7,7 @@ use serde::Serialize;
 use toasty::Db;
 use toasty_driver_turso::Turso;
 
-use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_models, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, check_path, db_dir, db_path, workspace_db_path}, workspace::{manytomany::pendingfile::PendingFile, op::pending::rebuild_pending, workspace::{Workspace, WorkspaceId}}};
+use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_models, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, check_path, db_dir, db_path, workspace_db_path}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{pending::rebuild_pending, refreshignored::remove_ignored_pending}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
@@ -99,6 +99,10 @@ async fn recover_workspace(db: &mut Db, workspace_dir: &PathBuf, response: &Sync
                 workspace_id: WorkspaceId::default(),
             }).exec(&mut tx).await?;
         }
+        // What the merge added that's ignored was tracked only by the merge, so it's untracked now, as it is when the
+        // workspace moves and `rebuild_pending` adds what's on disk
+        let pending_files = workspace.pending_files().exec(&mut tx).await?;
+        remove_ignored_pending(&mut tx, &mut Ignore::new(workspace_dir), pending_files).await?;
         Workspace::update_by_workspace_id(WorkspaceId::default())
             .active_merge(Option::None)
             .exec(&mut tx)
