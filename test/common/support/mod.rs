@@ -8,6 +8,8 @@
 //! This module is part of the library, not of a test target, so it can't use `common`'s dev-dependencies. A test
 //! library it needs must also be an optional normal dependency that `test-util` turns on.
 
+#[cfg(feature = "non-wasm")]
+pub mod faketool;
 #[cfg(feature = "keyring")]
 pub mod home;
 #[cfg(feature = "non-wasm")]
@@ -17,6 +19,8 @@ pub mod repo;
 #[cfg(feature = "non-wasm")]
 pub mod workspace;
 
+#[cfg(feature = "non-wasm")]
+pub use faketool::FakeTool;
 #[cfg(feature = "keyring")]
 pub use home::TestHome;
 #[cfg(feature = "non-wasm")]

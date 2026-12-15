@@ -57,6 +57,8 @@ mod locks;
 mod merge;
 #[cfg(feature = "non-wasm")]
 mod mergedfile;
+#[cfg(feature = "keyring")]
+mod mergetool;
 // Names that aren't valid UTF-8: Linux allows any bytes, Windows any UTF-16 code units; macOS refuses them
 #[cfg(all(feature = "non-wasm", any(target_os = "linux", windows)))]
 mod nonutf8;

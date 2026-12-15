@@ -276,6 +276,10 @@ pub async fn run_merge_tool(workspace_dir: &PathBuf, path: &RepoPath) -> Result<
         let Some(conflict) = conflicts.iter().find(|conflict| conflict.path == *path) else {
             return Err(anyhow::anyhow!("No conflict found for {}", path));
         };
+        // Its resolution is on disk now, so it would be given to the merge tool as the workspace's side
+        if conflict.resolution.is_some() {
+            return Err(anyhow::anyhow!("{} has already been resolved, so undo its resolution first", path));
+        }
 
         let mut db = open_db(workspace_dir).await?;
         let ((_, workspace_branch_name), _) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
