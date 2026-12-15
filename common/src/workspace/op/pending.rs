@@ -322,7 +322,7 @@ pub async fn rebuild_pending(workspace_dir: &PathBuf, old_root: Option<FileId>) 
 }
 
 // Whether something is at `path`. A path under a file isn't there, which `try_exists` gives as an error on Unix.
-fn exists(path: &Path) -> Result<bool, std::io::Error> {
+pub(crate) fn exists(path: &Path) -> Result<bool, std::io::Error> {
     match path.try_exists() {
         Err(err) if err.kind() == std::io::ErrorKind::NotADirectory => Ok(false),
         result => result,

@@ -1,8 +1,10 @@
 //! `apply_merge`, which takes the clean files of a merge being resolved: it writes them to disk, adds them to the
 //! merge's merged files (beside the resolved conflicts), and makes the merge ready to commit. It refuses while a
-//! conflict is unresolved, or where a clean file would overwrite a pending change.
+//! conflict is unresolved, or while anything is pending.
 //!
 //! Each merge starts from `TestWorkspace::merging`, which skips the server, with every blob already cached.
+
+use rstest::rstest;
 
 use common::{
     client::merge::{apply_merge, resolve_conflicts},
@@ -11,7 +13,7 @@ use common::{
     workspace::{
         activemerge::ActiveMerge,
         mergedfile::{MergedFile, MergedFileType},
-        op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::refresh_pending, renamefile::rename_file},
+        op::{pending::{refresh_pending, update_pending_file_to_be_committed}, renamefile::rename_file},
     },
 };
 
@@ -27,10 +29,6 @@ fn base_tree() -> Tree {
 /// The workspace's commit: the base tree and a file only it added, which the merge doesn't list.
 fn workspace_tree() -> Tree {
     base_tree().file("w.txt", "w")
-}
-
-async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
-    add_file(&ws.dir, &ws.path(path), rp(path)).await
 }
 
 async fn committed_entry(ws: &TestWorkspace, file_id: FileId) -> Result<FileEntry, anyhow::Error> {
@@ -67,10 +65,6 @@ mod refused {
         Ok(())
     }
 
-    fn over_pending(path: &str) -> String {
-        format!("Applying the merge would overwrite the pending changes at {path}, so undo them first")
-    }
-
     #[tokio::test]
     async fn without_a_merge() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&base_tree()).await?;
@@ -100,113 +94,53 @@ mod refused {
         assert_refused(&ws, "All conflicts must be resolved before applying a merge").await
     }
 
+    /// A merge is applied only with nothing pending, as it's started, whether or not the change is where the merge
+    /// writes: each of these was made while the merge was being resolved.
+    #[rstest]
+    #[case::an_edit_of_a_file_the_merge_changes("b/c.txt edited", &["b/c.txt: Changed"])]
+    #[case::an_edit_in_a_folder_the_merge_deletes("b/d/e.txt edited", &["b/d/e.txt: Changed"])]
+    #[case::an_add_where_the_merge_adds("n.txt added", &["n.txt: Add"])]
+    #[case::an_edit_elsewhere("a.txt edited", &["a.txt: Changed"])]
+    #[case::an_add_elsewhere("local.txt added", &["local.txt: Add"])]
+    #[case::a_delete_elsewhere("w.txt deleted", &["w.txt: Delete"])]
+    #[case::a_rename_of_a_file_the_merge_deletes("f.txt renamed", &["g.txt: Renamed from f.txt"])]
+    #[case::a_rename_of_a_folder_the_merge_changes_in("b renamed", &["b2/: Renamed from b/"])]
+    #[case::a_file_made_an_empty_folder("a.txt made a folder", &["a.txt/: Changed"])]
+    #[case::a_file_made_an_empty_folder_in_a_folder_the_merge_deletes("b/d/e.txt made a folder", &["b/d/e.txt/: Changed"])]
+    #[case::an_edit_not_to_be_committed("a.txt edited, not to be committed", &["a.txt: Changed (not to be committed)"])]
     #[tokio::test]
-    async fn a_changed_file_over_a_local_edit() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("b/c.txt", "incoming")).await?;
-        ws.write("b/c.txt", "local")?;
-        change_file(&ws.dir, &ws.path("b/c.txt")).await?;
-        assert_refused(&ws, &over_pending("b/c.txt")).await
-    }
-
-    #[tokio::test]
-    async fn an_added_file_over_a_local_add() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("n.txt", "incoming")).await?;
-        ws.write("n.txt", "local")?;
-        add(&ws, "n.txt").await?;
-        assert_refused(&ws, &over_pending("n.txt")).await
-    }
-
-    #[tokio::test]
-    async fn an_added_file_over_a_local_folder() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("n", "incoming")).await?;
-        ws.write("n/x.txt", "local")?;
-        add(&ws, "n").await?;
-        assert_refused(&ws, &over_pending("n")).await
-    }
-
-    #[tokio::test]
-    async fn a_deleted_file_over_a_local_edit() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("f.txt")).await?;
-        ws.write("f.txt", "local")?;
-        change_file(&ws.dir, &ws.path("f.txt")).await?;
-        assert_refused(&ws, &over_pending("f.txt")).await
-    }
-
-    #[tokio::test]
-    async fn a_deleted_folder_over_a_local_edit_in_it() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("b")).await?;
-        ws.write("b/d/e.txt", "local")?;
-        change_file(&ws.dir, &ws.path("b/d/e.txt")).await?;
-        // The topmost of the clean deletes it's under
-        assert_refused(&ws, &over_pending("b")).await
-    }
-
-    #[tokio::test]
-    async fn a_deleted_folder_over_a_local_add_in_it() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("b")).await?;
-        ws.write("b/d/new.txt", "local")?;
-        add(&ws, "b/d/new.txt").await?;
-        assert_refused(&ws, &over_pending("b")).await
-    }
-
-    #[tokio::test]
-    async fn an_added_file_in_a_folder_deleted_locally() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("b/n.txt", "n")).await?;
-        ws.remove("b")?;
-        delete_file(&ws.dir, &ws.path("b")).await?;
-        assert_refused(&ws, &over_pending("b/n.txt")).await
-    }
-
-    #[tokio::test]
-    async fn a_changed_file_in_a_folder_renamed_locally() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("b/d/e.txt", "incoming")).await?;
-        ws.rename("b", "b2")?;
-        rename_file(&ws.dir, &rp("b"), rp("b2")).await?;
-        assert_refused(&ws, &over_pending("b/d/e.txt")).await
-    }
-
-    #[tokio::test]
-    async fn a_changed_file_renamed_locally() -> Result<(), anyhow::Error> {
-        // Writing it at its committed path would leave two files the merge commit takes as the one committed file
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("f.txt", "incoming")).await?;
-        ws.rename("f.txt", "g.txt")?;
-        rename_file(&ws.dir, &rp("f.txt"), rp("g.txt")).await?;
-        assert_refused(&ws, &over_pending("f.txt")).await
-    }
-
-    #[tokio::test]
-    async fn a_deleted_file_renamed_locally() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("f.txt")).await?;
-        ws.rename("f.txt", "g.txt")?;
-        rename_file(&ws.dir, &rp("f.txt"), rp("g.txt")).await?;
-        assert_refused(&ws, &over_pending("f.txt")).await
-    }
-
-    #[tokio::test]
-    async fn a_deleted_folder_renamed_locally() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("b")).await?;
-        ws.rename("b", "b2")?;
-        rename_file(&ws.dir, &rp("b"), rp("b2")).await?;
-        assert_refused(&ws, &over_pending("b")).await
-    }
-
-    #[tokio::test]
-    async fn a_changed_file_over_a_local_folder_holding_an_add() -> Result<(), anyhow::Error> {
-        // The folder's own change has nothing in it to lose, but the file added in it would be lost
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("f.txt", "incoming")).await?;
-        ws.remove("f.txt")?;
-        ws.write("f.txt/x.txt", "local")?;
-        refresh_pending(&ws.dir).await?;
-        assert_eq!(ws.pending().await?, ["f.txt/: Changed", "f.txt/x.txt: Add"]);
-        assert_refused(&ws, &over_pending("f.txt")).await
-    }
-
-    #[tokio::test]
-    async fn a_folder_changed_into_a_file_over_a_local_add_in_it() -> Result<(), anyhow::Error> {
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("b/d").file("b/d", "d")).await?;
-        ws.write("b/d/new.txt", "local")?;
-        add(&ws, "b/d/new.txt").await?;
-        assert_refused(&ws, &over_pending("b/d")).await
+    async fn with_a_pending_change(#[case] change: &str, #[case] pending: &[&str]) -> Result<(), anyhow::Error> {
+        let incoming = base_tree().file("n.txt", "n").file("b/c.txt", "incoming").without("f.txt").without("b/d");
+        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
+        match change {
+            "b/c.txt edited" => ws.write("b/c.txt", "local")?,
+            "b/d/e.txt edited" => ws.write("b/d/e.txt", "local")?,
+            "n.txt added" => ws.write("n.txt", "local")?,
+            "a.txt edited" | "a.txt edited, not to be committed" => ws.write("a.txt", "local")?,
+            "local.txt added" => ws.write("local.txt", "local")?,
+            "w.txt deleted" => ws.remove("w.txt")?,
+            "f.txt renamed" => {
+                ws.rename("f.txt", "g.txt")?;
+                rename_file(&ws.dir, &rp("f.txt"), rp("g.txt")).await?;
+            },
+            "b renamed" => {
+                ws.rename("b", "b2")?;
+                rename_file(&ws.dir, &rp("b"), rp("b2")).await?;
+            },
+            "a.txt made a folder" => {
+                ws.remove("a.txt")?;
+                ws.mkdir("a.txt")?;
+            },
+            "b/d/e.txt made a folder" => {
+                ws.remove("b/d/e.txt")?;
+                ws.mkdir("b/d/e.txt")?;
+            },
+            _ => unreachable!("{change}"),
+        }
+        if !change.contains("renamed") { refresh_pending(&ws.dir).await?; }
+        if change.ends_with("not to be committed") { update_pending_file_to_be_committed(&ws.dir, false, rp("a.txt")).await?; }
+        assert_eq!(ws.pending().await?, pending);
+        assert_refused(&ws, "Cannot apply a merge while the workspace has pending changes").await
     }
 }
 
@@ -337,34 +271,6 @@ mod applied {
     }
 
     #[tokio::test]
-    async fn pending_changes_elsewhere_are_kept() -> Result<(), anyhow::Error> {
-        let incoming = base_tree().file("n.txt", "n").file("b/c.txt", "incoming").without("b/d");
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
-        ws.write("a.txt", "local")?;
-        ws.write("b/local.txt", "local")?;
-        ws.rename("w.txt", "w2.txt")?;
-        ws.remove("f.txt")?;
-        refresh_pending(&ws.dir).await?;
-        let pending = ws.pending().await?;
-        assert_eq!(pending, ["a.txt: Changed", "b/local.txt: Add", "f.txt: Delete", "w.txt: Delete", "w2.txt: Add"]);
-        apply_merge(&ws.dir).await?;
-
-        let expected = workspace_tree()
-            .file("a.txt", "local")
-            .file("b/local.txt", "local")
-            .without("w.txt")
-            .file("w2.txt", "w")
-            .without("f.txt")
-            .file("n.txt", "n")
-            .file("b/c.txt", "incoming")
-            .without("b/d");
-        assert_eq!(ws.disk_tree()?, expected);
-        assert_eq!(ws.pending().await?, pending);
-        assert_ready(&ws, from, &["b/c.txt: Changed", "b/d/: Delete", "n.txt: Add"]).await?;
-        assert_refresh_changes_nothing(&ws).await
-    }
-
-    #[tokio::test]
     async fn ignored_files_in_a_deleted_folder_stay() -> Result<(), anyhow::Error> {
         let ancestor = base_tree().file(".pvcsignore", "*.log");
         let (ws, from) = TestWorkspace::merging(&ancestor, &ancestor.clone().file("w.txt", "w"), &ancestor.clone().without("b")).await?;
@@ -392,40 +298,6 @@ mod applied {
         apply_merge(&ws.dir).await?;
         assert_eq!(ws.disk_tree()?, workspace_tree().without("f.txt").without("b"));
         assert_ready(&ws, from, &["b/: Delete", "f.txt: Delete"]).await?;
-        assert_refresh_changes_nothing(&ws).await
-    }
-
-    #[tokio::test]
-    async fn a_folder_changed_locally_takes_an_incoming_folder_in_its_place() -> Result<(), anyhow::Error> {
-        // Both sides made the file a folder, holding different files; the folder's own pending change is replaced by
-        // the merged one, and the file added in it stays pending
-        let incoming = base_tree().without("f.txt").file("f.txt/x.txt", "x");
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
-        ws.remove("f.txt")?;
-        ws.write("f.txt/y.txt", "local")?;
-        refresh_pending(&ws.dir).await?;
-        assert_eq!(ws.pending().await?, ["f.txt/: Changed", "f.txt/y.txt: Add"]);
-        apply_merge(&ws.dir).await?;
-
-        assert_eq!(ws.disk_tree()?, workspace_tree().without("f.txt").file("f.txt/x.txt", "x").file("f.txt/y.txt", "local"));
-        assert_eq!(ws.pending().await?, ["f.txt/y.txt: Add"]);
-        assert_ready(&ws, from, &["f.txt/: Changed", "f.txt/x.txt: Add"]).await?;
-        assert_refresh_changes_nothing(&ws).await
-    }
-
-    #[tokio::test]
-    async fn a_folder_changed_locally_and_left_empty_is_replaced_by_an_incoming_file() -> Result<(), anyhow::Error> {
-        // The folder's own change has nothing in it to lose
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().file("f.txt", "incoming")).await?;
-        ws.remove("f.txt")?;
-        ws.mkdir("f.txt")?;
-        refresh_pending(&ws.dir).await?;
-        assert_eq!(ws.pending().await?, ["f.txt/: Changed"]);
-        apply_merge(&ws.dir).await?;
-
-        assert_eq!(ws.disk_tree()?, workspace_tree().file("f.txt", "incoming"));
-        assert!(ws.pending().await?.is_empty());
-        assert_ready(&ws, from, &["f.txt: Changed"]).await?;
         assert_refresh_changes_nothing(&ws).await
     }
 }

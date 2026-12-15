@@ -10,6 +10,8 @@ mod addchangedelete;
 mod applymerge;
 #[cfg(feature = "non-wasm")]
 mod ancestry;
+#[cfg(feature = "non-wasm")]
+mod cancelmerge;
 mod auth;
 #[cfg(feature = "non-wasm")]
 mod blob;
@@ -95,6 +97,8 @@ mod revision;
 mod savedjson;
 #[cfg(feature = "non-wasm")]
 mod scale;
+#[cfg(feature = "keyring")]
+mod startmerge;
 mod serverurl;
 #[cfg(feature = "non-wasm")]
 mod sync;
