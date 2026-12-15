@@ -43,13 +43,13 @@ async fn apply_error(ws: &TestWorkspace) -> String {
 }
 
 /// Checks that `refresh_pending` finds the disk as the pending changes and merged files describe it, so leaves both as
-/// they are.
-async fn assert_refresh_changes_nothing(ws: &TestWorkspace) -> Result<(), anyhow::Error> {
+/// they are, and that the oracle agrees.
+async fn assert_refresh_changes_nothing(ws: &mut TestWorkspace) -> Result<(), anyhow::Error> {
     let (pending, merged) = (ws.pending().await?, ws.merged().await?);
     refresh_pending(&ws.dir).await?;
     assert_eq!(ws.pending().await?, pending, "refresh_pending changed the pending files");
     assert_eq!(ws.merged().await?, merged, "refresh_pending changed the merged files");
-    Ok(())
+    ws.check_disk().await
 }
 
 mod refused {
@@ -179,7 +179,7 @@ mod applied {
             .file("b/c.txt", "incoming")
             .without("f.txt")
             .without("b/d");
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
+        let (mut ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
         apply_merge(&ws.dir).await?;
 
         let expected = workspace_tree()
@@ -191,9 +191,9 @@ mod applied {
             .without("b/d");
         assert_eq!(ws.disk_tree()?, expected);
         assert!(ws.pending().await?.is_empty());
-        // Only the topmost of a deleted folder is merged, as when a folder is deleted by hand
-        assert_ready(&ws, from, &["b/c.txt: Changed", "b/d/: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"]).await?;
-        assert_refresh_changes_nothing(&ws).await
+        // Everything in a deleted folder is merged as deleted too, as when a folder is deleted by hand
+        assert_ready(&ws, from, &["b/c.txt: Changed", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete", "n.txt: Add", "new/: Add", "new/empty/: Add", "new/x.txt: Add"]).await?;
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
@@ -241,52 +241,52 @@ mod applied {
     #[tokio::test]
     async fn with_nothing_clean_the_merge_is_ready_with_nothing_merged() -> Result<(), anyhow::Error> {
         // Both sides made the same change, and the workspace one more
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree().file("a.txt", "same"), &base_tree().file("a.txt", "same")).await?;
+        let (mut ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree().file("a.txt", "same"), &base_tree().file("a.txt", "same")).await?;
         apply_merge(&ws.dir).await?;
         assert_eq!(ws.disk_tree()?, workspace_tree().file("a.txt", "same"));
         assert_ready(&ws, from, &[]).await?;
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn a_file_changed_into_a_folder() -> Result<(), anyhow::Error> {
         let incoming = base_tree().without("f.txt").file("f.txt/x.txt", "x");
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
+        let (mut ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
         apply_merge(&ws.dir).await?;
         assert_eq!(ws.disk_tree()?, workspace_tree().without("f.txt").file("f.txt/x.txt", "x"));
         assert_ready(&ws, from, &["f.txt/: Changed", "f.txt/x.txt: Add"]).await?;
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn a_folder_changed_into_a_file() -> Result<(), anyhow::Error> {
         let incoming = base_tree().without("b/d").file("b/d", "d");
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
+        let (mut ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming).await?;
         apply_merge(&ws.dir).await?;
         assert_eq!(ws.disk_tree()?, workspace_tree().without("b/d").file("b/d", "d"));
         // Unlike a deleted folder, what the folder held is merged as deleted too, as `delete_file` records it
         assert_ready(&ws, from, &["b/d: Changed", "b/d/e.txt: Delete"]).await?;
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn resolved_conflicts_stay_merged_beside_the_clean_files() -> Result<(), anyhow::Error> {
         let workspace = workspace_tree().file("a.txt", "workspace").file("f.txt", "workspace");
         let incoming = base_tree().file("a.txt", "incoming").file("f.txt", "incoming").file("n.txt", "n");
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace, &incoming).await?;
+        let (mut ws, from) = TestWorkspace::merging(&base_tree(), &workspace, &incoming).await?;
         resolve_conflicts(&ws.dir, &[rp("a.txt")], ConflictResolution::KeepIncoming).await?;
         resolve_conflicts(&ws.dir, &[rp("f.txt")], ConflictResolution::KeepWorkspace).await?;
         apply_merge(&ws.dir).await?;
 
         assert_eq!(ws.disk_tree()?, workspace.file("a.txt", "incoming").file("n.txt", "n"));
         assert_ready(&ws, from, &["a.txt: Changed (KeepIncoming)", "f.txt: Changed (KeepWorkspace)", "n.txt: Add"]).await?;
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn ignored_files_in_a_deleted_folder_stay() -> Result<(), anyhow::Error> {
         let ancestor = base_tree().file(".pvcsignore", "*.log");
-        let (ws, from) = TestWorkspace::merging(&ancestor, &ancestor.clone().file("w.txt", "w"), &ancestor.clone().without("b")).await?;
+        let (mut ws, from) = TestWorkspace::merging(&ancestor, &ancestor.clone().file("w.txt", "w"), &ancestor.clone().without("b")).await?;
         ws.write("b/d/debug.log", "log")?;
         refresh_pending(&ws.dir).await?;
         assert!(ws.pending().await?.is_empty());
@@ -294,24 +294,25 @@ mod applied {
 
         assert_eq!(ws.disk_tree()?, ancestor.clone().file("w.txt", "w").without("b").file("b/d/debug.log", "log"));
         assert!(ws.pending().await?.is_empty());
-        assert_ready(&ws, from, &["b/: Delete"]).await?;
+        assert_ready(&ws, from, &["b/: Delete", "b/c.txt: Delete", "b/d/: Delete", "b/d/e.txt: Delete"]).await?;
         // The folders left holding only ignored files aren't ignored themselves, so they're new folders again to
-        // anything that looks, as after an undo
+        // anything that looks, as after an undo. What they held is still merged as deleted.
         refresh_pending(&ws.dir).await?;
         assert_eq!(ws.pending().await?, ["b/: Add", "b/d/: Add"]);
+        ws.check_disk().await?;
         Ok(())
     }
 
     #[tokio::test]
     async fn a_deleted_file_already_gone_from_disk() -> Result<(), anyhow::Error> {
         // Deleted before anything recorded it, as when the watcher hasn't caught up
-        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("f.txt").without("b")).await?;
+        let (mut ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("f.txt").without("b")).await?;
         ws.remove("f.txt")?;
         ws.remove("b")?;
         apply_merge(&ws.dir).await?;
         assert_eq!(ws.disk_tree()?, workspace_tree().without("f.txt").without("b"));
-        assert_ready(&ws, from, &["b/: Delete", "f.txt: Delete"]).await?;
-        assert_refresh_changes_nothing(&ws).await
+        assert_ready(&ws, from, &["b/: Delete", "b/c.txt: Delete", "b/d/: Delete", "b/d/e.txt: Delete", "f.txt: Delete"]).await?;
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]

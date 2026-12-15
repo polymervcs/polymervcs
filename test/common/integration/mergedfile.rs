@@ -414,26 +414,48 @@ mod flatten {
         assert_eq!(flattened.len(), unmerged.len() + merged_files.len());
     }
 
-    // Brought back after the merge deleted its folder: only the folder itself is merged, so what's in it is pending as
-    // it was, and the folder is a change of the folder the merge deleted
+    // Made again after the merge deleted it: the folder is back as committed, so it's in neither, and what it held is
+    // merged as deleted on its own, so a new path in it is pending as it was
     #[test]
-    fn a_path_in_a_folder_the_merge_deleted_is_kept_as_it_is() {
-        let merged_files = merged(&[("d", Merged::Delete, DIR)]);
-        let pending_files = vec![pending_file("d", Add, DIR, true), pending_file("d/x", Add, FILE, true)];
+    fn a_folder_the_merge_deleted_made_again() {
+        let merged_files = merged(&[("d", Merged::Delete, DIR), ("d/x", Merged::Delete, FILE)]);
+        let pending_files = vec![pending_file("d", Add, DIR, true), pending_file("d/y", Add, FILE, true)];
         assert_eq!(sorted_by_path(PendingFile::flatten(&merged_files, &pending_files)), [
-            PendingFile { pending_file_type: PendingFileType::Changed { changed_file_id: merged_id("d") }, ..pending_files[0].clone() },
+            PendingFile { pending_file_type: PendingFileType::Delete { delete_file_id: merged_id("d/x") }, ..pending_file("d/x", Delete, FILE, true) },
             pending_files[1].clone(),
         ]);
     }
 
+    // Only a folder made again as a folder: a file where the merge deleted a folder, or a folder where it deleted a file,
+    // is a change of what it deleted
+    #[rstest]
+    #[case::a_file_where_a_folder_was(DIR, FILE)]
+    #[case::a_folder_where_a_file_was(FILE, DIR)]
+    #[case::a_file_where_a_file_was(FILE, FILE)]
+    fn a_deleted_path_made_again_as_something_else(#[case] deleted_is_dir: bool, #[case] is_dir: bool) {
+        let merged_files = merged(&[("d", Merged::Delete, deleted_is_dir)]);
+        let pending_files = vec![pending_file("d", Add, is_dir, true)];
+        assert_eq!(PendingFile::flatten(&merged_files, &pending_files), [
+            PendingFile { pending_file_type: PendingFileType::Changed { changed_file_id: merged_id("d") }, ..pending_files[0].clone() },
+        ]);
+    }
+
     #[test]
-    fn merged_files_in_a_pending_deleted_folder_are_left_out() {
+    fn merged_files_in_a_pending_deleted_folder_are_deleted_with_it() {
         let merged_files = merged(&[("a/x", Merged::Changed, FILE), ("a/m/y", Merged::Add, FILE), ("a/m/z", Merged::Delete, FILE), ("a2/x", Merged::Changed, FILE), ("b/x", Merged::Changed, FILE)]);
         let pending_files = vec![pending_file("a", Delete, DIR, true), pending_file("b", Renamed, DIR, true)];
         let flattened = sorted_by_path(PendingFile::flatten(&merged_files, &pending_files));
-        let paths = flattened.iter().map(|pending_file| &pending_file.path).collect::<Vec<_>>();
-        // A pending rename of the folder doesn't take them out, nor does a delete of a folder whose name starts the same
-        assert_eq!(paths, ["a", "a2/x", "b", "b/x"]);
+        let lines = flattened.iter().map(|pending_file| format!("{}: {:?}", pending_file.path, pending_file.pending_file_type)).collect::<Vec<_>>();
+        // What the merge added goes; what the workspace had is deleted. A pending rename of the folder doesn't change
+        // them, nor does a delete of a folder whose name starts the same.
+        assert_eq!(lines, [
+            format!("a: {:?}", pending_files[0].pending_file_type),
+            format!("a/m/z: {:?}", PendingFileType::Delete { delete_file_id: merged_id("a/m/z") }),
+            format!("a/x: {:?}", PendingFileType::Delete { delete_file_id: merged_id("a/x") }),
+            format!("a2/x: {:?}", PendingFileType::Changed { changed_file_id: merged_id("a2/x") }),
+            format!("b: {:?}", pending_files[1].pending_file_type),
+            format!("b/x: {:?}", PendingFileType::Changed { changed_file_id: merged_id("b/x") }),
+        ]);
     }
 
     #[test]
@@ -506,15 +528,21 @@ mod flatten {
                 .map(|pending_file| &pending_file.path)
                 .collect::<Vec<_>>();
 
-            // Each pending path stays, unless the merge added it and it's been deleted since
+            let in_deleted_folder = |merged_file: &MergedFile| pending_deleted.iter().any(|folder| merged_file.path.is_under(folder));
+            // Each pending path stays, unless the merge added it and it's been deleted since, or deleted a folder that's
+            // been made again
             let mut expected = pending_files.iter()
-                .filter(|pending_file| !(matches!(pending_file.pending_file_type, PendingFileType::Delete { .. })
-                    && merged_by_path(&pending_file.path).is_some_and(|merged_file| matches!(merged_file.merged_file_type, MergedFileType::Add { .. }))))
+                .filter(|pending_file| !merged_by_path(&pending_file.path).is_some_and(|merged_file| match (&merged_file.merged_file_type, &pending_file.pending_file_type) {
+                    (MergedFileType::Add { .. }, PendingFileType::Delete { .. }) => true,
+                    (MergedFileType::Delete { .. }, PendingFileType::Add) => merged_file.is_dir && pending_file.is_dir,
+                    _ => false,
+                }))
                 .map(|pending_file| &pending_file.path)
                 .collect::<HashSet<_>>();
-            // And each merged path joins them, unless it's in a folder deleted since
+            // And each merged path joins them, unless the merge added it in a folder deleted since
             expected.extend(merged_files.iter()
-                .filter(|merged_file| pending_by_path(&merged_file.path).is_none() && !pending_deleted.iter().any(|folder| merged_file.path.is_under(folder)))
+                .filter(|merged_file| pending_by_path(&merged_file.path).is_none()
+                    && !(in_deleted_folder(merged_file) && matches!(merged_file.merged_file_type, MergedFileType::Add { .. })))
                 .map(|merged_file| &merged_file.path));
             prop_assert_eq!(unique, expected);
 
@@ -524,7 +552,12 @@ mod flatten {
                     (None, Some(before)) => prop_assert_eq!(pending_file, before),
                     (Some(_), Some(before)) => prop_assert_eq!(pending_file, &PendingFile { pending_file_type: pending_file.pending_file_type.clone(), ..before.clone() }),
                     (Some(merged_file), None) => {
-                        prop_assert_eq!(&pending_file.pending_file_type, &merged_file.pending_file_type());
+                        // Deleted with a folder deleted since
+                        let pending_file_type = match in_deleted_folder(merged_file) {
+                            true => PendingFileType::Delete { delete_file_id: merged_file.merged_file_type.file_id() },
+                            false => merged_file.pending_file_type(),
+                        };
+                        prop_assert_eq!(&pending_file.pending_file_type, &pending_file_type);
                         prop_assert_eq!(pending_file.is_dir, merged_file.is_dir);
                         prop_assert!(pending_file.to_be_committed);
                     },

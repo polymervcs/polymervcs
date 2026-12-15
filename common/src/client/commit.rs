@@ -219,12 +219,17 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
             }
         }
 
-        // Deletes rebuild their parent folders without them. A folder that's being renamed away isn't rebuilt,
-        // since that would bring it back; its deleted contents are left out when the rest is pulled forward.
+        // Deletes rebuild their parent folders without them. A folder that's being renamed away or deleted isn't
+        // rebuilt, since that would bring it back: its deleted contents are left out when the rest is pulled forward,
+        // or go with it.
         let renamed_away = subtree_pull_forwards.iter().map(|(_, old_dir_path, _)| old_dir_path.names()).collect::<HashSet<_>>();
+        let deleted = pending_files.iter()
+            .filter(|pending_file| matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }))
+            .map(|pending_file| pending_file.path.names())
+            .collect::<HashSet<_>>();
         for pending_file in &pending_files {
             if !matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }) { continue; }
-            if pending_file.path.parent_paths().any(|parent_path| renamed_away.contains(parent_path)) { continue; }
+            if pending_file.path.parent_paths().any(|parent_path| renamed_away.contains(parent_path) || deleted.contains(parent_path)) { continue; }
             add_parent_path_to_new_file_ids(&creation_time, &mut new_file_ids, &pending_file.path)?;
         }
 

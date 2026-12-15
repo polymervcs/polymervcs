@@ -97,12 +97,16 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
 
     // Each clean file joins the resolved conflicts as merged, so the merge commit takes it and changes made on top of it since undo back to it.
     // Everything is looked up before the disk is touched, so a missing file can't leave the merge half written.
-    // A resolution keeping the incoming side of a name clash has deleted the workspace's folder already. Where file
-    // systems ignore case, a path in it is also one in the incoming folder written in its place.
+    // A resolution keeping the incoming side of a name clash has deleted and merged the workspace's folder already, with
+    // what's in it. Where file systems ignore case, a path in it is also one in the incoming folder written in its place.
+    let resolved_deletes = merged_files.iter()
+        .filter(|merged_file| merged_file.entry.is_none())
+        .map(|merged_file| merged_file.path.names())
+        .collect::<HashSet<_>>();
     let deleted_paths = clean_files.iter()
         .filter(|clean_file| matches!(clean_file.merge_file_type, MergeFileType::Delete { .. }))
         .map(|clean_file| clean_file.path.names())
-        .chain(merged_files.iter().filter(|merged_file| merged_file.entry.is_none()).map(|merged_file| merged_file.path.names()))
+        .chain(resolved_deletes.iter().copied())
         .collect::<HashSet<_>>();
     let mut new_merged_files = vec![];
     let mut writes = vec![];
@@ -122,8 +126,9 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
                 (MergedFileType::Changed { changed_file_id: workspace_ancestry.child_file_id }, Some(entry))
             },
             MergeFileType::Delete { delete_file_id } => {
-                // Like a folder deleted by hand, only the folder itself is merged and deleted, taking its contents with it
-                if clean_file.path.parent_paths().any(|parent_path| deleted_paths.contains(parent_path)) { continue; }
+                // Like a folder deleted by hand, everything in a deleted folder is merged as deleted too, so a folder
+                // made again at its path doesn't bring back what it held
+                if resolved_deletes.iter().any(|deleted_path| clean_file.path.is_at_or_under(deleted_path)) { continue; }
                 (MergedFileType::Delete { delete_file_id }, None)
             },
         };
@@ -152,6 +157,8 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let mut ignore = Ignore::new(workspace_dir);
     for merged_file in &new_merged_files {
         if merged_file.entry.is_some() { continue; }
+        // Gone with the folder it's in
+        if merged_file.path.parent_paths().any(|parent_path| deleted_paths.contains(parent_path)) { continue; }
         let absolute_path = workspace_absolute_path(workspace_dir, &merged_file.path);
         // Already gone, which is where it needs to end up anyway, also when what it was in is a file now
         if !exists(&absolute_path)? { continue; }
@@ -502,6 +509,14 @@ async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir
     // A folder before what's in it
     writes.sort_by(|a, b| a.0.cmp(&b.0));
     let workspace_is_dir = get_committed_entry(db, &workspace_file_id).await?.is_dir();
+    // Everything in the workspace's folder is merged as deleted with it, as when a folder is deleted by hand
+    let mut deletes = vec![(workspace_path.clone(), workspace_file_id, workspace_is_dir)];
+    let mut workspace_decendents = vec![];
+    Ancestry::get_decendents(db, &workspace_file_id, &mut workspace_decendents).await?;
+    for decendent in workspace_decendents {
+        let committed_file = decendent.committed_file().exec(db).await?;
+        deletes.push((committed_file.path, decendent.child_file_id, committed_file.entry.0.is_dir()));
+    }
     download_missing_blobs(server_url, workspace_dir, writes.iter().map(|(_, _, entry)| entry)).await?;
 
     // Deleted first, as where file systems ignore case the two are one path. Ignored files in a deleted folder go too:
@@ -520,14 +535,14 @@ async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir
         write_file_entry(absolute_path, blobs_dir.clone(), entry.clone()).await?;
     }
 
-    let deleted = MergedFile {
-        path: workspace_path.clone(),
-        merged_file_type: MergedFileType::Delete { delete_file_id: workspace_file_id },
-        is_dir: workspace_is_dir,
+    let deleted = deletes.into_iter().map(|(path, delete_file_id, is_dir)| MergedFile {
+        path,
+        merged_file_type: MergedFileType::Delete { delete_file_id },
+        is_dir,
         resolution: Some(resolution),
         entry: None,
         pre_merge: None,
-    };
+    });
     let added = writes.into_iter().map(|(path, added_file_id, entry)| MergedFile {
         path,
         merged_file_type: MergedFileType::Add { added_file_id },
@@ -536,7 +551,7 @@ async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir
         entry: Some(entry),
         pre_merge: None,
     });
-    Ok(std::iter::once(deleted).chain(added).collect())
+    Ok(deleted.chain(added).collect())
 }
 
 pub async fn unresolve_conflict(workspace_dir: &PathBuf, path: &RepoPath) -> Result<(), anyhow::Error> {
@@ -564,7 +579,7 @@ pub async fn unresolve_conflict(workspace_dir: &PathBuf, path: &RepoPath) -> Res
         ConflictKind::SameName { workspace_path } => {
             let reverted;
             (reverted, merged_files.0) = std::mem::take(&mut merged_files.0).into_iter()
-                .partition(|merged_file| merged_file.path == *workspace_path || merged_file.path.is_at_or_under(path));
+                .partition(|merged_file| merged_file.path.is_at_or_under(workspace_path) || merged_file.path.is_at_or_under(path));
             reverted
         },
     };

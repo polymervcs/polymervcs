@@ -24,10 +24,16 @@
 //! written where a tracked file was deleted is a change, whatever the rules say). Ignored rules are read from the
 //! `.pvcsignore` files on disk now, by `Ignore`, which has its own tests.
 //!
-//! Not covered: merges ([`disk_mismatches`](TestWorkspace::disk_mismatches) refuses a workspace with one), and whether
-//! a `Changed` file's contents differ from what's committed (the watcher records a file written again as changed
-//! whatever its contents; `refresh_pending` doesn't). "To be committed" flags don't change what's on disk, so they
-//! aren't checked.
+//! A merge's merged files are folded into the pending rows first, by `PendingFile::flatten`, as `commit` does: so the
+//! rows checked are the ones a merge commit would be built from, and the rules above hold for them too. A merge being
+//! resolved has only its resolved conflicts merged (its clean files aren't written yet), so it's checked the same way.
+//! One exception: a `Delete` at a path the merge changed names the workspace's file or folder, but is a file or a folder
+//! as the merge wrote it (a folder the merge made a file, deleted since, is a deleted file), so its `is_dir` isn't
+//! checked. A commit doesn't read a delete's `is_dir`.
+//!
+//! Not covered: whether a `Changed` file's contents differ from what's committed (the watcher records a file written
+//! again as changed whatever its contents; `refresh_pending` doesn't), or from what the merge wrote. "To be committed"
+//! flags don't change what's on disk, so they aren't checked.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -36,7 +42,7 @@ use anyhow::bail;
 use crate::{
     db::file::FileId,
     paths::RepoPath,
-    workspace::{ignore::Ignore, manytomany::pendingfile::PendingFileType},
+    workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFileType},
 };
 
 use super::{TestWorkspace, Tree, TreeEntry};
@@ -80,7 +86,8 @@ impl std::fmt::Debug for Expected {
 struct Naming {
     path: String,
     kind: &'static str,
-    is_dir: bool,
+    /// `None` where it isn't checked.
+    is_dir: Option<bool>,
 }
 
 impl TestWorkspace {
@@ -95,11 +102,8 @@ impl TestWorkspace {
     /// x.txt: Renamed names g.txt, which is at g2.txt
     /// ```
     ///
-    /// Fails on a workspace with a merge, a symbolic link on disk, or a name that isn't UTF-8.
+    /// Fails on a symbolic link on disk, or a name that isn't UTF-8.
     pub async fn disk_mismatches(&mut self) -> Result<Vec<String>, anyhow::Error> {
-        if self.workspace().await?.active_merge.is_some() {
-            bail!("disk_mismatches doesn't cover a workspace with a merge");
-        }
         let (committed, file_ids) = match self.working_commit().await? {
             Some(commit_id) => (self.repo.tree(commit_id).await?, self.repo.file_ids(commit_id).await?),
             None => (Tree::new(), BTreeMap::new()),
@@ -113,7 +117,12 @@ impl TestWorkspace {
         let mut deleted = HashMap::new();
         let mut added = vec![];
         let mut named_by = HashMap::<FileId, String>::new();
-        for pending_file in self.pending_files().await? {
+        let workspace = self.workspace().await?;
+        let merged_changes = workspace.merged_files().iter()
+            .filter(|merged_file| matches!(merged_file.merged_file_type, MergedFileType::Changed { .. }))
+            .map(|merged_file| merged_file.path.to_slash())
+            .collect::<HashSet<_>>();
+        for pending_file in PendingFile::flatten(workspace.merged_files(), &self.pending_files().await?) {
             let (kind, file_id) = match pending_file.pending_file_type {
                 PendingFileType::Add => {
                     added.push((pending_file.path.to_slash(), pending_file.is_dir));
@@ -134,7 +143,11 @@ impl TestWorkspace {
                 continue;
             }
             named_by.insert(file_id, path.clone());
-            let naming = || Naming { path: path.clone(), kind, is_dir: pending_file.is_dir };
+            let is_dir = match kind == "Delete" && merged_changes.contains(&path) {
+                true => None,
+                false => Some(pending_file.is_dir),
+            };
+            let naming = || Naming { path: path.clone(), kind, is_dir };
             if matches!(kind, "Renamed" | "RenamedAndChanged") { renamed.insert(file_id, naming()); }
             if matches!(kind, "Changed" | "RenamedAndChanged") { changed.insert(file_id, naming()); }
             if kind == "Delete" { deleted.insert(file_id, naming()); }
@@ -171,11 +184,12 @@ impl TestWorkspace {
             }
             let at_path = match changed.get(&file_id) {
                 Some(change) => {
-                    check_names(&mut problems, change, committed_path, &working_path, change.is_dir);
-                    if change.is_dir && is_dir {
+                    let change_is_dir = change.is_dir == Some(true);
+                    check_names(&mut problems, change, committed_path, &working_path, change_is_dir);
+                    if change_is_dir && is_dir {
                         problems.push(format!("{}: {}, but it's a folder, as committed", change.path, change.kind));
                     }
-                    if change.is_dir { Expected::Dir } else { Expected::File }
+                    if change_is_dir { Expected::Dir } else { Expected::File }
                 },
                 None => Expected::Committed(entry.clone()),
             };
@@ -244,11 +258,15 @@ impl TestWorkspace {
     }
 
     /// Fails, listing each line of [`disk_mismatches`](Self::disk_mismatches), unless the pending changes describe
-    /// what's on disk.
+    /// what's on disk. The message lists what's pending, and what's merged when there's a merge.
     pub async fn check_disk(&mut self) -> Result<(), anyhow::Error> {
         let mismatches = self.disk_mismatches().await?;
         if !mismatches.is_empty() {
-            bail!("The pending changes don't describe what's on disk:\n{}\npending:\n{}", mismatches.join("\n"), self.pending().await?.join("\n"));
+            let merged = match self.active_merge().await? {
+                Some(_) => format!("\nmerged:\n{}", self.merged().await?.join("\n")),
+                None => String::new(),
+            };
+            bail!("The pending changes don't describe what's on disk:\n{}\npending:\n{}{merged}", mismatches.join("\n"), self.pending().await?.join("\n"));
         }
         Ok(())
     }
@@ -259,8 +277,8 @@ fn check_names(problems: &mut Vec<String>, naming: &Naming, committed_path: &str
     if naming.path != path {
         problems.push(format!("{}: {} names {committed_path}, which is at {path}", naming.path, naming.kind));
     }
-    if naming.is_dir != is_dir {
-        let (row, actual) = match naming.is_dir { true => ("a folder", "a file"), false => ("a file", "a folder") };
+    if let Some(naming_is_dir) = naming.is_dir && naming_is_dir != is_dir {
+        let (row, actual) = match naming_is_dir { true => ("a folder", "a file"), false => ("a file", "a folder") };
         problems.push(format!("{}: {} of {row}, but it's {actual}", naming.path, naming.kind));
     }
 }

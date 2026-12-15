@@ -111,13 +111,13 @@ async fn merged_file(ws: &TestWorkspace, path: &str) -> Result<MergedFile, anyho
 }
 
 /// Checks that `refresh_pending` finds the disk as the pending changes and merged files describe it, so leaves both as
-/// they are.
-async fn assert_refresh_changes_nothing(ws: &TestWorkspace) -> Result<(), anyhow::Error> {
+/// they are, and that the oracle agrees.
+async fn assert_refresh_changes_nothing(ws: &mut TestWorkspace) -> Result<(), anyhow::Error> {
     let (pending, merged) = (ws.pending().await?, ws.merged().await?);
     refresh_pending(&ws.dir).await?;
     assert_eq!(ws.pending().await?, pending, "refresh_pending changed the pending files");
     assert_eq!(ws.merged().await?, merged, "refresh_pending changed the merged files");
-    Ok(())
+    ws.check_disk().await
 }
 
 /// Checks that an operation was refused, leaving the disk, the pending changes and the merge as they were before it.
@@ -259,7 +259,7 @@ mod resolved {
         let added = merged_file(&ws, "foo.txt").await?;
         assert_eq!(added.merged_file_type, MergedFileType::Add { added_file_id: incoming_file_id(&mut ws, "foo.txt").await? });
         assert!(added.entry.is_some());
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
@@ -268,8 +268,10 @@ mod resolved {
         resolve(&ws, "dir", KeepIncoming).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree().without("Dir").file("dir/i.txt", "i").file("dir/sub/j.txt", "j"));
+        // Everything in the workspace's folder is merged as deleted with it
         assert_eq!(ws.merged().await?, [
             "Dir/: Delete (KeepIncoming)",
+            "Dir/w.txt: Delete (KeepIncoming)",
             "dir/: Add (KeepIncoming)",
             "dir/i.txt: Add (KeepIncoming)",
             "dir/sub/: Add (KeepIncoming)",
@@ -277,24 +279,24 @@ mod resolved {
         ]);
         let added = merged_file(&ws, "dir/sub/j.txt").await?;
         assert_eq!(added.merged_file_type, MergedFileType::Add { added_file_id: incoming_file_id(&mut ws, "dir/sub/j.txt").await? });
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn keep_workspace_changes_and_merges_nothing() -> Result<(), anyhow::Error> {
-        let ws = clashing().await?;
+        let mut ws = clashing().await?;
         resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepWorkspace).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree());
         assert!(ws.pending().await?.is_empty());
         assert_eq!(conflicts(&ws).await?, ["dir: KeepWorkspace, same name as Dir", "foo.txt: KeepWorkspace, same name as Foo.txt"]);
         assert!(ws.merged().await?.is_empty());
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn keep_workspace_leaves_a_local_edit_pending() -> Result<(), anyhow::Error> {
-        let ws = clashing().await?;
+        let mut ws = clashing().await?;
         ws.write("Foo.txt", "local")?;
         change_file(&ws.dir, &ws.path("Foo.txt")).await?;
         resolve(&ws, "foo.txt", KeepWorkspace).await?;
@@ -302,12 +304,12 @@ mod resolved {
         assert_eq!(ws.disk_tree()?, workspace_tree().file("Foo.txt", "local"));
         assert_eq!(ws.pending().await?, ["Foo.txt: Changed"]);
         assert!(ws.merged().await?.is_empty());
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn and_the_merge_is_applied_with_them() -> Result<(), anyhow::Error> {
-        let ws = clashing().await?;
+        let mut ws = clashing().await?;
         resolve(&ws, "dir", KeepIncoming).await?;
         resolve(&ws, "foo.txt", KeepWorkspace).await?;
         apply_merge(&ws.dir).await?;
@@ -315,47 +317,51 @@ mod resolved {
         assert_eq!(ws.disk_tree()?, workspace_tree().without("Dir").file("dir/i.txt", "i").file("dir/sub/j.txt", "j").file("n.txt", "n"));
         assert_eq!(ws.merged().await?, [
             "Dir/: Delete (KeepIncoming)",
+            "Dir/w.txt: Delete (KeepIncoming)",
             "dir/: Add (KeepIncoming)",
             "dir/i.txt: Add (KeepIncoming)",
             "dir/sub/: Add (KeepIncoming)",
             "dir/sub/j.txt: Add (KeepIncoming)",
             "n.txt: Add",
         ]);
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn keep_incoming_of_a_rename_only_by_case_drops_the_workspaces_edit() -> Result<(), anyhow::Error> {
         // Keeping one side keeps it whole
         let ancestor = base_tree().file("Foo.txt", "foo");
-        let (ws, _) = TestWorkspace::merging(&ancestor, &ancestor.clone().file("Foo.txt", "edited"), &base_tree().file("foo.txt", "foo")).await?;
+        let (mut ws, _) = TestWorkspace::merging(&ancestor, &ancestor.clone().file("Foo.txt", "edited"), &base_tree().file("foo.txt", "foo")).await?;
         resolve(&ws, "foo.txt", KeepIncoming).await?;
         apply_merge(&ws.dir).await?;
 
         assert_eq!(ws.disk_tree()?, base_tree().file("foo.txt", "foo"));
         assert_eq!(ws.merged().await?, ["Foo.txt: Delete (KeepIncoming)", "foo.txt: Add (KeepIncoming)"]);
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn keep_incoming_of_a_folder_renamed_only_by_case_beside_a_clean_delete_in_it() -> Result<(), anyhow::Error> {
-        // The clean delete of `Dir/y.txt` went with the folder, so it's neither merged nor made. Where file systems
-        // ignore case, making it used to delete the incoming `dir/y.txt` written in its place.
+        // The clean delete of `Dir/y.txt` went with the folder, which the resolution merged with what it held, so it's
+        // neither merged again nor made. Where file systems ignore case, making it used to delete the incoming
+        // `dir/y.txt` written in its place.
         let ancestor = base_tree().file("Dir/x.txt", "x").file("Dir/y.txt", "y");
         let workspace = ancestor.clone().file("Dir/x.txt", "edited");
         let incoming = base_tree().file("dir/x.txt", "x").file("dir/y.txt", "y");
-        let (ws, _) = TestWorkspace::merging(&ancestor, &workspace, &incoming).await?;
+        let (mut ws, _) = TestWorkspace::merging(&ancestor, &workspace, &incoming).await?;
         resolve(&ws, "dir", KeepIncoming).await?;
         apply_merge(&ws.dir).await?;
 
         assert_eq!(ws.disk_tree()?, incoming);
         assert_eq!(ws.merged().await?, [
             "Dir/: Delete (KeepIncoming)",
+            "Dir/x.txt: Delete (KeepIncoming)",
+            "Dir/y.txt: Delete (KeepIncoming)",
             "dir/: Add (KeepIncoming)",
             "dir/x.txt: Add (KeepIncoming)",
             "dir/y.txt: Add (KeepIncoming)",
         ]);
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
@@ -363,14 +369,14 @@ mod resolved {
         // Unlike a folder the merge deletes: where case is kept, a folder left for them would be a new folder of the
         // workspace's name, bringing the clash back with the next commit
         let workspace = workspace_tree().file(".pvcsignore", "*.tmp");
-        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace, &incoming_tree()).await?;
+        let (mut ws, _) = TestWorkspace::merging(&base_tree(), &workspace, &incoming_tree()).await?;
         ws.write("Dir/cache.tmp", "ignored")?;
         ws.write("Dir/sub/more.tmp", "ignored")?;
         resolve(&ws, "dir", KeepIncoming).await?;
 
         assert_eq!(ws.disk_tree()?, workspace.without("Dir").file("dir/i.txt", "i").file("dir/sub/j.txt", "j"));
         assert!(ws.pending().await?.is_empty());
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 }
 
@@ -444,7 +450,7 @@ mod unresolved {
     use super::*;
 
     /// Checks the merge is back where `clashing` left it.
-    async fn assert_unresolved(ws: &TestWorkspace) -> Result<(), anyhow::Error> {
+    async fn assert_unresolved(ws: &mut TestWorkspace) -> Result<(), anyhow::Error> {
         assert_eq!(ws.disk_tree()?, workspace_tree());
         assert!(ws.pending().await?.is_empty());
         assert_eq!(conflicts(ws).await?, ["dir: unresolved, same name as Dir", "foo.txt: unresolved, same name as Foo.txt"]);
@@ -459,33 +465,33 @@ mod unresolved {
     #[case::a_folder_kept_as_the_workspaces("dir", KeepWorkspace)]
     #[tokio::test]
     async fn puts_back_the_workspaces_side(#[case] path: &str, #[case] resolution: ConflictResolution) -> Result<(), anyhow::Error> {
-        let ws = clashing().await?;
+        let mut ws = clashing().await?;
         resolve(&ws, path, resolution).await?;
         unresolve_conflict(&ws.dir, &rp(path)).await?;
-        assert_unresolved(&ws).await
+        assert_unresolved(&mut ws).await
     }
 
     #[tokio::test]
     async fn leaves_the_other_resolution() -> Result<(), anyhow::Error> {
-        let ws = clashing().await?;
+        let mut ws = clashing().await?;
         resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepIncoming).await?;
         unresolve_conflict(&ws.dir, &rp("dir")).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree().without("Foo.txt").file("foo.txt", "incoming"));
         assert_eq!(conflicts(&ws).await?, ["dir: unresolved, same name as Dir", "foo.txt: KeepIncoming, same name as Foo.txt"]);
         assert_eq!(ws.merged().await?, ["Foo.txt: Delete (KeepIncoming)", "foo.txt: Add (KeepIncoming)"]);
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]
     async fn and_resolved_again_the_other_way() -> Result<(), anyhow::Error> {
-        let ws = clashing().await?;
+        let mut ws = clashing().await?;
         resolve(&ws, "dir", KeepIncoming).await?;
         unresolve_conflict(&ws.dir, &rp("dir")).await?;
         resolve(&ws, "dir", KeepWorkspace).await?;
         assert_eq!(ws.disk_tree()?, workspace_tree());
         assert!(ws.merged().await?.is_empty());
-        assert_refresh_changes_nothing(&ws).await
+        assert_refresh_changes_nothing(&mut ws).await
     }
 
     #[tokio::test]

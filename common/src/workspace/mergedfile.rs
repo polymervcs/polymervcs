@@ -117,6 +117,9 @@ impl PendingFile {
             let pending_file_type = match (&merged_file.merged_file_type, &pending_file.pending_file_type) {
                 (_, PendingFileType::Renamed { .. } | PendingFileType::RenamedAndChanged { .. }) => pending_file.pending_file_type.clone(),
                 (MergedFileType::Add { .. }, PendingFileType::Delete { .. }) => continue,
+                // A folder the merge deleted is back as a folder, which is as committed. What it held is merged as
+                // deleted on its own, and what's in it now is pending on its own.
+                (MergedFileType::Delete { .. }, PendingFileType::Add) if merged_file.is_dir && pending_file.is_dir => continue,
                 (MergedFileType::Add { .. }, _) => PendingFileType::Add,
                 (MergedFileType::Changed { changed_file_id: file_id } | MergedFileType::Delete { delete_file_id: file_id }, PendingFileType::Delete { .. }) => PendingFileType::Delete { delete_file_id: *file_id },
                 (MergedFileType::Changed { changed_file_id: file_id } | MergedFileType::Delete { delete_file_id: file_id }, _) => PendingFileType::Changed { changed_file_id: *file_id },
@@ -126,10 +129,16 @@ impl PendingFile {
 
         for merged_file in merged_files {
             if pending_by_path.contains_key(merged_file.path.names()) { continue; }
-            if merged_file.path.parent_paths().any(|parent_path| pending_deleted.contains(parent_path)) { continue; }
+            // In a folder deleted since, what the merge added is gone, and what the workspace had is deleted with the
+            // folder, as everything in a deleted folder is
+            let pending_file_type = match (merged_file.path.parent_paths().any(|parent_path| pending_deleted.contains(parent_path)), &merged_file.merged_file_type) {
+                (false, _) => merged_file.pending_file_type(),
+                (true, MergedFileType::Add { .. }) => continue,
+                (true, MergedFileType::Changed { changed_file_id: file_id } | MergedFileType::Delete { delete_file_id: file_id }) => PendingFileType::Delete { delete_file_id: *file_id },
+            };
             flattened.push(PendingFile {
                 path: merged_file.path.clone(),
-                pending_file_type: merged_file.pending_file_type(),
+                pending_file_type,
                 is_dir: merged_file.is_dir,
                 to_be_committed: true,
                 workspace_id: WorkspaceId::default(),

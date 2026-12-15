@@ -6,12 +6,14 @@
 use std::collections::BTreeMap;
 
 use common::{
-    db::file::FileId,
+    client::merge::{apply_merge, resolve_conflicts},
+    db::{file::FileId, op::merge::ConflictResolution},
     open_workspace_db,
     testing::{TestWorkspace, Tree, rp},
     workspace::{
         activemerge::ActiveMerge,
         manytomany::pendingfile::{PendingFile, PendingFileType},
+        mergedfile::MergedFile,
         op::{
             addfile::add_file,
             changefile::change_file,
@@ -123,16 +125,101 @@ async fn check_disk_lists_the_mismatches_and_what_s_pending() -> Result<(), anyh
     Ok(())
 }
 
-#[tokio::test]
-async fn a_merge_is_refused() -> Result<(), anyhow::Error> {
-    let mut ws = clean().await?;
-    let commit_id = ws.working_commit().await?.expect("a working commit");
-    Workspace::update_by_workspace_id(WorkspaceId::default())
-        .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id: commit_id, merged_files: toasty::Json(vec![]) })))
-        .exec(&mut open_workspace_db(&ws.dir).await?).await?;
-    let err = ws.disk_mismatches().await.expect_err("a merge isn't covered");
-    assert_eq!(err.to_string(), "disk_mismatches doesn't cover a workspace with a merge");
-    Ok(())
+/// A merge's merged files are folded into the pending rows, as a commit takes them.
+mod a_merge {
+    use super::*;
+
+    /// The incoming commit adds a file and a folder with a file in it, changes a file, and deletes a file and a folder.
+    async fn applied() -> Result<TestWorkspace, anyhow::Error> {
+        let incoming = tree().file("n.txt", "n").file("new/x.txt", "x").file("a/b.txt", "incoming").without("g.txt").without("d");
+        let (ws, _) = TestWorkspace::merging(&tree(), &tree(), &incoming).await?;
+        apply_merge(&ws.dir).await?;
+        Ok(ws)
+    }
+
+    /// The merged files, as the merge is ready to commit with them.
+    async fn set_merged(ws: &TestWorkspace, merged_files: Vec<MergedFile>) -> Result<(), anyhow::Error> {
+        let Some(ActiveMerge::MergeReady { from_commit_id, .. }) = ws.active_merge().await? else { panic!("The merge isn't ready") };
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id, merged_files: toasty::Json(merged_files) })))
+            .exec(&mut open_workspace_db(&ws.dir).await?).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn as_applied_matches() -> Result<(), anyhow::Error> {
+        let mut ws = applied().await?;
+        assert_eq!(ws.disk_mismatches().await?, Vec::<String>::new());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn being_resolved_matches() -> Result<(), anyhow::Error> {
+        let (mut ws, _) = TestWorkspace::merging(&tree(), &tree().file("g.txt", "workspace"), &tree().file("g.txt", "incoming").file("n.txt", "n")).await?;
+        assert_eq!(ws.disk_mismatches().await?, Vec::<String>::new());
+        resolve_conflicts(&ws.dir, &[rp("g.txt")], ConflictResolution::KeepIncoming).await?;
+        assert_eq!(ws.disk_mismatches().await?, Vec::<String>::new());
+        Ok(())
+    }
+
+    /// What the merge wrote and deleted is checked as pending rows would be, unless something pending replaces it.
+    #[tokio::test]
+    async fn what_it_wrote_and_deleted_is_checked() -> Result<(), anyhow::Error> {
+        let mut ws = applied().await?;
+        ws.remove("n.txt")?;
+        ws.remove("new/x.txt")?;
+        ws.write("g.txt", "back")?;
+        ws.mkdir("d")?;
+        assert_eq!(ws.disk_mismatches().await?, [
+            "d: on disk, not committed or pending",
+            "g.txt: on disk, not committed or pending",
+            "n.txt: a file expected, not on disk",
+            "new/x.txt: a file expected, not on disk",
+        ]);
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.disk_mismatches().await?, Vec::<String>::new());
+        Ok(())
+    }
+
+    /// Everything in a folder the merge deleted needs a delete of its own, as everything in one deleted by hand has.
+    #[tokio::test]
+    async fn a_folder_deleted_without_what_it_held() -> Result<(), anyhow::Error> {
+        let mut ws = applied().await?;
+        let merged_files = ws.active_merge().await?.unwrap().merged_files().iter()
+            .filter(|merged_file| !merged_file.path.is_under(&rp("d")))
+            .cloned()
+            .collect();
+        set_merged(&ws, merged_files).await?;
+        assert_eq!(ws.disk_mismatches().await?, [
+            r#"d/e/f.txt: File("f") expected, not on disk"#,
+            "d/e: Dir expected, not on disk",
+            "d/e: expected in d, but nothing is expected there",
+        ]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn the_message_lists_what_is_merged() -> Result<(), anyhow::Error> {
+        let mut ws = applied().await?;
+        ws.write("local.txt", "local")?;
+        let err = ws.check_disk().await.expect_err("the disk doesn't match");
+        assert_eq!(err.to_string(), [
+            "The pending changes don't describe what's on disk:",
+            "local.txt: on disk, not committed or pending",
+            "pending:",
+            "",
+            "merged:",
+            "a/b.txt: Changed",
+            "d/: Delete",
+            "d/e/: Delete",
+            "d/e/f.txt: Delete",
+            "g.txt: Delete",
+            "n.txt: Add",
+            "new/: Add",
+            "new/x.txt: Add",
+        ].join("\n"));
+        Ok(())
+    }
 }
 
 /// What the operations give from ordinary edits always matches.

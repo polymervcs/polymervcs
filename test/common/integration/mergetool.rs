@@ -140,13 +140,13 @@ async fn workspace_file_id(ws: &mut TestWorkspace, path: &str) -> Result<FileId,
 }
 
 /// Checks that `refresh_pending` finds the disk as the pending changes and merged files describe it, so leaves both as
-/// they are.
-async fn assert_refresh_changes_nothing(ws: &TestWorkspace) -> Result<(), anyhow::Error> {
+/// they are, and that the oracle agrees.
+async fn assert_refresh_changes_nothing(ws: &mut TestWorkspace) -> Result<(), anyhow::Error> {
     let (pending, merged) = (ws.pending().await?, ws.merged().await?);
     refresh_pending(&ws.dir).await?;
     assert_eq!(ws.pending().await?, pending, "refresh_pending changed the pending files");
     assert_eq!(ws.merged().await?, merged, "refresh_pending changed the merged files");
-    Ok(())
+    ws.check_disk().await
 }
 
 /// Checks that an operation was refused, leaving the disk, the pending changes and the merge as they were before it.
@@ -192,16 +192,16 @@ mod resolved {
         assert!(matches!(merged.entry, Some(FileEntry::File(_))));
         assert_eq!(merged.pre_merge, None);
         // Which also checks that the entry is the file on disk
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     #[tokio::test]
     async fn a_file_in_a_folder() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         m.resolve("b/c.txt").await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("b/c.txt", JOINED));
         assert_eq!(m.ws.merged().await?, ["b/c.txt: Changed (Merged)"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     // So the tool can tell the file's type from its extension
@@ -225,50 +225,50 @@ mod resolved {
 
     #[tokio::test]
     async fn a_file_both_sides_added_has_an_empty_ancestor() -> Result<(), anyhow::Error> {
-        let m = Merging::of(&base_tree(), &base_tree().file("n.txt", "workspace\n"), &base_tree().file("n.txt", "incoming\n")).await?;
+        let mut m = Merging::of(&base_tree(), &base_tree().file("n.txt", "workspace\n"), &base_tree().file("n.txt", "incoming\n")).await?;
         assert_eq!(resolutions(&m.ws).await?, ["n.txt: unresolved"]);
         m.resolve("n.txt").await?;
         assert_eq!(m.ws.disk_tree()?, base_tree().file("n.txt", "workspace\nincoming\n"));
         assert_eq!(m.ws.merged().await?, ["n.txt: Changed (Merged)"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     #[tokio::test]
     async fn beside_the_other_resolutions() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         resolve_conflicts(&m.ws.dir, &[rp("b/c.txt")], KeepIncoming).await?;
         m.resolve("a.txt").await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", JOINED).file("b/c.txt", "incoming\n"));
         assert_eq!(m.ws.merged().await?, ["a.txt: Changed (Merged)", "b/c.txt: Changed (KeepIncoming)"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     #[tokio::test]
     async fn and_the_merge_is_applied_with_it() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         m.resolve("a.txt").await?;
         resolve_conflicts(&m.ws.dir, &[rp("b/c.txt")], KeepWorkspace).await?;
         apply_merge(&m.ws.dir).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", JOINED).file("n.txt", "n"));
         assert_eq!(m.ws.merged().await?, ["a.txt: Changed (Merged)", "b/c.txt: Changed (KeepWorkspace)", "n.txt: Add"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     #[tokio::test]
     async fn then_unresolved_and_resolved_again_another_way() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         m.resolve("a.txt").await?;
         unresolve_conflict(&m.ws.dir, &rp("a.txt")).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree());
         assert!(m.ws.pending().await?.is_empty());
         assert_eq!(resolutions(&m.ws).await?, ["a.txt: unresolved", "b/c.txt: unresolved"]);
         assert!(m.ws.merged().await?.is_empty());
-        assert_refresh_changes_nothing(&m.ws).await?;
+        assert_refresh_changes_nothing(&mut m.ws).await?;
 
         resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepIncoming).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", "incoming\n"));
         assert_eq!(m.ws.merged().await?, ["a.txt: Changed (KeepIncoming)"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     #[tokio::test]
@@ -304,24 +304,24 @@ mod over_a_local_change {
         assert!(pre_merge.to_be_committed);
         assert!(matches!(pre_merge.entry, Some(FileEntry::File(_))));
         assert_ne!(pre_merge.entry, merged.entry);
-        assert_refresh_changes_nothing(&m.ws).await?;
+        assert_refresh_changes_nothing(&mut m.ws).await?;
 
         // Unresolving puts the edit back
         unresolve_conflict(&m.ws.dir, &rp("a.txt")).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", "local\n"));
         assert_eq!(m.ws.pending().await?, ["a.txt: Changed"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     // With nothing pending, the merged file has no local change to put back
     #[tokio::test]
     async fn a_local_edit_not_yet_recorded_is_the_workspaces_side() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         m.ws.write("a.txt", "local\n")?;
         m.resolve("a.txt").await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", "local\nancestor\nincoming\n"));
         assert_eq!(merged_file(&m.ws, "a.txt").await?.pre_merge, None);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     // The tool can't be given nothing as a side, so a local delete gives it the workspace's committed file
@@ -339,17 +339,17 @@ mod over_a_local_change {
         let pre_merge = merged_file(&m.ws, "a.txt").await?.pre_merge.expect("The local delete wasn't kept");
         assert_eq!(pre_merge.pending_file_type, PendingFileType::Delete { delete_file_id: workspace_file_id(&mut m.ws, "a.txt").await? });
         assert_eq!(pre_merge.entry, None);
-        assert_refresh_changes_nothing(&m.ws).await?;
+        assert_refresh_changes_nothing(&mut m.ws).await?;
 
         unresolve_conflict(&m.ws.dir, &rp("a.txt")).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().without("a.txt"));
         assert_eq!(m.ws.pending().await?, ["a.txt: Delete"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     #[tokio::test]
     async fn an_empty_folder_made_locally_is_replaced() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         m.ws.remove("a.txt")?;
         m.ws.mkdir("a.txt")?;
         refresh_pending(&m.ws.dir).await?;
@@ -362,19 +362,19 @@ mod over_a_local_change {
         let pre_merge = merged_file(&m.ws, "a.txt").await?.pre_merge.expect("The local folder wasn't kept");
         assert!(pre_merge.is_dir);
         assert_eq!(pre_merge.entry, Some(FileEntry::Directory));
-        assert_refresh_changes_nothing(&m.ws).await?;
+        assert_refresh_changes_nothing(&mut m.ws).await?;
 
         unresolve_conflict(&m.ws.dir, &rp("a.txt")).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().without("a.txt").dir("a.txt"));
         assert_eq!(m.ws.pending().await?, ["a.txt/: Changed"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     // The workspace can keep changing while the tool is open. Its result replaces an edit made meanwhile, which is kept
     // to be put back as any local edit is.
     #[tokio::test]
     async fn an_edit_made_while_the_tool_was_open_is_replaced() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         let output = m.run("a.txt").await?;
         m.ws.write("a.txt", "local\n")?;
         change_file(&m.ws.dir, &m.ws.path("a.txt")).await?;
@@ -384,7 +384,7 @@ mod over_a_local_change {
         assert!(m.ws.pending().await?.is_empty());
         let pre_merge = merged_file(&m.ws, "a.txt").await?.pre_merge.expect("The local edit wasn't kept");
         assert!(matches!(pre_merge.pending_file_type, PendingFileType::Changed { .. }));
-        assert_refresh_changes_nothing(&m.ws).await?;
+        assert_refresh_changes_nothing(&mut m.ws).await?;
 
         unresolve_conflict(&m.ws.dir, &rp("a.txt")).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", "local\n"));
@@ -394,7 +394,7 @@ mod over_a_local_change {
 
     #[tokio::test]
     async fn an_empty_folder_made_while_the_tool_was_open_is_replaced() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         let output = m.run("a.txt").await?;
         m.ws.remove("a.txt")?;
         m.ws.mkdir("a.txt")?;
@@ -404,12 +404,12 @@ mod over_a_local_change {
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", JOINED));
         assert!(m.ws.pending().await?.is_empty());
         assert!(merged_file(&m.ws, "a.txt").await?.pre_merge.expect("The local folder wasn't kept").is_dir);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 
     #[tokio::test]
     async fn pending_changes_elsewhere_are_kept() -> Result<(), anyhow::Error> {
-        let m = Merging::new().await?;
+        let mut m = Merging::new().await?;
         m.ws.write("b/c.txt", "local\n")?;
         m.ws.write("f.txt", "local")?;
         m.ws.write("b/new.txt", "new")?;
@@ -421,7 +421,7 @@ mod over_a_local_change {
             workspace_tree().file("a.txt", JOINED).file("b/c.txt", "local\n").file("f.txt", "local").file("b/new.txt", "new"),
         );
         assert_eq!(m.ws.pending().await?, ["b/c.txt: Changed", "b/new.txt: Add", "f.txt: Changed"]);
-        assert_refresh_changes_nothing(&m.ws).await
+        assert_refresh_changes_nothing(&mut m.ws).await
     }
 }
 

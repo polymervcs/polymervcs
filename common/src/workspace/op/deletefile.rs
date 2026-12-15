@@ -17,6 +17,7 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<()
     let renames = PendingFile::renames(&pending_files);
 
     let mut deleted = BTreeMap::from([(path.clone(), true)]);
+    let folder_to_be_committed = pending_files.iter().find(|pending_file| pending_file.path == path).is_none_or(|pending_file| pending_file.to_be_committed);
     for pending_file in pending_files {
         deleted.insert(pending_file.path.clone(), pending_file.to_be_committed);
         pending_file.delete().exec(&mut tx).await?;
@@ -55,6 +56,14 @@ pub async fn delete_file(workspace_dir: &PathBuf, file_path: &Path) -> Result<()
                 let is_dir = ancestry.committed_file().exec(&mut db).await?.entry.0.is_dir();
                 create_delete(&mut tx, decendent_path, ancestry.child_file_id, is_dir, to_be_committed).await?;
             }
+        }
+
+        // And what the merge wrote in it, which is there as committed is, after what was pending there. What the merge
+        // deleted is gone already.
+        for merged_file in workspace.merged_files() {
+            let Some(entry) = &merged_file.entry else { continue; };
+            if !merged_file.path.is_under(&path) { continue; }
+            create_delete(&mut tx, merged_file.path.clone(), merged_file.merged_file_type.file_id(), entry.is_dir(), folder_to_be_committed).await?;
         }
     }
 
