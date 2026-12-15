@@ -21,7 +21,7 @@ use common::{
         commit::CommitId,
         file::FileId,
         onetomany::branchparents::Parent,
-        op::merge::{merge, MergeConflict, MergeFile, MergeFileType},
+        op::merge::{merge, ConflictKind, MergeConflict, MergeFile, MergeFileType},
     },
     testing::{TestRepo, Tree, rp},
 };
@@ -39,7 +39,7 @@ fn delete(path: &str, delete_file_id: FileId, is_dir: bool) -> MergeFile {
 }
 
 fn conflict(path: &str, from: FileId, ancestor: FileId, to: FileId) -> MergeConflict {
-    MergeConflict { path: rp(path), from, ancestor, to, resolution: None }
+    MergeConflict { path: rp(path), from, ancestor, to, resolution: None, kind: ConflictKind::Contents }
 }
 
 /// Files and folders at three depths.

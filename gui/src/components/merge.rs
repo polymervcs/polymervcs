@@ -1,4 +1,4 @@
-use common::{db::op::merge::{ConflictResolution, MergeFileType}, paths::RepoPath, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
+use common::{db::op::merge::{ConflictKind, ConflictResolution, MergeFileType}, paths::RepoPath, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -64,8 +64,11 @@ pub fn Merge(
                     badge_class: "badge-error".to_string(),
                     badge_letter: "!".to_string(),
                     paths: conflict_files.cloned(),
-                    render_item: move |path| rsx! {
-                        ConflictRow { send_workspace_msg, path, keys: conflict_files, selection, from_branch_full_name, workspace_branch_full_name }
+                    render_item: move |path: RepoPath| {
+                        let same_name_as = same_name_as(&workspace.read(), &path);
+                        rsx! {
+                            ConflictRow { send_workspace_msg, path, same_name_as, keys: conflict_files, selection, from_branch_full_name, workspace_branch_full_name }
+                        }
                     },
                 },
             },
@@ -91,10 +94,21 @@ pub fn Merge(
     }
 }
 
+// The workspace's path that a conflict's incoming path is the same name as on some systems, if that's the conflict
+fn same_name_as(workspace: &Workspace, path: &RepoPath) -> Option<RepoPath> {
+    let Some(ActiveMerge::ResolvingMerge { conflicts, .. }) = &*workspace.active_merge else { return None };
+    match &conflicts.iter().find(|conflict| conflict.path == *path)?.kind {
+        ConflictKind::SameName { workspace_path } => Some(workspace_path.clone()),
+        ConflictKind::Contents => None,
+    }
+}
+
 #[component]
 fn ConflictRow(
     send_workspace_msg: SendWorkspaceMsg,
     path: RepoPath,
+    // Only one of the two names can be kept, so there's nothing for a merge tool to merge
+    same_name_as: Option<RepoPath>,
     keys: ReadSignal<Vec<RepoPath>>,
     selection: Signal<Selection<RepoPath>>,
     from_branch_full_name: ReadSignal<Option<String>>,
@@ -122,6 +136,9 @@ fn ConflictRow(
                 ContextMenu {
                     ContextMenuTrigger {
                         "{path}"
+                        if let Some(same_name_as) = &same_name_as {
+                            " (same name as {same_name_as})"
+                        }
                     }
                     div { onclick: move |e| e.stop_propagation(),
                         ContextMenuContent { class: "py-1 bg-base-200 rounded-sm border-1 font-normal", z_index: "10",
@@ -139,13 +156,15 @@ fn ConflictRow(
                                 on_select: resolve(ConflictResolution::KeepWorkspace),
                                 { keep_workspace_label }
                             },
-                            ContextMenuItem {
-                                class: "px-4 py-1 hover:bg-primary",
-                                index: 2usize,
-                                value: "".to_string(),
-                                on_select: move |_| send_workspace_msg.call(Message::MergeInExternalTool { paths: selected_paths() }),
-                                { merge_tool_label }
-                            },
+                            if same_name_as.is_none() {
+                                ContextMenuItem {
+                                    class: "px-4 py-1 hover:bg-primary",
+                                    index: 2usize,
+                                    value: "".to_string(),
+                                    on_select: move |_| send_workspace_msg.call(Message::MergeInExternalTool { paths: selected_paths() }),
+                                    { merge_tool_label }
+                                },
+                            }
                         }
                     }
                 }

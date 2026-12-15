@@ -11,7 +11,7 @@ use common::{
         commit::CommitId,
         file::{FileEntry, FileId},
         onetomany::branchparents::Parent,
-        op::merge::{ConflictResolution, MergeConflict, MergeFile, MergeFileType},
+        op::merge::{ConflictKind, ConflictResolution, MergeConflict, MergeFile, MergeFileType},
         user::UserId,
     },
     paths::RepoPath,
@@ -539,7 +539,7 @@ mod active_merge {
     use super::*;
 
     fn conflict(path: &str) -> MergeConflict {
-        MergeConflict { path: rp(path), from: hash_id("from"), ancestor: hash_id("ancestor"), to: hash_id("to"), resolution: None }
+        MergeConflict { path: rp(path), from: hash_id("from"), ancestor: hash_id("ancestor"), to: hash_id("to"), resolution: None, kind: ConflictKind::Contents }
     }
 
     fn resolved(path: &str) -> MergedFile {

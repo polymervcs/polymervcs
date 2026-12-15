@@ -456,6 +456,13 @@ mod run_refused {
     }
 
     #[tokio::test]
+    async fn for_a_name_the_workspace_has_in_another_case() -> Result<(), anyhow::Error> {
+        // Only one of the two names can be kept, so there's nothing to merge
+        let m = Merging::of(&base_tree(), &base_tree().file("N.txt", "workspace\n"), &incoming_tree()).await?;
+        assert_refused(&m, "n.txt", "n.txt and N.txt can't both be kept, as some systems read them as one name, so keep one side").await
+    }
+
+    #[tokio::test]
     async fn when_already_resolved() -> Result<(), anyhow::Error> {
         let m = Merging::new().await?;
         resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepIncoming).await?;

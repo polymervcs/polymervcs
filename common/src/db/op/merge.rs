@@ -2,7 +2,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, paths::RepoPath};
+use crate::{db::{commit::{Commit, CommitId}, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, paths::{RepoPath, name_key}};
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct MergeArgs {
@@ -19,6 +19,18 @@ pub struct MergeConflict {
     pub to: FileId,
     // Which side of the merge to keep, once the user has picked one
     pub resolution: Option<ConflictResolution>,
+    pub kind: ConflictKind,
+}
+
+// What a conflict's two sides disagree on
+#[derive(Debug, Serialize, Deserialize, PartialEq, Clone, toasty::Embed)]
+pub enum ConflictKind {
+    // Both sides have a file at the path, with different contents
+    Contents,
+    // The incoming side adds the path, which some systems read as the same name as `workspace_path`, kept by the workspace's
+    // side in the same folder (see paths::name_key). Only one of the two can be kept, and `from` is the workspace's file
+    // or folder at `workspace_path`.
+    SameName { workspace_path: RepoPath },
 }
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone, Copy, toasty::Embed)]
@@ -79,8 +91,10 @@ pub async fn merge(db: &mut dyn toasty::Executor, to_commit_id: &CommitId, from_
     let ancestor_ancestries = populate_ancestries(db, &ancestor).await?;
     let to_ancestries = populate_ancestries(db, &to).await?;
 
-    let conflicts = find_conflics(db, &from_ancestries, &ancestor_ancestries, &to_ancestries).await?;
-    let clean_files = find_clean_files(db, &from_ancestries, &ancestor_ancestries, &to_ancestries).await?;
+    let mut conflicts = find_conflics(db, &from_ancestries, &ancestor_ancestries, &to_ancestries).await?;
+    let mut clean_files = find_clean_files(db, &from_ancestries, &ancestor_ancestries, &to_ancestries).await?;
+    conflicts.extend(find_same_names(&from_ancestries, &mut clean_files));
+    conflicts.sort_by(|a, b| a.path.cmp(&b.path));
 
     Ok((conflicts, clean_files))
 }
@@ -141,6 +155,7 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
                     ancestor: ancestor_file.file_id,
                     to: to_file.file_id,
                     resolution: None,
+                    kind: ConflictKind::Contents,
                 });
             }
         // No file there in the common ancestor (nothing, or a folder), so both sides made it: they conflict if they differ
@@ -151,11 +166,11 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
                 ancestor: to_file.file_id,
                 to: to_file.file_id,
                 resolution: None,
+                kind: ConflictKind::Contents,
             });
         }
     }
 
-    conflicts.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(conflicts)
 }
 
@@ -246,6 +261,46 @@ async fn find_clean_files(db: &mut dyn toasty::Executor, from_ancestries: &HashM
 
     clean_files.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(clean_files)
+}
+
+// Clean adds that some systems would read as the same name as one the workspace's side keeps in the same folder, which
+// can't both be in the merge commit (the server refuses it). Each is a conflict instead, at the added path, and comes
+// out of the clean files with everything in it. Only adds bring in names the workspace's side doesn't have, and no
+// commit holds two such names, so the incoming side's own names can't clash with each other.
+fn find_same_names(from_ancestries: &HashMap<RepoPath, Ancestry>, clean_files: &mut Vec<MergeFile>) -> Vec<MergeConflict> {
+    let deleted_paths = clean_files.iter()
+        .filter(|clean_file| matches!(clean_file.merge_file_type, MergeFileType::Delete { .. }))
+        .map(|clean_file| clean_file.path.clone())
+        .collect::<Vec<_>>();
+    let kept_names = from_ancestries.iter()
+        .filter(|(from_path, _)| !deleted_paths.iter().any(|deleted_path| from_path.is_at_or_under(deleted_path)))
+        .filter_map(|(from_path, from_ancestry)| Some((same_name_key(from_path)?, (from_path, from_ancestry.child_file_id))))
+        .collect::<HashMap<_, _>>();
+
+    // What's in an added folder is never in a folder the workspace's side has, so only the folder itself can clash
+    let mut conflicts = vec![];
+    for clean_file in clean_files.iter() {
+        let MergeFileType::Add { added_file_id } = clean_file.merge_file_type else { continue; };
+        let Some((workspace_path, workspace_file_id)) = same_name_key(&clean_file.path).and_then(|key| kept_names.get(&key)) else { continue; };
+        conflicts.push(MergeConflict {
+            path: clean_file.path.clone(),
+            from: *workspace_file_id,
+            // Like a file both sides added, there's no common ancestor
+            ancestor: added_file_id,
+            to: added_file_id,
+            resolution: None,
+            kind: ConflictKind::SameName { workspace_path: (*workspace_path).clone() },
+        });
+    }
+
+    clean_files.retain(|clean_file| !conflicts.iter().any(|conflict| clean_file.path.is_at_or_under(&conflict.path)));
+    conflicts
+}
+
+// The path with its own name as paths::name_key gives it, so two paths have the same key when some system reads them as
+// one. The root has no name.
+fn same_name_key(path: &RepoPath) -> Option<RepoPath> {
+    Some(path.with_name(name_key(path.name()?)))
 }
 
 // Whether `to` can't add anything under the path, since `from` has no folder there: `from` deleted the folder, or has

@@ -11,7 +11,7 @@ use common::{
         blob::BlobId,
         commit::CommitId,
         file::{FileEntry, FileId},
-        op::merge::{ConflictResolution, MergeConflict, MergeFile, MergeFileType},
+        op::merge::{ConflictKind, ConflictResolution, MergeConflict, MergeFile, MergeFileType},
     },
     localconfig::{
         difftool::DiffTool,
@@ -65,6 +65,14 @@ fn resolving_merge() -> ActiveMerge {
             ancestor: file_id(2),
             to: file_id(3),
             resolution: Some(ConflictResolution::KeepIncoming),
+            kind: ConflictKind::Contents,
+        }, MergeConflict {
+            path: rp("art/Hero.png"),
+            from: file_id(6),
+            ancestor: file_id(7),
+            to: file_id(7),
+            resolution: None,
+            kind: ConflictKind::SameName { workspace_path: rp("art/hero.png") },
         }]),
         clean_files: toasty::Json(vec![MergeFile {
             path: rp("levels"),
@@ -246,7 +254,26 @@ fn a_merge_with_conflicts_is_saved_like_this() -> Result<(), anyhow::Error> {
             "from": "00000000-0000-0000-0000-000000000001",
             "ancestor": "00000000-0000-0000-0000-000000000002",
             "to": "00000000-0000-0000-0000-000000000003",
-            "resolution": "KeepIncoming"
+            "resolution": "KeepIncoming",
+            "kind": "Contents"
+          },
+          {
+            "path": [
+              "art",
+              "Hero.png"
+            ],
+            "from": "00000000-0000-0000-0000-000000000006",
+            "ancestor": "00000000-0000-0000-0000-000000000007",
+            "to": "00000000-0000-0000-0000-000000000007",
+            "resolution": null,
+            "kind": {
+              "SameName": {
+                "workspace_path": [
+                  "art",
+                  "hero.png"
+                ]
+              }
+            }
           }
         ],
         "clean_files": [

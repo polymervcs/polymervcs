@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
@@ -97,9 +97,12 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
 
     // Each clean file joins the resolved conflicts as merged, so the merge commit takes it and changes made on top of it since undo back to it.
     // Everything is looked up before the disk is touched, so a missing file can't leave the merge half written.
+    // A resolution keeping the incoming side of a name clash has deleted the workspace's folder already. Where file
+    // systems ignore case, a path in it is also one in the incoming folder written in its place.
     let deleted_paths = clean_files.iter()
         .filter(|clean_file| matches!(clean_file.merge_file_type, MergeFileType::Delete { .. }))
         .map(|clean_file| clean_file.path.names())
+        .chain(merged_files.iter().filter(|merged_file| merged_file.entry.is_none()).map(|merged_file| merged_file.path.names()))
         .collect::<HashSet<_>>();
     let mut new_merged_files = vec![];
     let mut writes = vec![];
@@ -280,6 +283,9 @@ pub async fn run_merge_tool(workspace_dir: &PathBuf, path: &RepoPath) -> Result<
         if conflict.resolution.is_some() {
             return Err(anyhow::anyhow!("{} has already been resolved, so undo its resolution first", path));
         }
+        if let ConflictKind::SameName { workspace_path } = &conflict.kind {
+            return Err(same_name_error(path, workspace_path));
+        }
 
         let mut db = open_db(workspace_dir).await?;
         let ((_, workspace_branch_name), _) = get_working_parent_branch_and_commit(&mut db, &workspace.working_parent).await?;
@@ -381,6 +387,16 @@ async fn write_resolution(workspace_dir: &PathBuf, path: &RepoPath, resolution: 
     let workspace_file_id = conflict.from;
 
     let mut db = open_db(workspace_dir).await?;
+    if let ConflictKind::SameName { workspace_path } = &conflict.kind {
+        let workspace_path = workspace_path.clone();
+        let incoming_file_id = conflict.to;
+        merged_files.extend(write_same_name_resolution(&mut db, workspace_dir, &workspace.server_url, &pending_files, path, &workspace_path, workspace_file_id, incoming_file_id, resolution).await?);
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts, clean_files, merged_files })))
+            .exec(&mut workspace_db)
+            .await?;
+        return Ok(());
+    }
     ensure_can_resolve(&mut db, workspace_dir, &pending_files, path).await?;
     let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
     let blobs_dir = blobs_dir(workspace_dir);
@@ -454,6 +470,75 @@ async fn write_resolution(workspace_dir: &PathBuf, path: &RepoPath, resolution: 
     Ok(())
 }
 
+fn same_name_error(path: &RepoPath, workspace_path: &RepoPath) -> anyhow::Error {
+    anyhow::anyhow!("{} and {} can't both be kept, as some systems read them as one name, so keep one side", path, workspace_path)
+}
+
+// Only one of the two names can be kept. Keeping the incoming side deletes the workspace's file or folder (ignored files
+// in it included, which nothing can put back) and writes the incoming one with everything in it, each merged. Keeping the workspace's side leaves the incoming one out of the merge,
+// which changes nothing, so merges nothing.
+#[allow(clippy::too_many_arguments)]
+async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir: &Path, server_url: &ServerUrl, pending_files: &[PendingFile], path: &RepoPath, workspace_path: &RepoPath, workspace_file_id: FileId, incoming_file_id: FileId, resolution: ConflictResolution) -> Result<Vec<MergedFile>, anyhow::Error> {
+    match resolution {
+        ConflictResolution::KeepWorkspace => return Ok(vec![]),
+        ConflictResolution::Merged => return Err(same_name_error(path, workspace_path)),
+        ConflictResolution::KeepIncoming => (),
+    }
+
+    // Both paths are in the same folder, so this checks the folders they're in for both
+    ensure_can_resolve(db, workspace_dir, pending_files, path).await?;
+    // Neither is kept as it is, and the merge only knows the workspace's side as committed
+    if let Some(pending_file) = pending_files.iter().find(|pending_file| pending_file.path.is_at_or_under(path) || pending_file.path.is_at_or_under(workspace_path)) {
+        return Err(anyhow::anyhow!("{} has a pending change, so undo it before resolving {}", pending_file.path, path));
+    }
+
+    let mut writes = vec![(path.clone(), incoming_file_id, get_committed_entry(db, &incoming_file_id).await?)];
+    let mut decendents = vec![];
+    Ancestry::get_decendents(db, &incoming_file_id, &mut decendents).await?;
+    for decendent in decendents {
+        let committed_file = decendent.committed_file().exec(db).await?;
+        writes.push((committed_file.path, decendent.child_file_id, committed_file.entry.0));
+    }
+    // A folder before what's in it
+    writes.sort_by(|a, b| a.0.cmp(&b.0));
+    let workspace_is_dir = get_committed_entry(db, &workspace_file_id).await?.is_dir();
+    download_missing_blobs(server_url, workspace_dir, writes.iter().map(|(_, _, entry)| entry)).await?;
+
+    // Deleted first, as where file systems ignore case the two are one path. Ignored files in a deleted folder go too:
+    // where case is kept, a folder left for them would be a new folder of the workspace's name again, bringing the
+    // clash back.
+    let workspace_side = workspace_absolute_path(workspace_dir, workspace_path);
+    if exists(&workspace_side)? {
+        delete_file_entry(workspace_side).await?;
+    }
+    let blobs_dir = blobs_dir(workspace_dir);
+    for (path, _, entry) in &writes {
+        let absolute_path = workspace_absolute_path(workspace_dir, path);
+        if absolute_path.try_exists()? && absolute_path.is_dir() != entry.is_dir() {
+            delete_file_entry(absolute_path.clone()).await?;
+        }
+        write_file_entry(absolute_path, blobs_dir.clone(), entry.clone()).await?;
+    }
+
+    let deleted = MergedFile {
+        path: workspace_path.clone(),
+        merged_file_type: MergedFileType::Delete { delete_file_id: workspace_file_id },
+        is_dir: workspace_is_dir,
+        resolution: Some(resolution),
+        entry: None,
+        pre_merge: None,
+    };
+    let added = writes.into_iter().map(|(path, added_file_id, entry)| MergedFile {
+        path,
+        merged_file_type: MergedFileType::Add { added_file_id },
+        is_dir: entry.is_dir(),
+        resolution: Some(resolution),
+        entry: Some(entry),
+        pre_merge: None,
+    });
+    Ok(std::iter::once(deleted).chain(added).collect())
+}
+
 pub async fn unresolve_conflict(workspace_dir: &PathBuf, path: &RepoPath) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
@@ -467,16 +552,27 @@ pub async fn unresolve_conflict(workspace_dir: &PathBuf, path: &RepoPath) -> Res
     let Some(conflict) = conflicts.iter_mut().find(|conflict| conflict.path == *path && conflict.resolution.is_some()) else {
         return Err(anyhow::anyhow!("No resolved conflict found for {}", path));
     };
-    let Some(index) = merged_files.iter().position(|merged_file| merged_file.path == *path) else {
-        return Err(anyhow::anyhow!("{} has no merged file", path));
-    };
     conflict.resolution = None;
-    let reverted = merged_files.remove(index);
+    let reverted = match &conflict.kind {
+        ConflictKind::Contents => {
+            let Some(index) = merged_files.iter().position(|merged_file| merged_file.path == *path) else {
+                return Err(anyhow::anyhow!("{} has no merged file", path));
+            };
+            vec![merged_files.remove(index)]
+        },
+        // Nothing, when the workspace's side was kept
+        ConflictKind::SameName { workspace_path } => {
+            let reverted;
+            (reverted, merged_files.0) = std::mem::take(&mut merged_files.0).into_iter()
+                .partition(|merged_file| merged_file.path == *workspace_path || merged_file.path.is_at_or_under(path));
+            reverted
+        },
+    };
 
-    let restored_pending_files = revert_merged_files(workspace_dir, &workspace.server_url, std::slice::from_ref(&reverted), &pending_files).await?;
+    let restored_pending_files = revert_merged_files(workspace_dir, &workspace.server_url, &reverted, &pending_files).await?;
 
     let mut tx = workspace_db.transaction().await?;
-    replace_pending_files(&mut tx, std::slice::from_ref(&reverted), pending_files, restored_pending_files).await?;
+    replace_pending_files(&mut tx, &reverted, pending_files, restored_pending_files).await?;
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id,
