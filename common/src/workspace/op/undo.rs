@@ -60,7 +60,8 @@ pub async fn undo(workspace_dir: PathBuf) -> Result<(), anyhow::Error>{
 
                 match std::fs::symlink_metadata(&current_path) {
                     // Ignored files were never pending, so they stay
-                    Ok(metadata) if metadata.is_dir() => delete_file_entry_except_ignored(&workspace_dir, &mut ignore, &pending_file.path)?,
+                    // What's pending in it is undone first, so all that's left in it is untracked
+                    Ok(metadata) if metadata.is_dir() => delete_file_entry_except_ignored(&workspace_dir, &mut ignore, &pending_file.path, &HashSet::new())?,
                     Ok(_) => {
                         // Reads the rules that apply here before the file goes, as deleting a folder does, so an added
                         // .pvcsignore moved aside still decides what's kept in the added folder it's in

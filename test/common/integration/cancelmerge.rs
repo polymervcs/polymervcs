@@ -339,6 +339,40 @@ mod after_applying {
         assert_cancelled(&ws, workspace.file("b/d/debug.log", "log"), &[]).await
     }
 
+    /// What the merge added is tracked, so it goes whatever the rules say, as it would in git
+    #[rstest::rstest]
+    #[case::a_folder_an_ignore_rule_matches("new/build/x.o")]
+    #[case::a_folder_an_ignore_rule_matches_at_the_top("build/x.o")]
+    #[case::a_file_an_ignore_rule_matches("new/debug.log")]
+    #[tokio::test]
+    async fn added_files_an_ignore_rule_matches_go(#[case] added: &str) -> Result<(), anyhow::Error> {
+        let ancestor = base_tree().file(".pvcsignore", "*.log\nbuild/\n");
+        let workspace = ancestor.clone().file("w.txt", "w");
+        let (ws, _) = TestWorkspace::merging(&ancestor, &workspace, &ancestor.clone().file(added, "added")).await?;
+        apply_merge(&ws.dir).await?;
+        assert_eq!(ws.disk_tree()?, workspace.clone().file(added, "added"));
+        cancel_merge(&ws.dir).await?;
+        assert_cancelled(&ws, workspace, &[]).await
+    }
+
+    /// What isn't tracked in what the merge added stays, with the folders it's in
+    #[tokio::test]
+    async fn untracked_files_in_an_added_folder_an_ignore_rule_matches_stay() -> Result<(), anyhow::Error> {
+        let ancestor = base_tree().file(".pvcsignore", "build/\n");
+        let workspace = ancestor.clone().file("w.txt", "w");
+        let (ws, _) = TestWorkspace::merging(&ancestor, &workspace, &ancestor.clone().file("new/build/x.o", "added")).await?;
+        apply_merge(&ws.dir).await?;
+        ws.write("new/build/other.o", "untracked")?;
+        cancel_merge(&ws.dir).await?;
+
+        assert_eq!(ws.active_merge().await?, None);
+        assert_eq!(ws.disk_tree()?, workspace.file("new/build/other.o", "untracked"));
+        assert!(ws.pending().await?.is_empty());
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, ["new/: Add"]);
+        Ok(())
+    }
+
     #[tokio::test]
     async fn ignored_files_in_an_added_folder_stay() -> Result<(), anyhow::Error> {
         let ancestor = base_tree().file(".pvcsignore", "*.log");

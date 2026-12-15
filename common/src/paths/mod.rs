@@ -275,10 +275,13 @@ pub async fn delete_file_entry(absolute_workspace_file_path: PathBuf) -> Result<
     Ok(())
 }
 
-// Like delete_file_entry, but a folder keeps the ignored files in it, and the folders they're in.
-// Writing something else in their place has to delete them first.
+// Like delete_file_entry, but a folder keeps what's in it that's ignored and not tracked, and the folders that's in.
+// `tracked` holds what's tracked at or under `path` (any other paths in it don't matter), which goes whatever the rules
+// say: ignoring never applies to what's tracked, as with git, so a committed file a rule added since matches still goes
+// with its folder. A file at `path` goes in any case. Writing something else in place of what's kept has to delete it
+// first.
 #[cfg(feature = "non-wasm")]
-pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignore, path: &[String]) -> Result<(), anyhow::Error> {
+pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignore, path: &[String], tracked: &std::collections::HashSet<RepoPath>) -> Result<(), anyhow::Error> {
     let absolute_path = workspace_absolute_path(workspace_dir, path);
     let is_dir = std::fs::symlink_metadata(&absolute_path)?.is_dir();
     // Checked before anything is removed, which also reads the rules that apply here first: `ignore` keeps them, so a
@@ -286,13 +289,14 @@ pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignor
     let is_ignored = ignore.is_ignored(path, is_dir);
     return match is_dir {
         // Everything in an ignored folder that isn't tracked is ignored too
-        true if is_ignored => Ok(()),
-        true => delete_folder_except_ignored(ignore, &absolute_path, path),
+        true if is_ignored && !tracked.contains(path) => Ok(()),
+        true => delete_folder_except_ignored(ignore, tracked, &absolute_path, path, is_ignored),
         // `path` is tracked, and ignoring never applies to tracked files
         false => remove_non_folder(&absolute_path),
     };
 
-    fn delete_folder_except_ignored(ignore: &mut Ignore, absolute_path: &std::path::Path, path: &[String]) -> Result<(), anyhow::Error> {
+    // `in_ignored` when the folder is ignored, so what's in it that isn't tracked is ignored too
+    fn delete_folder_except_ignored(ignore: &mut Ignore, tracked: &std::collections::HashSet<RepoPath>, absolute_path: &std::path::Path, path: &[String], in_ignored: bool) -> Result<(), anyhow::Error> {
         for entry in std::fs::read_dir(absolute_path)? {
             let entry = entry?;
             // A name that isn't valid UTF-8, or that no commit can have, can't be pending, so nothing says it would be
@@ -301,9 +305,10 @@ pub fn delete_file_entry_except_ignored(workspace_dir: &Path, ignore: &mut Ignor
             if component(&name).is_err() { continue; }
             let child_path = RepoPath::from(path).join(name);
             let is_dir = entry.file_type()?.is_dir();
-            if ignore.matches(&child_path, is_dir) { continue; }
+            let is_ignored = in_ignored || ignore.matches(&child_path, is_dir);
+            if is_ignored && !tracked.contains(&child_path) { continue; }
             match is_dir {
-                true => delete_folder_except_ignored(ignore, &entry.path(), &child_path)?,
+                true => delete_folder_except_ignored(ignore, tracked, &entry.path(), &child_path, is_ignored)?,
                 false => remove_non_folder(&entry.path())?,
             }
         }

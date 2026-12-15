@@ -359,6 +359,14 @@ fn not_found(file_id: &FileId) -> anyhow::Error {
     anyhow::anyhow!("CommittedFile {:?} not found", file_id)
 }
 
+// The path of everything under the folder, with the files looked up in batches
+pub(crate) async fn decendent_paths(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<Vec<RepoPath>, anyhow::Error> {
+    let mut decendents = vec![];
+    Ancestry::get_decendents(db, file_id, &mut decendents).await?;
+    let files = get_files(db, decendents.iter().map(|ancestry| ancestry.child_file_id).collect()).await?;
+    Ok(files.into_values().map(|committed_file| committed_file.path).collect())
+}
+
 // Adds the entry and, if it's a directory, everything under it
 pub(crate) async fn add_writes(db: &mut dyn toasty::Executor, write: &mut Vec<(RepoPath, FileEntry)>, path: RepoPath, file_id: &FileId, entry: FileEntry) -> Result<(), anyhow::Error> {
     let is_dir = entry.is_dir();

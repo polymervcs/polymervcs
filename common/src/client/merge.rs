@@ -153,8 +153,13 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
 
     download_missing_blobs(&workspace.server_url, workspace_dir, writes.iter().map(|(_, entry)| entry)).await?;
 
-    // Delete first, since a path changed to a different kind of entry is deleted before it's rewritten. Ignored files in a deleted folder stay.
+    // Delete first, since a path changed to a different kind of entry is deleted before it's rewritten. Ignored files in
+    // a deleted folder stay, but what's committed there is merged as deleted with it, so it goes whatever the rules say.
     let mut ignore = Ignore::new(workspace_dir);
+    let merged_deletes = merged_files.iter().chain(&new_merged_files)
+        .filter(|merged_file| merged_file.entry.is_none())
+        .map(|merged_file| merged_file.path.clone())
+        .collect::<HashSet<_>>();
     for merged_file in &new_merged_files {
         if merged_file.entry.is_some() { continue; }
         // Gone with the folder it's in
@@ -162,7 +167,7 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
         let absolute_path = workspace_absolute_path(workspace_dir, &merged_file.path);
         // Already gone, which is where it needs to end up anyway, also when what it was in is a file now
         if !exists(&absolute_path)? { continue; }
-        delete_file_entry_except_ignored(workspace_dir, &mut ignore, &merged_file.path)?;
+        delete_file_entry_except_ignored(workspace_dir, &mut ignore, &merged_file.path, &merged_deletes)?;
     }
 
     let blobs_dir = blobs_dir(workspace_dir);
@@ -660,13 +665,15 @@ async fn revert_merged_files(workspace_dir: &Path, server_url: &ServerUrl, merge
 
     let mut merged_paths = merged_files.iter().map(|merged_file| merged_file.path.names()).collect::<Vec<_>>();
     merged_paths.sort_by(|a, b| b.cmp(a));
-    // Ignored files in a folder stay, unless something is written in their place
+    // Ignored files in a folder stay, unless something is written in their place. What the merge wrote is tracked, so it
+    // goes whatever the rules say.
+    let tracked = merged_files.iter().map(|merged_file| merged_file.path.clone()).collect::<HashSet<_>>();
     let mut ignore = Ignore::new(workspace_dir);
     for path in merged_paths {
         let absolute_path = workspace_absolute_path(workspace_dir, path);
         // A merged path under what's now a file (a folder the merge made a file) is already gone with it
         if exists(&absolute_path)? {
-            delete_file_entry_except_ignored(workspace_dir, &mut ignore, path)?;
+            delete_file_entry_except_ignored(workspace_dir, &mut ignore, path, &tracked)?;
         }
     }
 

@@ -303,6 +303,48 @@ mod applied {
         Ok(())
     }
 
+    /// A committed file or folder a rule added since matches, in a folder the merge deletes, is merged as deleted with
+    /// it, and ignoring never applies to what's committed, so it goes too, as it would in git.
+    #[rstest]
+    #[case::a_folder_holding_them("b", &["b/: Delete", "b/build/: Delete", "b/build/out.o: Delete", "b/c.txt: Delete", "b/d/: Delete", "b/d/debug.log: Delete", "b/d/e.txt: Delete"])]
+    #[case::an_ignored_folder("build", &["build/: Delete", "build/out.o: Delete", "build/sub/: Delete", "build/sub/x.o: Delete"])]
+    #[case::an_ignored_folder_in_one("b/build", &["b/build/: Delete", "b/build/out.o: Delete"])]
+    #[tokio::test]
+    async fn committed_files_an_ignore_rule_matches_go_with_a_deleted_folder(#[case] deleted: &str, #[case] merged: &[&str]) -> Result<(), anyhow::Error> {
+        let ancestor = base_tree()
+            .file(".pvcsignore", "*.log\nbuild/\n")
+            .file("b/d/debug.log", "committed")
+            .file("b/build/out.o", "committed")
+            .file("build/out.o", "committed")
+            .file("build/sub/x.o", "committed");
+        let workspace = ancestor.clone().file("w.txt", "w");
+        let (mut ws, from) = TestWorkspace::merging(&ancestor, &workspace, &ancestor.clone().without(deleted)).await?;
+        apply_merge(&ws.dir).await?;
+
+        assert_eq!(ws.disk_tree()?, workspace.without(deleted));
+        assert_ready(&ws, from, merged).await?;
+        assert_refresh_changes_nothing(&mut ws).await
+    }
+
+    /// What isn't committed there is still ignored, and stays.
+    #[tokio::test]
+    async fn untracked_files_beside_committed_ones_an_ignore_rule_matches_stay() -> Result<(), anyhow::Error> {
+        let ancestor = base_tree()
+            .file(".pvcsignore", "*.log\nbuild/\n")
+            .file("b/d/debug.log", "committed")
+            .file("b/build/out.o", "committed");
+        let workspace = ancestor.clone().file("w.txt", "w");
+        let (mut ws, _) = TestWorkspace::merging(&ancestor, &workspace, &ancestor.clone().without("b")).await?;
+        ws.write("b/d/other.log", "untracked")?;
+        ws.write("b/build/other.o", "untracked")?;
+        apply_merge(&ws.dir).await?;
+
+        assert_eq!(ws.disk_tree()?, workspace.without("b").file("b/d/other.log", "untracked").file("b/build/other.o", "untracked"));
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, ["b/: Add", "b/d/: Add"]);
+        ws.check_disk().await
+    }
+
     #[tokio::test]
     async fn a_deleted_file_already_gone_from_disk() -> Result<(), anyhow::Error> {
         // Deleted before anything recorded it, as when the watcher hasn't caught up

@@ -2,7 +2,7 @@
 //! files and folders of commits from it (`write_file_entry`, `delete_file_entry`, `delete_file_entry_except_ignored`).
 //! Each test works in its own temporary folder.
 
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 use common::{
     db::{
@@ -413,10 +413,17 @@ mod delete_file_entry_except_ignored {
         Ok(entries)
     }
 
-    /// Deletes `path` in a workspace holding `entries`, matching case as on Linux, and gives back what's left.
+    /// Deletes `path` in a workspace holding `entries`, none of them tracked but `path`, matching case as on Linux, and
+    /// gives back what's left.
     fn delete(entries: &[&str], path: &str) -> Result<Vec<String>, anyhow::Error> {
+        delete_tracked(entries, path, &[])
+    }
+
+    /// [`delete`] with `tracked` the paths that are tracked.
+    fn delete_tracked(entries: &[&str], path: &str, tracked: &[&str]) -> Result<Vec<String>, anyhow::Error> {
         let dir = workspace(entries)?;
-        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp(path))?;
+        let tracked = tracked.iter().map(|path| rp(path)).collect::<HashSet<_>>();
+        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp(path), &tracked)?;
         on_disk(&dir)
     }
 
@@ -511,7 +518,7 @@ mod delete_file_entry_except_ignored {
     #[case::fold(Case::Fold, &["a/", "a/f.tmp"])]
     fn patterns_match_by_the_case_mode_given(#[case] case: Case, #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
         let dir = workspace(&[".pvcsignore=*.TMP", "a/f.tmp", "a/f.txt"])?;
-        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), case), &rp("a"))?;
+        delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), case), &rp("a"), &HashSet::new())?;
         let left = on_disk(&dir)?;
         assert_eq!(left.iter().filter(|path| *path != PVCS_IGNORE_FILE).collect::<Vec<_>>(), expected.iter().collect::<Vec<_>>());
         Ok(())
@@ -528,10 +535,61 @@ mod delete_file_entry_except_ignored {
         let dir = workspace(&["a/.pvcsignore=*.tmp", "a/sub/f.txt", "a/sub/cache.tmp", "a/kept.txt"])?;
         let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
         for path in paths {
-            delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp(path))?;
+            delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp(path), &HashSet::new())?;
         }
         assert_eq!(on_disk(&dir)?, ["a/", "a/kept.txt", "a/sub/", "a/sub/cache.tmp"]);
         Ok(())
+    }
+
+    /// Ignoring never applies to what's tracked, so a committed file or folder a pattern added since matches goes with
+    /// the folder it's in, as in git, while what's untracked beside it, or in it, stays.
+    mod tracked {
+        use super::*;
+
+        #[test]
+        fn a_tracked_file_matching_a_pattern_is_removed() -> Result<(), anyhow::Error> {
+            let left = delete_tracked(&[".pvcsignore=*.log", "a/debug.log", "a/other.log", "a/f.txt"], "a", &["a", "a/debug.log", "a/f.txt"])?;
+            assert_eq!(left, [".pvcsignore", "a/", "a/other.log"]);
+            Ok(())
+        }
+
+        #[rstest]
+        #[case::with_what_is_tracked(&["a/build/out.o", "a/build/sub/x.o"], &[".pvcsignore"])]
+        #[case::empty(&["a/build/"], &[".pvcsignore"])]
+        #[case::keeping_what_is_untracked(
+            &["a/build/out.o", "a/build/other.o", "a/build/new/x.c", "a/build/sub/x.o", "a/build/sub/y.o"],
+            &[".pvcsignore", "a/", "a/build/", "a/build/new/", "a/build/new/x.c", "a/build/other.o", "a/build/sub/", "a/build/sub/y.o"],
+        )]
+        fn a_tracked_folder_matching_a_pattern_is_removed(#[case] entries: &[&str], #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
+            let entries = [&[".pvcsignore=build/", "a/f.txt"][..], entries].concat();
+            let tracked = ["a", "a/f.txt", "a/build", "a/build/out.o", "a/build/sub", "a/build/sub/x.o"];
+            assert_eq!(delete_tracked(&entries, "a", &tracked)?, expected);
+            Ok(())
+        }
+
+        #[rstest]
+        #[case::only_tracked(&[], &[".pvcsignore"])]
+        #[case::with_untracked(&["build/new.o"], &[".pvcsignore", "build/", "build/new.o"])]
+        fn a_tracked_folder_given_that_matches_a_pattern(#[case] entries: &[&str], #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
+            let entries = [&[".pvcsignore=build/", "build/out.o"][..], entries].concat();
+            assert_eq!(delete_tracked(&entries, "build", &["build", "build/out.o"])?, expected);
+            Ok(())
+        }
+
+        /// The rules of a tracked `.pvcsignore` removed with the folder still decide what's kept in it.
+        #[test]
+        fn a_tracked_pvcsignore_in_it_still_counts() -> Result<(), anyhow::Error> {
+            let left = delete_tracked(&["a/.pvcsignore=*.tmp", "a/f.tmp", "a/g.tmp", "a/sub/h.tmp"], "a", &["a", "a/.pvcsignore", "a/g.tmp"])?;
+            assert_eq!(left, ["a/", "a/f.tmp", "a/sub/", "a/sub/h.tmp"]);
+            Ok(())
+        }
+
+        #[test]
+        fn tracked_paths_elsewhere_do_not_count() -> Result<(), anyhow::Error> {
+            let left = delete_tracked(&[".pvcsignore=*.log", "a/x.log", "a/f.txt", "b/x.log"], "a", &["a", "a/f.txt", "b/x.log", "x.log"])?;
+            assert_eq!(left, [".pvcsignore", "a/", "a/x.log", "b/", "b/x.log"]);
+            Ok(())
+        }
     }
 
     /// Callers check that something is there first.
@@ -539,8 +597,8 @@ mod delete_file_entry_except_ignored {
     fn nothing_there_is_an_error() -> Result<(), anyhow::Error> {
         let dir = workspace(&[])?;
         let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
-        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing")).is_err());
-        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing/f.txt")).is_err());
+        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing"), &HashSet::new()).is_err());
+        assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing/f.txt"), &HashSet::new()).is_err());
         Ok(())
     }
 
@@ -577,7 +635,7 @@ mod delete_file_entry_except_ignored {
             // Named to match a folder pattern, which a link isn't
             let dir = workspace(&[".pvcsignore=build/"])?;
             symlink(outside.path().join(target), dir.path().join("build"))?;
-            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("build"))?;
+            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("build"), &HashSet::new())?;
             assert_eq!(on_disk(&dir)?, [".pvcsignore"]);
             assert_outside_kept(&outside)
         }
@@ -590,7 +648,7 @@ mod delete_file_entry_except_ignored {
             symlink(outside.path().join("folder"), dir.path().join("a/build"))?;
             symlink(outside.path().join("kept.txt"), dir.path().join("a/file_link"))?;
             symlink(outside.path().join("missing"), dir.path().join("a/dangling"))?;
-            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("a"))?;
+            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("a"), &HashSet::new())?;
             assert_eq!(on_disk(&dir)?, [".pvcsignore"]);
             assert_outside_kept(&outside)
         }
@@ -601,7 +659,7 @@ mod delete_file_entry_except_ignored {
             let outside = outside()?;
             let dir = workspace(&[".pvcsignore=*.tmp", "a/f.txt"])?;
             symlink(outside.path().join("folder"), dir.path().join("a/link.tmp"))?;
-            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("a"))?;
+            delete_file_entry_except_ignored(dir.path(), &mut Ignore::with_case(dir.path(), Case::Sensitive), &rp("a"), &HashSet::new())?;
             assert_eq!(on_disk(&dir)?, [".pvcsignore", "a/", "a/link.tmp"]);
             assert_outside_kept(&outside)
         }

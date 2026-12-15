@@ -22,6 +22,18 @@ pub async fn refresh_ignored(workspace_dir: &PathBuf, folder: &[String]) -> Resu
     let pending_paths = remove_ignored_pending(&mut tx, &mut ignore, pending_files).await?;
 
     let absolute_folder = workspace_absolute_path(workspace_dir, folder);
+    // A folder that isn't tracked or pending itself (as one a deleted folder leaves, holding files that were ignored) is
+    // new, so it's added with what's in it, rather than only what's in it
+    let folder_path = RepoPath::from(folder);
+    if !folder.is_empty() && absolute_folder.is_dir() && !ignore.is_ignored(folder, true)
+        && PendingFile::filter_by_path(&folder_path).first().exec(&mut tx).await?.is_none()
+        && PendingFile::base_file_id(&mut tx, &mut db, working_root.as_ref(), workspace.merged_files(), &folder_path).await?.is_none()
+    {
+        add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), workspace.merged_files(), &mut ignore, absolute_folder, folder_path, false, false).await?;
+        tx.commit().await?;
+        return Ok(());
+    }
+
     let mut folders = match absolute_folder.is_dir() && (folder.is_empty() || !ignore.is_ignored(folder, true)) {
         true => vec![absolute_folder],
         false => vec![],

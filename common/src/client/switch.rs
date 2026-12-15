@@ -1,8 +1,8 @@
-use std::path::{Path, PathBuf};
+use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use tokio::task::JoinSet;
 
-use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::find_diffs, onetomany::branchparents::Parent}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::{decendent_paths, find_diffs}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]
@@ -81,7 +81,8 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
     ).await?;
 
     // Delete everything first, since some deleted paths get rewritten as a different kind of entry.
-    // Ignored files in a deleted folder stay, unless something is written in their place.
+    // Ignored files in a deleted folder stay, unless they're committed or something is written in their place.
+    let from_root = Ancestry::get_working_root(db, from).await?;
     let mut ignore = Ignore::new(workspace_dir);
     let mut ignore_rules_folders = vec![];
     for path in &delete {
@@ -89,7 +90,11 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
         let absolute_path = workspace_absolute_path(workspace_dir, path);
         // Already gone, which is where it needs to end up anyway
         if !absolute_path.try_exists()? { continue; }
-        delete_file_entry_except_ignored(workspace_dir, &mut ignore, path)?;
+        let tracked = match absolute_path.is_dir() {
+            true => committed_paths(db, from_root.as_ref(), path).await?,
+            false => HashSet::new(),
+        };
+        delete_file_entry_except_ignored(workspace_dir, &mut ignore, path, &tracked)?;
         // What's left was ignored by rules that may have gone with the rest of the folder
         if absolute_path.try_exists()? { ignore_rules_folders.push(path.clone()); }
     }
@@ -100,7 +105,13 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
     let (folders, files): (Vec<_>, Vec<_>) = write.into_iter().partition(|(_, entry)| entry.is_dir());
     for (path, entry) in folders {
         ignore_rules_folders.extend(ignore_rules_folder(&path));
-        write_file_entry(workspace_absolute_path(workspace_dir, &path), blobs_dir(workspace_dir), entry).await?;
+        let absolute_path = workspace_absolute_path(workspace_dir, &path);
+        // An ignored file left where a folder is written goes, as one where a file is written is written over. A link
+        // goes too, rather than having the folder written where it leads.
+        if std::fs::symlink_metadata(&absolute_path).is_ok_and(|metadata| !metadata.is_dir()) {
+            delete_file_entry(absolute_path.clone()).await?;
+        }
+        write_file_entry(absolute_path, blobs_dir(workspace_dir), entry).await?;
     }
 
     {
@@ -123,6 +134,17 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
         .await?;
 
     Ok(ignore_rules_folders)
+}
+
+// What the commit `root` is the root of has at or under `path`
+async fn committed_paths(db: &mut dyn toasty::Executor, root: Option<&Ancestry>, path: &RepoPath) -> Result<HashSet<RepoPath>, anyhow::Error> {
+    let Some(ancestry) = (match root {
+        Some(root) => Ancestry::get_at_path(db, root, path).await?,
+        None => None,
+    }) else { return Ok(HashSet::new()); };
+    let mut paths = HashSet::from([path.clone()]);
+    paths.extend(decendent_paths(db, &ancestry.child_file_id).await?);
+    Ok(paths)
 }
 
 async fn get_working_commit(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<Option<Commit>, anyhow::Error> {
