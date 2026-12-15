@@ -501,6 +501,35 @@ mod resolve_refused {
     }
 
     #[tokio::test]
+    async fn in_a_folder_made_a_file_locally() -> Result<(), anyhow::Error> {
+        // Neither side can be written under the file, and keeping the local delete would merge a delete of the
+        // workspace's file alone, under a file the merge doesn't know about
+        let ws = conflicting().await?;
+        ws.remove("b")?;
+        ws.write("b", "local")?;
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, ["b: Changed", "b/c.txt: Delete", "b/d/: Delete", "b/d/e.txt: Delete"]);
+        let unchanged = Unchanged::before(&ws).await?;
+        for resolution in [KeepIncoming, KeepWorkspace] {
+            assert_eq!(resolve_error(&ws, &["b/c.txt"], resolution).await, "b has been made a file, so undo that before resolving b/c.txt");
+        }
+        unchanged.check(&ws).await
+    }
+
+    #[tokio::test]
+    async fn in_a_folder_made_a_file_without_being_recorded() -> Result<(), anyhow::Error> {
+        // As the watcher hasn't caught up, so nothing is pending
+        let ws = conflicting().await?;
+        ws.remove("b")?;
+        ws.write("b", "local")?;
+        let unchanged = Unchanged::before(&ws).await?;
+        for resolution in [KeepIncoming, KeepWorkspace] {
+            assert_eq!(resolve_error(&ws, &["b/c.txt"], resolution).await, "b has been made a file, so undo that before resolving b/c.txt");
+        }
+        unchanged.check(&ws).await
+    }
+
+    #[tokio::test]
     async fn paths_are_resolved_in_turn_so_those_before_a_refused_one_stay_resolved() -> Result<(), anyhow::Error> {
         let ws = conflicting().await?;
         assert_eq!(resolve_error(&ws, &["a.txt", "nope.txt", "b/c.txt"], KeepIncoming).await, "No conflict found for nope.txt");

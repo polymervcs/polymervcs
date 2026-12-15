@@ -142,6 +142,19 @@ mod refused {
         assert_eq!(ws.pending().await?, pending);
         assert_refused(&ws, "Cannot apply a merge while the workspace has pending changes").await
     }
+
+    /// A folder made a file is pending once the watcher sees it, so only one it hasn't seen yet gets here. Nothing can
+    /// be written under the file, and the clean delete beside it isn't made either.
+    #[rstest]
+    #[case::a_change_in_it(base_tree().file("b/c.txt", "incoming"))]
+    #[case::an_add_in_a_folder_in_it(base_tree().file("b/new/x.txt", "x"))]
+    #[tokio::test]
+    async fn over_a_folder_made_a_file_without_being_recorded(#[case] incoming: Tree) -> Result<(), anyhow::Error> {
+        let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &incoming.without("f.txt")).await?;
+        ws.remove("b")?;
+        ws.write("b", "local")?;
+        assert_refused(&ws, "b has been made a file, so undo that before applying the merge").await
+    }
 }
 
 mod applied {
@@ -299,5 +312,21 @@ mod applied {
         assert_eq!(ws.disk_tree()?, workspace_tree().without("f.txt").without("b"));
         assert_ready(&ws, from, &["b/: Delete", "f.txt: Delete"]).await?;
         assert_refresh_changes_nothing(&ws).await
+    }
+
+    #[tokio::test]
+    async fn a_deleted_file_in_a_folder_made_a_file_without_being_recorded() -> Result<(), anyhow::Error> {
+        // What it was in being a file, it's gone already
+        let (ws, from) = TestWorkspace::merging(&base_tree(), &workspace_tree(), &base_tree().without("b/c.txt").without("f.txt")).await?;
+        ws.remove("b")?;
+        ws.write("b", "local")?;
+        apply_merge(&ws.dir).await?;
+        assert_eq!(ws.disk_tree()?, workspace_tree().without("b").file("b", "local").without("f.txt"));
+        assert_ready(&ws, from, &["b/c.txt: Delete", "f.txt: Delete"]).await?;
+        // Once seen, the folder made a file is pending around the merged delete, as when it's made after the merge
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, ["b: Changed", "b/d/: Delete", "b/d/e.txt: Delete"]);
+        assert_eq!(ws.merged().await?, ["b/c.txt: Delete", "f.txt: Delete"]);
+        Ok(())
     }
 }

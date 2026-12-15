@@ -134,6 +134,15 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
         });
     }
 
+    // Nothing can be written under a file, so a folder made a file since the merge started (which only the watcher missing
+    // it leaves unrecorded) is refused before anything's deleted, unless the merge writes a folder there itself
+    let written_paths = writes.iter().map(|(path, _)| path.names()).collect::<HashSet<_>>();
+    for (path, _) in &writes {
+        if let Some(parent_path) = find_parent_file(workspace_dir, path) && !written_paths.contains(parent_path.names()) {
+            return Err(anyhow::anyhow!("{} has been made a file, so undo that before applying the merge", parent_path));
+        }
+    }
+
     download_missing_blobs(&workspace.server_url, workspace_dir, writes.iter().map(|(_, entry)| entry)).await?;
 
     // Delete first, since a path changed to a different kind of entry is deleted before it's rewritten. Ignored files in a deleted folder stay.
@@ -141,8 +150,8 @@ pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     for merged_file in &new_merged_files {
         if merged_file.entry.is_some() { continue; }
         let absolute_path = workspace_absolute_path(workspace_dir, &merged_file.path);
-        // Already gone, which is where it needs to end up anyway
-        if !absolute_path.try_exists()? { continue; }
+        // Already gone, which is where it needs to end up anyway, also when what it was in is a file now
+        if !exists(&absolute_path)? { continue; }
         delete_file_entry_except_ignored(workspace_dir, &mut ignore, &merged_file.path)?;
     }
 
@@ -186,7 +195,7 @@ async fn find_moved_away_paths(db: &mut dyn toasty::Executor, pending_files: &[P
 // resolution and the pending changes would both name the committed file. A local delete or edit of the file itself is a
 // workspace change the resolution keeps or replaces, and takes back when it's undone. Pending changes under it (where
 // the workspace has made the file a folder) aren't kept with it, so they have to be undone first.
-async fn ensure_can_resolve(db: &mut dyn toasty::Executor, pending_files: &[PendingFile], path: &RepoPath) -> Result<(), anyhow::Error> {
+async fn ensure_can_resolve(db: &mut dyn toasty::Executor, workspace_dir: &Path, pending_files: &[PendingFile], path: &RepoPath) -> Result<(), anyhow::Error> {
     let moved_away_paths = find_moved_away_paths(db, pending_files).await?;
     if let Some(parent_path) = path.parent_paths().find(|parent_path| moved_away_paths.contains(*parent_path)) {
         return Err(anyhow::anyhow!("{} has been deleted or renamed, so undo that before resolving {}", RepoPath::from(parent_path), path));
@@ -198,7 +207,17 @@ async fn ensure_can_resolve(db: &mut dyn toasty::Executor, pending_files: &[Pend
     if pending_files.iter().any(|pending_file| pending_file.path.parent_paths().any(|parent_path| parent_path == path.names())) {
         return Err(anyhow::anyhow!("{} has pending changes in it, so undo them before resolving it", path));
     }
+    // Nothing can be written under a file, and a local delete kept under one would be merged as a delete of the file
+    // alone. Looked for on disk, as the watcher may not have recorded it yet.
+    if let Some(parent_path) = find_parent_file(workspace_dir, path) {
+        return Err(anyhow::anyhow!("{} has been made a file, so undo that before resolving {}", parent_path, path));
+    }
     Ok(())
+}
+
+// A folder `path` is in that's a file on disk. There's at most one, as nothing can be under a file.
+fn find_parent_file(workspace_dir: &Path, path: &RepoPath) -> Option<RepoPath> {
+    path.parent_paths().find(|parent_path| workspace_absolute_path(workspace_dir, parent_path).is_file()).map(RepoPath::from)
 }
 
 // Blobs normally arrive with the db sync, but any the local cache is missing are downloaded before the merge writes files from them.
@@ -265,7 +284,7 @@ pub async fn run_merge_tool(workspace_dir: &PathBuf, path: &RepoPath) -> Result<
             None => None,
         };
         // Checked before the merge tool's opened, so the merge isn't done for nothing
-        ensure_can_resolve(&mut db, &pending_files, path).await?;
+        ensure_can_resolve(&mut db, workspace_dir, &pending_files, path).await?;
 
         // `from` is the workspace's version and `to` the incoming one, see db::op::merge::merge
         let workspace_entry = get_committed_entry(&mut db, &conflict.from).await?;
@@ -358,7 +377,7 @@ async fn write_resolution(workspace_dir: &PathBuf, path: &RepoPath, resolution: 
     let workspace_file_id = conflict.from;
 
     let mut db = open_db(workspace_dir).await?;
-    ensure_can_resolve(&mut db, &pending_files, path).await?;
+    ensure_can_resolve(&mut db, workspace_dir, &pending_files, path).await?;
     let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
     let blobs_dir = blobs_dir(workspace_dir);
     let absolute_path = workspace_absolute_path(workspace_dir, path);
