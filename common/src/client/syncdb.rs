@@ -167,10 +167,9 @@ async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, b
             if !remaining_blob_ids.remove(&blob.blob_id) {
                 return Err(anyhow::anyhow!("Received blob {} which wasn't requested, or was corrupted in transit", blob.blob_id));
             }
-            let full_path = blobs_dir.join(blob.blob_id.path());
-            debug!("Creating {:?} | Size: {}", &full_path, &blob.bytes.len());
-            tokio::fs::create_dir_all(full_path.parent().unwrap()).await?;
-            tokio::fs::write(full_path, &blob.bytes).await?;
+            debug!("Creating {:?} | Size: {}", blobs_dir.join(blob.blob_id.path()), blob.bytes.len());
+            let blobs_dir = blobs_dir.to_path_buf();
+            tokio::task::spawn_blocking(move || blob.write(&blobs_dir)).await??;
         }
     }
 

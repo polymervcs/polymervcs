@@ -108,13 +108,24 @@ impl Blob {
         Some(Blob { blob_id: *blob_id, bytes })
     }
 
+    /// Writes the blob at its path in `blobs_dir`, replacing anything there. Whether a blob is there is decided by a
+    /// file being at its path ([`Blob::write_if_new`], and the client's downloads), so the bytes go to a temporary file
+    /// in the same folder, which is then renamed to the blob's path: a write cut short (a full disk, the process
+    /// ending) leaves no file there, and a reader never sees a blob part-written.
+    #[cfg(feature = "non-wasm")]
     pub fn write(&self, blobs_dir: &Path) -> Result<(), anyhow::Error> {
+        use std::io::Write as _;
+
         let blob_path = blobs_dir.join(self.blob_id.path());
-        fs::create_dir_all(blob_path.parent().unwrap())?;
-        fs::write(blob_path, &self.bytes)?;
+        let folder = blob_path.parent().unwrap();
+        fs::create_dir_all(folder)?;
+        let mut file = tempfile::NamedTempFile::new_in(folder)?;
+        file.write_all(&self.bytes)?;
+        file.persist(&blob_path)?;
         Ok(())
     }
 
+    #[cfg(feature = "non-wasm")]
     pub fn write_if_new(&self, blobs_dir: &Path) -> Result<bool, anyhow::Error> {
         if blobs_dir.join(self.blob_id.path()).try_exists()? {
             return Ok(false);

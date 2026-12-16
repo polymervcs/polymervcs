@@ -8,6 +8,8 @@
 //!
 //! The tests build the server's database with `TestRepo` and read a response from it with `server_sync`, which mirrors
 //! the server's own `sync`. The client's database starts empty, as `open_or_create_db` makes it before the first sync.
+//!
+//! Downloading the blobs a sync names (`download_blobs`) is tested in `download`, against a mock server.
 
 use std::collections::BTreeMap;
 
@@ -1110,5 +1112,623 @@ mod recover_workspace {
                 false => assert_recovered(&mut ws, &[incoming], workspace, &["n.txt: Add"]).await,
             }
         }
+    }
+}
+
+/// `download_blobs`, which fetches the blobs a workspace doesn't have from the server's `/api/v1/blobs`, at most
+/// `MAX_BLOBS_PER_REQUEST` to a request. The server answers each request with a frame (`Blob::encode_frame`) for each
+/// blob it has of those asked for, and the client hashes each blob to know which it is.
+///
+/// Most tests answer from a mock server. Those about how the response arrives (in pieces, cut off, never finished)
+/// answer from a bare TCP listener, which sends the body as the chunks of an HTTP/1.1 chunked response: the client
+/// reads no piece of the body across two chunks, so the chunks are where its reads split.
+mod download {
+    use std::{collections::HashMap, time::Duration};
+
+    use rstest::rstest;
+    use serde::Deserialize;
+    use serde_json::json;
+    use tempfile::TempDir;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+        task::JoinHandle,
+    };
+    use wiremock::{
+        Mock, MockServer, Request, Respond, ResponseTemplate,
+        matchers::{body_json, header, method, path},
+    };
+
+    use super::*;
+    use crate::db::blob::MAX_BLOB_LEN;
+
+    const TOKEN: &str = "token";
+
+    /// How long a test waits for something it expects to happen.
+    const WAIT: Duration = Duration::from_secs(5);
+
+    fn blob(bytes: impl Into<Vec<u8>>) -> Blob {
+        let bytes = bytes.into();
+        Blob { blob_id: BlobId::new(&bytes), bytes }
+    }
+
+    /// `count` different small blobs.
+    fn blobs(count: usize) -> Vec<Blob> {
+        (0..count).map(|i| blob(format!("blob {i}"))).collect()
+    }
+
+    fn ids<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> HashSet<BlobId> {
+        blobs.into_iter().map(|blob| blob.blob_id).collect()
+    }
+
+    /// The response body that sends `blobs`, in that order.
+    fn frames<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> Vec<u8> {
+        blobs.into_iter().flat_map(|blob| Blob::encode_frame(&blob.bytes)).collect()
+    }
+
+    /// What a blobs folder holds once it has `blobs`, as `Store::contents` gives it.
+    fn stored<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> BTreeMap<PathBuf, Vec<u8>> {
+        blobs.into_iter().map(|blob| (blob.blob_id.path(), blob.bytes.clone())).collect()
+    }
+
+    /// A workspace folder. `download_blobs` uses only its blobs folder.
+    struct Store {
+        dir: TempDir,
+    }
+
+    impl Store {
+        fn new() -> Result<Self, anyhow::Error> {
+            crate::install_crypto_provider();
+            Ok(Store { dir: tempfile::tempdir()? })
+        }
+
+        fn blobs_dir(&self) -> PathBuf {
+            blobs_dir(self.dir.path())
+        }
+
+        async fn download<'a>(&self, url: &ServerUrl, blobs: impl IntoIterator<Item = &'a Blob>) -> Result<(), anyhow::Error> {
+            download_blobs(url, TOKEN, self.dir.path(), ids(blobs)).await
+        }
+
+        /// Every file in the blobs folder, by its path in the folder, with what it holds: a blob's ID names its path, so
+        /// this shows which blobs are there, whether they hold the right bytes, and that nothing else was left there.
+        fn contents(&self) -> Result<BTreeMap<PathBuf, Vec<u8>>, anyhow::Error> {
+            let root = self.blobs_dir();
+            let mut contents = BTreeMap::new();
+            if !root.try_exists()? {
+                return Ok(contents);
+            }
+            let mut folders = vec![root.clone()];
+            while let Some(folder) = folders.pop() {
+                for entry in std::fs::read_dir(folder)? {
+                    let path = entry?.path();
+                    if path.is_dir() {
+                        folders.push(path);
+                    } else {
+                        contents.insert(path.strip_prefix(&root)?.to_path_buf(), std::fs::read(&path)?);
+                    }
+                }
+            }
+            Ok(contents)
+        }
+    }
+
+    #[derive(Deserialize)]
+    struct BlobIdsArgs {
+        blob_ids: Vec<BlobId>,
+    }
+
+    /// Answers as the server does: a frame for each blob asked for that it has, in the order asked.
+    struct BlobServer(HashMap<BlobId, Blob>);
+
+    impl Respond for BlobServer {
+        fn respond(&self, request: &Request) -> ResponseTemplate {
+            let Ok(args) = serde_json::from_slice::<BlobIdsArgs>(&request.body) else {
+                return ResponseTemplate::new(400);
+            };
+            ResponseTemplate::new(200).set_body_bytes(frames(args.blob_ids.iter().filter_map(|blob_id| self.0.get(blob_id))))
+        }
+    }
+
+    /// The blobs request, as the client should send it.
+    fn blobs_request() -> wiremock::MockBuilder {
+        Mock::given(method("POST")).and(path("/api/v1/blobs")).and(header("authorization", format!("Bearer {TOKEN}")))
+    }
+
+    /// A mock server that has `blobs`, and expects to be asked for them `requests` times.
+    async fn blob_server<'a>(blobs: impl IntoIterator<Item = &'a Blob>, requests: u64) -> MockServer {
+        let server = MockServer::start().await;
+        let blobs = blobs.into_iter().map(|blob| (blob.blob_id, blob.clone())).collect();
+        blobs_request().respond_with(BlobServer(blobs)).expect(requests).mount(&server).await;
+        server
+    }
+
+    /// A mock server answering one request for blobs with `response`, whatever was asked.
+    async fn server_answering(response: ResponseTemplate) -> MockServer {
+        let server = MockServer::start().await;
+        blobs_request().respond_with(response).expect(1).mount(&server).await;
+        server
+    }
+
+    fn url(server: &MockServer) -> ServerUrl {
+        ServerUrl::new(&server.address().to_string()).unwrap()
+    }
+
+    /// The IDs each request to `server` asked for, in the order the requests came.
+    async fn requested(server: &MockServer) -> Result<Vec<Vec<BlobId>>, anyhow::Error> {
+        let requests = server.received_requests().await.ok_or_else(|| anyhow::anyhow!("requests aren't recorded"))?;
+        requests.iter().map(|request| Ok(serde_json::from_slice::<BlobIdsArgs>(&request.body)?.blob_ids)).collect()
+    }
+
+    /// How a bare server's response ends.
+    #[derive(Clone, Copy, Debug)]
+    enum End {
+        /// With the last chunk: the response is all there.
+        Finished,
+        /// With the connection closed before the last chunk, as when the server or the network goes away.
+        CutOff,
+        /// Never: the connection stays open with nothing more sent.
+        Stalled,
+    }
+
+    /// Answers one request from a bare TCP listener with a 200 whose body is `chunks`, each sent as one chunk of a
+    /// chunked response, then ends it as `end` says. Gives the server's URL, and a task that gives the request's body.
+    async fn serve_chunks(
+        chunks: Vec<Vec<u8>>,
+        end: End,
+    ) -> Result<(ServerUrl, JoinHandle<Result<Vec<u8>, anyhow::Error>>), anyhow::Error> {
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let url = ServerUrl::new(&listener.local_addr()?.to_string())?;
+        let task = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await?;
+            let mut request = Vec::new();
+            let mut buffer = [0; 4096];
+            let mut read_more = async |request: &mut Vec<u8>| {
+                let read = stream.read(&mut buffer).await?;
+                anyhow::ensure!(read > 0, "the connection closed before the request ended");
+                request.extend_from_slice(&buffer[..read]);
+                Ok(())
+            };
+            let head_len = loop {
+                if let Some(at) = request.windows(4).position(|window| window == b"\r\n\r\n") {
+                    break at + 4;
+                }
+                read_more(&mut request).await?;
+            };
+            let body_len: usize = String::from_utf8(request[..head_len].to_vec())?
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length").then(|| value.trim().parse().ok())?
+                })
+                .unwrap_or(0);
+            while request.len() < head_len + body_len {
+                read_more(&mut request).await?;
+            }
+
+            stream.write_all(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n").await?;
+            for chunk in chunks {
+                // An empty chunk would end the body.
+                anyhow::ensure!(!chunk.is_empty(), "a test sent an empty chunk");
+                stream.write_all(format!("{:x}\r\n", chunk.len()).as_bytes()).await?;
+                stream.write_all(&chunk).await?;
+                stream.write_all(b"\r\n").await?;
+                stream.flush().await?;
+            }
+            match end {
+                End::Finished => stream.write_all(b"0\r\n\r\n").await?,
+                End::CutOff => {}
+                End::Stalled => std::future::pending().await,
+            }
+            stream.shutdown().await?;
+            Ok(request[head_len..].to_vec())
+        });
+        Ok((url, task))
+    }
+
+    /// `bytes` cut at each of `at` (in order, each within it), leaving out empty pieces.
+    fn split(bytes: &[u8], at: &[usize]) -> Vec<Vec<u8>> {
+        let mut pieces = Vec::new();
+        let mut start = 0;
+        for &end in at.iter().chain([&bytes.len()]) {
+            if end > start {
+                pieces.push(bytes[start..end].to_vec());
+                start = end;
+            }
+        }
+        pieces
+    }
+
+    #[tokio::test]
+    async fn writes_each_blob_at_its_path() -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let (a, not_utf_8, empty) = (blob("first"), blob(vec![0xff, 0xfe, 0]), blob(""));
+        let server = blob_server([&a, &not_utf_8, &empty], 1).await;
+
+        store.download(&url(&server), [&a, &not_utf_8, &empty]).await?;
+        assert_eq!(store.contents()?, stored([&a, &not_utf_8, &empty]));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// The IDs go as JSON, each as its 32 bytes, as JSON has no byte strings.
+    #[tokio::test]
+    async fn sends_the_ids_as_json() -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let a = blob("first");
+        let server = MockServer::start().await;
+        blobs_request()
+            .and(body_json(json!({ "blob_ids": [blake3::hash(&a.bytes).as_bytes()] })))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(frames([&a])))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        store.download(&url(&server), [&a]).await?;
+        assert_eq!(store.contents()?, stored([&a]));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// The client knows each blob by its hash, so the order they come in doesn't matter.
+    #[tokio::test]
+    async fn the_blobs_can_come_in_any_order() -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let [a, b, c] = [blob("a"), blob("b"), blob("c")];
+        let server = server_answering(ResponseTemplate::new(200).set_body_bytes(frames([&c, &a, &b]))).await;
+
+        store.download(&url(&server), [&a, &b, &c]).await?;
+        assert_eq!(store.contents()?, stored([&a, &b, &c]));
+        server.verify().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn asks_for_nothing_when_given_nothing() -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let server = blob_server([], 0).await;
+
+        store.download(&url(&server), []).await?;
+        assert!(store.blobs_dir().is_dir());
+        assert_eq!(store.contents()?, stored([]));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// Blobs the workspace has are never asked for.
+    mod already_there {
+        use super::*;
+
+        #[tokio::test]
+        async fn arent_asked_for() -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let [a, b, c] = [blob("a"), blob("b"), blob("c")];
+            a.write(&store.blobs_dir())?;
+            let server = blob_server([&a, &b, &c], 1).await;
+
+            store.download(&url(&server), [&a, &b, &c]).await?;
+            let requested = requested(&server).await?;
+            assert_eq!(requested.len(), 1);
+            assert_eq!(requested.concat().into_iter().collect::<HashSet<_>>(), ids([&b, &c]));
+            assert_eq!(store.contents()?, stored([&a, &b, &c]));
+            server.verify().await;
+            Ok(())
+        }
+
+        #[tokio::test]
+        async fn so_with_all_of_them_there_nothing_is_asked() -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let [a, b] = [blob("a"), blob("b")];
+            a.write(&store.blobs_dir())?;
+            b.write(&store.blobs_dir())?;
+            let server = blob_server([&a, &b], 0).await;
+
+            store.download(&url(&server), [&a, &b]).await?;
+            assert_eq!(store.contents()?, stored([&a, &b]));
+            server.verify().await;
+            Ok(())
+        }
+
+        /// Whether a blob is there is decided by a file being at its path, which is why a blob must never be left
+        /// part-written there: a file at the path is taken as the blob, whatever it holds.
+        #[tokio::test]
+        async fn whatever_the_file_at_its_path_holds() -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let a = blob("a");
+            let path = store.blobs_dir().join(a.blob_id.path());
+            std::fs::create_dir_all(path.parent().unwrap())?;
+            std::fs::write(&path, "something else")?;
+            let server = blob_server([&a], 0).await;
+
+            store.download(&url(&server), [&a]).await?;
+            assert_eq!(std::fs::read(&path)?, b"something else");
+            server.verify().await;
+            Ok(())
+        }
+    }
+
+    /// More than `MAX_BLOBS_PER_REQUEST` blobs are asked for in batches of at most that many, each blob once.
+    mod batches {
+        use super::*;
+
+        #[rstest]
+        #[case::one(1, &[1])]
+        #[case::just_under(MAX_BLOBS_PER_REQUEST - 1, &[MAX_BLOBS_PER_REQUEST - 1])]
+        #[case::exactly(MAX_BLOBS_PER_REQUEST, &[MAX_BLOBS_PER_REQUEST])]
+        #[case::one_over(MAX_BLOBS_PER_REQUEST + 1, &[MAX_BLOBS_PER_REQUEST, 1])]
+        #[case::two_and_a_bit(2 * MAX_BLOBS_PER_REQUEST + 1, &[MAX_BLOBS_PER_REQUEST, MAX_BLOBS_PER_REQUEST, 1])]
+        #[tokio::test]
+        async fn of_at_most_the_maximum(#[case] count: usize, #[case] batches: &[usize]) -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let blobs = blobs(count);
+            let server = blob_server(&blobs, batches.len() as u64).await;
+
+            store.download(&url(&server), &blobs).await?;
+            let requested = requested(&server).await?;
+            let mut sizes: Vec<usize> = requested.iter().map(Vec::len).collect();
+            sizes.sort_unstable_by(|a, b| b.cmp(a));
+            assert_eq!(sizes, batches);
+            let asked: HashSet<BlobId> = requested.into_iter().flatten().collect();
+            assert_eq!(asked, ids(&blobs), "each blob asked for once");
+            assert_eq!(store.contents()?, stored(&blobs));
+            server.verify().await;
+            Ok(())
+        }
+
+        /// Each batch's blobs are written as they arrive, so a batch that fails keeps the batches before it, and the
+        /// next download asks only for the rest.
+        #[tokio::test]
+        async fn a_failed_batch_keeps_those_before_it() -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let blobs = blobs(MAX_BLOBS_PER_REQUEST + 5);
+            let server = MockServer::start().await;
+            let all: HashMap<BlobId, Blob> = blobs.iter().map(|blob| (blob.blob_id, blob.clone())).collect();
+            blobs_request().respond_with(BlobServer(all)).up_to_n_times(1).expect(1).mount(&server).await;
+            blobs_request().respond_with(ResponseTemplate::new(500)).expect(1).mount(&server).await;
+
+            assert!(store.download(&url(&server), &blobs).await.is_err());
+            let first = requested(&server).await?.remove(0);
+            let written: Vec<&Blob> = blobs.iter().filter(|blob| first.contains(&blob.blob_id)).collect();
+            assert_eq!(store.contents()?, stored(written));
+            server.verify().await;
+
+            let rest: Vec<&Blob> = blobs.iter().filter(|blob| !first.contains(&blob.blob_id)).collect();
+            assert_eq!(rest.len(), 5);
+            let server = blob_server(&blobs, 1).await;
+            store.download(&url(&server), &blobs).await?;
+            assert_eq!(requested(&server).await?.concat().into_iter().collect::<HashSet<_>>(), ids(rest));
+            assert_eq!(store.contents()?, stored(&blobs));
+            Ok(())
+        }
+    }
+
+    /// An error status is an error naming it, and nothing is written, even with blobs in the body.
+    #[rstest]
+    #[tokio::test]
+    async fn an_error_status_writes_nothing(#[values(400, 401, 403, 404, 500, 503)] status: u16) -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let a = blob("a");
+        let server = server_answering(ResponseTemplate::new(status).set_body_bytes(frames([&a]))).await;
+
+        let err = store.download(&url(&server), [&a]).await.unwrap_err();
+        assert!(format!("{err:#}").contains(&status.to_string()), "{err:#}");
+        assert_eq!(store.contents()?, stored([]));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// A response ending cleanly without some of the blobs asked for is an error saying how many, and the blobs it
+    /// had are written.
+    #[tokio::test]
+    async fn blobs_the_server_doesnt_have_are_an_error() -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let [a, b, c] = [blob("a"), blob("b"), blob("c")];
+        let server = blob_server([&a], 1).await;
+
+        let err = store.download(&url(&server), [&a, &b, &c]).await.unwrap_err();
+        assert_eq!(err.to_string(), "The server is missing 2 of the requested blobs");
+        assert_eq!(store.contents()?, stored([&a]));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// However the response is split across reads, even inside a frame's header, the same blobs are written.
+    mod split {
+        use super::*;
+
+        /// Three frames: `first` (13 bytes, ending at 13), the empty blob (8, ending at 21) and `second blob` (19,
+        /// ending at 40).
+        fn three() -> [Blob; 3] {
+            [blob("first"), blob(""), blob("second blob")]
+        }
+
+        #[rstest]
+        #[case::whole(vec![])]
+        #[case::inside_the_first_header(vec![3])]
+        #[case::inside_the_empty_blobs_header(vec![17])]
+        #[case::inside_a_blob(vec![10])]
+        #[case::between_frames(vec![13, 21])]
+        #[case::inside_each_header(vec![1, 15, 28])]
+        #[case::byte_by_byte((1..40).collect())]
+        #[tokio::test]
+        async fn writes_the_same_blobs(#[case] at: Vec<usize>) -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let blobs = three();
+            let body = frames(&blobs);
+            assert_eq!(body.len(), 40);
+            let (url, server) = serve_chunks(split(&body, &at), End::Finished).await?;
+
+            tokio::time::timeout(WAIT, store.download(&url, &blobs)).await??;
+            assert_eq!(store.contents()?, stored(&blobs));
+            server.await??;
+            Ok(())
+        }
+
+        proptest! {
+            /// Any blobs, split anywhere.
+            #[test]
+            fn anywhere(
+                contents in prop::collection::btree_set(prop::collection::vec(any::<u8>(), 0..64), 1..6),
+                at in prop::collection::vec(any::<prop::sample::Index>(), 0..12),
+            ) {
+                let blobs: Vec<Blob> = contents.into_iter().map(blob).collect();
+                let body = frames(&blobs);
+                let mut at: Vec<usize> = at.iter().map(|index| index.index(body.len())).collect();
+                at.sort_unstable();
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+                let contents = runtime.block_on(async {
+                    let store = Store::new()?;
+                    let (url, server) = serve_chunks(split(&body, &at), End::Finished).await?;
+                    tokio::time::timeout(WAIT, store.download(&url, &blobs)).await??;
+                    server.await??;
+                    store.contents()
+                }).map_err(|err| TestCaseError::fail(format!("{err:#}")))?;
+                prop_assert_eq!(contents, stored(&blobs));
+            }
+        }
+    }
+
+    /// A response that stops partway through a blob, cleanly or with the connection cut, is an error. The whole blobs
+    /// before it are written and nothing of that one, so the next download asks only for what's left.
+    mod stopped {
+        use super::*;
+
+        fn three() -> [Blob; 3] {
+            [blob("a"), blob("b"), blob("third blob")]
+        }
+
+        #[rstest]
+        #[tokio::test]
+        async fn partway_through_a_blob(
+            #[values(End::Finished, End::CutOff)] end: End,
+            // Into the last frame: inside its header, or two bytes into its blob.
+            #[values(3, 10)]
+            into_last: usize,
+        ) -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let [a, b, c] = three();
+            let body = frames([&a, &b, &c]);
+            let cut = frames([&a, &b]).len() + into_last;
+            let (bare, server) = serve_chunks(vec![body[..cut].to_vec()], end).await?;
+
+            let err = tokio::time::timeout(WAIT, store.download(&bare, [&a, &b, &c])).await?.unwrap_err();
+            if let End::Finished = end {
+                assert_eq!(err.to_string(), "The blob download ended partway through a blob");
+            }
+            assert_eq!(store.contents()?, stored([&a, &b]));
+            server.await??;
+
+            let server = blob_server([&a, &b, &c], 1).await;
+            store.download(&url(&server), [&a, &b, &c]).await?;
+            assert_eq!(requested(&server).await?, [vec![c.blob_id]]);
+            assert_eq!(store.contents()?, stored([&a, &b, &c]));
+            Ok(())
+        }
+
+        /// Cut off between blobs, it's still an error (rather than the blobs not sent being missing from the server),
+        /// and the blobs sent are written.
+        #[tokio::test]
+        async fn cut_off_between_blobs() -> Result<(), anyhow::Error> {
+            let store = Store::new()?;
+            let [a, b, c] = three();
+            let (url, server) = serve_chunks(vec![frames([&a]), frames([&b])], End::CutOff).await?;
+
+            let err = tokio::time::timeout(WAIT, store.download(&url, [&a, &b, &c])).await?.unwrap_err();
+            assert!(!err.to_string().contains("missing"), "{err:#}");
+            assert_eq!(store.contents()?, stored([&a, &b]));
+            server.await??;
+            Ok(())
+        }
+    }
+
+    /// A blob is known by its hash, so one the client didn't ask for, one asked for whose bytes changed on the way,
+    /// and one sent twice all arrive as a blob that wasn't asked for. The download stops there, with an error: the
+    /// blobs before it are written, and it isn't, under any ID.
+    #[rstest]
+    #[case::not_asked_for_first(vec![blob("x"), blob("a"), blob("b")], vec![])]
+    #[case::not_asked_for_later(vec![blob("a"), blob("x"), blob("b")], vec![blob("a")])]
+    #[case::changed_on_the_way(vec![blob("a"), blob("c")], vec![blob("a")])]
+    #[case::sent_twice(vec![blob("a"), blob("a"), blob("b")], vec![blob("a")])]
+    #[tokio::test]
+    async fn a_blob_not_asked_for_stops_the_download(
+        #[case] sent: Vec<Blob>,
+        #[case] written: Vec<Blob>,
+    ) -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        // `c` is `b` with one bit changed.
+        assert_eq!(b"b"[0] ^ 1, b"c"[0]);
+        let [a, b] = [blob("a"), blob("b")];
+        let server = server_answering(ResponseTemplate::new(200).set_body_bytes(frames(&sent))).await;
+
+        let err = store.download(&url(&server), [&a, &b]).await.unwrap_err();
+        assert!(err.to_string().contains("which wasn't requested, or was corrupted in transit"), "{err:#}");
+        assert_eq!(store.contents()?, stored(&written));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// A frame header claiming more than `MAX_BLOB_LEN` bytes ends the download with an error as soon as it arrives,
+    /// rather than waiting for (and buffering) the bytes it claims. The blobs before it are written.
+    #[rstest]
+    #[tokio::test]
+    async fn a_frame_claiming_more_than_a_blob_can_hold(
+        #[values(MAX_BLOB_LEN as u64 + 1, u32::MAX as u64 + 1, u64::MAX)] claimed: u64,
+        #[values(0, 100)] bytes_after: usize,
+    ) -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let [a, b] = [blob("a"), blob("b")];
+        let mut body = frames([&a]);
+        body.extend_from_slice(&claimed.to_be_bytes());
+        body.extend(std::iter::repeat_n(7, bytes_after));
+        let (url, _server) = serve_chunks(vec![body], End::Stalled).await?;
+
+        let err = tokio::time::timeout(WAIT, store.download(&url, [&a, &b])).await?.unwrap_err();
+        assert!(err.to_string().contains(&format!("but a blob is at most {MAX_BLOB_LEN} bytes")), "{err:#}");
+        assert_eq!(store.contents()?, stored([&a]));
+        Ok(())
+    }
+
+    /// A blob written to its path only part-way, by a write cut short (a full disk, or the process ending), would be
+    /// taken as the blob from then on (see `already_there`), so every file made from it would be wrong. A write that
+    /// fails leaves nothing at the blob's path, and the next download fetches the blob again.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_blob_write_cut_short_leaves_nothing_behind() -> Result<(), anyhow::Error> {
+        let store = Store::new()?;
+        let big = blob(vec![7; 1024 * 1024]);
+        let server = blob_server([&big], 2).await;
+
+        let result = with_file_size_limit(64 * 1024, store.download(&url(&server), [&big])).await?;
+        let err = result.unwrap_err();
+        assert!(format!("{err:#}").contains("os error"), "{err:#}");
+        // Sizes rather than bytes, which would fill the screen.
+        let sizes = |contents: BTreeMap<PathBuf, Vec<u8>>| -> BTreeMap<PathBuf, usize> {
+            contents.into_iter().map(|(path, bytes)| (path, bytes.len())).collect()
+        };
+        assert_eq!(sizes(store.contents()?), BTreeMap::new());
+
+        store.download(&url(&server), [&big]).await?;
+        let contents = store.contents()?;
+        assert!(contents == stored([&big]), "{:?}", sizes(contents));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// Runs `future` with this process unable to write past `limit` bytes of any file: a write that would pass it
+    /// writes up to it and then fails (`EFBIG`), as on a full disk. `SIGXFSZ`, which would end the process, is ignored.
+    /// The limit is process-wide, so this relies on nextest's process per test; it's taken away afterwards.
+    #[cfg(unix)]
+    async fn with_file_size_limit<T>(limit: u64, future: impl Future<Output = T>) -> Result<T, anyhow::Error> {
+        // SAFETY: setting a signal's disposition to "ignore" runs no code of ours in a signal handler.
+        let previous = unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_IGN) };
+        anyhow::ensure!(previous != libc::SIG_ERR, "signal: {}", std::io::Error::last_os_error());
+        let mut unlimited = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
+        // SAFETY: `getrlimit` and `setrlimit` only read and write the `rlimit` they're given.
+        anyhow::ensure!(unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, &mut unlimited) } == 0, "getrlimit: {}", std::io::Error::last_os_error());
+        let limited = libc::rlimit { rlim_cur: limit as libc::rlim_t, rlim_max: unlimited.rlim_max };
+        anyhow::ensure!(unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &limited) } == 0, "setrlimit: {}", std::io::Error::last_os_error());
+        let output = future.await;
+        anyhow::ensure!(unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &unlimited) } == 0, "setrlimit: {}", std::io::Error::last_os_error());
+        Ok(output)
     }
 }

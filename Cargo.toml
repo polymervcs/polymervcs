@@ -60,6 +60,7 @@ jiff = { version = "0.2.38", features = ["serde"] }
 keyring-core = { version = "1.1.0" }
 jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"] }
 linux-keyutils-keyring-store = { version = "1.0.0" }
+libc = { version = "0.2.191" }
 lettre = { version = "0.11.23", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier", "web"] }
 mimalloc = { version = "0.1.52" }
 notify = { version = "8.2.1", default-features = false }

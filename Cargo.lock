@@ -1565,6 +1565,7 @@ dependencies = [
  "itertools 0.15.0",
  "jiff",
  "keyring-core",
+ "libc",
  "linux-keyutils-keyring-store",
  "notify",
  "object_store",
