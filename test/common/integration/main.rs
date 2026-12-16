@@ -22,6 +22,8 @@ mod branchdelete;
 #[cfg(feature = "non-wasm")]
 mod branchparent;
 mod commitchange;
+#[cfg(feature = "keyring")]
+mod createworkspace;
 mod commitpaths;
 #[cfg(feature = "non-wasm")]
 mod commitdelete;

@@ -6,8 +6,9 @@
 //! full resync, for a client behind what the server has pruned of its deletions, sends every row and no deletions, so
 //! the client deletes the branches, commits and locks it has and wasn't sent.
 //!
-//! The tests build the server's database with `TestRepo` and read a response from it with `server_sync`, which mirrors
-//! the server's own `sync`. The client's database starts empty, as `open_or_create_db` makes it before the first sync.
+//! The tests build the server's database with `TestRepo` and read a response from it with `server_sync` (from
+//! `common::testing::sync`), which mirrors the server's own `sync`. The client's database starts empty, as
+//! `open_or_create_db` makes it before the first sync.
 //!
 //! Downloading the blobs a sync names (`download_blobs`) is tested in `download`, against a mock server.
 //! `sync_db` as a whole, which puts these together, is tested in `sync_db`, against a mock server too, and
@@ -27,7 +28,7 @@ use crate::{
         lockrule::LockRuleId,
         onetomany::branchparents::Parent,
     },
-    testing::{TestRepo, Tree, rp},
+    testing::{TestRepo, Tree, rp, sync::server_sync},
 };
 
 /// An empty client database, as `open_or_create_db` makes one.
@@ -35,35 +36,6 @@ async fn client_db() -> Result<Db, anyhow::Error> {
     let db = Db::builder().models(db_models()).build(Turso::in_memory()).await?;
     db.push_schema().await?;
     Ok(db)
-}
-
-/// What the server sends a client at `since_revision`, read as `sync` in the server's `db/op/sync.rs` reads it. `common`
-/// can't call the server, so this mirrors it: keep the two alike.
-async fn server_sync(db: &mut Db, since_revision: u64) -> Result<SyncResponse, anyhow::Error> {
-    let repository = Repository::get_by_repository_id(&mut *db, RepositoryId::default()).await?;
-    let full_resync = since_revision < repository.pruned_revision;
-    let since = if full_resync { 0 } else { since_revision };
-
-    Ok(SyncResponse {
-        full_resync,
-        branches: Branch::filter(Branch::fields().revision().gt(since)).exec(&mut *db).await?,
-        commits: Commit::filter(Commit::fields().revision().gt(since)).exec(&mut *db).await?,
-        branch_commits: BranchCommits::filter(BranchCommits::fields().revision().gt(since)).exec(&mut *db).await?,
-        branch_parents: BranchParents::filter(BranchParents::fields().revision().gt(since)).exec(&mut *db).await?,
-        committed_files: CommittedFile::filter(CommittedFile::fields().revision().gt(since)).exec(&mut *db).await?,
-        ancestries: Ancestry::filter(Ancestry::fields().revision().gt(since)).exec(&mut *db).await?,
-        commit_changes: CommitChange::filter(CommitChange::fields().revision().gt(since)).exec(&mut *db).await?,
-        locks: Lock::filter(Lock::fields().revision().gt(since)).exec(&mut *db).await?,
-        lock_rules: LockRule::all().exec(&mut *db).await?,
-        lock_rule_destinations: LockRuleDestinations::all().exec(&mut *db).await?,
-        deleted_branches: DeletedBranch::filter(DeletedBranch::fields().revision().gt(since)).exec(&mut *db).await?
-            .into_iter().map(|deleted| deleted.branch_id).collect(),
-        deleted_commits: DeletedCommit::filter(DeletedCommit::fields().revision().gt(since)).exec(&mut *db).await?
-            .into_iter().map(|deleted| deleted.commit_id).collect(),
-        deleted_locks: DeletedLock::filter(DeletedLock::fields().revision().gt(since)).exec(&mut *db).await?
-            .into_iter().map(|deleted| deleted.lock_id).collect(),
-        repository,
-    })
 }
 
 /// The revision a client asks for what changed since, as `sync_db` reads it.
@@ -1764,7 +1736,11 @@ mod sync_db {
         download::{BlobIdsArgs, BlobServer, TOKEN, blob_files, blobs_request, stored, url},
         *,
     };
-    use crate::{client::merge::apply_merge, testing::TestWorkspace, workspace::op::pending::refresh_pending};
+    use crate::{
+        client::merge::apply_merge,
+        testing::{TestWorkspace, sync::sync_frame},
+        workspace::op::pending::refresh_pending,
+    };
 
     /// A folder for a client to sync into, with nothing in it yet.
     pub(super) struct Client {
@@ -1786,8 +1762,7 @@ mod sync_db {
 
     /// The body the server sends for `response`: one CBOR frame.
     pub(super) fn frame(response: SyncResponse) -> ResponseTemplate {
-        let frame = encode_stream_frame::<SyncResponse, CborEncoding>(response).expect("a sync response encodes");
-        ResponseTemplate::new(200).set_body_bytes(frame.to_vec())
+        ResponseTemplate::new(200).set_body_bytes(sync_frame(response))
     }
 
     /// Mounts on `server` an answer, once, to a sync from a client at `since_revision`, sent as the client should send
@@ -2046,7 +2021,7 @@ mod sync_db {
 
         let revision = client_revision(&mut client.db().await?).await?;
         let response = server_sync(&mut repo.db, revision).await?;
-        let frame = encode_stream_frame::<SyncResponse, CborEncoding>(response).expect("a sync response encodes");
+        let frame = sync_frame(response);
         let server = MockServer::start().await;
         answer_sync(&server, revision, ResponseTemplate::new(200).set_body_bytes(body(&frame))).await;
         blobs_request().respond_with(ResponseTemplate::new(500)).expect(0).mount(&server).await;

@@ -17,6 +17,8 @@ pub mod oracle;
 #[cfg(feature = "non-wasm")]
 pub mod repo;
 #[cfg(feature = "non-wasm")]
+pub mod sync;
+#[cfg(feature = "non-wasm")]
 pub mod workspace;
 
 #[cfg(feature = "non-wasm")]

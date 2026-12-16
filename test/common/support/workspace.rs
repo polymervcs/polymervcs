@@ -53,6 +53,35 @@ use super::{TestRepo, Tree, TreeEntry, repo::CLOCK_START};
 /// a mock server point the workspace at it with [`set_server_url`](TestWorkspace::set_server_url).
 pub const TEST_SERVER_URL: &str = "127.0.0.1:1";
 
+/// What's on disk in `workspace_dir`, as a tree: everything in the folder but its `.pvcs` folder, as
+/// [`TestWorkspace::disk_tree`] gives it, for a workspace the fixture didn't make. Fails on a symbolic link, or a name
+/// that isn't UTF-8.
+pub fn disk_tree(workspace_dir: &Path) -> Result<Tree, anyhow::Error> {
+    let mut tree = Tree::new();
+    let mut folders = vec![(workspace_dir.to_path_buf(), String::new())];
+    while let Some((absolute_folder, folder)) = folders.pop() {
+        for entry in std::fs::read_dir(&absolute_folder)? {
+            let entry = entry?;
+            let name = entry.file_name().into_string().map_err(|name| anyhow!("{name:?} in {folder:?} isn't UTF-8"))?;
+            if folder.is_empty() && name == PVCS_ROOT_DIR { continue; }
+            let path = match folder.is_empty() {
+                true => name,
+                false => format!("{folder}/{name}"),
+            };
+            let file_type = entry.file_type()?;
+            if file_type.is_symlink() {
+                bail!("{path} is a symbolic link, which disk_tree doesn't read");
+            } else if file_type.is_dir() {
+                tree = tree.dir(&path);
+                folders.push((entry.path(), path));
+            } else {
+                tree = tree.file(&path, std::fs::read(entry.path())?);
+            }
+        }
+    }
+    Ok(tree)
+}
+
 /// A workspace in a temporary folder, deleted when the fixture is dropped.
 pub struct TestWorkspace {
     /// The workspace folder, which the operations take as `workspace_dir`. Written with `/`, like the folder the command
@@ -175,29 +204,7 @@ impl TestWorkspace {
     /// What's on disk, as a tree: everything in the workspace folder but its `.pvcs` folder. Fails on a symbolic link,
     /// or a name that isn't UTF-8.
     pub fn disk_tree(&self) -> Result<Tree, anyhow::Error> {
-        let mut tree = Tree::new();
-        let mut folders = vec![(self.dir.clone(), String::new())];
-        while let Some((absolute_folder, folder)) = folders.pop() {
-            for entry in std::fs::read_dir(&absolute_folder)? {
-                let entry = entry?;
-                let name = entry.file_name().into_string().map_err(|name| anyhow!("{name:?} in {folder:?} isn't UTF-8"))?;
-                if folder.is_empty() && name == PVCS_ROOT_DIR { continue; }
-                let path = match folder.is_empty() {
-                    true => name,
-                    false => format!("{folder}/{name}"),
-                };
-                let file_type = entry.file_type()?;
-                if file_type.is_symlink() {
-                    bail!("{path} is a symbolic link, which disk_tree doesn't read");
-                } else if file_type.is_dir() {
-                    tree = tree.dir(&path);
-                    folders.push((entry.path(), path));
-                } else {
-                    tree = tree.file(&path, std::fs::read(entry.path())?);
-                }
-            }
-        }
-        Ok(tree)
+        disk_tree(&self.dir)
     }
 
     /// The `Workspace` row.
