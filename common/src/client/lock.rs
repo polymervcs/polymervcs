@@ -82,11 +82,11 @@ pub async fn find_locks_for_paths(workspace_dir: &PathBuf, paths: Vec<RepoPath>)
     let login_session = ensure_fresh_session(&workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
 
-    let mut file_locks = find_file_locks(&mut db, &workspace.working_parent, paths.clone()).await?;
+    let file_locks = find_file_locks(&mut db, &workspace.working_parent, paths.clone()).await?;
     let mut locks = vec![];
     for path in paths {
-        match file_locks.remove(&path) {
-            Some(FileLock { lock: Some(lock), .. }) => locks.push(lock),
+        match file_locks.get(&path) {
+            Some(FileLock { lock: Some(lock), .. }) => locks.push(lock.clone()),
             Some(FileLock { destination, lock: None }) => return Err(anyhow::anyhow!("{path} has no lock toward {}", destination.full_branch_name)),
             None => return Err(anyhow::anyhow!("No lock rule covers {path} on this branch")),
         }

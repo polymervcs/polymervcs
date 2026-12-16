@@ -59,6 +59,8 @@ mod lockrule;
 mod lockrulematcher;
 #[cfg(feature = "non-wasm")]
 mod locks;
+#[cfg(feature = "keyring")]
+mod lockrequest;
 #[cfg(feature = "non-wasm")]
 mod merge;
 #[cfg(feature = "non-wasm")]
