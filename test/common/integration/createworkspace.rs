@@ -17,6 +17,7 @@ use common::{
     client::{sessionstore::save_session, workspace::create_workspace},
     db::{
         blob::{Blob, BlobId},
+        branch::Branch,
         onetomany::branchparents::Parent,
         user::UserId,
     },
@@ -232,6 +233,33 @@ async fn a_repository_with_no_commits_makes_an_empty_workspace_on_main() -> Resu
     // Nothing to download, so nothing asked for
     let requests = server.received_requests().await.expect("requests are recorded");
     assert!(requests.iter().all(|request| request.url.path() != "/api/v1/blobs"));
+    Ok(())
+}
+
+/// The server lets the root branch be renamed. The workspace still starts on its latest commit, not on a branch named
+/// `main` made from it (whose full name is `trunk/main`). It used to panic with `Main Branch not found`.
+#[rstest]
+#[tokio::test]
+async fn starts_on_the_root_branch_when_it_has_been_renamed(#[values(false, true)] child_named_main: bool) -> Result<(), anyhow::Error> {
+    let _home = TestHome::install()?;
+    let mut repo = TestRepo::new().await?;
+    let latest = repo.commit(repo.main, &tree()).await?;
+    Branch::update_by_branch_id(repo.main).name("trunk").exec(&mut repo.db).await?;
+    if child_named_main {
+        let child = repo.branch("main", Parent::Commit(latest)).await?;
+        repo.commit(child, &Tree::new().file("child.txt", "child")).await?;
+    }
+    let server = serve(&mut repo, 1).await?;
+    let root = Root::signed_in(&server).await?;
+
+    root.create().await?;
+
+    server.verify().await;
+    let workspace_dir = root.workspace_dir();
+    assert_eq!(disk_tree(&workspace_dir)?, tree());
+    let workspace = get_workspace(&mut open_workspace_db(&workspace_dir).await?).await?;
+    assert_eq!(workspace.working_parent, Parent::Commit(latest));
+    assert!(pending_after_refresh(&workspace_dir).await?.is_empty());
     Ok(())
 }
 

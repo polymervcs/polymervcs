@@ -131,6 +131,16 @@ pub struct Branch {
 }
 
 impl Branch {
+    pub fn validate_name(name: &str) -> Result<(), &'static str> {
+        if name.is_empty() {
+            return Err("Enter a branch name");
+        }
+        if name.contains('/') {
+            return Err("Branch names can't contain /, which separates the names in a full name like main/feature");
+        }
+        Ok(())
+    }
+
     pub async fn get_from_full_branch_name(db: &mut dyn toasty::Executor, full_branch_name: &str) -> Result<Option<Branch>, anyhow::Error> {
         let (_, branch_name) = full_branch_name.rsplit_once("/").unwrap_or(("", full_branch_name));
 

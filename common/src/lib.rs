@@ -85,10 +85,18 @@ pub async fn new_workspace(workspace_dir: &Path, user_id: &UserId, server_url: &
     let mut db = open_db(workspace_dir).await?;
     let mut workspace_db = create_workspace_db(workspace_dir).await?;
 
-    let main_branch = Branch::get_from_full_branch_name(&mut db, "main").await?.expect("Main Branch not found");
-    let working_parent = main_branch.branch_id
+    // The root branch, the only one with no parent: `main` unless it was renamed
+    let mut root_branch = None;
+    for branch in Branch::all().exec(&mut db).await? {
+        if BranchParents::filter_by_branch_id(branch.branch_id).first().exec(&mut db).await?.is_none() {
+            root_branch = Some(branch);
+            break;
+        }
+    }
+    let root_branch = root_branch.ok_or_else(|| anyhow::anyhow!("The repository has no root branch"))?;
+    let working_parent = root_branch.branch_id
         .get_latest_commit(&mut db).await?.map(|c| Parent::Commit(c.commit_id))
-        .unwrap_or(Parent::Branch(main_branch.branch_id));
+        .unwrap_or(Parent::Branch(root_branch.branch_id));
 
     toasty::create!(Workspace {
         workspace_id: WorkspaceId::default(),

@@ -4,6 +4,9 @@ use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch}, u
 use crate::db::op::revision::bump_revision;
 
 pub async fn create_branch(db: &mut toasty::Db, user: User, name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
+    if let Err(reason) = Branch::validate_name(&name) {
+        return Err(HttpError::new(StatusCode::BAD_REQUEST, reason).into());
+    }
     let creation_time = jiff::Timestamp::now();
     let branch_id = BranchId::new(&creation_time);
 
@@ -70,6 +73,9 @@ pub async fn delete_branch(db: &mut dyn toasty::Executor, branch_id: BranchId) -
 }
 
 pub async fn rename_branch(db: &mut dyn toasty::Executor, branch_id: BranchId, name: String) -> Result<(), anyhow::Error> {
+    if let Err(reason) = Branch::validate_name(&name) {
+        return Err(HttpError::new(StatusCode::BAD_REQUEST, reason).into());
+    }
     let mut tx = db.transaction().await?;
     {
         let revision = bump_revision(&mut tx).await?.revision;
@@ -92,3 +98,7 @@ pub async fn rename_branch(db: &mut dyn toasty::Executor, branch_id: BranchId, n
 
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../../test/server/unit/db/op/branch.rs"]
+mod tests;

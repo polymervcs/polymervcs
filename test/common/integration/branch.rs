@@ -624,3 +624,38 @@ mod latest_working_parent {
         Ok(())
     }
 }
+
+/// `Branch::validate_name`, which the server checks a new or renamed branch's name with.
+mod validate_name {
+    use super::*;
+
+    const EMPTY: &str = "Enter a branch name";
+    const SLASH: &str = "Branch names can't contain /, which separates the names in a full name like main/feature";
+
+    /// A `/` would make a full name read as more branches than it has.
+    #[rstest::rstest]
+    #[case::empty("", EMPTY)]
+    #[case::only_a_slash("/", SLASH)]
+    #[case::a_slash_inside("a/b", SLASH)]
+    #[case::a_slash_after("a/", SLASH)]
+    #[case::a_slash_before("/a", SLASH)]
+    #[case::a_full_name("main/feature", SLASH)]
+    #[case::two_slashes("a//b", SLASH)]
+    fn refuses_an_empty_name_or_one_with_a_slash(#[case] name: &str, #[case] reason: &str) {
+        assert_eq!(Branch::validate_name(name), Err(reason));
+    }
+
+    #[rstest::rstest]
+    #[case::plain("feature")]
+    #[case::the_roots_name("main")]
+    #[case::one_character("a")]
+    #[case::spaces("with space")]
+    #[case::only_a_space(" ")]
+    #[case::dots("v1.2")]
+    #[case::a_backslash("a\\b")]
+    #[case::non_ascii("ünïcode")]
+    #[case::other_punctuation("fix-#12_(again)!")]
+    fn takes_any_other_name(#[case] name: &str) {
+        assert_eq!(Branch::validate_name(name), Ok(()));
+    }
+}

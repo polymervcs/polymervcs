@@ -19,6 +19,8 @@ mod blob;
 mod branch;
 #[cfg(feature = "non-wasm")]
 mod branchdelete;
+#[cfg(feature = "keyring")]
+mod branchrequest;
 #[cfg(feature = "non-wasm")]
 mod branchparent;
 mod commitchange;
