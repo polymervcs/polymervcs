@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, future::Future, path::{Path, PathBuf}, pin::Pin};
+use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 use anyhow::Context;
 use fastcdc::v2020::StreamCDC;
@@ -371,19 +371,21 @@ async fn add_old_children(
 // Copies a renamed folder's previous-commit contents to its new path. Each copy gets a new
 // file_id, since a CommittedFile has the one path and the old ones still name the old path.
 // Paths staged this commit take precedence, and removed ones (`excluded_paths`) are skipped.
-fn pull_forward_renamed<'a>(
-    db: &'a mut dyn toasty::Executor,
-    creation_time: &'a jiff::Timestamp,
+// The folders under it are gone through with a list rather than by recursing, so a deep one can't overflow the stack.
+async fn pull_forward_renamed(
+    db: &mut dyn toasty::Executor,
+    creation_time: &jiff::Timestamp,
     old_dir_id: FileId,
     old_dir_path: RepoPath,
     new_dir_path: RepoPath,
-    excluded_paths: &'a HashSet<RepoPath>,
-    new_leaf_paths: &'a HashSet<RepoPath>,
-    new_file_ids: &'a mut HashMap<RepoPath, FileId>,
-    new_ancestries: &'a mut HashMap<RepoPath, Ancestry>,
-    new_committed_files: &'a mut Vec<CommittedFile>,
-) -> Pin<Box<dyn Future<Output = Result<(), anyhow::Error>> + Send + 'a>> {
-    Box::pin(async move {
+    excluded_paths: &HashSet<RepoPath>,
+    new_leaf_paths: &HashSet<RepoPath>,
+    new_file_ids: &mut HashMap<RepoPath, FileId>,
+    new_ancestries: &mut HashMap<RepoPath, Ancestry>,
+    new_committed_files: &mut Vec<CommittedFile>,
+) -> Result<(), anyhow::Error> {
+    let mut folders = vec![(old_dir_id, old_dir_path, new_dir_path)];
+    while let Some((old_dir_id, old_dir_path, new_dir_path)) = folders.pop() {
         let new_dir_id = new_file_ids[&new_dir_path];
 
         for ancestry in Ancestry::filter_by_parent_file_id(old_dir_id).exec(db).await? {
@@ -413,15 +415,15 @@ fn pull_forward_renamed<'a>(
             }
 
             if is_dir {
-                pull_forward_renamed(db, creation_time, ancestry.child_file_id, old_path, new_path, excluded_paths, new_leaf_paths, new_file_ids, new_ancestries, new_committed_files).await?;
+                folders.push((ancestry.child_file_id, old_path, new_path));
             }
         }
+    }
 
-        Ok(())
-    })
+    Ok(())
 }
 
-fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, blobs_dir: &Path, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<FileEntry, anyhow::Error> {
+fn create_file_entry(full_path: &Path, blob_size: &BlobSize, blobs_dir: &Path, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<FileEntry, anyhow::Error> {
     if full_path.is_dir() {
         Ok(FileEntry::Directory)
     } else {
@@ -429,11 +431,13 @@ fn create_file_entry(full_path: &PathBuf, blob_size: &BlobSize, blobs_dir: &Path
     }
 }
 
-pub(crate) fn to_blobs(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &Path, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<Vec<BlobId>, anyhow::Error> {
-    let source = std::fs::File::open(path).unwrap();
+// A file that's gone or can't be read by the time it's committed is an error, which rolls back the blobs already written
+pub(crate) fn to_blobs(path: &Path, blob_size: &BlobSize, blobs_dir: &Path, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<Vec<BlobId>, anyhow::Error> {
+    let read_error = || format!("Couldn't read {}", path.display());
+    let source = std::fs::File::open(path).with_context(read_error)?;
     let mut file_hashes = vec![];
-    for result in StreamCDC::new(source, blob_size.min.try_into().unwrap(), blob_size.average.try_into().unwrap(), blob_size.max.try_into().unwrap()) {
-        let chunk = result.unwrap().data;
+    for result in StreamCDC::new(source, blob_size.min.try_into()?, blob_size.average.try_into()?, blob_size.max.try_into()?) {
+        let chunk = result.with_context(read_error)?.data;
         let blob_id = BlobId::new(&chunk);
         file_hashes.push(blob_id);
         if new_blob_ids.insert(blob_id) {

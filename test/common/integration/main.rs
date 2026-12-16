@@ -25,6 +25,8 @@ mod commitchange;
 #[cfg(feature = "keyring")]
 mod createworkspace;
 mod commitpaths;
+#[cfg(feature = "keyring")]
+mod commitrequest;
 #[cfg(feature = "non-wasm")]
 mod commitdelete;
 #[cfg(feature = "non-wasm")]
