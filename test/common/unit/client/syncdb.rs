@@ -10,6 +10,7 @@
 //! the server's own `sync`. The client's database starts empty, as `open_or_create_db` makes it before the first sync.
 //!
 //! Downloading the blobs a sync names (`download_blobs`) is tested in `download`, against a mock server.
+//! `sync_db` as a whole, which puts these together, is tested in `sync_db`, against a mock server too.
 
 use std::collections::BTreeMap;
 
@@ -1142,7 +1143,7 @@ mod download {
     use super::*;
     use crate::db::blob::MAX_BLOB_LEN;
 
-    const TOKEN: &str = "token";
+    pub(super) const TOKEN: &str = "token";
 
     /// How long a test waits for something it expects to happen.
     const WAIT: Duration = Duration::from_secs(5);
@@ -1162,12 +1163,12 @@ mod download {
     }
 
     /// The response body that sends `blobs`, in that order.
-    fn frames<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> Vec<u8> {
+    pub(super) fn frames<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> Vec<u8> {
         blobs.into_iter().flat_map(|blob| Blob::encode_frame(&blob.bytes)).collect()
     }
 
     /// What a blobs folder holds once it has `blobs`, as `Store::contents` gives it.
-    fn stored<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> BTreeMap<PathBuf, Vec<u8>> {
+    pub(super) fn stored<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> BTreeMap<PathBuf, Vec<u8>> {
         blobs.into_iter().map(|blob| (blob.blob_id.path(), blob.bytes.clone())).collect()
     }
 
@@ -1190,36 +1191,42 @@ mod download {
             download_blobs(url, TOKEN, self.dir.path(), ids(blobs)).await
         }
 
-        /// Every file in the blobs folder, by its path in the folder, with what it holds: a blob's ID names its path, so
-        /// this shows which blobs are there, whether they hold the right bytes, and that nothing else was left there.
+        /// What its blobs folder holds (see [`blob_files`]).
         fn contents(&self) -> Result<BTreeMap<PathBuf, Vec<u8>>, anyhow::Error> {
-            let root = self.blobs_dir();
-            let mut contents = BTreeMap::new();
-            if !root.try_exists()? {
-                return Ok(contents);
-            }
-            let mut folders = vec![root.clone()];
-            while let Some(folder) = folders.pop() {
-                for entry in std::fs::read_dir(folder)? {
-                    let path = entry?.path();
-                    if path.is_dir() {
-                        folders.push(path);
-                    } else {
-                        contents.insert(path.strip_prefix(&root)?.to_path_buf(), std::fs::read(&path)?);
-                    }
-                }
-            }
-            Ok(contents)
+            blob_files(self.dir.path())
         }
     }
 
+    /// Every file in a workspace's blobs folder, by its path in the folder, with what it holds: a blob's ID names its
+    /// path, so this shows which blobs are there, whether they hold the right bytes, and that nothing else was left
+    /// there.
+    pub(super) fn blob_files(workspace_dir: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, anyhow::Error> {
+        let root = blobs_dir(workspace_dir);
+        let mut contents = BTreeMap::new();
+        if !root.try_exists()? {
+            return Ok(contents);
+        }
+        let mut folders = vec![root.clone()];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder)? {
+                let path = entry?.path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    contents.insert(path.strip_prefix(&root)?.to_path_buf(), std::fs::read(&path)?);
+                }
+            }
+        }
+        Ok(contents)
+    }
+
     #[derive(Deserialize)]
-    struct BlobIdsArgs {
-        blob_ids: Vec<BlobId>,
+    pub(super) struct BlobIdsArgs {
+        pub(super) blob_ids: Vec<BlobId>,
     }
 
     /// Answers as the server does: a frame for each blob asked for that it has, in the order asked.
-    struct BlobServer(HashMap<BlobId, Blob>);
+    pub(super) struct BlobServer(pub(super) HashMap<BlobId, Blob>);
 
     impl Respond for BlobServer {
         fn respond(&self, request: &Request) -> ResponseTemplate {
@@ -1231,12 +1238,12 @@ mod download {
     }
 
     /// The blobs request, as the client should send it.
-    fn blobs_request() -> wiremock::MockBuilder {
+    pub(super) fn blobs_request() -> wiremock::MockBuilder {
         Mock::given(method("POST")).and(path("/api/v1/blobs")).and(header("authorization", format!("Bearer {TOKEN}")))
     }
 
     /// A mock server that has `blobs`, and expects to be asked for them `requests` times.
-    async fn blob_server<'a>(blobs: impl IntoIterator<Item = &'a Blob>, requests: u64) -> MockServer {
+    pub(super) async fn blob_server<'a>(blobs: impl IntoIterator<Item = &'a Blob>, requests: u64) -> MockServer {
         let server = MockServer::start().await;
         let blobs = blobs.into_iter().map(|blob| (blob.blob_id, blob.clone())).collect();
         blobs_request().respond_with(BlobServer(blobs)).expect(requests).mount(&server).await;
@@ -1250,7 +1257,7 @@ mod download {
         server
     }
 
-    fn url(server: &MockServer) -> ServerUrl {
+    pub(super) fn url(server: &MockServer) -> ServerUrl {
         ServerUrl::new(&server.address().to_string()).unwrap()
     }
 
@@ -1730,5 +1737,511 @@ mod download {
         let output = future.await;
         anyhow::ensure!(unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &unlimited) } == 0, "setrlimit: {}", std::io::Error::last_os_error());
         Ok(output)
+    }
+}
+
+/// `sync_db` as a whole, against a mock server that answers `/api/v1/sync` with a prepared response, one CBOR frame as
+/// the server's `post_sync` streams it, and `/api/v1/blobs` from the blobs it's given. The parts are tested above; these
+/// check how it puts them together: what it asks for, that it fetches the blobs before it writes any row (so a failed
+/// download leaves the client at its revision, and the next sync tries again), that it works out a full resync's
+/// deletions, and that it moves a workspace off what the sync deletes before those rows go.
+///
+/// Most responses come from a `TestRepo` as the server, read with `server_sync`. Those that delete what a workspace
+/// works from are read from the workspace's own repository, which still has it, with the deletion put in, as the
+/// workspace's commits must be the server's.
+mod sync_db {
+    use dioxus::fullstack::encode_stream_frame;
+    use rstest::rstest;
+    use serde_json::json;
+    use tempfile::TempDir;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{body_json, header, method, path},
+    };
+
+    use super::{
+        download::{BlobIdsArgs, BlobServer, TOKEN, blob_files, blobs_request, stored, url},
+        *,
+    };
+    use crate::{client::merge::apply_merge, testing::TestWorkspace, workspace::op::pending::refresh_pending};
+
+    /// A folder for a client to sync into, with nothing in it yet.
+    struct Client {
+        dir: PathBuf,
+        _temp_dir: TempDir,
+    }
+
+    impl Client {
+        fn new() -> Result<Self, anyhow::Error> {
+            let temp_dir = tempfile::tempdir()?;
+            Ok(Client { dir: temp_dir.path().to_path_buf(), _temp_dir: temp_dir })
+        }
+
+        /// The client's copy of the repository database, which its first sync makes.
+        async fn db(&self) -> Result<Db, anyhow::Error> {
+            open_db(&self.dir).await
+        }
+    }
+
+    /// The body the server sends for `response`: one CBOR frame.
+    fn frame(response: SyncResponse) -> ResponseTemplate {
+        let frame = encode_stream_frame::<SyncResponse, CborEncoding>(response).expect("a sync response encodes");
+        ResponseTemplate::new(200).set_body_bytes(frame.to_vec())
+    }
+
+    /// Mounts on `server` an answer, once, to a sync from a client at `since_revision`, sent as the client should send
+    /// it. A sync asking for another revision gets a 404.
+    async fn answer_sync(server: &MockServer, since_revision: u64, response: ResponseTemplate) {
+        Mock::given(method("POST"))
+            .and(path("/api/v1/sync"))
+            .and(header("authorization", format!("Bearer {TOKEN}")))
+            .and(body_json(json!({ "since_revision": since_revision })))
+            .respond_with(response)
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(server).await;
+    }
+
+    /// A mock server that answers a sync from a client at `since_revision` with `response`, then any requests for
+    /// blobs from `blobs`.
+    async fn sync_server(since_revision: u64, response: SyncResponse, blobs: &[Blob]) -> MockServer {
+        let server = MockServer::start().await;
+        answer_sync(&server, since_revision, frame(response)).await;
+        let blobs = blobs.iter().map(|blob| (blob.blob_id, blob.clone())).collect();
+        blobs_request().respond_with(BlobServer(blobs)).mount(&server).await;
+        server
+    }
+
+    async fn sync(server: &MockServer, dir: &PathBuf) -> Result<(), anyhow::Error> {
+        crate::install_crypto_provider();
+        sync_db(&url(server), TOKEN, dir).await
+    }
+
+    /// Syncs `client` from `repo`, through a mock server that expects the client to ask for what changed since
+    /// `since_revision`, answers with what `repo` sends a client there, and has `repo`'s blobs. Gives the server, to
+    /// see what else it was asked.
+    async fn sync_from(client: &Client, repo: &mut TestRepo, since_revision: u64) -> Result<MockServer, anyhow::Error> {
+        let server = sync_server(since_revision, server_sync(&mut repo.db, since_revision).await?, &repo.blobs()).await;
+        sync(&server, &client.dir).await?;
+        server.verify().await;
+        Ok(server)
+    }
+
+    /// The IDs each request for blobs asked for, in the order the requests came.
+    async fn blob_requests(server: &MockServer) -> Result<Vec<HashSet<BlobId>>, anyhow::Error> {
+        let requests = server.received_requests().await.ok_or_else(|| anyhow::anyhow!("requests aren't recorded"))?;
+        requests.iter()
+            .filter(|request| request.url.path() == "/api/v1/blobs")
+            .map(|request| Ok(serde_json::from_slice::<BlobIdsArgs>(&request.body)?.blob_ids.into_iter().collect()))
+            .collect()
+    }
+
+    fn ids(blobs: &[Blob]) -> HashSet<BlobId> {
+        blobs.iter().map(|blob| blob.blob_id).collect()
+    }
+
+    /// Every table empty, as the first sync makes the client's database before it asks for anything.
+    async fn no_rows() -> Result<BTreeMap<&'static str, Vec<String>>, anyhow::Error> {
+        rows(&mut client_db().await?).await
+    }
+
+    #[tokio::test]
+    async fn the_first_sync_makes_the_database_and_fetches_every_blob() -> Result<(), anyhow::Error> {
+        let Server { mut repo, .. } = server().await?;
+        let client = Client::new()?;
+        assert!(!db_path(&client.dir).try_exists()?);
+
+        let server = sync_from(&client, &mut repo, 0).await?;
+        check_in_sync(&mut client.db().await?, &mut repo).await?;
+        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+        // All in one request, as there are fewer than a request can ask for
+        assert_eq!(blob_requests(&server).await?, [ids(&repo.blobs())]);
+        // The workspace is made after its first sync, so there's none to move off anything
+        assert!(!workspace_db_path(&client.dir).try_exists()?);
+        Ok(())
+    }
+
+    /// A server that deleted a branch, a commit and a lock before the client's first sync lists their deletions, though
+    /// the client never had them, and there's no workspace yet to move off them.
+    #[tokio::test]
+    async fn the_first_sync_of_a_repository_with_deletions() -> Result<(), anyhow::Error> {
+        let Server { mut repo, empty, c2, lock, .. } = server().await?;
+        repo.delete_branch(empty).await?;
+        repo.delete_commit(c2).await?;
+        unlock(&mut repo, lock).await?;
+        let response = server_sync(&mut repo.db, 0).await?;
+        assert_eq!((response.deleted_branches, response.deleted_commits, response.deleted_locks), (vec![empty], vec![c2], vec![lock]));
+
+        let client = Client::new()?;
+        sync_from(&client, &mut repo, 0).await?;
+        check_in_sync(&mut client.db().await?, &mut repo).await?;
+        assert!(!workspace_db_path(&client.dir).try_exists()?);
+        Ok(())
+    }
+
+    /// Each later sync asks for what changed since the revision the last one brought, and fetches only the blobs the
+    /// client doesn't have: a file left as it was, or with the contents of one the client has, needs none.
+    #[tokio::test]
+    async fn a_later_sync_asks_for_what_changed_since_and_fetches_only_new_blobs() -> Result<(), anyhow::Error> {
+        let Server { mut repo, feature, .. } = server().await?;
+        let main = repo.main;
+        let client = Client::new()?;
+        sync_from(&client, &mut repo, 0).await?;
+        let first = client_revision(&mut repo.db).await?;
+        let had = ids(&repo.blobs());
+
+        let tree = Tree::new().file("a.txt", "a2").file("b/c.txt", "c").file("b/d.txt", "d").file("copy.txt", "a").file("new.txt", "new");
+        repo.commit(main, &tree).await?;
+        repo.commit(feature, &Tree::new().file("a.txt", "feature")).await?;
+        let new = &ids(&repo.blobs()) - &had;
+        assert_eq!(new.len(), 2);
+        let server = sync_from(&client, &mut repo, first).await?;
+        assert_eq!(blob_requests(&server).await?, [new]);
+        check_in_sync(&mut client.db().await?, &mut repo).await?;
+        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+
+        // And the next from there, with no new files
+        let second = client_revision(&mut repo.db).await?;
+        assert!(second > first);
+        rename_branch(&mut repo, feature, "renamed").await?;
+        let server = sync_from(&client, &mut repo, second).await?;
+        assert!(blob_requests(&server).await?.is_empty());
+        check_in_sync(&mut client.db().await?, &mut repo).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_sync_with_nothing_new_changes_nothing_and_fetches_no_blobs() -> Result<(), anyhow::Error> {
+        let Server { mut repo, .. } = server().await?;
+        let client = Client::new()?;
+        sync_from(&client, &mut repo, 0).await?;
+        let before = rows(&mut client.db().await?).await?;
+        let blobs = blob_files(&client.dir)?;
+
+        let revision = client_revision(&mut repo.db).await?;
+        let server = sync_from(&client, &mut repo, revision).await?;
+        assert!(blob_requests(&server).await?.is_empty());
+        assert_eq!(rows(&mut client.db().await?).await?, before);
+        assert_eq!(blob_files(&client.dir)?, blobs);
+        Ok(())
+    }
+
+    /// A full resync lists no deletions, so the client works them out from what it has and wasn't sent. Every row comes
+    /// again, but the client has their blobs.
+    #[tokio::test]
+    async fn a_full_resync_removes_what_the_server_no_longer_has() -> Result<(), anyhow::Error> {
+        let Server { mut repo, feature, empty, c2, lock, .. } = server().await?;
+        let client = Client::new()?;
+        sync_from(&client, &mut repo, 0).await?;
+        let revision = client_revision(&mut repo.db).await?;
+
+        repo.delete_branch(empty).await?;
+        repo.delete_commit(c2).await?;
+        unlock(&mut repo, lock).await?;
+        rename_branch(&mut repo, feature, "renamed").await?;
+        prune(&mut repo).await?;
+        let response = server_sync(&mut repo.db, revision).await?;
+        assert!(response.full_resync && response.deleted_commits.is_empty());
+
+        let server = sync_from(&client, &mut repo, revision).await?;
+        assert!(blob_requests(&server).await?.is_empty());
+        let mut db = client.db().await?;
+        check_in_sync(&mut db, &mut repo).await?;
+        assert!(Commit::filter_by_commit_id(c2).first().exec(&mut db).await?.is_none());
+        Ok(())
+    }
+
+    /// Blobs are fetched before any row is written, so a sync whose download fails leaves the client at its revision,
+    /// and the next one asks for the same rows and fetches the blobs again.
+    #[rstest]
+    #[case::the_first_sync(true)]
+    #[case::a_later_sync(false)]
+    #[tokio::test]
+    async fn a_failed_blob_download_writes_no_rows(#[case] first: bool) -> Result<(), anyhow::Error> {
+        let Server { mut repo, .. } = server().await?;
+        let client = Client::new()?;
+        let (since_revision, before) = match first {
+            true => (0, no_rows().await?),
+            false => {
+                sync_from(&client, &mut repo, 0).await?;
+                let main = repo.main;
+                repo.commit(main, &Tree::new().file("new.txt", "new")).await?;
+                (client_revision(&mut client.db().await?).await?, rows(&mut client.db().await?).await?)
+            },
+        };
+
+        let server = MockServer::start().await;
+        answer_sync(&server, since_revision, frame(server_sync(&mut repo.db, since_revision).await?)).await;
+        blobs_request().respond_with(ResponseTemplate::new(500)).expect(1).mount(&server).await;
+        let err = sync(&server, &client.dir).await.expect_err("the download failed");
+        assert!(err.to_string().contains("500 Internal Server Error"), "{err}");
+        server.verify().await;
+        assert_eq!(rows(&mut client.db().await?).await?, before);
+
+        sync_from(&client, &mut repo, since_revision).await?;
+        check_in_sync(&mut client.db().await?, &mut repo).await?;
+        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+        Ok(())
+    }
+
+    /// A sync the server refuses writes nothing and asks for no blobs.
+    #[rstest]
+    #[tokio::test]
+    async fn an_error_status_changes_nothing(#[values(400, 401, 403, 404, 500, 503)] status: u16) -> Result<(), anyhow::Error> {
+        let Server { mut repo, feature, .. } = server().await?;
+        let client = Client::new()?;
+        sync_from(&client, &mut repo, 0).await?;
+        let before = rows(&mut client.db().await?).await?;
+        repo.commit(feature, &Tree::new().file("new.txt", "new")).await?;
+
+        let revision = client_revision(&mut client.db().await?).await?;
+        let server = MockServer::start().await;
+        answer_sync(&server, revision, ResponseTemplate::new(status).set_body_json(json!({ "message": "Not now" }))).await;
+        blobs_request().respond_with(ResponseTemplate::new(500)).expect(0).mount(&server).await;
+        let err = sync(&server, &client.dir).await.expect_err("refused");
+        let expected = format!("error ({status} {}) for url (http://{}/api/v1/sync)", reqwest::StatusCode::from_u16(status)?.canonical_reason().unwrap(), server.address());
+        assert!(err.to_string().ends_with(&expected), "{err}");
+        server.verify().await;
+        assert_eq!(rows(&mut client.db().await?).await?, before);
+        Ok(())
+    }
+
+    /// A body that isn't a sync response's frame is refused before anything is fetched or written.
+    #[rstest]
+    #[case::empty(vec![])]
+    #[case::not_a_frame(b"not a frame".to_vec())]
+    #[case::json(serde_json::to_vec(&json!({ "full_resync": false })).unwrap())]
+    #[case::a_frame_of_something_else(encode_stream_frame::<u64, CborEncoding>(42).unwrap().to_vec())]
+    #[tokio::test]
+    async fn a_body_that_isnt_a_sync_response_changes_nothing(#[case] body: Vec<u8>) -> Result<(), anyhow::Error> {
+        assert_refused(|_| body).await
+    }
+
+    /// The same for the frame of the response the server would send, cut short.
+    #[rstest]
+    #[case::to_its_header(2)]
+    #[case::to_half(usize::MAX / 2)]
+    #[case::by_a_byte(usize::MAX)]
+    #[tokio::test]
+    async fn a_sync_response_cut_short_changes_nothing(#[case] keep: usize) -> Result<(), anyhow::Error> {
+        assert_refused(|frame| {
+            let keep = match keep {
+                usize::MAX => frame.len() - 1,
+                half if half == usize::MAX / 2 => frame.len() / 2,
+                keep => keep,
+            };
+            frame[..keep].to_vec()
+        }).await
+    }
+
+    /// Answers a client's sync, after a first one, with `body` made from the frame the server would send, and checks
+    /// it's refused as a response that can't be decoded, with nothing written and no blobs asked for.
+    async fn assert_refused(body: impl FnOnce(&[u8]) -> Vec<u8>) -> Result<(), anyhow::Error> {
+        let Server { mut repo, feature, .. } = server().await?;
+        let client = Client::new()?;
+        sync_from(&client, &mut repo, 0).await?;
+        let before = rows(&mut client.db().await?).await?;
+        repo.commit(feature, &Tree::new().file("new.txt", "new")).await?;
+
+        let revision = client_revision(&mut client.db().await?).await?;
+        let response = server_sync(&mut repo.db, revision).await?;
+        let frame = encode_stream_frame::<SyncResponse, CborEncoding>(response).expect("a sync response encodes");
+        let server = MockServer::start().await;
+        answer_sync(&server, revision, ResponseTemplate::new(200).set_body_bytes(body(&frame))).await;
+        blobs_request().respond_with(ResponseTemplate::new(500)).expect(0).mount(&server).await;
+        let err = sync(&server, &client.dir).await.expect_err("refused");
+        assert_eq!(err.to_string(), "Failed to decode sync response");
+        server.verify().await;
+        assert_eq!(rows(&mut client.db().await?).await?, before);
+        Ok(())
+    }
+
+    /// What a server sends a workspace once it has deleted `commits` and `branches`: read from the workspace's own
+    /// repository at its revision (so nothing else is new), a revision on, with the deletions listed.
+    async fn deleting(ws: &mut TestWorkspace, commits: &[CommitId], branches: &[BranchId]) -> Result<(u64, SyncResponse), anyhow::Error> {
+        let since_revision = client_revision(&mut ws.repo.db).await?;
+        let mut response = server_sync(&mut ws.repo.db, since_revision).await?;
+        response.repository.revision += 1;
+        response.deleted_commits = commits.to_vec();
+        response.deleted_branches = branches.to_vec();
+        Ok((since_revision, response))
+    }
+
+    /// What a server sends a workspace once it has deleted `deleted` and forgotten the deletion since: a full resync,
+    /// with every row but the commit's, and no deletions listed.
+    async fn resync_without(ws: &mut TestWorkspace, deleted: CommitId) -> Result<(u64, SyncResponse), anyhow::Error> {
+        let since_revision = client_revision(&mut ws.repo.db).await?;
+        let mut response = server_sync(&mut ws.repo.db, 0).await?;
+        response.full_resync = true;
+        response.repository.revision += 1;
+        response.repository.pruned_revision = response.repository.revision;
+        response.commits.retain(|commit| commit.commit_id != deleted);
+        response.branch_commits.retain(|branch_commit| branch_commit.commit_id != deleted);
+        response.commit_changes.retain(|commit_change| commit_change.commit_id != deleted);
+        Ok((since_revision, response))
+    }
+
+    /// Syncs a workspace with `response`, from a mock server that expects it to ask for what changed since
+    /// `since_revision`. The workspace has every blob.
+    async fn sync_workspace(ws: &TestWorkspace, since_revision: u64, response: SyncResponse) -> Result<(), anyhow::Error> {
+        let server = sync_server(since_revision, response, &[]).await;
+        let result = sync(&server, &ws.dir).await;
+        server.verify().await;
+        assert!(blob_requests(&server).await?.is_empty());
+        result
+    }
+
+    /// The workspace's files are kept, as changes on top of the commit it moves to.
+    #[rstest]
+    #[case::listed_by_the_server(false)]
+    #[case::found_by_a_full_resync(true)]
+    #[tokio::test]
+    async fn a_workspace_on_a_deleted_commit_moves_to_its_parent(#[case] full_resync: bool) -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "1").file("b.txt", "b")).await?;
+        let c1 = ws.working_commit().await?.unwrap();
+        let tree = Tree::new().file("a.txt", "2").file("c.txt", "c");
+        let c2 = ws.repo.commit(ws.repo.main, &tree).await?;
+        ws.reset_to(Parent::Commit(c2)).await?;
+        ws.write("d.txt", "d")?;
+        refresh_pending(&ws.dir).await?;
+
+        let (since_revision, response) = match full_resync {
+            false => deleting(&mut ws, &[c2], &[]).await?,
+            true => resync_without(&mut ws, c2).await?,
+        };
+        sync_workspace(&ws, since_revision, response).await?;
+
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(c1));
+        assert_eq!(ws.disk_tree()?, tree.file("d.txt", "d"));
+        assert_eq!(ws.pending().await?, ["a.txt: Changed", "b.txt: Delete", "c.txt: Add", "d.txt: Add"]);
+        ws.check_disk().await?;
+        assert!(Commit::filter_by_commit_id(c2).first().exec(&mut ws.repo.db).await?.is_none());
+        assert_eq!(client_revision(&mut ws.repo.db).await?, since_revision + 1);
+        Ok(())
+    }
+
+    /// A workspace on a deleted branch with no commits moves to what the branch was made from, and on from there if that
+    /// was deleted too.
+    #[rstest]
+    #[case::made_from_a_commit(false)]
+    #[case::made_from_a_commit_deleted_too(true)]
+    #[tokio::test]
+    async fn a_workspace_on_a_deleted_branch_moves_to_what_it_was_made_from(#[case] commit_deleted: bool) -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "1")).await?;
+        let c1 = ws.working_commit().await?.unwrap();
+        let c2 = ws.repo.commit(ws.repo.main, &Tree::new().file("a.txt", "2")).await?;
+        let feature = ws.repo.branch("feature", Parent::Commit(c2)).await?;
+        ws.reset_to(Parent::Branch(feature)).await?;
+        ws.write("b.txt", "b")?;
+        refresh_pending(&ws.dir).await?;
+
+        let deleted_commits = if commit_deleted { vec![c2] } else { vec![] };
+        let (since_revision, response) = deleting(&mut ws, &deleted_commits, &[feature]).await?;
+        sync_workspace(&ws, since_revision, response).await?;
+
+        let (working_parent, pending) = match commit_deleted {
+            false => (Parent::Commit(c2), vec!["b.txt: Add"]),
+            true => (Parent::Commit(c1), vec!["a.txt: Changed", "b.txt: Add"]),
+        };
+        assert_eq!(ws.workspace().await?.working_parent, working_parent);
+        assert_eq!(ws.disk_tree()?, Tree::new().file("a.txt", "2").file("b.txt", "b"));
+        assert_eq!(ws.pending().await?, pending);
+        ws.check_disk().await?;
+        assert!(Branch::filter_by_branch_id(feature).first().exec(&mut ws.repo.db).await?.is_none());
+        Ok(())
+    }
+
+    /// Nothing on disk is touched, and what the merge merged becomes pending.
+    #[tokio::test]
+    async fn a_merge_from_a_deleted_commit_is_dropped() -> Result<(), anyhow::Error> {
+        let base = Tree::new().file("a.txt", "a").file("b.txt", "b");
+        let incoming_tree = base.clone().file("a.txt", "incoming").file("n.txt", "n").without("b.txt");
+        let (mut ws, incoming) = TestWorkspace::merging(&base, &base.clone().file("w.txt", "w"), &incoming_tree).await?;
+        let workspace = ws.working_commit().await?.unwrap();
+        apply_merge(&ws.dir).await?;
+        assert_eq!(ws.merged().await?, ["a.txt: Changed", "b.txt: Delete", "n.txt: Add"]);
+        let disk = ws.disk_tree()?;
+
+        let (since_revision, response) = deleting(&mut ws, &[incoming], &[]).await?;
+        sync_workspace(&ws, since_revision, response).await?;
+
+        assert_eq!(ws.active_merge().await?, None);
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(workspace));
+        assert_eq!(ws.disk_tree()?, disk);
+        assert_eq!(ws.pending().await?, ["a.txt: Changed", "b.txt: Delete", "n.txt: Add"]);
+        ws.check_disk().await?;
+        assert!(Commit::filter_by_commit_id(incoming).first().exec(&mut ws.repo.db).await?.is_none());
+        Ok(())
+    }
+
+    /// A workspace whose pending changes can't be rebuilt against the commit it moves to (here a folder only the deleted
+    /// commit has holds a name that isn't UTF-8, which recording it as added refuses) stays where it was, with its
+    /// pending changes as they were and nothing written, so the next sync, sent the same deletion, moves it again. It
+    /// used to be left moved, with its pending changes deleted, and the next sync, finding it on a commit that
+    /// survives, didn't rebuild them.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_move_that_fails_is_made_again_by_the_next_sync() -> Result<(), anyhow::Error> {
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+        use crate::workspace::op::pending::update_pending_file_to_be_committed;
+
+        let mut ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "1").file("b.txt", "b")).await?;
+        let c1 = ws.working_commit().await?.unwrap();
+        let c2 = ws.repo.commit(ws.repo.main, &Tree::new().file("a.txt", "2").file("new/y.txt", "y")).await?;
+        ws.reset_to(Parent::Commit(c2)).await?;
+        ws.write("a.txt", "local")?;
+        ws.write("d.txt", "d")?;
+        refresh_pending(&ws.dir).await?;
+        update_pending_file_to_be_committed(&ws.dir, false, rp("d.txt")).await?;
+        let pending = ws.pending().await?;
+        assert_eq!(pending, ["a.txt: Changed", "d.txt: Add (not to be committed)"]);
+        let bad = ws.path("new").join(OsStr::from_bytes(b"bad\xff"));
+        std::fs::write(&bad, "bad")?;
+        let rows_before = rows(&mut ws.repo.db).await?;
+
+        let (since_revision, response) = deleting(&mut ws, &[c2], &[]).await?;
+        let err = sync_workspace(&ws, since_revision, response.clone()).await.expect_err("can't be rebuilt");
+        assert!(err.to_string().contains("isn't valid UTF-8"), "{err}");
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(c2));
+        assert_eq!(ws.pending().await?, pending);
+        assert_eq!(rows(&mut ws.repo.db).await?, rows_before);
+
+        std::fs::remove_file(&bad)?;
+        sync_workspace(&ws, since_revision, response).await?;
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Commit(c1));
+        assert_eq!(ws.pending().await?, [
+            "a.txt: Changed",
+            "b.txt: Delete",
+            "d.txt: Add (not to be committed)",
+            "new/: Add",
+            "new/y.txt: Add",
+        ]);
+        ws.check_disk().await?;
+        Ok(())
+    }
+
+    /// A workspace that can't be moved off what a sync deletes (here a branch with nothing to fall back to) fails the
+    /// sync before any row is written, so the next sync tries again.
+    #[tokio::test]
+    async fn a_workspace_that_cant_be_moved_fails_the_sync_with_nothing_written() -> Result<(), anyhow::Error> {
+        let mut ws = TestWorkspace::new().await?;
+        let main = ws.repo.main;
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Branch(main));
+        let other = ws.repo.branch("other", Parent::Branch(main)).await?;
+        let before = rows(&mut ws.repo.db).await?;
+
+        let (since_revision, mut response) = deleting(&mut ws, &[], &[main]).await?;
+        // Something new to write, besides the deletion
+        let mut renamed = Branch::get_by_branch_id(&mut ws.repo.db, other).await?;
+        renamed.name = "renamed".to_string();
+        renamed.revision = response.repository.revision;
+        response.branches.push(renamed);
+        let err = sync_workspace(&ws, since_revision, response).await.expect_err("can't be moved");
+        assert!(err.to_string().ends_with("was deleted and has no parent to fall back to"), "{err}");
+
+        assert_eq!(rows(&mut ws.repo.db).await?, before);
+        assert_eq!(ws.workspace().await?.working_parent, Parent::Branch(main));
+        Ok(())
     }
 }

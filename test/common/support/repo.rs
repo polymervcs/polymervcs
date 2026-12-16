@@ -367,6 +367,12 @@ impl TestRepo {
             .collect())
     }
 
+    /// Every blob the helpers have written, as a server's blob storage holds them: each blob of every file committed so
+    /// far, once.
+    pub fn blobs(&self) -> Vec<Blob> {
+        self.blobs.iter().map(|(blob_id, bytes)| Blob { blob_id: *blob_id, bytes: bytes.clone() }).collect()
+    }
+
     async fn create_commit(&mut self, parent: Parent, merge_from: Option<CommitId>, tree: &Tree) -> Result<CommitId, anyhow::Error> {
         let branch_id = self.branch_of(&parent).await?;
         let parent_commit_id = self.parent_commit_id(&parent).await?;
@@ -867,6 +873,32 @@ mod tests {
             let file_path = dir.path().join(path);
             std::fs::write(&file_path, contents)?;
             assert_eq!(snapshot_entry(&file_path, &TEST_BLOB_SIZE, &blobs_dir)?, Some(entries[path].1.clone()), "{path}");
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn blobs_gives_each_blob_of_every_commit_once() -> Result<(), anyhow::Error> {
+        let mut repo = TestRepo::new().await?;
+        assert!(repo.blobs().is_empty());
+        let big = varied_bytes(5_000);
+        let c1 = repo.commit(repo.main, &Tree::new().file("big.bin", &big).file("a.txt", "a")).await?;
+        // A copy, and a file another commit has, add no blobs
+        let c2 = repo.commit(repo.main, &Tree::new().file("copy.bin", &big).file("a.txt", "a").file("b.txt", "b")).await?;
+
+        let mut referenced = HashSet::new();
+        for commit_id in [c1, c2] {
+            for (_, entry) in repo.read_entries(commit_id).await?.into_values() {
+                if let FileEntry::File(blob_ids) = entry {
+                    referenced.extend(blob_ids);
+                }
+            }
+        }
+        let blobs = repo.blobs();
+        assert_eq!(blobs.len(), referenced.len());
+        assert_eq!(blobs.iter().map(|blob| blob.blob_id).collect::<HashSet<_>>(), referenced);
+        for blob in blobs {
+            assert_eq!(BlobId::new(&blob.bytes), blob.blob_id);
         }
         Ok(())
     }

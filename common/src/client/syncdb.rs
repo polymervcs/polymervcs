@@ -113,11 +113,31 @@ async fn recover_workspace(db: &mut Db, workspace_dir: &PathBuf, response: &Sync
     if is_moving {
         warn!("Moving the workspace from {:?}, which was deleted on the server, to {:?}", workspace.working_parent, working_parent);
         let old_root = Ancestry::get_working_root(db, &workspace.working_parent).await?.map(|root| root.child_file_id);
+        let old_pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
         Workspace::update_by_workspace_id(WorkspaceId::default())
             .working_parent(working_parent)
             .exec(&mut workspace_db)
             .await?;
-        rebuild_pending(workspace_dir, old_root).await?;
+        if let Err(err) = rebuild_pending(workspace_dir, old_root).await {
+            // Puts the workspace back where it was, so the next sync, sent the same deletions, moves it again
+            let mut tx = workspace_db.transaction().await?;
+            PendingFile::all().delete().exec(&mut tx).await?;
+            for pending_file in old_pending_files {
+                toasty::create!(PendingFile {
+                    path: pending_file.path,
+                    pending_file_type: pending_file.pending_file_type,
+                    is_dir: pending_file.is_dir,
+                    to_be_committed: pending_file.to_be_committed,
+                    workspace_id: WorkspaceId::default(),
+                }).exec(&mut tx).await?;
+            }
+            Workspace::update_by_workspace_id(WorkspaceId::default())
+                .working_parent(workspace.working_parent.clone())
+                .exec(&mut tx)
+                .await?;
+            tx.commit().await?;
+            return Err(err);
+        }
     }
 
     Ok(())
