@@ -12,3 +12,5 @@ LICENSE
 README.md
 release.toml
 dist
+**/fuzz/corpus
+**/fuzz/artifacts

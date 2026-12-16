@@ -19,5 +19,29 @@ Every package's tests live here, in a folder named after the package, rather tha
 - `common/support/` is `common::testing`, the fixtures the tests share. It's library code (`common/src/lib.rs`
   includes it with a `#[path]`), compiled only for `common`'s own tests or with its `test-util` feature.
 - A failing property test saves its seed in `<package>/proptest-regressions/`.
+- `common/fuzz/` holds fuzz targets for what `common` reads from clients, servers and people: blob download frames
+  (`blob_frames`), commit frames as the server decodes them (`commit_frame`), lock rule patterns (`lock_rule_pattern`)
+  and server addresses (`server_url`). It's a cargo-fuzz project and a workspace of its own, so normal builds and CI
+  never build it. A crash it finds becomes a regular test in `common/integration/` or `common/unit/`.
+
+  It needs cargo-fuzz (`cargo binstall cargo-fuzz`). Build with the stable compiler and `RUSTC_BOOTSTRAP=1` rather
+  than nightly: the database driver's `branches` dependency (0.4) doesn't compile on current nightly. Name the target,
+  since the prebuilt cargo-fuzz defaults to musl, which sanitizers can't use, and pass `reqwest_unstable`, as setting
+  `RUSTFLAGS` makes cargo skip `.cargo/config.toml`'s flags. From `test/common/fuzz/`:
+
+  ```sh
+  export RUSTC_BOOTSTRAP=1 RUSTFLAGS="--cfg reqwest_unstable"
+  cargo +stable fuzz build --fuzz-dir . --target x86_64-unknown-linux-gnu
+  cargo +stable fuzz run --fuzz-dir . --target x86_64-unknown-linux-gnu server_url -- -max_total_time=600
+  ```
+
+  Start `commit_frame` from frames that decode, and give it the names its CBOR uses:
+
+  ```sh
+  cargo +stable run --example commit_frame_seeds -- corpus/commit_frame
+  cargo +stable fuzz run --fuzz-dir . --target x86_64-unknown-linux-gnu commit_frame -- -dict=commit_frame.dict
+  ```
+
+  `corpus/` and `artifacts/` (inputs that failed) are left out of git.
 
 Normal builds don't read this folder: the modules above are only compiled for tests.

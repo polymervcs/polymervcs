@@ -1,0 +1,62 @@
+# Fuzz targets for what `common` reads from the network and from people. See test/README.md for running them.
+#
+# A workspace of its own, since fuzz builds need unstable compiler flags and sanitizers, so the main workspace's builds
+# (and CI) never build it. Versions match the main workspace's, and so does its patch of dioxus-fullstack, whose CBOR
+# decoding the server uses for commit frames. Its Cargo.lock started as a copy of the main workspace's.
+
+[package]
+name = "common-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+bytes = { version = "1.12.1" }
+common = { path = "../../../common", features = ["non-wasm"] }
+dioxus-fullstack = { version = "=0.7.10", default-features = false }
+libfuzzer-sys = { version = "0.4.13" }
+validator = { version = "0.21.0" }
+
+# Only for the example that writes the commit frame corpus's first files; fuzz builds leave them out.
+[dev-dependencies]
+anyhow = { version = "1.0.104" }
+jiff = { version = "0.2.38", features = ["serde"] }
+toasty = { version = "0.11.0", features = ["serde", "jiff"] }
+uuid = { version = "1.29.0", features = ["serde"] }
+
+[patch.crates-io]
+dioxus-fullstack = { path = "../../../vendor/dioxus-fullstack-0.7.10" }
+
+[[bin]]
+name = "blob_frames"
+path = "fuzz_targets/blob_frames.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "commit_frame"
+path = "fuzz_targets/commit_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "lock_rule_pattern"
+path = "fuzz_targets/lock_rule_pattern.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "server_url"
+path = "fuzz_targets/server_url.rs"
+test = false
+doc = false
+bench = false
