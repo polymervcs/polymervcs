@@ -152,3 +152,128 @@ esac
         Ok(Some(arguments))
     }
 }
+
+/// A fake program in [`FakePrograms`]
+#[cfg(not(windows))]
+#[derive(Debug, Clone, Copy)]
+pub enum FakeProgram<'a> {
+    /// A program with this name that records its arguments, then writes `saved by <name>` to the file given after
+    /// `--output`, or else as its last argument, as a merge tool saving its output would
+    Saves(&'a str),
+    /// A file with this name that isn't executable, so starting it fails with `PermissionDenied`
+    CantRun(&'a str),
+}
+
+/// The name of the variable holding the folder of fake programs, set only in a test run again by
+/// [`FakePrograms::on_path`]
+#[cfg(not(windows))]
+const FAKE_PROGRAMS_VAR: &str = "PVCS_TEST_FAKE_PROGRAMS";
+
+/// Fake programs that the tools run by name (Beyond Compare's `bcomp` and `bcompare`, Meld's `meld`) find instead of
+/// the real ones, which may be installed. Outside Windows only, where they're shell scripts.
+///
+/// Changing this process's `PATH` would race with every other thread, so [`FakePrograms::on_path`] runs the test
+/// again, alone, in a process of its own whose `PATH` is only the programs' folder, and the test's checks run there:
+///
+/// ```no_run
+/// use common::{localconfig::mergetool::{MergeTool, MergeToolFiles}, testing::faketool::{FakePrograms, FakeProgram}};
+///
+/// # async fn example(files: &MergeToolFiles<'_>) -> Result<(), anyhow::Error> {
+/// // In a test named `tools::meld_is_run`
+/// let Some(programs) = FakePrograms::on_path(&[FakeProgram::Saves("meld")], concat!(module_path!(), "::meld_is_run")).await? else {
+///     return Ok(()); // It ran, and passed, in its own process
+/// };
+/// MergeTool::Meld.merge(files).await?;
+/// assert!(programs.arguments("meld")?.is_some());
+/// # Ok(())
+/// # }
+/// ```
+#[cfg(not(windows))]
+pub struct FakePrograms {
+    dir: PathBuf,
+}
+
+#[cfg(not(windows))]
+impl FakePrograms {
+    /// In the test run again, the fake programs on `PATH`. Otherwise `None`, once the test named `test` has been run
+    /// again with `programs` on `PATH` and passed. `test` is its whole path with the test binary's crate first, as
+    /// `concat!(module_path!(), "::<test function>")` gives it.
+    pub async fn on_path(programs: &[FakeProgram<'_>], test: &str) -> Result<Option<FakePrograms>, anyhow::Error> {
+        if let Some(dir) = std::env::var_os(FAKE_PROGRAMS_VAR) {
+            return Ok(Some(FakePrograms { dir: PathBuf::from(dir) }));
+        }
+
+        let dir = TempDir::new()?;
+        {
+            let _writing = WRITING.write().await;
+            for &program in programs {
+                FakePrograms::write(dir.path(), program)?;
+            }
+        }
+
+        // Without the test binary's crate, which libtest's names leave out
+        let (_, name) = test.split_once("::").ok_or_else(|| anyhow::anyhow!("{test} isn't a test's whole path"))?;
+        let output = tokio::process::Command::new(std::env::current_exe()?)
+            .args([name, "--exact", "--nocapture", "--test-threads=1"])
+            .env("PATH", dir.path())
+            .env(FAKE_PROGRAMS_VAR, dir.path())
+            .output()
+            .await?;
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        anyhow::ensure!(
+            output.status.success() && stdout.contains("test result: ok. 1 passed"),
+            "{name} with fake programs on PATH didn't pass ({}):\n{stdout}\n{}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr),
+        );
+        Ok(None)
+    }
+
+    fn write(dir: &std::path::Path, program: FakeProgram<'_>) -> Result<(), anyhow::Error> {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (name, mode) = match program {
+            FakeProgram::Saves(name) => (name, 0o755),
+            FakeProgram::CantRun(name) => (name, 0o644),
+        };
+        let record = dir.join(format!("{name}.arguments"));
+        let record = record.to_str().unwrap();
+        assert!(!record.contains('\'') && !name.contains('\''));
+        // Only the shell's own commands: `PATH` holds nothing else
+        let path = dir.join(name);
+        fs::write(&path, format!(r#"#!/bin/sh
+printf '%s\0' "$@" > '{record}'
+previous=
+for argument; do
+    [ "$previous" = --output ] && output=$argument
+    previous=$argument
+done
+printf 'saved by {name}' > "${{output:-$argument}}"
+"#))?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(mode))?;
+        Ok(())
+    }
+
+    /// The arguments the program named `name` got the last time it ran, or `None` if it never ran
+    pub fn arguments(&self, name: &str) -> Result<Option<Vec<String>>, anyhow::Error> {
+        let bytes = match fs::read(self.dir.join(format!("{name}.arguments"))) {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        let mut arguments: Vec<String> = String::from_utf8(bytes)?.split('\0').map(str::to_string).collect();
+        assert_eq!(arguments.pop().as_deref(), Some(""));
+        Ok(Some(arguments))
+    }
+
+    /// Forgets what the programs got, so a later run can be told apart
+    pub fn clear(&self) -> Result<(), anyhow::Error> {
+        for entry in fs::read_dir(&self.dir)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|extension| extension == "arguments") {
+                fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+}

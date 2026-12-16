@@ -1,6 +1,7 @@
 //! `MergeTool::merge` and `DiffTool::open` running a `Custom` tool: `FakeTool`, whose first argument picks what it
 //! does. Outside Windows it also records the arguments it got, to check how `$OLD`, `$NEW`, `$WORKSPACE`, `$ANCESTOR`,
 //! `$INCOMING` and `$MERGED` are replaced. Commands that are refused before anything runs are in `toolcommands.rs`.
+//! Beyond Compare and Meld, which are run by name, run fake programs put on `PATH` (`FakePrograms`).
 
 use std::{
     fs,
@@ -141,6 +142,19 @@ mod merge {
         Ok(())
     }
 
+    // Only a merged file that isn't there is not saving: one that can't be looked at isn't known to be unsaved. Here
+    // its folder is replaced by a file.
+    #[cfg(not(windows))]
+    #[tokio::test]
+    async fn a_merged_file_that_cant_be_looked_at_is_an_error() -> Result<(), anyhow::Error> {
+        let merge = Merge::new()?;
+        let tool = MergeTool::Custom { exec: r#"sh -c 'folder=${1%/*}; rm -r "$folder" && printf x > "$folder"' sh "$MERGED""#.to_string() };
+        let err = tool.merge(&merge.files()).await.unwrap_err();
+        assert_eq!(err.root_cause().downcast_ref::<std::io::Error>().map(std::io::Error::kind), Some(std::io::ErrorKind::NotADirectory));
+        assert!(merge.merged.parent().unwrap().is_file());
+        Ok(())
+    }
+
     // Saving the workspace's side unchanged is a resolution too, so a write that leaves the content as it was counts
     // as long as the file's modification time changes
     #[cfg(not(windows))]
@@ -243,6 +257,186 @@ mod diff {
         assert_eq!(err.to_string(), format!("Couldn't run diff tool {}", program.display()));
         assert_eq!(err.root_cause().downcast_ref::<std::io::Error>().map(std::io::Error::kind), Some(std::io::ErrorKind::NotFound));
         Ok(())
+    }
+}
+
+/// Beyond Compare and Meld, run by name with fake programs on `PATH` (see `FakePrograms`), so whatever is installed
+/// isn't run. Beyond Compare is `bcomp`, which waits for the merge, or `bcompare` where there's no `bcomp`, as on
+/// Linux. Each test merges and opens a diff.
+#[cfg(not(windows))]
+mod by_name {
+    use common::testing::faketool::{FakeProgram::*, FakePrograms};
+
+    use super::*;
+
+    fn path(path: &Path) -> String {
+        path.to_str().unwrap().to_string()
+    }
+
+    fn diff_files(dir: &Path) -> Result<(PathBuf, PathBuf), anyhow::Error> {
+        super::diff_files(dir, "a b.txt")
+    }
+
+    fn files<'a>(old: &'a Path, new: &'a Path) -> DiffToolFiles<'a> {
+        DiffToolFiles { old, old_title: "a b.txt (committed)", new, new_title: "a b.txt (workspace)" }
+    }
+
+    /// The arguments Beyond Compare gets for `merge`, from its unit tests
+    fn beyond_compare_merge_arguments(merge: &Merge) -> Vec<String> {
+        vec![
+            "-title1=a b.txt (incoming, main/feature)".to_string(),
+            "-title2=a b.txt (workspace, main)".to_string(),
+            "-title3=a b.txt (ancestor)".to_string(),
+            path(&merge.incoming),
+            path(&merge.workspace),
+            path(&merge.ancestor),
+            path(&merge.merged),
+        ]
+    }
+
+    fn beyond_compare_diff_arguments(old: &Path, new: &Path) -> Vec<String> {
+        vec!["-title1=a b.txt (committed)".to_string(), "-title2=a b.txt (workspace)".to_string(), path(old), path(new)]
+    }
+
+    /// Runs Beyond Compare as a merge tool and as a diff tool, checking that `program` ran each time with the right
+    /// arguments
+    async fn run_beyond_compare(programs: &FakePrograms, program: &str) -> Result<(), anyhow::Error> {
+        let merge = Merge::new()?;
+        MergeTool::BeyondCompare.merge(&merge.files()).await?;
+        assert_eq!(merge.merged()?, format!("saved by {program}"));
+        assert_eq!(programs.arguments(program)?, Some(beyond_compare_merge_arguments(&merge)));
+        programs.clear()?;
+
+        let dir = TempDir::new()?;
+        let (old, new) = diff_files(dir.path())?;
+        assert!(DiffTool::BeyondCompare.open(&files(&old, &new))?.wait().await?.success());
+        assert_eq!(programs.arguments(program)?, Some(beyond_compare_diff_arguments(&old, &new)));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn beyond_compare_is_bcomp_where_there_is_one() -> Result<(), anyhow::Error> {
+        let test = concat!(module_path!(), "::beyond_compare_is_bcomp_where_there_is_one");
+        let Some(programs) = FakePrograms::on_path(&[Saves("bcomp"), Saves("bcompare")], test).await? else { return Ok(()) };
+        run_beyond_compare(&programs, "bcomp").await?;
+        assert_eq!(programs.arguments("bcompare")?, None);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn beyond_compare_is_bcompare_where_there_is_no_bcomp() -> Result<(), anyhow::Error> {
+        let test = concat!(module_path!(), "::beyond_compare_is_bcompare_where_there_is_no_bcomp");
+        let Some(programs) = FakePrograms::on_path(&[Saves("bcompare")], test).await? else { return Ok(()) };
+        run_beyond_compare(&programs, "bcompare").await
+    }
+
+    // Only a `bcomp` that isn't there sends it to `bcompare`
+    #[tokio::test]
+    async fn a_bcomp_that_cant_be_run_is_an_error() -> Result<(), anyhow::Error> {
+        let test = concat!(module_path!(), "::a_bcomp_that_cant_be_run_is_an_error");
+        let Some(programs) = FakePrograms::on_path(&[CantRun("bcomp"), Saves("bcompare")], test).await? else { return Ok(()) };
+        let merge = Merge::new()?;
+        let err = MergeTool::BeyondCompare.merge(&merge.files()).await.unwrap_err();
+        assert_eq!(err.to_string(), "Couldn't run Beyond Compare (bcomp)");
+        assert_eq!(err.root_cause().downcast_ref::<std::io::Error>().map(std::io::Error::kind), Some(std::io::ErrorKind::PermissionDenied));
+
+        let dir = TempDir::new()?;
+        let (old, new) = diff_files(dir.path())?;
+        let err = DiffTool::BeyondCompare.open(&files(&old, &new)).unwrap_err();
+        assert_eq!(err.to_string(), "Couldn't run Beyond Compare (bcomp)");
+        assert_eq!(err.root_cause().downcast_ref::<std::io::Error>().map(std::io::Error::kind), Some(std::io::ErrorKind::PermissionDenied));
+        assert_eq!(programs.arguments("bcompare")?, None);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn beyond_compare_not_there_is_an_error() -> Result<(), anyhow::Error> {
+        let test = concat!(module_path!(), "::beyond_compare_not_there_is_an_error");
+        let Some(_programs) = FakePrograms::on_path(&[Saves("meld")], test).await? else { return Ok(()) };
+        let merge = Merge::new()?;
+        let err = MergeTool::BeyondCompare.merge(&merge.files()).await.unwrap_err();
+        assert_eq!(err.to_string(), "Couldn't run Beyond Compare (bcomp or bcompare)");
+        assert_eq!(err.root_cause().downcast_ref::<std::io::Error>().map(std::io::Error::kind), Some(std::io::ErrorKind::NotFound));
+
+        let dir = TempDir::new()?;
+        let (old, new) = diff_files(dir.path())?;
+        let err = DiffTool::BeyondCompare.open(&files(&old, &new)).unwrap_err();
+        assert_eq!(err.to_string(), "Couldn't run Beyond Compare (bcomp or bcompare)");
+        assert_eq!(err.root_cause().downcast_ref::<std::io::Error>().map(std::io::Error::kind), Some(std::io::ErrorKind::NotFound));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn meld_is_meld() -> Result<(), anyhow::Error> {
+        let test = concat!(module_path!(), "::meld_is_meld");
+        let Some(programs) = FakePrograms::on_path(&[Saves("meld")], test).await? else { return Ok(()) };
+        let merge = Merge::new()?;
+        MergeTool::Meld.merge(&merge.files()).await?;
+        assert_eq!(merge.merged()?, "saved by meld");
+        assert_eq!(programs.arguments("meld")?, Some(vec![
+            "--auto-merge".to_string(),
+            "--label".to_string(),
+            "a b.txt (workspace, main)".to_string(),
+            "--label".to_string(),
+            "a b.txt (ancestor)".to_string(),
+            "--label".to_string(),
+            "a b.txt (incoming, main/feature)".to_string(),
+            "--output".to_string(),
+            path(&merge.merged),
+            path(&merge.workspace),
+            path(&merge.ancestor),
+            path(&merge.incoming),
+        ]));
+        programs.clear()?;
+
+        let dir = TempDir::new()?;
+        let (old, new) = diff_files(dir.path())?;
+        assert!(DiffTool::Meld.open(&files(&old, &new))?.wait().await?.success());
+        assert_eq!(programs.arguments("meld")?, Some(vec![
+            "--label".to_string(),
+            "a b.txt (committed)".to_string(),
+            "--label".to_string(),
+            "a b.txt (workspace)".to_string(),
+            path(&old),
+            path(&new),
+        ]));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn meld_not_there_is_an_error() -> Result<(), anyhow::Error> {
+        let test = concat!(module_path!(), "::meld_not_there_is_an_error");
+        let Some(_programs) = FakePrograms::on_path(&[Saves("bcomp")], test).await? else { return Ok(()) };
+        let merge = Merge::new()?;
+        let err = MergeTool::Meld.merge(&merge.files()).await.unwrap_err();
+        assert_eq!(err.to_string(), "Couldn't run Meld (meld)");
+        let dir = TempDir::new()?;
+        let (old, new) = diff_files(dir.path())?;
+        let err = DiffTool::Meld.open(&files(&old, &new)).unwrap_err();
+        assert_eq!(err.to_string(), "Couldn't run Meld (meld)");
+        Ok(())
+    }
+
+    // The fake programs' own checks, as the tests above pass wherever they don't run
+
+    #[tokio::test]
+    async fn a_test_failing_with_the_fake_programs_fails() -> Result<(), anyhow::Error> {
+        let test = concat!(module_path!(), "::a_test_failing_with_the_fake_programs_fails");
+        match FakePrograms::on_path(&[], test).await {
+            Ok(Some(_)) => Err(anyhow::anyhow!("failing where the fake programs are on PATH")),
+            Ok(None) => panic!("{test} passed with the fake programs on PATH"),
+            Err(err) => {
+                assert!(err.to_string().contains("failing where the fake programs are on PATH"), "{err}");
+                Ok(())
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn a_test_that_isnt_there_fails() {
+        let test = concat!(module_path!(), "::no_such_test");
+        let err = FakePrograms::on_path(&[], test).await.err().unwrap();
+        assert!(err.to_string().contains("didn't pass"), "{err}");
     }
 }
 

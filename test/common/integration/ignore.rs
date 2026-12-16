@@ -218,6 +218,10 @@ fn a_file_named_pvcsignore_holds_rules() -> Result<(), anyhow::Error> {
 #[test]
 fn beside_a_pvcsignore_another_case_is_not_read() -> Result<(), anyhow::Error> {
     let dir = workspace(&[(PVCS_IGNORE_FILE, "*.txt\n"), (".PVCSIGNORE", "*.log\n")])?;
+    // A temporary folder that ignores case has written both to one file
+    if std::fs::read_dir(dir.path())?.count() != 2 {
+        return Ok(());
+    }
     assert!(ignored(&dir, "x.txt", false));
     assert!(!ignored(&dir, "x.log", false));
     Ok(())
