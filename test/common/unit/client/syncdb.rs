@@ -1140,9 +1140,10 @@ mod download {
         blobs.into_iter().flat_map(|blob| Blob::encode_frame(&blob.bytes)).collect()
     }
 
-    /// What a blobs folder holds once it has `blobs`, as `Store::contents` gives it.
-    pub(super) fn stored<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> BTreeMap<PathBuf, Vec<u8>> {
-        blobs.into_iter().map(|blob| (blob.blob_id.path(), blob.bytes.clone())).collect()
+    /// What a blobs folder holds once it has `blobs` and nothing else, as [`blob_folder`] gives it.
+    pub(super) fn stored<'a>(blobs: impl IntoIterator<Item = &'a Blob>) -> BlobFolder {
+        let at_their_paths: BTreeMap<PathBuf, Vec<u8>> = blobs.into_iter().map(|blob| (blob.blob_id.path(), blob.bytes.clone())).collect();
+        BlobFolder { files: at_their_paths.len(), at_their_paths }
     }
 
     /// A workspace folder. `download_blobs` uses only its blobs folder.
@@ -1164,15 +1165,52 @@ mod download {
             download_blobs(url, TOKEN, self.dir.path(), ids(blobs)).await
         }
 
-        /// What its blobs folder holds (see [`blob_files`]).
-        fn contents(&self) -> Result<BTreeMap<PathBuf, Vec<u8>>, anyhow::Error> {
-            blob_files(self.dir.path())
+        /// What its blobs folder holds of `looking_for` (see [`blob_folder`]).
+        fn contents<'a>(&self, looking_for: impl IntoIterator<Item = &'a Blob>) -> Result<BlobFolder, anyhow::Error> {
+            blob_folder(self.dir.path(), looking_for)
         }
     }
 
-    /// Every file in a workspace's blobs folder, by its path in the folder, with what it holds: a blob's ID names its
-    /// path, so this shows which blobs are there, whether they hold the right bytes, and that nothing else was left
-    /// there.
+    /// What a workspace's blobs folder holds, to compare with what [`stored`] gives for the blobs it should hold.
+    ///
+    /// The blobs are looked up at their paths rather than taken from the paths read back from the folder, which may
+    /// be spelled differently: a path's folders are parts of a base64 ID, so two IDs can give folder names differing
+    /// only in case (`-E` and `-e`), which a case-insensitive file system (Windows, macOS) takes as one folder, spelled
+    /// as the first blob to make it spelled it.
+    #[derive(Debug, PartialEq)]
+    pub(super) struct BlobFolder {
+        /// Each blob looked for that is there, by its path, with what the file at that path holds.
+        at_their_paths: BTreeMap<PathBuf, Vec<u8>>,
+        /// How many files the folder holds in all, so that one left anywhere else is seen too.
+        files: usize,
+    }
+
+    impl BlobFolder {
+        /// The same with the files' sizes in place of their bytes, which would fill the screen when large.
+        pub(super) fn sizes(&self) -> (BTreeMap<&Path, usize>, usize) {
+            (self.at_their_paths.iter().map(|(path, bytes)| (path.as_path(), bytes.len())).collect(), self.files)
+        }
+    }
+
+    /// What a workspace's blobs folder holds of `looking_for`, the blobs that should be there and any a test checks are
+    /// not (see [`BlobFolder`]).
+    pub(super) fn blob_folder<'a>(workspace_dir: &Path, looking_for: impl IntoIterator<Item = &'a Blob>) -> Result<BlobFolder, anyhow::Error> {
+        let root = blobs_dir(workspace_dir);
+        let mut at_their_paths = BTreeMap::new();
+        for blob in looking_for {
+            let path = blob.blob_id.path();
+            match std::fs::read(root.join(&path)) {
+                Ok(bytes) => _ = at_their_paths.insert(path, bytes),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err.into()),
+            }
+        }
+        Ok(BlobFolder { at_their_paths, files: blob_files(workspace_dir)?.len() })
+    }
+
+    /// Every file in a workspace's blobs folder, by its path in the folder as read back from it, with what it holds.
+    /// Only for comparing the folder with itself at another time: the paths may not be spelled as the blobs' IDs spell
+    /// them (see [`BlobFolder`]), so to compare it with blobs, use [`blob_folder`].
     pub(super) fn blob_files(workspace_dir: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, anyhow::Error> {
         let root = blobs_dir(workspace_dir);
         let mut contents = BTreeMap::new();
@@ -1326,7 +1364,7 @@ mod download {
         let server = blob_server([&a, &not_utf_8, &empty], 1).await;
 
         store.download(&url(&server), [&a, &not_utf_8, &empty]).await?;
-        assert_eq!(store.contents()?, stored([&a, &not_utf_8, &empty]));
+        assert_eq!(store.contents([&a, &not_utf_8, &empty])?, stored([&a, &not_utf_8, &empty]));
         server.verify().await;
         Ok(())
     }
@@ -1345,7 +1383,7 @@ mod download {
             .await;
 
         store.download(&url(&server), [&a]).await?;
-        assert_eq!(store.contents()?, stored([&a]));
+        assert_eq!(store.contents([&a])?, stored([&a]));
         server.verify().await;
         Ok(())
     }
@@ -1358,7 +1396,7 @@ mod download {
         let server = server_answering(ResponseTemplate::new(200).set_body_bytes(frames([&c, &a, &b]))).await;
 
         store.download(&url(&server), [&a, &b, &c]).await?;
-        assert_eq!(store.contents()?, stored([&a, &b, &c]));
+        assert_eq!(store.contents([&a, &b, &c])?, stored([&a, &b, &c]));
         server.verify().await;
         Ok(())
     }
@@ -1370,7 +1408,7 @@ mod download {
 
         store.download(&url(&server), []).await?;
         assert!(store.blobs_dir().is_dir());
-        assert_eq!(store.contents()?, stored([]));
+        assert_eq!(store.contents([])?, stored([]));
         server.verify().await;
         Ok(())
     }
@@ -1390,7 +1428,7 @@ mod download {
             let requested = requested(&server).await?;
             assert_eq!(requested.len(), 1);
             assert_eq!(requested.concat().into_iter().collect::<HashSet<_>>(), ids([&b, &c]));
-            assert_eq!(store.contents()?, stored([&a, &b, &c]));
+            assert_eq!(store.contents([&a, &b, &c])?, stored([&a, &b, &c]));
             server.verify().await;
             Ok(())
         }
@@ -1404,7 +1442,7 @@ mod download {
             let server = blob_server([&a, &b], 0).await;
 
             store.download(&url(&server), [&a, &b]).await?;
-            assert_eq!(store.contents()?, stored([&a, &b]));
+            assert_eq!(store.contents([&a, &b])?, stored([&a, &b]));
             server.verify().await;
             Ok(())
         }
@@ -1450,7 +1488,7 @@ mod download {
             assert_eq!(sizes, batches);
             let asked: HashSet<BlobId> = requested.into_iter().flatten().collect();
             assert_eq!(asked, ids(&blobs), "each blob asked for once");
-            assert_eq!(store.contents()?, stored(&blobs));
+            assert_eq!(store.contents(&blobs)?, stored(&blobs));
             server.verify().await;
             Ok(())
         }
@@ -1469,7 +1507,7 @@ mod download {
             assert!(store.download(&url(&server), &blobs).await.is_err());
             let first = requested(&server).await?.remove(0);
             let written: Vec<&Blob> = blobs.iter().filter(|blob| first.contains(&blob.blob_id)).collect();
-            assert_eq!(store.contents()?, stored(written));
+            assert_eq!(store.contents(&blobs)?, stored(written));
             server.verify().await;
 
             let rest: Vec<&Blob> = blobs.iter().filter(|blob| !first.contains(&blob.blob_id)).collect();
@@ -1477,7 +1515,7 @@ mod download {
             let server = blob_server(&blobs, 1).await;
             store.download(&url(&server), &blobs).await?;
             assert_eq!(requested(&server).await?.concat().into_iter().collect::<HashSet<_>>(), ids(rest));
-            assert_eq!(store.contents()?, stored(&blobs));
+            assert_eq!(store.contents(&blobs)?, stored(&blobs));
             Ok(())
         }
     }
@@ -1492,7 +1530,7 @@ mod download {
 
         let err = store.download(&url(&server), [&a]).await.unwrap_err();
         assert!(format!("{err:#}").contains(&status.to_string()), "{err:#}");
-        assert_eq!(store.contents()?, stored([]));
+        assert_eq!(store.contents([&a])?, stored([]));
         server.verify().await;
         Ok(())
     }
@@ -1507,7 +1545,7 @@ mod download {
 
         let err = store.download(&url(&server), [&a, &b, &c]).await.unwrap_err();
         assert_eq!(err.to_string(), "The server is missing 2 of the requested blobs");
-        assert_eq!(store.contents()?, stored([&a]));
+        assert_eq!(store.contents([&a, &b, &c])?, stored([&a]));
         server.verify().await;
         Ok(())
     }
@@ -1539,7 +1577,7 @@ mod download {
             let (url, server) = serve_chunks(split(&body, &at), End::Finished).await?;
 
             tokio::time::timeout(WAIT, store.download(&url, &blobs)).await??;
-            assert_eq!(store.contents()?, stored(&blobs));
+            assert_eq!(store.contents(&blobs)?, stored(&blobs));
             server.await??;
             Ok(())
         }
@@ -1561,7 +1599,7 @@ mod download {
                     let (url, server) = serve_chunks(split(&body, &at), End::Finished).await?;
                     tokio::time::timeout(WAIT, store.download(&url, &blobs)).await??;
                     server.await??;
-                    store.contents()
+                    store.contents(&blobs)
                 }).map_err(|err| TestCaseError::fail(format!("{err:#}")))?;
                 prop_assert_eq!(contents, stored(&blobs));
             }
@@ -1595,13 +1633,13 @@ mod download {
             if let End::Finished = end {
                 assert_eq!(err.to_string(), "The blob download ended partway through a blob");
             }
-            assert_eq!(store.contents()?, stored([&a, &b]));
+            assert_eq!(store.contents([&a, &b, &c])?, stored([&a, &b]));
             server.await??;
 
             let server = blob_server([&a, &b, &c], 1).await;
             store.download(&url(&server), [&a, &b, &c]).await?;
             assert_eq!(requested(&server).await?, [vec![c.blob_id]]);
-            assert_eq!(store.contents()?, stored([&a, &b, &c]));
+            assert_eq!(store.contents([&a, &b, &c])?, stored([&a, &b, &c]));
             Ok(())
         }
 
@@ -1615,7 +1653,7 @@ mod download {
 
             let err = tokio::time::timeout(WAIT, store.download(&url, [&a, &b, &c])).await?.unwrap_err();
             assert!(!err.to_string().contains("missing"), "{err:#}");
-            assert_eq!(store.contents()?, stored([&a, &b]));
+            assert_eq!(store.contents([&a, &b, &c])?, stored([&a, &b]));
             server.await??;
             Ok(())
         }
@@ -1642,7 +1680,7 @@ mod download {
 
         let err = store.download(&url(&server), [&a, &b]).await.unwrap_err();
         assert!(err.to_string().contains("which wasn't requested, or was corrupted in transit"), "{err:#}");
-        assert_eq!(store.contents()?, stored(&written));
+        assert_eq!(store.contents(sent.iter().chain([&a, &b]))?, stored(&written));
         server.verify().await;
         Ok(())
     }
@@ -1664,7 +1702,7 @@ mod download {
 
         let err = tokio::time::timeout(WAIT, store.download(&url, [&a, &b])).await?.unwrap_err();
         assert!(err.to_string().contains(&format!("but a blob is at most {MAX_BLOB_LEN} bytes")), "{err:#}");
-        assert_eq!(store.contents()?, stored([&a]));
+        assert_eq!(store.contents([&a, &b])?, stored([&a]));
         Ok(())
     }
 
@@ -1682,14 +1720,12 @@ mod download {
         let err = result.unwrap_err();
         assert!(format!("{err:#}").contains("os error"), "{err:#}");
         // Sizes rather than bytes, which would fill the screen.
-        let sizes = |contents: BTreeMap<PathBuf, Vec<u8>>| -> BTreeMap<PathBuf, usize> {
-            contents.into_iter().map(|(path, bytes)| (path, bytes.len())).collect()
-        };
-        assert_eq!(sizes(store.contents()?), BTreeMap::new());
+        let contents = store.contents([&big])?;
+        assert!(contents == stored([]), "{:?}", contents.sizes());
 
         store.download(&url(&server), [&big]).await?;
-        let contents = store.contents()?;
-        assert!(contents == stored([&big]), "{:?}", sizes(contents));
+        let contents = store.contents([&big])?;
+        assert!(contents == stored([&big]), "{:?}", contents.sizes());
         server.verify().await;
         Ok(())
     }
@@ -1733,7 +1769,7 @@ mod sync_db {
     };
 
     use super::{
-        download::{BlobIdsArgs, BlobServer, TOKEN, blob_files, blobs_request, stored, url},
+        download::{BlobIdsArgs, BlobServer, TOKEN, blob_files, blob_folder, blobs_request, stored, url},
         *,
     };
     use crate::{
@@ -1829,7 +1865,8 @@ mod sync_db {
 
         let server = sync_from(&client, &mut repo, 0).await?;
         check_in_sync(&mut client.db().await?, &mut repo).await?;
-        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+        let blobs = repo.blobs();
+        assert_eq!(blob_folder(&client.dir, &blobs)?, stored(&blobs));
         // All in one request, as there are fewer than a request can ask for
         assert_eq!(blob_requests(&server).await?, [ids(&repo.blobs())]);
         // The workspace is made after its first sync, so there's none to move off anything
@@ -1874,7 +1911,8 @@ mod sync_db {
         let server = sync_from(&client, &mut repo, first).await?;
         assert_eq!(blob_requests(&server).await?, [new]);
         check_in_sync(&mut client.db().await?, &mut repo).await?;
-        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+        let blobs = repo.blobs();
+        assert_eq!(blob_folder(&client.dir, &blobs)?, stored(&blobs));
 
         // And the next from there, with no new files
         let second = client_revision(&mut repo.db).await?;
@@ -1956,7 +1994,8 @@ mod sync_db {
 
         sync_from(&client, &mut repo, since_revision).await?;
         check_in_sync(&mut client.db().await?, &mut repo).await?;
-        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+        let blobs = repo.blobs();
+        assert_eq!(blob_folder(&client.dir, &blobs)?, stored(&blobs));
         Ok(())
     }
 
@@ -2232,7 +2271,7 @@ mod open_and_update_db {
     };
 
     use super::{
-        download::{BlobServer, TOKEN, blob_files, blobs_request, stored, url},
+        download::{BlobServer, TOKEN, blob_files, blob_folder, blobs_request, stored, url},
         sync_db::{Client, answer_sync, blob_requests, frame, ids, sync_from},
         *,
     };
@@ -2307,7 +2346,8 @@ mod open_and_update_db {
 
         check_in_sync(&mut db, &mut repo).await?;
         assert_eq!(blob_requests(&server).await?, [new]);
-        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+        let blobs = repo.blobs();
+        assert_eq!(blob_folder(&client.dir, &blobs)?, stored(&blobs));
         server.verify().await;
         Ok(())
     }

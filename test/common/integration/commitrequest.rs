@@ -822,7 +822,9 @@ mod merges {
     }
 }
 
-/// The files in `ws`'s blob cache, by their path in it.
+/// The files in `ws`'s blob cache, by their path in it as read back from it: only for comparing the cache with itself
+/// at another time. A path's folders are parts of a base64 blob ID, so on a case-insensitive file system (Windows,
+/// macOS) two IDs can share a folder spelled as only one of them spells it, and a blob's own path may not be listed.
 fn blob_files(ws: &TestWorkspace) -> Result<BTreeSet<PathBuf>, anyhow::Error> {
     let root = blobs_dir(&ws.dir);
     let mut files = BTreeSet::new();
@@ -879,7 +881,8 @@ mod failures {
     /// first.
     async fn change_a_again(ws: &TestWorkspace) -> Result<(), anyhow::Error> {
         ws.write("a.txt", "a, changed again")?;
-        assert!(!blob_files(ws)?.contains(&blob_id("a, changed again").path()), "The blob cache already has a.txt's contents");
+        // Looked up at its path rather than among `blob_files`, whose paths may be spelled otherwise (see there).
+        assert!(!blobs_dir(&ws.dir).join(blob_id("a, changed again").path()).try_exists()?, "The blob cache already has a.txt's contents");
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
         let pending_files = get_workspace(&mut workspace_db).await?.pending_files().exec(&mut workspace_db).await?;
         assert_eq!(pending_files.first().map(|pending_file| pending_file.path.to_slash()).as_deref(), Some("a.txt"), "The commit doesn't read a.txt first");
