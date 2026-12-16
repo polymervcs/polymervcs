@@ -479,6 +479,16 @@ mod delete_file_entry_except_ignored {
         Ok(())
     }
 
+    /// Even when there's nothing in it: an ignored folder that isn't tracked isn't touched, whatever it holds.
+    #[rstest]
+    #[case::ignored_itself(&["build/"], "build", &[".pvcsignore", "build/"])]
+    #[case::in_an_ignored_folder(&["build/sub/"], "build/sub", &[".pvcsignore", "build/", "build/sub/"])]
+    fn an_empty_folder_that_is_ignored_is_left_alone(#[case] entries: &[&str], #[case] path: &str, #[case] expected: &[&str]) -> Result<(), anyhow::Error> {
+        let entries = [&[".pvcsignore=build/"][..], entries].concat();
+        assert_eq!(delete(&entries, path)?, expected);
+        Ok(())
+    }
+
     /// `build/` only matches folders.
     #[test]
     fn a_folder_pattern_does_not_keep_a_file() -> Result<(), anyhow::Error> {
@@ -599,6 +609,35 @@ mod delete_file_entry_except_ignored {
         let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
         assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing"), &HashSet::new()).is_err());
         assert!(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("missing/f.txt"), &HashSet::new()).is_err());
+        Ok(())
+    }
+
+    /// A folder left with what's kept in it stays, but failing to remove one for any other reason is an error, not a
+    /// folder quietly left behind. Here its own folder is read-only, so what's in it can go but it can't.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cant_be_removed_is_an_error() -> Result<(), anyhow::Error> {
+        use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+
+        let dir = workspace(&["a/sub/f.txt"])?;
+        let a = dir.path().join("a");
+        std::fs::set_permissions(&a, Permissions::from_mode(0o555))?;
+        // Permissions don't stop root (as in a container), and then there's nothing to check
+        let result = match std::fs::write(a.join("probe"), "") {
+            Ok(()) => None,
+            Err(_) => {
+                let mut ignore = Ignore::with_case(dir.path(), Case::Sensitive);
+                Some(delete_file_entry_except_ignored(dir.path(), &mut ignore, &rp("a/sub"), &HashSet::new()))
+            },
+        };
+        // So the folder can be cleaned up
+        std::fs::set_permissions(&a, Permissions::from_mode(0o755))?;
+        let Some(result) = result else { return Ok(()); };
+
+        let err = result.expect_err("refused");
+        let kind = err.downcast_ref::<std::io::Error>().map(std::io::Error::kind);
+        assert_eq!(kind, Some(std::io::ErrorKind::PermissionDenied), "{err}");
+        assert_eq!(on_disk(&dir)?, ["a/", "a/sub/"]);
         Ok(())
     }
 

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use common::{
     paths::{
-        blobs_dir, db_dir, db_path, full_path, plain_windows_path, root_dir, workspace_absolute_path, workspace_db_path,
-        workspace_exists, workspace_relative_path, workspace_repo_path,
+        blobs_dir, current_dir, db_dir, db_path, full_path, plain_windows_path, root_dir, workspace_absolute_path,
+        workspace_db_path, workspace_exists, workspace_relative_path, workspace_repo_path,
     },
     testing::{TestWorkspace, Tree, rp},
     workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file},
@@ -328,5 +328,58 @@ mod plain_windows {
         let path = format!(r"\\?\C:\{name}");
         assert_eq!(plain_windows_path(&path), Some(&path[4..]));
         assert_eq!(plain_windows_path(&format!("{path}a")), None);
+    }
+}
+
+/// `current_dir`, which `cmd` takes the workspace folder from: the process's folder, with `/` between names.
+#[test]
+fn the_current_folder_is_the_processs() -> Result<(), anyhow::Error> {
+    let dir = current_dir()?;
+    assert!(dir.components().eq(std::env::current_dir()?.components()), "{}", dir.display());
+    #[cfg(windows)]
+    assert!(!text(dir).contains('\\'));
+    Ok(())
+}
+
+/// `paths::rename`, which renames through a free name only when the two paths are one file under names that differ
+/// by case, and otherwise does what `std::fs::rename` does.
+mod rename {
+    use common::paths::rename;
+
+    fn names(dir: &std::path::Path) -> Result<Vec<String>, anyhow::Error> {
+        let mut names = std::fs::read_dir(dir)?
+            .map(|entry| Ok(entry?.file_name().into_string().expect("UTF-8")))
+            .collect::<Result<Vec<_>, std::io::Error>>()?;
+        names.sort();
+        Ok(names)
+    }
+
+    #[test]
+    fn renames_a_file_into_another_folder_over_what_is_there() -> Result<(), anyhow::Error> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join("a.txt"), "a")?;
+        std::fs::create_dir(dir.path().join("d"))?;
+        std::fs::write(dir.path().join("d/b.txt"), "b")?;
+
+        rename(&dir.path().join("a.txt"), &dir.path().join("d/b.txt"))?;
+        assert_eq!(names(dir.path())?, ["d"]);
+        assert_eq!(names(&dir.path().join("d"))?, ["b.txt"]);
+        assert_eq!(std::fs::read_to_string(dir.path().join("d/b.txt"))?, "a");
+        Ok(())
+    }
+
+    /// Renaming through a free name would leave the file under that name when the second step fails
+    #[test]
+    fn a_rename_that_fails_leaves_the_file_where_it_was() -> Result<(), anyhow::Error> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join("a.txt"), "a")?;
+        std::fs::create_dir(dir.path().join("d"))?;
+        std::fs::write(dir.path().join("d/x.txt"), "x")?;
+
+        assert!(rename(&dir.path().join("a.txt"), &dir.path().join("d")).is_err());
+        assert_eq!(names(dir.path())?, ["a.txt", "d"]);
+        assert_eq!(names(&dir.path().join("d"))?, ["x.txt"]);
+        assert_eq!(std::fs::read_to_string(dir.path().join("a.txt"))?, "a");
+        Ok(())
     }
 }
