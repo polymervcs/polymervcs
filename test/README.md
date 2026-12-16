@@ -44,4 +44,17 @@ Every package's tests live here, in a folder named after the package, rather tha
 
   `corpus/` and `artifacts/` (inputs that failed) are left out of git.
 
+To measure coverage, install cargo-llvm-cov (`cargo binstall cargo-llvm-cov`, then
+`rustup component add llvm-tools-preview`) and run the tests through it from the repository root. Leave this folder
+out of the report: the unit test files are compiled into their packages through `#[path]`, so they'd count as
+package code.
+
+```sh
+cargo llvm-cov nextest --no-report -p common --features desktop,server
+cargo llvm-cov nextest --no-report -p server --no-default-features --features server
+cargo llvm-cov report --html --ignore-filename-regex '/test/'
+```
+
+The report is in `target/llvm-cov/html/`. Doc tests aren't counted: that needs a nightly compiler.
+
 Normal builds don't read this folder: the modules above are only compiled for tests.
