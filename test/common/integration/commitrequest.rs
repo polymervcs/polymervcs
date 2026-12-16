@@ -49,6 +49,7 @@ use common::{
             deletefile::delete_file,
             pending::{refresh_pending, update_pending_file_to_be_committed},
             renamefile::rename_file,
+            undo::undo,
         },
         workspace::WorkspaceId,
     },
@@ -219,6 +220,8 @@ enum Answer {
     Refuses(ResponseTemplate),
     /// It expects the commit to fail before anything is posted, so it's only asked for its revision.
     NothingPosted,
+    /// It expects the commit to be refused before the server is asked anything.
+    NothingAsked,
 }
 
 impl CommitServer {
@@ -245,9 +248,9 @@ impl CommitServer {
 
         Mock::given(method("GET")).and(path("/api/v1/revision")).and(bearer())
             .respond_with(ResponseTemplate::new(200).set_body_json(repository.revision))
-            .expect(1)
+            .expect(u64::from(!matches!(answer, Answer::NothingAsked)))
             .mount(&server).await;
-        let posts = u64::from(!matches!(answer, Answer::NothingPosted));
+        let posts = u64::from(!matches!(answer, Answer::NothingPosted | Answer::NothingAsked));
         Mock::given(method("GET")).and(path("/api/v1/heartbeat"))
             .respond_with(ResponseTemplate::new(200))
             .expect(posts)
@@ -257,7 +260,7 @@ impl CommitServer {
         let syncs = u64::from(matches!(answer, Answer::Takes));
         match answer {
             Answer::Refuses(response) => commit.respond_with(response),
-            Answer::Takes | Answer::NothingPosted => commit.respond_with(CommitResponder { repository: repository.clone(), branch, user_id: ws.repo.user_id, parent_commit_id, received: received.clone() }),
+            Answer::Takes | Answer::NothingPosted | Answer::NothingAsked => commit.respond_with(CommitResponder { repository: repository.clone(), branch, user_id: ws.repo.user_id, parent_commit_id, received: received.clone() }),
         }
             .expect(posts)
             .mount(&server).await;
@@ -673,6 +676,111 @@ mod renames {
     }
 }
 
+/// A renamed folder committed without some of what's pending under it. The commit copies the folder's contents to
+/// its new path with new `FileId`s, so the changes left pending have to name those copies, as they're what the
+/// workspace now works from. They named the folder's old contents, so `refresh_pending` took a renamed file for a new
+/// one and its old path for deleted, and a renamed folder for deleted and added again with what it holds changed.
+mod renamed_folders_committed_in_part {
+    use super::*;
+
+    /// What's left out of the first commit, inside the folder `b` renamed to `q`.
+    #[derive(Debug, Clone, Copy)]
+    enum Left {
+        /// A folder in it renamed before it was: its old path is then in a folder the first commit made, where the
+        /// second commit has to find what it holds.
+        RenamedFolder,
+        RenamedFile,
+        ChangedFile,
+        DeletedFile,
+    }
+
+    /// Renames `b` to `q`, makes the change `left` inside it and marks only that not to be committed. Gives what's left
+    /// pending after the first commit, and the second commit's tree.
+    async fn start(ws: &TestWorkspace, left: Left) -> Result<(&'static str, Tree), anyhow::Error> {
+        let moved = tree().without("b").file("q/c.txt", "c").file("q/d/e.txt", "e");
+        Ok(match left {
+            Left::RenamedFolder => {
+                renamed(ws, "b/d", "b/d2").await?;
+                renamed(ws, "b", "q").await?;
+                assert_eq!(ws.pending().await?, ["q/: Renamed from b/", "q/d2/: Renamed from b/d/"]);
+                not_to_be_committed(ws, "q/d2").await?;
+                ("q/d2/: Renamed from q/d/ (not to be committed)", moved.without("q/d").file("q/d2/e.txt", "e"))
+            },
+            Left::RenamedFile => {
+                renamed(ws, "b", "q").await?;
+                renamed(ws, "q/c.txt", "q/c2.txt").await?;
+                assert_eq!(ws.pending().await?, ["q/: Renamed from b/", "q/c2.txt: Renamed from b/c.txt"]);
+                not_to_be_committed(ws, "q/c2.txt").await?;
+                ("q/c2.txt: Renamed from q/c.txt (not to be committed)", moved.without("q/c.txt").file("q/c2.txt", "c"))
+            },
+            Left::ChangedFile => {
+                renamed(ws, "b", "q").await?;
+                ws.write("q/c.txt", "c2")?;
+                refresh_pending(&ws.dir).await?;
+                assert_eq!(ws.pending().await?, ["q/: Renamed from b/", "q/c.txt: Changed"]);
+                not_to_be_committed(ws, "q/c.txt").await?;
+                ("q/c.txt: Changed (not to be committed)", moved.file("q/c.txt", "c2"))
+            },
+            Left::DeletedFile => {
+                renamed(ws, "b", "q").await?;
+                removed(ws, "q/c.txt").await?;
+                assert_eq!(ws.pending().await?, ["q/: Renamed from b/", "q/c.txt: Delete"]);
+                not_to_be_committed(ws, "q/c.txt").await?;
+                ("q/c.txt: Delete (not to be committed)", moved.without("q/c.txt"))
+            },
+        })
+    }
+
+    /// The first commit takes the folder's rename and leaves the change inside it pending, naming what it changes in
+    /// the folder's copy at its new path.
+    async fn commit_the_folder(ws: &mut TestWorkspace, left: Left) -> Result<Tree, anyhow::Error> {
+        let (pending, second) = start(ws, left).await?;
+        let first = tree().without("b").file("q/c.txt", "c").file("q/d/e.txt", "e");
+        let committed = commit_checked(ws, &first).await?;
+        assert_eq!(committed.new_file_ids, ["", "q", "q/c.txt", "q/d", "q/d/e.txt"]);
+        assert_eq!(renames(&committed.posted), ["b -> q"]);
+        assert_eq!(ws.pending().await?, [pending]);
+
+        refresh_pending(&ws.dir).await?;
+        assert_eq!(ws.pending().await?, [pending], "refresh_pending read what was left pending otherwise");
+        Ok(second)
+    }
+
+    #[rstest::rstest]
+    #[case::a_renamed_folder(Left::RenamedFolder, &["", "q", "q/d2", "q/d2/e.txt"], &["q/d -> q/d2"])]
+    #[case::a_renamed_file(Left::RenamedFile, &["", "q", "q/c2.txt"], &["q/c.txt -> q/c2.txt"])]
+    #[case::a_changed_file(Left::ChangedFile, &["", "q", "q/c.txt"], &[])]
+    #[case::a_deleted_file(Left::DeletedFile, &["", "q"], &[])]
+    #[tokio::test]
+    async fn leaves_what_is_under_it_to_commit_after_it(#[case] left: Left, #[case] new_file_ids: &[&str], #[case] expected_renames: &[&str]) -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        let second = commit_the_folder(&mut ws, left).await?;
+
+        update_pending_file_to_be_committed(&ws.dir, true, ws.pending_files().await?[0].path.clone()).await?;
+        let committed = commit_all(&mut ws).await?;
+        assert_eq!(ws.disk_tree()?, second);
+        assert_eq!(committed.new_file_ids, new_file_ids);
+        assert_eq!(renames(&committed.posted), expected_renames);
+        Ok(())
+    }
+
+    #[rstest::rstest]
+    #[tokio::test]
+    async fn leaves_what_is_under_it_to_undo_after_it(#[values(Left::RenamedFolder, Left::RenamedFile, Left::ChangedFile, Left::DeletedFile)] left: Left) -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        commit_the_folder(&mut ws, left).await?;
+
+        update_pending_file_to_be_committed(&ws.dir, true, ws.pending_files().await?[0].path.clone()).await?;
+        undo(ws.dir.clone()).await?;
+        assert_eq!(ws.disk_tree()?, tree().without("b").file("q/c.txt", "c").file("q/d/e.txt", "e"));
+        assert_eq!(ws.pending().await?, Vec::<String>::new());
+        ws.check_disk().await?;
+        Ok(())
+    }
+}
+
 /// A commit of only the pending changes marked to be committed.
 mod partial {
     use super::*;
@@ -963,6 +1071,124 @@ mod failures {
 
         let committed = commit_all(&mut ws).await?;
         assert_eq!(committed.new_file_ids, ["", "a.txt"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn nothing_marked_to_be_committed_is_refused() -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let mut ws = TestWorkspace::with_tree(&tree()).await?;
+        change_a(&ws).await?;
+        ws.write("n.txt", "n")?;
+        refresh_pending(&ws.dir).await?;
+        not_to_be_committed(&ws, "a.txt").await?;
+        not_to_be_committed(&ws, "n.txt").await?;
+
+        let err = commit_fails(&mut ws, Answer::NothingAsked).await?;
+        assert_eq!(err.to_string(), "None of the pending changes are marked to be committed");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_merge_with_conflicts_left_to_resolve_is_refused() -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let (mut ws, _) = TestWorkspace::merging(&tree(), &tree().file("a.txt", "workspace"), &tree().file("a.txt", "incoming")).await?;
+
+        let err = commit_fails(&mut ws, Answer::NothingAsked).await?;
+        assert_eq!(err.to_string(), "The merge must be resolved before it can be committed");
+        Ok(())
+    }
+
+    /// A merge commit has the whole merge, so a change made since applying it can't be left out.
+    #[tokio::test]
+    async fn a_merge_with_a_change_not_to_be_committed_is_refused() -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let (mut ws, _) = TestWorkspace::merging(&tree(), &tree(), &tree().file("n.txt", "n")).await?;
+        apply_merge(&ws.dir).await?;
+        change_a(&ws).await?;
+        not_to_be_committed(&ws, "a.txt").await?;
+
+        let err = commit_fails(&mut ws, Answer::NothingAsked).await?;
+        assert_eq!(err.to_string(), "A merge can only be committed when all pending changes are marked to be committed");
+        Ok(())
+    }
+}
+
+/// A commit with nothing pending would change nothing, so it's refused, unless it's a merge's.
+mod nothing_pending {
+    use super::*;
+
+    /// Refused before the server is asked anything, whether the branch has commits or not. It used to make a commit
+    /// with no changes: the parent's tree under a new root.
+    #[rstest::rstest]
+    #[case::after_a_commit(true)]
+    #[case::on_a_branch_with_no_commits(false)]
+    #[tokio::test]
+    async fn is_refused(#[case] committed: bool) -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let mut ws = match committed {
+            true => TestWorkspace::with_tree(&tree()).await?,
+            false => TestWorkspace::new().await?,
+        };
+
+        let err = commit_fails(&mut ws, Answer::NothingAsked).await?;
+        assert_eq!(err.to_string(), "Nothing to commit");
+        Ok(())
+    }
+
+    /// A merge of a commit bringing nothing new still has to be committed, to record it was merged.
+    #[tokio::test]
+    async fn but_a_merge_bringing_nothing_is_committed_as_a_merge() -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let workspace = tree().file("w.txt", "w");
+        let (mut ws, from) = TestWorkspace::merging(&tree(), &workspace, &tree()).await?;
+        apply_merge(&ws.dir).await?;
+        assert_eq!((ws.merged().await?, ws.pending().await?), (vec![], vec![]));
+
+        let committed = commit_all(&mut ws).await?;
+        assert_eq!(ws.repo.tree(committed.commit_id).await?, workspace);
+        assert_eq!(committed.posted.meta.merge, Some(from));
+        assert_eq!(committed.new_file_ids, [""]);
+        Ok(())
+    }
+}
+
+/// A rename only by case where the file system ignores case, as it usually does on Windows and macOS. Each test returns
+/// early elsewhere unless the temporary folder ignores case (see `TestWorkspace::with_tree_ignoring_case`). The
+/// commit has the new name and not the old one, which some systems would read as the same name.
+mod case_only_renames {
+    use super::*;
+
+    /// Renames on disk only by case, through another name, as Linux's case-folding folders take a rename to the same
+    /// name in another case as a rename to itself.
+    fn rename_case(ws: &TestWorkspace, from: &str, to: &str) -> Result<(), anyhow::Error> {
+        let other = format!("{from}.other");
+        ws.rename(from, &other)?;
+        ws.rename(&other, to)
+    }
+
+    /// Found by `refresh_pending`, a rename only by case is a delete and an add; told to `rename_file`, it's a rename.
+    #[rustfmt::skip]
+    #[rstest::rstest]
+    #[case::of_a_file_found_by_refresh_pending("a.txt", "A.txt", false, &["", "A.txt"], &[])]
+    #[case::of_a_folder_found_by_refresh_pending("b", "B", false, &["", "B", "B/c.txt", "B/d", "B/d/e.txt"], &[])]
+    #[case::of_a_file_told_to_rename_file("a.txt", "A.txt", true, &["", "A.txt"], &["a.txt -> A.txt"])]
+    #[case::of_a_folder_told_to_rename_file("b", "B", true, &["", "B", "B/c.txt", "B/d", "B/d/e.txt"], &["b -> B"])]
+    #[tokio::test]
+    async fn commits_the_new_name_only(#[case] from: &str, #[case] to: &str, #[case] told: bool, #[case] new_file_ids: &[&str], #[case] expected_renames: &[&str]) -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let Some(mut ws) = TestWorkspace::with_tree_ignoring_case(&tree()).await? else { return Ok(()); };
+        rename_case(&ws, from, to)?;
+        match told {
+            true => rename_file(&ws.dir, &rp(from), rp(to)).await?,
+            false => refresh_pending(&ws.dir).await?,
+        }
+
+        let committed = commit_all(&mut ws).await?;
+        let committed_tree = ws.repo.tree(committed.commit_id).await?;
+        assert!(committed_tree.get(to).is_some() && committed_tree.get(from).is_none(), "{committed_tree:?}");
+        assert_eq!(committed.new_file_ids, new_file_ids);
+        assert_eq!(renames(&committed.posted), expected_renames);
         Ok(())
     }
 }

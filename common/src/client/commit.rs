@@ -174,6 +174,10 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
     if pending_files.is_empty() && !all_pending_files.is_empty() {
         return Err(anyhow::anyhow!("None of the pending changes are marked to be committed"));
     }
+    // A merge bringing nothing new is still committed, to record it
+    if pending_files.is_empty() && workspace.active_merge.is_none() {
+        return Err(anyhow::anyhow!("Nothing to commit"));
+    }
     let bearer_token = login_session.access_token.clone();
     info!("opening db");
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
@@ -199,6 +203,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
     let mut new_blob_ids = HashSet::new();
     let mut written_blob_ids = HashSet::new();
     let mut subtree_pull_forwards = vec![];
+    let mut pulled_forward = HashMap::new();
     let blobs_dir = blobs_dir(workspace_dir);
 
     let commit_id = match async {
@@ -250,7 +255,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
         }
 
         for (old_dir_id, old_dir_path, new_dir_path) in &subtree_pull_forwards {
-            pull_forward_renamed(&mut db, &creation_time, *old_dir_id, old_dir_path.clone(), new_dir_path.clone(), &new_excluded_paths, &new_leaf_paths, &mut new_file_ids, &mut new_ancestries, &mut new_committed_files).await?;
+            pull_forward_renamed(&mut db, &creation_time, *old_dir_id, old_dir_path.clone(), new_dir_path.clone(), &new_excluded_paths, &new_leaf_paths, &mut new_file_ids, &mut new_ancestries, &mut new_committed_files, &mut pulled_forward).await?;
         }
 
         // Where each renamed item was in the parent commit, following any renamed folders it's in
@@ -289,13 +294,24 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
 
     // Clean up workspace
     debug!("cleaning up workspace");
-    let committed_pending_files = match workspace.active_merge.is_some() {
-        true => all_pending_files,
-        false => pending_files,
+    let (committed_pending_files, left_pending_files) = match workspace.active_merge.is_some() {
+        true => (all_pending_files, vec![]),
+        false => {
+            let committed_paths = pending_files.iter().map(|pending_file| pending_file.path.clone()).collect::<HashSet<_>>();
+            let left_pending_files = all_pending_files.into_iter().filter(|pending_file| !committed_paths.contains(&pending_file.path)).collect::<Vec<_>>();
+            (pending_files, left_pending_files)
+        },
     };
     let mut tx = workspace_db.transaction().await?;
     for pending_file in committed_pending_files {
         pending_file.delete().exec(&mut tx).await?;
+    }
+    // What's left pending in a renamed folder that was committed names the folder's old contents, which the workspace
+    // now has as their copies at the new path
+    for mut pending_file in left_pending_files {
+        if let Some(pending_file_type) = naming_copies(&pending_file.pending_file_type, &pulled_forward) {
+            pending_file.update().pending_file_type(pending_file_type).exec(&mut tx).await?;
+        }
     }
     Workspace::update_by_workspace_id(WorkspaceId::default())
         .active_merge(Option::None)
@@ -371,6 +387,7 @@ async fn add_old_children(
 // Copies a renamed folder's previous-commit contents to its new path. Each copy gets a new
 // file_id, since a CommittedFile has the one path and the old ones still name the old path.
 // Paths staged this commit take precedence, and removed ones (`excluded_paths`) are skipped.
+// `pulled_forward` gets the file_id now at the new path of each old one copied.
 // The folders under it are gone through with a list rather than by recursing, so a deep one can't overflow the stack.
 async fn pull_forward_renamed(
     db: &mut dyn toasty::Executor,
@@ -383,6 +400,7 @@ async fn pull_forward_renamed(
     new_file_ids: &mut HashMap<RepoPath, FileId>,
     new_ancestries: &mut HashMap<RepoPath, Ancestry>,
     new_committed_files: &mut Vec<CommittedFile>,
+    pulled_forward: &mut HashMap<FileId, FileId>,
 ) -> Result<(), anyhow::Error> {
     let mut folders = vec![(old_dir_id, old_dir_path, new_dir_path)];
     while let Some((old_dir_id, old_dir_path, new_dir_path)) = folders.pop() {
@@ -413,6 +431,7 @@ async fn pull_forward_renamed(
                 });
                 new_committed_files.push(CommittedFile { file_id, creation_time: *creation_time, path: new_path.clone(), entry: committed_file.entry, ..Default::default() });
             }
+            pulled_forward.insert(ancestry.child_file_id, new_file_ids[&new_path]);
 
             if is_dir {
                 folders.push((ancestry.child_file_id, old_path, new_path));
@@ -421,6 +440,17 @@ async fn pull_forward_renamed(
     }
 
     Ok(())
+}
+
+// `pending_file_type`, naming the copy a renamed folder's commit made of what it names, or nothing if it wasn't copied
+fn naming_copies(pending_file_type: &PendingFileType, pulled_forward: &HashMap<FileId, FileId>) -> Option<PendingFileType> {
+    Some(match pending_file_type {
+        PendingFileType::Add => return None,
+        PendingFileType::Changed { changed_file_id } => PendingFileType::Changed { changed_file_id: *pulled_forward.get(changed_file_id)? },
+        PendingFileType::Renamed { renamed_file_id } => PendingFileType::Renamed { renamed_file_id: *pulled_forward.get(renamed_file_id)? },
+        PendingFileType::RenamedAndChanged { renamed_and_changed_file_id } => PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: *pulled_forward.get(renamed_and_changed_file_id)? },
+        PendingFileType::Delete { delete_file_id } => PendingFileType::Delete { delete_file_id: *pulled_forward.get(delete_file_id)? },
+    })
 }
 
 fn create_file_entry(full_path: &Path, blob_size: &BlobSize, blobs_dir: &Path, new_blob_ids: &mut HashSet<BlobId>, written_blob_ids: &mut HashSet<BlobId>) -> Result<FileEntry, anyhow::Error> {
