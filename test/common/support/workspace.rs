@@ -50,7 +50,7 @@ use crate::{
 use super::{TestRepo, Tree, TreeEntry, repo::CLOCK_START};
 
 /// The workspace's server: an address where nothing answers, since tests don't reach a real server. Tests that talk to
-/// a mock server change the `Workspace` row's `server_url`.
+/// a mock server point the workspace at it with [`set_server_url`](TestWorkspace::set_server_url).
 pub const TEST_SERVER_URL: &str = "127.0.0.1:1";
 
 /// A workspace in a temporary folder, deleted when the fixture is dropped.
@@ -203,6 +203,14 @@ impl TestWorkspace {
     /// The `Workspace` row.
     pub async fn workspace(&self) -> Result<Workspace, anyhow::Error> {
         get_workspace(&mut open_workspace_db(&self.dir).await?).await
+    }
+
+    /// Points the workspace at `server_url`, such as a mock server's, for operations that talk to its server.
+    pub async fn set_server_url(&self, server_url: ServerUrl) -> Result<(), anyhow::Error> {
+        Workspace::update_by_workspace_id(WorkspaceId::default())
+            .server_url(server_url)
+            .exec(&mut open_workspace_db(&self.dir).await?).await?;
+        Ok(())
     }
 
     /// The commit whose tree the workspace works from: its working parent, or the commit its working parent's branch
@@ -421,6 +429,19 @@ mod tests {
 
         refresh_pending(&ws.dir).await?;
         assert!(ws.pending().await?.is_empty());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn set_server_url_changes_only_the_server() -> Result<(), anyhow::Error> {
+        let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
+        let before = ws.workspace().await?;
+        let server_url = ServerUrl::new("127.0.0.1:2")?;
+
+        ws.set_server_url(server_url.clone()).await?;
+
+        assert_eq!(ws.workspace().await?, Workspace { server_url, ..before });
+        assert_eq!(crate::workspace_server_url(&ws.dir).await?, ServerUrl::new("127.0.0.1:2")?);
         Ok(())
     }
 

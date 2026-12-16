@@ -1,7 +1,7 @@
 use serde::{Serialize, Deserialize};
 use dioxus::prelude::*;
 
-use crate::{auth::{loginsession::LoginSession, validation::{email::Email, password::Password, serverurl::ServerUrl}}, client::transport::{SendToServer, client}, REQUEST_TIMEOUT};
+use crate::{auth::{loginsession::LoginSession, validation::{email::Email, password::Password, serverurl::ServerUrl}}, client::{ServerErrorMessage, transport::{SendToServer, client}}, REQUEST_TIMEOUT};
 
 pub async fn signin(server_url: &ServerUrl, email: &Email, password: &Password) -> Result<LoginSession, anyhow::Error> {    
     #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
@@ -18,7 +18,7 @@ pub async fn signin(server_url: &ServerUrl, email: &Email, password: &Password) 
         .timeout(REQUEST_TIMEOUT)
         .json(&Signin { email: email.email.clone(), password: password.password.clone() })
         .send_to_server().await?
-        .error_for_status()?
+        .error_for_status_with_message().await?
         .json::<LoginSession>().await?;
 
     info!("Signed into {} as {}", &server_url.server_url, email.email);

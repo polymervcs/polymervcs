@@ -10,7 +10,8 @@
 //! the server's own `sync`. The client's database starts empty, as `open_or_create_db` makes it before the first sync.
 //!
 //! Downloading the blobs a sync names (`download_blobs`) is tested in `download`, against a mock server.
-//! `sync_db` as a whole, which puts these together, is tested in `sync_db`, against a mock server too.
+//! `sync_db` as a whole, which puts these together, is tested in `sync_db`, against a mock server too, and
+//! `open_and_update_db`, which runs it when the server's revision is newer than the client's, in `open_and_update_db`.
 
 use std::collections::BTreeMap;
 
@@ -1766,32 +1767,32 @@ mod sync_db {
     use crate::{client::merge::apply_merge, testing::TestWorkspace, workspace::op::pending::refresh_pending};
 
     /// A folder for a client to sync into, with nothing in it yet.
-    struct Client {
-        dir: PathBuf,
+    pub(super) struct Client {
+        pub(super) dir: PathBuf,
         _temp_dir: TempDir,
     }
 
     impl Client {
-        fn new() -> Result<Self, anyhow::Error> {
+        pub(super) fn new() -> Result<Self, anyhow::Error> {
             let temp_dir = tempfile::tempdir()?;
             Ok(Client { dir: temp_dir.path().to_path_buf(), _temp_dir: temp_dir })
         }
 
         /// The client's copy of the repository database, which its first sync makes.
-        async fn db(&self) -> Result<Db, anyhow::Error> {
+        pub(super) async fn db(&self) -> Result<Db, anyhow::Error> {
             open_db(&self.dir).await
         }
     }
 
     /// The body the server sends for `response`: one CBOR frame.
-    fn frame(response: SyncResponse) -> ResponseTemplate {
+    pub(super) fn frame(response: SyncResponse) -> ResponseTemplate {
         let frame = encode_stream_frame::<SyncResponse, CborEncoding>(response).expect("a sync response encodes");
         ResponseTemplate::new(200).set_body_bytes(frame.to_vec())
     }
 
     /// Mounts on `server` an answer, once, to a sync from a client at `since_revision`, sent as the client should send
     /// it. A sync asking for another revision gets a 404.
-    async fn answer_sync(server: &MockServer, since_revision: u64, response: ResponseTemplate) {
+    pub(super) async fn answer_sync(server: &MockServer, since_revision: u64, response: ResponseTemplate) {
         Mock::given(method("POST"))
             .and(path("/api/v1/sync"))
             .and(header("authorization", format!("Bearer {TOKEN}")))
@@ -1820,7 +1821,7 @@ mod sync_db {
     /// Syncs `client` from `repo`, through a mock server that expects the client to ask for what changed since
     /// `since_revision`, answers with what `repo` sends a client there, and has `repo`'s blobs. Gives the server, to
     /// see what else it was asked.
-    async fn sync_from(client: &Client, repo: &mut TestRepo, since_revision: u64) -> Result<MockServer, anyhow::Error> {
+    pub(super) async fn sync_from(client: &Client, repo: &mut TestRepo, since_revision: u64) -> Result<MockServer, anyhow::Error> {
         let server = sync_server(since_revision, server_sync(&mut repo.db, since_revision).await?, &repo.blobs()).await;
         sync(&server, &client.dir).await?;
         server.verify().await;
@@ -1828,7 +1829,7 @@ mod sync_db {
     }
 
     /// The IDs each request for blobs asked for, in the order the requests came.
-    async fn blob_requests(server: &MockServer) -> Result<Vec<HashSet<BlobId>>, anyhow::Error> {
+    pub(super) async fn blob_requests(server: &MockServer) -> Result<Vec<HashSet<BlobId>>, anyhow::Error> {
         let requests = server.received_requests().await.ok_or_else(|| anyhow::anyhow!("requests aren't recorded"))?;
         requests.iter()
             .filter(|request| request.url.path() == "/api/v1/blobs")
@@ -1836,7 +1837,7 @@ mod sync_db {
             .collect()
     }
 
-    fn ids(blobs: &[Blob]) -> HashSet<BlobId> {
+    pub(super) fn ids(blobs: &[Blob]) -> HashSet<BlobId> {
         blobs.iter().map(|blob| blob.blob_id).collect()
     }
 
@@ -2242,6 +2243,184 @@ mod sync_db {
 
         assert_eq!(rows(&mut ws.repo.db).await?, before);
         assert_eq!(ws.workspace().await?.working_parent, Parent::Branch(main));
+        Ok(())
+    }
+}
+
+/// `open_and_update_db`, which most operations call to open the client's copy of the repository: it asks the server
+/// for its revision, and syncs first only when the server's is newer than the client's.
+mod open_and_update_db {
+    use rstest::rstest;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{header, method, path},
+    };
+
+    use super::{
+        download::{BlobServer, TOKEN, blob_files, blobs_request, stored, url},
+        sync_db::{Client, answer_sync, blob_requests, frame, ids, sync_from},
+        *,
+    };
+    use crate::workspace::op::shouldupdatedb::open_and_update_db;
+
+    /// Mounts on `server` an answer, once, to a request for its revision sent with `TOKEN` as the bearer.
+    async fn answer_revision(server: &MockServer, response: ResponseTemplate) {
+        Mock::given(method("GET"))
+            .and(path("/api/v1/revision"))
+            .and(header("authorization", format!("Bearer {TOKEN}")))
+            .respond_with(response)
+            .expect(1)
+            .mount(server).await;
+    }
+
+    fn revision_is(revision: u64) -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_string(revision.to_string())
+    }
+
+    /// A mock server whose revision is `revision`, that expects no sync and no request for blobs.
+    async fn server_at(revision: u64) -> MockServer {
+        let server = MockServer::start().await;
+        answer_revision(&server, revision_is(revision)).await;
+        expect_no_sync(&server).await;
+        server
+    }
+
+    async fn expect_no_sync(server: &MockServer) {
+        Mock::given(path("/api/v1/sync")).respond_with(ResponseTemplate::new(500)).expect(0).mount(server).await;
+        blobs_request().respond_with(ResponseTemplate::new(500)).expect(0).mount(server).await;
+    }
+
+    async fn open_and_update(server: &MockServer, client: &Client) -> Result<Db, anyhow::Error> {
+        crate::install_crypto_provider();
+        open_and_update_db(&url(server), &TOKEN.to_owned(), &client.dir).await
+    }
+
+    /// A client synced with `server()`'s repository, which the server has since added a commit to. Gives the client's
+    /// revision and the blobs the commit added.
+    async fn behind() -> Result<(Client, TestRepo, u64, HashSet<BlobId>), anyhow::Error> {
+        let Server { mut repo, feature, .. } = server().await?;
+        let client = Client::new()?;
+        sync_from(&client, &mut repo, 0).await?;
+        let revision = client_revision(&mut client.db().await?).await?;
+        let had = ids(&repo.blobs());
+        repo.commit(feature, &Tree::new().file("a.txt", "a").file("new.txt", "new")).await?;
+        let new = &ids(&repo.blobs()) - &had;
+        Ok((client, repo, revision, new))
+    }
+
+    /// The database it gives has what the sync brought, whatever revision the server says it's at, so long as it's
+    /// newer than the client's.
+    #[rstest]
+    #[case::one_newer(1)]
+    #[case::the_repositorys(0)]
+    #[case::far_newer(u64::MAX)]
+    #[tokio::test]
+    async fn a_newer_server_is_synced_from_the_clients_revision(#[case] ahead: u64) -> Result<(), anyhow::Error> {
+        let (client, mut repo, revision, new) = behind().await?;
+        let server_revision = match ahead {
+            0 => client_revision(&mut repo.db).await?,
+            ahead => revision.saturating_add(ahead),
+        };
+        assert!(server_revision > revision);
+        let server = MockServer::start().await;
+        answer_revision(&server, revision_is(server_revision)).await;
+        answer_sync(&server, revision, frame(server_sync(&mut repo.db, revision).await?)).await;
+        let blobs = repo.blobs().iter().map(|blob| (blob.blob_id, blob.clone())).collect();
+        blobs_request().respond_with(BlobServer(blobs)).mount(&server).await;
+
+        let mut db = open_and_update(&server, &client).await?;
+
+        check_in_sync(&mut db, &mut repo).await?;
+        assert_eq!(blob_requests(&server).await?, [new]);
+        assert_eq!(blob_files(&client.dir)?, stored(&repo.blobs()));
+        server.verify().await;
+        Ok(())
+    }
+
+    /// A server at the client's revision, or one behind it (one restored from a backup, say), has nothing to sync: the
+    /// database is opened as it is.
+    #[rstest]
+    #[case::the_same(0)]
+    #[case::one_older(1)]
+    #[case::at_zero(u64::MAX)]
+    #[tokio::test]
+    async fn a_server_that_is_not_newer_is_not_synced(#[case] behind_by: u64) -> Result<(), anyhow::Error> {
+        let (client, _repo, revision, _) = behind().await?;
+        let before = rows(&mut client.db().await?).await?;
+        let blobs = blob_files(&client.dir)?;
+        let server = server_at(revision.saturating_sub(behind_by)).await;
+
+        let mut db = open_and_update(&server, &client).await?;
+
+        assert_eq!(rows(&mut db).await?, before);
+        assert_eq!(blob_files(&client.dir)?, blobs);
+        server.verify().await;
+        Ok(())
+    }
+
+    #[rstest]
+    #[tokio::test]
+    async fn a_refused_revision_request_is_an_error_and_syncs_nothing(#[values(401, 403, 404, 500, 503)] status: u16) -> Result<(), anyhow::Error> {
+        let (client, _repo, _, _) = behind().await?;
+        let before = rows(&mut client.db().await?).await?;
+        let server = MockServer::start().await;
+        answer_revision(&server, ResponseTemplate::new(status).set_body_string("7")).await;
+        expect_no_sync(&server).await;
+
+        let err = open_and_update(&server, &client).await.expect_err("refused");
+        let status = reqwest::StatusCode::from_u16(status)?;
+        assert!(err.to_string().ends_with(&format!("({status}) for url (http://{}/api/v1/revision)", server.address())), "{err}");
+        assert_eq!(rows(&mut client.db().await?).await?, before);
+        server.verify().await;
+        Ok(())
+    }
+
+    #[rstest]
+    #[case::empty("")]
+    #[case::negative("-1")]
+    #[case::a_string("\"7\"")]
+    #[case::not_json("<html></html>")]
+    #[tokio::test]
+    async fn a_revision_that_is_not_a_number_is_an_error_and_syncs_nothing(#[case] body: &str) -> Result<(), anyhow::Error> {
+        let (client, _repo, _, _) = behind().await?;
+        let server = MockServer::start().await;
+        answer_revision(&server, ResponseTemplate::new(200).set_body_string(body)).await;
+        expect_no_sync(&server).await;
+
+        let err = open_and_update(&server, &client).await.expect_err("not a revision");
+        assert!(err.downcast_ref::<reqwest::Error>().is_some_and(reqwest::Error::is_decode), "{err:#}");
+        server.verify().await;
+        Ok(())
+    }
+
+    /// A newer server whose sync fails gives the sync's error, rather than the database as it was.
+    #[tokio::test]
+    async fn a_failed_sync_is_an_error() -> Result<(), anyhow::Error> {
+        let (client, mut repo, revision, _) = behind().await?;
+        let before = rows(&mut client.db().await?).await?;
+        let server = MockServer::start().await;
+        answer_revision(&server, revision_is(client_revision(&mut repo.db).await?)).await;
+        answer_sync(&server, revision, ResponseTemplate::new(500)).await;
+        blobs_request().respond_with(ResponseTemplate::new(500)).expect(0).mount(&server).await;
+
+        let err = open_and_update(&server, &client).await.expect_err("the sync failed");
+        assert!(err.to_string().ends_with(&format!("(500 Internal Server Error) for url (http://{}/api/v1/sync)", server.address())), "{err}");
+        assert_eq!(rows(&mut client.db().await?).await?, before);
+        server.verify().await;
+        Ok(())
+    }
+
+    /// A folder that was never synced has no database to open: it fails before asking anything, and makes nothing.
+    #[tokio::test]
+    async fn a_folder_with_no_database_is_an_error() -> Result<(), anyhow::Error> {
+        let client = Client::new()?;
+        let server = MockServer::start().await;
+        Mock::given(path("/api/v1/revision")).respond_with(revision_is(1)).expect(0).mount(&server).await;
+        expect_no_sync(&server).await;
+
+        open_and_update(&server, &client).await.expect_err("no database");
+        assert_eq!(std::fs::read_dir(&client.dir)?.count(), 0);
+        server.verify().await;
         Ok(())
     }
 }

@@ -99,6 +99,8 @@ mod rebuildpending;
 mod refreshpending;
 #[cfg(feature = "non-wasm")]
 mod renamefile;
+#[cfg(feature = "keyring")]
+mod requests;
 #[cfg(feature = "non-wasm")]
 mod resolveconflicts;
 #[cfg(feature = "non-wasm")]
