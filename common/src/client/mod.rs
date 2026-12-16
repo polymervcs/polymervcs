@@ -98,3 +98,7 @@ impl FindCommitsAndDisplayData {
             .collect()
     }
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/client/mod.rs"]
+mod tests;

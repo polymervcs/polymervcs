@@ -30,3 +30,7 @@ impl SendToServer for RequestBuilder {
         client.execute(request).await
     }
 }
+
+#[cfg(test)]
+#[path = "../../../test/common/unit/client/transport.rs"]
+mod tests;
