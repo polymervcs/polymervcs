@@ -497,7 +497,7 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &str, workspace_
         .bearer_auth(&bearer_token)
         .json(&EditCommitMessageArgs { commit_id: *commit_id, message: message.to_owned() })
         .send_to_server().await?
-        .error_for_status()?;
+        .error_for_status_with_message().await?;
 
     download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 

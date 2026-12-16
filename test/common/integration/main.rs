@@ -37,6 +37,8 @@ mod deletablecommits;
 mod deletablecommitsdb;
 #[cfg(feature = "non-wasm")]
 mod diff;
+#[cfg(feature = "keyring")]
+mod editcommitrequest;
 #[cfg(feature = "non-wasm")]
 mod embeddedcolumns;
 #[cfg(feature = "non-wasm")]
