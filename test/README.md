@@ -57,4 +57,21 @@ cargo llvm-cov report --html --ignore-filename-regex '/test/'
 
 The report is in `target/llvm-cov/html/`. Doc tests aren't counted: that needs a nightly compiler.
 
+To find code the tests don't check, install cargo-mutants (`cargo binstall cargo-mutants`) and run it from the
+repository root on the files you're looking at, with the tests that cover them, since running every test for every
+mutant takes hours:
+
+```sh
+RUSTFLAGS="--cfg reqwest_unstable" cargo mutants -p common --features desktop,server --test-tool nextest \
+  --cap-lints true --gitignore true -j 3 -f common/src/db/lockrule.rs -- -E 'test(/^lockrule::/)'
+```
+
+A mutant the filtered tests miss may still be caught by others: run the missed ones again (`-F` with a part of their
+names) with `-E 'not test(/::deep::/) and not test(/randomedits|scale::/)'`, which leaves out only the slowest tests.
+`--cap-lints true` is needed because the workspace denies unused variables, which many mutants leave; it sets
+`RUSTFLAGS`, which makes cargo skip `.cargo/config.toml`'s flags, so they're given again. `--gitignore true` keeps
+build folders (the fuzz project's is over 10 GB) out of the copies it builds in. Each job builds in its own copy with
+its own `target`, under `TMPDIR`: three jobs can fill a small `/tmp`, so point `TMPDIR` at a folder with room.
+Results are in `mutants.out/` (`missed.txt`, `caught.txt`...).
+
 Normal builds don't read this folder: the modules above are only compiled for tests.

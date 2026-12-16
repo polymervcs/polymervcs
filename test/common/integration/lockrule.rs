@@ -86,6 +86,9 @@ fn validate_pattern_accepts(#[case] pattern: &str) {
 #[case::a_range_backwards_from_a_posix_class("[[:alpha:]-B]", "Ranges in [ ] go from low to high, like [a-z]")]
 // Without its ], :digit: is characters, so the range starts at the last :
 #[case::a_range_backwards_from_what_isnt_a_posix_class("[[:digit:-5]", "Ranges in [ ] go from low to high, like [a-z]")]
+#[case::a_range_backwards_to_an_opening_bracket("[a-[]", "Ranges in [ ] go from low to high, like [a-z]")]
+// A [ ending a range is a character, even before a :, so this is the range a-[ then characters
+#[case::a_range_backwards_to_what_would_start_a_posix_class("[a-[:alpha:]]", "Ranges in [ ] go from low to high, like [a-z]")]
 #[case::an_opening_brace_alone("{a,b", "There's a { without a }")]
 #[case::a_group_closed_only_inside_a_class("{a,[]}]", "There's a { without a }")]
 fn validate_pattern_refuses(#[case] pattern: &str, #[case] expected: &str) {
@@ -168,6 +171,8 @@ mod non_wasm {
     #[case::a_range_backwards_from_a_posix_class("[[:alpha:]-B]")]
     #[case::an_unclosed_class_after_a_posix_class("[[:alpha:]")]
     #[case::an_unclosed_class_after_an_unknown_posix_class("[[:bogus:]")]
+    #[case::a_range_backwards_to_an_opening_bracket("[a-[]")]
+    #[case::a_range_backwards_to_what_would_start_a_posix_class("[a-[:alpha:]]")]
     fn the_form_refuses_what_the_matcher_cant_compile(#[case] pattern: &str) {
         assert!(LockRuleMatcher::check_pattern(pattern).is_err());
         assert!(LockRule::validate_pattern(pattern).is_err());
@@ -195,6 +200,41 @@ mod non_wasm {
     fn the_matcher_compiles_valid_patterns(#[case] pattern: &str) {
         assert_eq!(LockRule::validate_pattern(pattern), Ok(()));
         assert!(LockRuleMatcher::check_pattern(pattern).is_ok());
+    }
+
+    /// A range after a POSIX class starts at the low end of the class's last range, as in the glob library, and each
+    /// class has its own: the form takes a range ending there and refuses one ending at the character before, and the
+    /// matcher agrees. A class the form didn't know would start the range at its `[` instead. A side is left out
+    /// where its character is a control character, which a pattern can't hold anyway: the space before ` `, and
+    /// DEL, the last range of `[:cntrl:]`.
+    #[rstest]
+    #[case::alnum("alnum", Some('a'), Some('`'))]
+    #[case::alpha("alpha", Some('a'), Some('`'))]
+    #[case::blank("blank", Some(' '), None)]
+    #[case::cntrl("cntrl", None, Some('~'))]
+    #[case::digit("digit", Some('0'), Some('/'))]
+    #[case::graph("graph", Some('!'), Some(' '))]
+    #[case::lower("lower", Some('a'), Some('`'))]
+    #[case::print("print", Some(' '), None)]
+    #[case::punct("punct", Some('{'), Some('z'))]
+    #[case::space("space", Some(' '), None)]
+    #[case::upper("upper", Some('A'), Some('@'))]
+    #[case::xdigit("xdigit", Some('a'), Some('`'))]
+    fn a_range_after_a_posix_class_starts_at_its_last_range(
+        #[case] name: &str,
+        #[case] lowest_end: Option<char>,
+        #[case] backwards_end: Option<char>,
+    ) {
+        if let Some(end) = lowest_end {
+            let pattern = format!("[[:{name}:]-{end}]");
+            assert_eq!(LockRule::validate_pattern(&pattern), Ok(()), "{pattern:?}");
+            assert!(LockRuleMatcher::check_pattern(&pattern).is_ok(), "{pattern:?}");
+        }
+        if let Some(end) = backwards_end {
+            let pattern = format!("[[:{name}:]-{end}]");
+            assert_eq!(LockRule::validate_pattern(&pattern), Err("Ranges in [ ] go from low to high, like [a-z]"), "{pattern:?}");
+            assert!(LockRuleMatcher::check_pattern(&pattern).is_err(), "{pattern:?}");
+        }
     }
 
     #[rstest]
