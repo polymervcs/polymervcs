@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use common::{
-    client::merge::{apply_merge, resolve_conflicts},
-    db::{file::FileId, op::merge::ConflictResolution},
+    client::merge::{KeepSide, apply_merge, resolve_conflicts},
+    db::file::FileId,
     open_workspace_db,
     testing::{TestWorkspace, Tree, rp},
     workspace::{
@@ -157,7 +157,7 @@ mod a_merge {
     async fn being_resolved_matches() -> Result<(), anyhow::Error> {
         let (mut ws, _) = TestWorkspace::merging(&tree(), &tree().file("g.txt", "workspace"), &tree().file("g.txt", "incoming").file("n.txt", "n")).await?;
         assert_eq!(ws.disk_mismatches().await?, Vec::<String>::new());
-        resolve_conflicts(&ws.dir, &[rp("g.txt")], ConflictResolution::KeepIncoming).await?;
+        resolve_conflicts(&ws.dir, &[rp("g.txt")], KeepSide::Incoming).await?;
         assert_eq!(ws.disk_mismatches().await?, Vec::<String>::new());
         Ok(())
     }

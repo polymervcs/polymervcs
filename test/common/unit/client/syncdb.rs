@@ -842,8 +842,7 @@ mod recover_workspace {
 
         use super::*;
         use crate::{
-            client::merge::{apply_merge, resolve_conflicts},
-            db::op::merge::ConflictResolution,
+            client::merge::{KeepSide, apply_merge, resolve_conflicts},
             testing::TestWorkspace,
             workspace::op::pending::{refresh_pending, update_pending_file_to_be_committed},
         };
@@ -993,10 +992,10 @@ mod recover_workspace {
         /// While resolving, only the resolved conflicts are merged, so only they become pending; the clean files were
         /// never written.
         #[rstest]
-        #[case::keeping_incoming(ConflictResolution::KeepIncoming)]
-        #[case::keeping_the_workspaces(ConflictResolution::KeepWorkspace)]
+        #[case::keeping_incoming(KeepSide::Incoming)]
+        #[case::keeping_the_workspaces(KeepSide::Workspace)]
         #[tokio::test]
-        async fn while_resolving(#[case] resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+        async fn while_resolving(#[case] resolution: KeepSide) -> Result<(), anyhow::Error> {
             let workspace_tree = workspace_tree().file("a.txt", "workspace");
             let (mut ws, incoming) = TestWorkspace::merging(&base_tree(), &workspace_tree, &incoming_tree().file("a.txt", "incoming")).await?;
             let workspace = ws.working_commit().await?.unwrap();
@@ -1013,7 +1012,7 @@ mod recover_workspace {
             ws.write("a.txt", "local")?;
             ws.write("w.txt", "local")?;
             refresh_pending(&ws.dir).await?;
-            resolve_conflicts(&ws.dir, &[rp("a.txt")], ConflictResolution::KeepIncoming).await?;
+            resolve_conflicts(&ws.dir, &[rp("a.txt")], KeepSide::Incoming).await?;
             assert_eq!(ws.pending().await?, ["w.txt: Changed"]);
             assert_recovered(&mut ws, &[incoming], workspace, &["a.txt: Changed", "w.txt: Changed"]).await?;
             assert_eq!(std::fs::read_to_string(ws.path("a.txt"))?, "incoming");

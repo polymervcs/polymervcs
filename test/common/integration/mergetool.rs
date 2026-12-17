@@ -8,7 +8,7 @@
 //! server, with every blob already cached.
 
 use common::{
-    client::merge::{MergeToolOutput, apply_merge, cancel_merge, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict},
+    client::merge::{KeepSide, MergeToolOutput, apply_merge, cancel_merge, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict},
     db::{file::{FileEntry, FileId}, op::merge::ConflictResolution},
     localconfig::{localconfig::LocalConfig, mergetool::MergeTool},
     testing::{FakeTool, TestHome, TestWorkspace, Tree, rp},
@@ -19,8 +19,6 @@ use common::{
         op::{changefile::change_file, deletefile::delete_file, pending::refresh_pending, renamefile::rename_file},
     },
 };
-
-use ConflictResolution::{KeepIncoming, KeepWorkspace, Merged};
 
 /// The fake tool's command that joins the workspace's, the ancestor's and the incoming side, in that order.
 const JOIN: &str = "join \"$WORKSPACE\" \"$ANCESTOR\" \"$INCOMING\" \"$MERGED\"";
@@ -188,7 +186,7 @@ mod resolved {
         let merged = merged_file(&m.ws, "a.txt").await?;
         assert_eq!(merged.merged_file_type, MergedFileType::Changed { changed_file_id: workspace_file_id(&mut m.ws, "a.txt").await? });
         assert!(!merged.is_dir);
-        assert_eq!(merged.resolution, Some(Merged));
+        assert_eq!(merged.resolution, Some(ConflictResolution::Merged));
         assert!(matches!(merged.entry, Some(FileEntry::File(_))));
         assert_eq!(merged.pre_merge, None);
         // Which also checks that the entry is the file on disk
@@ -236,7 +234,7 @@ mod resolved {
     #[tokio::test]
     async fn beside_the_other_resolutions() -> Result<(), anyhow::Error> {
         let mut m = Merging::new().await?;
-        resolve_conflicts(&m.ws.dir, &[rp("b/c.txt")], KeepIncoming).await?;
+        resolve_conflicts(&m.ws.dir, &[rp("b/c.txt")], KeepSide::Incoming).await?;
         m.resolve("a.txt").await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", JOINED).file("b/c.txt", "incoming\n"));
         assert_eq!(m.ws.merged().await?, ["a.txt: Changed (Merged)", "b/c.txt: Changed (KeepIncoming)"]);
@@ -247,7 +245,7 @@ mod resolved {
     async fn and_the_merge_is_applied_with_it() -> Result<(), anyhow::Error> {
         let mut m = Merging::new().await?;
         m.resolve("a.txt").await?;
-        resolve_conflicts(&m.ws.dir, &[rp("b/c.txt")], KeepWorkspace).await?;
+        resolve_conflicts(&m.ws.dir, &[rp("b/c.txt")], KeepSide::Workspace).await?;
         apply_merge(&m.ws.dir).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", JOINED).file("n.txt", "n"));
         assert_eq!(m.ws.merged().await?, ["a.txt: Changed (Merged)", "b/c.txt: Changed (KeepWorkspace)", "n.txt: Add"]);
@@ -265,7 +263,7 @@ mod resolved {
         assert!(m.ws.merged().await?.is_empty());
         assert_refresh_changes_nothing(&mut m.ws).await?;
 
-        resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepIncoming).await?;
+        resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepSide::Incoming).await?;
         assert_eq!(m.ws.disk_tree()?, workspace_tree().file("a.txt", "incoming\n"));
         assert_eq!(m.ws.merged().await?, ["a.txt: Changed (KeepIncoming)"]);
         assert_refresh_changes_nothing(&mut m.ws).await
@@ -440,7 +438,7 @@ mod run_refused {
     #[tokio::test]
     async fn once_the_merge_has_been_applied() -> Result<(), anyhow::Error> {
         let m = Merging::new().await?;
-        resolve_conflicts(&m.ws.dir, &[rp("a.txt"), rp("b/c.txt")], KeepWorkspace).await?;
+        resolve_conflicts(&m.ws.dir, &[rp("a.txt"), rp("b/c.txt")], KeepSide::Workspace).await?;
         apply_merge(&m.ws.dir).await?;
         assert_refused(&m, "a.txt", "Merge has already been applied").await
     }
@@ -465,7 +463,7 @@ mod run_refused {
     #[tokio::test]
     async fn when_already_resolved() -> Result<(), anyhow::Error> {
         let m = Merging::new().await?;
-        resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepIncoming).await?;
+        resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepSide::Incoming).await?;
         m.resolve("b/c.txt").await?;
         let m = Merging { tool: FakeTool::new().await?, ..m };
         m.set_tool(JOIN)?;
@@ -571,7 +569,7 @@ mod resolve_refused {
     async fn when_resolved_another_way_meanwhile() -> Result<(), anyhow::Error> {
         let m = Merging::new().await?;
         let output = m.run("a.txt").await?;
-        resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepIncoming).await?;
+        resolve_conflicts(&m.ws.dir, &[rp("a.txt")], KeepSide::Incoming).await?;
         assert_refused(&m, &output, "a.txt has already been resolved, so undo its resolution first").await
     }
 
@@ -587,7 +585,7 @@ mod resolve_refused {
     async fn when_the_merge_was_applied_meanwhile() -> Result<(), anyhow::Error> {
         let m = Merging::new().await?;
         let output = m.run("a.txt").await?;
-        resolve_conflicts(&m.ws.dir, &[rp("a.txt"), rp("b/c.txt")], KeepWorkspace).await?;
+        resolve_conflicts(&m.ws.dir, &[rp("a.txt"), rp("b/c.txt")], KeepSide::Workspace).await?;
         apply_merge(&m.ws.dir).await?;
         assert_refused(&m, &output, "Merge has already been applied").await
     }

@@ -9,7 +9,7 @@
 use rstest::rstest;
 
 use common::{
-    client::merge::{apply_merge, resolve_conflicts},
+    client::merge::{KeepSide, apply_merge, resolve_conflicts},
     db::op::merge::ConflictResolution,
     testing::{TestWorkspace, Tree, rp},
     workspace::op::{
@@ -463,7 +463,7 @@ mod partly {
 mod while_resolving {
     use super::*;
 
-    async fn resolved(resolution: ConflictResolution) -> Result<TestWorkspace, anyhow::Error> {
+    async fn resolved(resolution: KeepSide) -> Result<TestWorkspace, anyhow::Error> {
         let workspace = workspace_tree().file("a.txt", "workspace");
         let incoming = incoming_tree().file("a.txt", "incoming");
         let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace, &incoming).await?;
@@ -472,17 +472,17 @@ mod while_resolving {
     }
 
     #[rstest]
-    #[case::keeping_incoming_edited(ConflictResolution::KeepIncoming, "a.txt edited", &["a.txt: Changed"])]
-    #[case::keeping_incoming_deleted(ConflictResolution::KeepIncoming, "a.txt deleted", &["a.txt: Delete"])]
-    #[case::keeping_incoming_made_a_folder(ConflictResolution::KeepIncoming, "a.txt made a folder", &["a.txt/: Changed"])]
-    #[case::keeping_the_workspaces_edited(ConflictResolution::KeepWorkspace, "a.txt edited", &["a.txt: Changed"])]
-    #[case::keeping_the_workspaces_deleted(ConflictResolution::KeepWorkspace, "a.txt deleted", &["a.txt: Delete"])]
-    #[case::a_clean_file_s_path_edited(ConflictResolution::KeepIncoming, "b/c.txt edited", &["b/c.txt: Changed"])]
-    #[case::a_clean_file_s_path_deleted(ConflictResolution::KeepIncoming, "f.txt deleted", &["f.txt: Delete"])]
+    #[case::keeping_incoming_edited(KeepSide::Incoming, "a.txt edited", &["a.txt: Changed"])]
+    #[case::keeping_incoming_deleted(KeepSide::Incoming, "a.txt deleted", &["a.txt: Delete"])]
+    #[case::keeping_incoming_made_a_folder(KeepSide::Incoming, "a.txt made a folder", &["a.txt/: Changed"])]
+    #[case::keeping_the_workspaces_edited(KeepSide::Workspace, "a.txt edited", &["a.txt: Changed"])]
+    #[case::keeping_the_workspaces_deleted(KeepSide::Workspace, "a.txt deleted", &["a.txt: Delete"])]
+    #[case::a_clean_file_s_path_edited(KeepSide::Incoming, "b/c.txt edited", &["b/c.txt: Changed"])]
+    #[case::a_clean_file_s_path_deleted(KeepSide::Incoming, "f.txt deleted", &["f.txt: Delete"])]
     #[tokio::test]
-    async fn a_change(#[case] resolution: ConflictResolution, #[case] change: &str, #[case] pending: &[&str]) -> Result<(), anyhow::Error> {
+    async fn a_change(#[case] resolution: KeepSide, #[case] change: &str, #[case] pending: &[&str]) -> Result<(), anyhow::Error> {
         let mut ws = resolved(resolution).await?;
-        assert_eq!(ws.merged().await?, [format!("a.txt: Changed ({resolution:?})")]);
+        assert_eq!(ws.merged().await?, [format!("a.txt: Changed ({:?})", ConflictResolution::from(resolution))]);
         let disk = ws.disk_tree()?;
         match change {
             "a.txt edited" => ws.write("a.txt", "local")?,
@@ -500,7 +500,7 @@ mod while_resolving {
         // And then the merge is applied as it would have been
         apply_merge(&ws.dir).await?;
         let resolved = match resolution {
-            ConflictResolution::KeepWorkspace => "workspace",
+            KeepSide::Workspace => "workspace",
             _ => "incoming",
         };
         assert_eq!(ws.disk_tree()?, merged_tree().file("a.txt", resolved));

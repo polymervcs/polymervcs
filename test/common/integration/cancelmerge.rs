@@ -6,16 +6,13 @@
 //! Each merge starts from `TestWorkspace::merging`, which skips the server, with every blob already cached.
 
 use common::{
-    client::merge::{apply_merge, cancel_merge, resolve_conflicts},
-    db::op::merge::ConflictResolution,
+    client::merge::{KeepSide, apply_merge, cancel_merge, resolve_conflicts},
     testing::{TestWorkspace, Tree, rp},
     workspace::{
         activemerge::ActiveMerge,
         op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_file_to_be_committed}},
     },
 };
-
-use ConflictResolution::{KeepIncoming, KeepWorkspace};
 
 /// Files and folders at three depths.
 fn base_tree() -> Tree {
@@ -60,7 +57,7 @@ async fn add(ws: &TestWorkspace, path: &str) -> Result<(), anyhow::Error> {
     add_file(&ws.dir, &ws.path(path), rp(path)).await
 }
 
-async fn resolve(ws: &TestWorkspace, path: &str, resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+async fn resolve(ws: &TestWorkspace, path: &str, resolution: KeepSide) -> Result<(), anyhow::Error> {
     resolve_conflicts(&ws.dir, &[rp(path)], resolution).await
 }
 
@@ -116,7 +113,7 @@ mod refused {
     #[tokio::test]
     async fn when_a_resolved_file_has_changed_since() -> Result<(), anyhow::Error> {
         let ws = conflicting().await?;
-        resolve(&ws, "a.txt", KeepIncoming).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
         ws.write("a.txt", "edited after")?;
         change_file(&ws.dir, &ws.path("a.txt")).await?;
         assert_refused(&ws, &changed_since("a.txt")).await
@@ -178,8 +175,8 @@ mod before_applying {
     #[tokio::test]
     async fn each_side_kept_puts_back_the_workspaces_file() -> Result<(), anyhow::Error> {
         let ws = conflicting().await?;
-        resolve(&ws, "a.txt", KeepIncoming).await?;
-        resolve(&ws, "b/c.txt", KeepWorkspace).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
+        resolve(&ws, "b/c.txt", KeepSide::Workspace).await?;
         assert_eq!(ws.disk_tree()?, conflicting_workspace_tree().file("a.txt", "incoming"));
         cancel_merge(&ws.dir).await?;
         assert_cancelled(&ws, conflicting_workspace_tree(), &[]).await
@@ -190,7 +187,7 @@ mod before_applying {
         let ws = conflicting().await?;
         ws.write("a.txt", "local")?;
         change_file(&ws.dir, &ws.path("a.txt")).await?;
-        resolve(&ws, "a.txt", KeepIncoming).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
         cancel_merge(&ws.dir).await?;
         assert_cancelled(&ws, conflicting_workspace_tree().file("a.txt", "local"), &["a.txt: Changed"]).await
     }
@@ -200,7 +197,7 @@ mod before_applying {
         let ws = conflicting().await?;
         ws.write("a.txt", "local")?;
         change_file(&ws.dir, &ws.path("a.txt")).await?;
-        resolve(&ws, "a.txt", KeepWorkspace).await?;
+        resolve(&ws, "a.txt", KeepSide::Workspace).await?;
         assert!(ws.pending().await?.is_empty());
         cancel_merge(&ws.dir).await?;
         assert_cancelled(&ws, conflicting_workspace_tree().file("a.txt", "local"), &["a.txt: Changed"]).await
@@ -211,7 +208,7 @@ mod before_applying {
         let ws = conflicting().await?;
         ws.remove("a.txt")?;
         delete_file(&ws.dir, &ws.path("a.txt")).await?;
-        resolve(&ws, "a.txt", KeepWorkspace).await?;
+        resolve(&ws, "a.txt", KeepSide::Workspace).await?;
         cancel_merge(&ws.dir).await?;
         assert_cancelled(&ws, conflicting_workspace_tree().without("a.txt"), &["a.txt: Delete"]).await
     }
@@ -221,7 +218,7 @@ mod before_applying {
         let ws = conflicting().await?;
         ws.remove("a.txt")?;
         delete_file(&ws.dir, &ws.path("a.txt")).await?;
-        resolve(&ws, "a.txt", KeepIncoming).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
         assert_eq!(ws.disk_tree()?, conflicting_workspace_tree().file("a.txt", "incoming"));
         cancel_merge(&ws.dir).await?;
         assert_cancelled(&ws, conflicting_workspace_tree().without("a.txt"), &["a.txt: Delete"]).await
@@ -233,7 +230,7 @@ mod before_applying {
         ws.write("a.txt", "local")?;
         change_file(&ws.dir, &ws.path("a.txt")).await?;
         update_pending_file_to_be_committed(&ws.dir, false, rp("a.txt")).await?;
-        resolve(&ws, "a.txt", KeepIncoming).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
         cancel_merge(&ws.dir).await?;
         assert_cancelled(&ws, conflicting_workspace_tree().file("a.txt", "local"), &["a.txt: Changed (not to be committed)"]).await
     }
@@ -244,7 +241,7 @@ mod before_applying {
         ws.remove("a.txt")?;
         ws.mkdir("a.txt")?;
         refresh_pending(&ws.dir).await?;
-        resolve(&ws, "a.txt", KeepIncoming).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
         cancel_merge(&ws.dir).await?;
         assert_cancelled(&ws, conflicting_workspace_tree().without("a.txt").dir("a.txt"), &["a.txt/: Changed"]).await
     }
@@ -258,8 +255,8 @@ mod before_applying {
         refresh_pending(&ws.dir).await?;
         let pending = ["b/new.txt: Add", "f.txt: Changed", "w.txt: Delete"];
         assert_eq!(ws.pending().await?, pending);
-        resolve(&ws, "a.txt", KeepIncoming).await?;
-        resolve(&ws, "b/c.txt", KeepIncoming).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
+        resolve(&ws, "b/c.txt", KeepSide::Incoming).await?;
         cancel_merge(&ws.dir).await?;
         let disk = conflicting_workspace_tree().file("f.txt", "local").file("b/new.txt", "new").without("w.txt");
         assert_cancelled(&ws, disk, &pending).await
@@ -304,8 +301,8 @@ mod after_applying {
         let ws = conflicting().await?;
         ws.write("a.txt", "local")?;
         change_file(&ws.dir, &ws.path("a.txt")).await?;
-        resolve(&ws, "a.txt", KeepIncoming).await?;
-        resolve(&ws, "b/c.txt", KeepWorkspace).await?;
+        resolve(&ws, "a.txt", KeepSide::Incoming).await?;
+        resolve(&ws, "b/c.txt", KeepSide::Workspace).await?;
         apply_merge(&ws.dir).await?;
         assert_eq!(ws.disk_tree()?, conflicting_workspace_tree().file("a.txt", "incoming").file("n.txt", "n"));
         cancel_merge(&ws.dir).await?;

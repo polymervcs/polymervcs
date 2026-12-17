@@ -10,7 +10,7 @@
 use rstest::rstest;
 
 use common::{
-    client::merge::{apply_merge, resolve_conflicts},
+    client::merge::{KeepSide, apply_merge, resolve_conflicts},
     db::op::merge::ConflictResolution,
     testing::{TestWorkspace, Tree, rp},
     workspace::op::{addfile::add_file, changefile::change_file, pending::refresh_pending, renamefile::rename_file},
@@ -279,15 +279,15 @@ mod ignored {
 
 /// While the merge is being resolved, a resolved conflict is merged, whichever side it keeps.
 #[rstest]
-#[case::keeping_incoming(ConflictResolution::KeepIncoming)]
-#[case::keeping_the_workspaces(ConflictResolution::KeepWorkspace)]
+#[case::keeping_incoming(KeepSide::Incoming)]
+#[case::keeping_the_workspaces(KeepSide::Workspace)]
 #[tokio::test]
-async fn a_resolved_file_while_resolving(#[case] resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+async fn a_resolved_file_while_resolving(#[case] resolution: KeepSide) -> Result<(), anyhow::Error> {
     let workspace = workspace_tree().file("a.txt", "workspace");
     let incoming = incoming_tree().file("a.txt", "incoming");
     let (mut ws, _) = TestWorkspace::merging(&base_tree(), &workspace, &incoming).await?;
     resolve_conflicts(&ws.dir, &[rp("a.txt")], resolution).await?;
-    assert_eq!(ws.merged().await?, [format!("a.txt: Changed ({resolution:?})")]);
+    assert_eq!(ws.merged().await?, [format!("a.txt: Changed ({:?})", ConflictResolution::from(resolution))]);
     rename(&ws, "a.txt", "a2.txt").await?;
     assert_recorded(&mut ws, &["a.txt: Delete", "a2.txt: Add"]).await
 }

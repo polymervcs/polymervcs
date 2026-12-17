@@ -7,16 +7,14 @@ use std::path::{Path, PathBuf};
 use common::{
     client::{
         branch::branch,
-        merge::{apply_merge, merge_from_branch, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool},
+        merge::{KeepSide, apply_merge, merge_from_branch, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool},
         switch::switch_to_branch_name,
     },
-    db::{commit::CommitId, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution}},
+    db::{commit::CommitId, onetomany::branchparents::Parent, op::merge::ConflictKind},
     localconfig::localconfig::LocalConfig,
     testing::{FakeTool, Tree, rp, sorted, workspace::disk_tree as files},
     workspace::activemerge::ActiveMerge,
 };
-
-use ConflictResolution::{KeepIncoming, KeepWorkspace};
 
 use super::harness::{TestServer, active_merge, commit_all, ignores_case, main_branch, pending_paths, working_parent, write_tree};
 
@@ -159,8 +157,8 @@ async fn conflicts_resolved_each_way_are_committed() -> Result<(), anyhow::Error
     merge_from_branch(&"main/feature".to_owned(), &m.ws).await?;
     assert_eq!(m.conflicts().await?, ["keep-incoming.txt: contents", "keep-workspace.txt: contents", "merged.txt: contents"]);
 
-    resolve_conflicts(&m.ws, &[rp("keep-incoming.txt")], KeepIncoming).await?;
-    resolve_conflicts(&m.ws, &[rp("keep-workspace.txt")], KeepWorkspace).await?;
+    resolve_conflicts(&m.ws, &[rp("keep-incoming.txt")], KeepSide::Incoming).await?;
+    resolve_conflicts(&m.ws, &[rp("keep-workspace.txt")], KeepSide::Workspace).await?;
     // The merge tool's result holds what it was given: the workspace's side, the ancestor's, then the incoming one
     let tool = FakeTool::new().await?;
     m.server.home.write_config(&LocalConfig {
@@ -202,7 +200,7 @@ async fn same_name() -> Result<Merging, anyhow::Error> {
 #[tokio::test]
 async fn a_name_clash_resolved_keeping_the_incoming_name_is_committed() -> Result<(), anyhow::Error> {
     let m = same_name().await?;
-    resolve_conflicts(&m.ws, &[rp("notes.txt")], KeepIncoming).await?;
+    resolve_conflicts(&m.ws, &[rp("notes.txt")], KeepSide::Incoming).await?;
     m.apply_and_commit(&Tree::new()
         .file("readme.txt", "Read me\n")
         .file("notes.txt", "feature's notes\n")
@@ -213,7 +211,7 @@ async fn a_name_clash_resolved_keeping_the_incoming_name_is_committed() -> Resul
 #[tokio::test]
 async fn a_name_clash_resolved_keeping_the_workspaces_name_is_committed() -> Result<(), anyhow::Error> {
     let m = same_name().await?;
-    resolve_conflicts(&m.ws, &[rp("notes.txt")], KeepWorkspace).await?;
+    resolve_conflicts(&m.ws, &[rp("notes.txt")], KeepSide::Workspace).await?;
     m.apply_and_commit(&Tree::new()
         .file("readme.txt", "Read me\n")
         .file("Notes.txt", "main's notes\n")
@@ -229,7 +227,7 @@ async fn the_server_refuses_a_merge_commit_holding_both_names() -> Result<(), an
     if ignores_case(&m.ws) {
         return Ok(());
     }
-    resolve_conflicts(&m.ws, &[rp("notes.txt")], KeepWorkspace).await?;
+    resolve_conflicts(&m.ws, &[rp("notes.txt")], KeepSide::Workspace).await?;
     apply_merge(&m.ws).await?;
     std::fs::write(m.ws.join("notes.txt"), "feature's notes, written again\n")?;
 

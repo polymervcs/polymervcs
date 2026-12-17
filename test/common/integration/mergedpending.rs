@@ -11,8 +11,7 @@
 use rstest::rstest;
 
 use common::{
-    client::merge::{apply_merge, resolve_conflicts},
-    db::op::merge::ConflictResolution,
+    client::merge::{KeepSide, apply_merge, resolve_conflicts},
     testing::{TestWorkspace, Tree, rp},
     workspace::op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::refresh_pending},
 };
@@ -275,7 +274,7 @@ mod ignored {
 mod while_resolving {
     use super::*;
 
-    async fn resolved(resolution: ConflictResolution) -> Result<TestWorkspace, anyhow::Error> {
+    async fn resolved(resolution: KeepSide) -> Result<TestWorkspace, anyhow::Error> {
         let workspace = workspace_tree().file("a.txt", "workspace");
         let incoming = incoming_tree().file("a.txt", "incoming");
         let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace, &incoming).await?;
@@ -284,10 +283,10 @@ mod while_resolving {
     }
 
     #[rstest]
-    #[case::keeping_incoming(ConflictResolution::KeepIncoming)]
-    #[case::keeping_the_workspaces(ConflictResolution::KeepWorkspace)]
+    #[case::keeping_incoming(KeepSide::Incoming)]
+    #[case::keeping_the_workspaces(KeepSide::Workspace)]
     #[tokio::test]
-    async fn nothing_changed(#[case] resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+    async fn nothing_changed(#[case] resolution: KeepSide) -> Result<(), anyhow::Error> {
         let mut ws = resolved(resolution).await?;
         ws.check_disk().await?;
         assert_refreshed(&mut ws, &[]).await
@@ -300,7 +299,7 @@ mod while_resolving {
     #[case::a_change_elsewhere("w.txt edited", &["w.txt: Changed"])]
     #[tokio::test]
     async fn a_resolved_file(#[case] change: &str, #[case] pending: &[&str]) -> Result<(), anyhow::Error> {
-        let mut ws = resolved(ConflictResolution::KeepIncoming).await?;
+        let mut ws = resolved(KeepSide::Incoming).await?;
         match change {
             "a.txt edited" => ws.write("a.txt", "local")?,
             "a.txt deleted" => ws.remove("a.txt")?,

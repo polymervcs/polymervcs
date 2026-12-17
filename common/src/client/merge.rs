@@ -362,23 +362,51 @@ pub async fn run_merge_tool(workspace_dir: &Path, path: &RepoPath) -> Result<Mer
     Ok(MergeToolOutput { path: path.clone(), merged_file, _temp_dir: temp_dir })
 }
 
-pub async fn resolve_conflict_with_merge_tool_output(workspace_dir: &Path, merge_tool_output: &MergeToolOutput) -> Result<(), anyhow::Error> {
-    write_resolution(workspace_dir, &merge_tool_output.path, ConflictResolution::Merged, Some(&merge_tool_output.merged_file)).await
+// Which side of a conflict resolve_conflicts keeps. Resolving as merged takes a merge tool's result, so it goes through
+// resolve_conflict_with_merge_tool_output instead.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum KeepSide {
+    Incoming,
+    Workspace,
 }
 
-pub async fn resolve_conflicts(workspace_dir: &Path, paths: &[RepoPath], resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+impl From<KeepSide> for ConflictResolution {
+    fn from(side: KeepSide) -> Self {
+        match side {
+            KeepSide::Incoming => ConflictResolution::KeepIncoming,
+            KeepSide::Workspace => ConflictResolution::KeepWorkspace,
+        }
+    }
+}
+
+// What settles a conflict: one side kept as it is, or the merge tool's result, which is saved only as Merged
+#[derive(Clone, Copy)]
+enum Resolution<'a> {
+    Keep(KeepSide),
+    Merged { merged_file: &'a Path },
+}
+
+impl From<Resolution<'_>> for ConflictResolution {
+    fn from(resolution: Resolution<'_>) -> Self {
+        match resolution {
+            Resolution::Keep(side) => side.into(),
+            Resolution::Merged { .. } => ConflictResolution::Merged,
+        }
+    }
+}
+
+pub async fn resolve_conflict_with_merge_tool_output(workspace_dir: &Path, merge_tool_output: &MergeToolOutput) -> Result<(), anyhow::Error> {
+    write_resolution(workspace_dir, &merge_tool_output.path, Resolution::Merged { merged_file: &merge_tool_output.merged_file }).await
+}
+
+pub async fn resolve_conflicts(workspace_dir: &Path, paths: &[RepoPath], side: KeepSide) -> Result<(), anyhow::Error> {
     for path in paths {
-        write_resolution(workspace_dir, path, resolution, None).await?;
+        write_resolution(workspace_dir, path, Resolution::Keep(side)).await?;
     }
     Ok(())
 }
 
-// `merged_file` is the merge tool's result, which only a Merged resolution has
-async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: ConflictResolution, merged_file: Option<&Path>) -> Result<(), anyhow::Error> {
-    if (resolution == ConflictResolution::Merged) != merged_file.is_some() {
-        return Err(anyhow::anyhow!("Only a merge tool's result can resolve {} as merged", path));
-    }
-
+async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Resolution<'_>) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
@@ -394,7 +422,7 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Con
     if conflict.resolution.is_some() {
         return Err(anyhow::anyhow!("{} has already been resolved, so undo its resolution first", path));
     }
-    conflict.resolution = Some(resolution);
+    conflict.resolution = Some(resolution.into());
     // `from` is the workspace's version and `to` the incoming one, see db::op::merge::merge
     let workspace_file_id = conflict.from;
 
@@ -427,19 +455,19 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Con
 
     // Local edits or a local delete are workspace changes too, so keeping the workspace's version leaves them on disk
     let keep_file_id = match resolution {
-        ConflictResolution::KeepIncoming => Some(conflict.to),
-        ConflictResolution::KeepWorkspace if pending_file.is_none() => Some(workspace_file_id),
-        ConflictResolution::KeepWorkspace | ConflictResolution::Merged => None,
+        Resolution::Keep(KeepSide::Incoming) => Some(conflict.to),
+        Resolution::Keep(KeepSide::Workspace) if pending_file.is_none() => Some(workspace_file_id),
+        Resolution::Keep(KeepSide::Workspace) | Resolution::Merged { .. } => None,
     };
     // A file written where the workspace has made a folder replaces the folder, which holds no pending changes (see ensure_can_resolve)
-    let replaces_folder = (keep_file_id.is_some() || merged_file.is_some()) && absolute_path.is_dir();
+    let replaces_folder = (keep_file_id.is_some() || matches!(resolution, Resolution::Merged { .. })) && absolute_path.is_dir();
     let entry = if let Some(keep_file_id) = keep_file_id {
         let entry = get_committed_entry(&mut db, &keep_file_id).await?;
         download_missing_blobs(&workspace.server_url, workspace_dir, [&entry]).await?;
         if replaces_folder { delete_file_entry(absolute_path.clone()).await?; }
         write_file_entry(absolute_path, blobs_dir, entry.clone()).await?;
         Some(entry)
-    } else if let Some(merged_file) = merged_file {
+    } else if let Resolution::Merged { merged_file } = resolution {
         if replaces_folder { delete_file_entry(absolute_path.clone()).await?; }
         create_parent_dir(&absolute_path).await?;
         tokio::fs::copy(merged_file, &absolute_path).await?;
@@ -456,7 +484,7 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Con
             None => MergedFileType::Delete { delete_file_id: workspace_file_id },
         },
         is_dir: entry.as_ref().is_some_and(|entry| entry.is_dir()),
-        resolution: Some(resolution),
+        resolution: Some(resolution.into()),
         entry,
         pre_merge,
     });
@@ -490,12 +518,13 @@ fn same_name_error(path: &RepoPath, workspace_path: &RepoPath) -> anyhow::Error 
 // in it included, which nothing can put back) and writes the incoming one with everything in it, each merged. Keeping the workspace's side leaves the incoming one out of the merge,
 // which changes nothing, so merges nothing.
 #[allow(clippy::too_many_arguments)]
-async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir: &Path, server_url: &ServerUrl, pending_files: &[PendingFile], path: &RepoPath, workspace_path: &RepoPath, workspace_file_id: FileId, incoming_file_id: FileId, resolution: ConflictResolution) -> Result<Vec<MergedFile>, anyhow::Error> {
+async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir: &Path, server_url: &ServerUrl, pending_files: &[PendingFile], path: &RepoPath, workspace_path: &RepoPath, workspace_file_id: FileId, incoming_file_id: FileId, resolution: Resolution<'_>) -> Result<Vec<MergedFile>, anyhow::Error> {
     match resolution {
-        ConflictResolution::KeepWorkspace => return Ok(vec![]),
-        ConflictResolution::Merged => return Err(same_name_error(path, workspace_path)),
-        ConflictResolution::KeepIncoming => (),
+        Resolution::Keep(KeepSide::Workspace) => return Ok(vec![]),
+        Resolution::Merged { .. } => return Err(same_name_error(path, workspace_path)),
+        Resolution::Keep(KeepSide::Incoming) => (),
     }
+    let resolution = ConflictResolution::from(resolution);
 
     // Both paths are in the same folder, so this checks the folders they're in for both
     ensure_can_resolve(db, workspace_dir, pending_files, path).await?;

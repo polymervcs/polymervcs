@@ -7,8 +7,8 @@
 use rstest::rstest;
 
 use common::{
-    client::merge::{apply_merge, resolve_conflicts},
-    db::{commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}, op::merge::ConflictResolution},
+    client::merge::{KeepSide, apply_merge, resolve_conflicts},
+    db::{commit::CommitId, committedfile::CommittedFile, file::{FileEntry, FileId}},
     testing::{TestWorkspace, Tree, rp},
     workspace::{
         activemerge::ActiveMerge,
@@ -90,7 +90,7 @@ mod refused {
         let workspace = workspace_tree().file("a.txt", "workspace").file("f.txt", "workspace");
         let incoming = base_tree().file("a.txt", "incoming").file("f.txt", "incoming");
         let (ws, _) = TestWorkspace::merging(&base_tree(), &workspace, &incoming).await?;
-        resolve_conflicts(&ws.dir, &[rp("a.txt")], ConflictResolution::KeepIncoming).await?;
+        resolve_conflicts(&ws.dir, &[rp("a.txt")], KeepSide::Incoming).await?;
         assert_refused(&ws, "All conflicts must be resolved before applying a merge").await
     }
 
@@ -274,8 +274,8 @@ mod applied {
         let workspace = workspace_tree().file("a.txt", "workspace").file("f.txt", "workspace");
         let incoming = base_tree().file("a.txt", "incoming").file("f.txt", "incoming").file("n.txt", "n");
         let (mut ws, from) = TestWorkspace::merging(&base_tree(), &workspace, &incoming).await?;
-        resolve_conflicts(&ws.dir, &[rp("a.txt")], ConflictResolution::KeepIncoming).await?;
-        resolve_conflicts(&ws.dir, &[rp("f.txt")], ConflictResolution::KeepWorkspace).await?;
+        resolve_conflicts(&ws.dir, &[rp("a.txt")], KeepSide::Incoming).await?;
+        resolve_conflicts(&ws.dir, &[rp("f.txt")], KeepSide::Workspace).await?;
         apply_merge(&ws.dir).await?;
 
         assert_eq!(ws.disk_tree()?, workspace.file("a.txt", "incoming").file("n.txt", "n"));

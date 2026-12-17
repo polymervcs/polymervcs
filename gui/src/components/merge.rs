@@ -1,4 +1,4 @@
-use common::{db::op::merge::{ConflictKind, ConflictResolution, MergeFileType}, paths::RepoPath, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
+use common::{client::merge::KeepSide, db::op::merge::{ConflictKind, MergeFileType}, paths::RepoPath, workspace::{activemerge::ActiveMerge, workspace::Workspace}};
 use dioxus::prelude::*;
 use dioxus_primitives::context_menu::{ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger};
 
@@ -126,8 +126,8 @@ fn ConflictRow(
     let merge_tool_label = format!("Merge in external tool{count_label}");
 
     let selected_paths = move || selection.read().selected_in_order(&keys.read());
-    let resolve = |resolution: ConflictResolution| {
-        move |_| send_workspace_msg.call(Message::ResolveConflicts { paths: selected_paths(), resolution })
+    let resolve = |side: KeepSide| {
+        move |_| send_workspace_msg.call(Message::ResolveConflicts { paths: selected_paths(), side })
     };
 
     rsx! {
@@ -146,14 +146,14 @@ fn ConflictRow(
                                 class: "px-4 py-1 hover:bg-primary",
                                 index: 0usize,
                                 value: "".to_string(),
-                                on_select: resolve(ConflictResolution::KeepIncoming),
+                                on_select: resolve(KeepSide::Incoming),
                                 { keep_incoming_label }
                             },
                             ContextMenuItem {
                                 class: "px-4 py-1 hover:bg-primary",
                                 index: 1usize,
                                 value: "".to_string(),
-                                on_select: resolve(ConflictResolution::KeepWorkspace),
+                                on_select: resolve(KeepSide::Workspace),
                                 { keep_workspace_label }
                             },
                             if same_name_as.is_none() {

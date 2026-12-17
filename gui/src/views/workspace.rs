@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, op::merge::ConflictResolution, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{KeepSide, apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -78,7 +78,7 @@ pub(crate) enum Message {
     Refresh,
     ReleaseLocks { paths: Vec<RepoPath> },
     RenameBranch { branch: ReadSignal<Branch> },
-    ResolveConflicts { paths: Vec<RepoPath>, resolution: ConflictResolution },
+    ResolveConflicts { paths: Vec<RepoPath>, side: KeepSide },
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
     UpdatePendingFileToBeCommitted{ pending_file: ReadSignal<PendingFile>, to_be_committed: bool },
@@ -401,13 +401,13 @@ pub fn workspace(
     });
 
     let resolve_conflicts_operation = use_signal(|| "Resolving Conflicts".to_string());
-    let mut on_resolve_conflicts = use_action(move |paths: Vec<RepoPath>, resolution: ConflictResolution| async move {
+    let mut on_resolve_conflicts = use_action(move |paths: Vec<RepoPath>, side: KeepSide| async move {
         // Resolving writes the file and its pending change itself, so the watcher mustn't pick up the write.
         if let Some(task) = watcher_task.write().take() {
             task.cancel();
         }
 
-        match resolve_conflicts(&*workspace_dir.read(), &paths, resolution).await {
+        match resolve_conflicts(&*workspace_dir.read(), &paths, side).await {
             Ok(()) => {
                 component_state.set(ComponentState::None);
             },
@@ -631,9 +631,9 @@ pub fn workspace(
             Message::RenameBranch { branch } => {
                 component_state.set(ComponentState::RenameBranch { branch });
             },
-            Message::ResolveConflicts { paths, resolution } => {
+            Message::ResolveConflicts { paths, side } => {
                 component_state.set(ComponentState::ResolveConflicts);
-                on_resolve_conflicts.call(paths, resolution);
+                on_resolve_conflicts.call(paths, side);
             },
             Message::SwitchToBranch { branch } => {
                 component_state.set(ComponentState::SwitchToBranch { branch });

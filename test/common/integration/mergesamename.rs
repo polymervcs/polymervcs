@@ -8,10 +8,10 @@
 //! one path.
 
 use common::{
-    client::merge::{apply_merge, cancel_merge, resolve_conflicts, unresolve_conflict},
+    client::merge::{KeepSide, apply_merge, cancel_merge, resolve_conflicts, unresolve_conflict},
     db::{
         file::FileId,
-        op::merge::{ConflictKind, ConflictResolution, MergeConflict, MergeFileType},
+        op::merge::{ConflictKind, MergeConflict, MergeFileType},
     },
     testing::{TestWorkspace, Tree, rp},
     workspace::{
@@ -21,8 +21,6 @@ use common::{
     },
 };
 use rstest::rstest;
-
-use ConflictResolution::{KeepIncoming, KeepWorkspace};
 
 fn base_tree() -> Tree {
     Tree::new()
@@ -81,11 +79,11 @@ async fn clean_files(ws: &TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
     }).collect())
 }
 
-async fn resolve(ws: &TestWorkspace, path: &str, resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+async fn resolve(ws: &TestWorkspace, path: &str, resolution: KeepSide) -> Result<(), anyhow::Error> {
     resolve_conflicts(&ws.dir, &[rp(path)], resolution).await
 }
 
-async fn resolve_error(ws: &TestWorkspace, path: &str, resolution: ConflictResolution) -> String {
+async fn resolve_error(ws: &TestWorkspace, path: &str, resolution: KeepSide) -> String {
     match resolve(ws, path, resolution).await {
         Ok(()) => panic!("{path} was resolved, not refused"),
         Err(err) => err.to_string(),
@@ -247,7 +245,7 @@ mod resolved {
     #[tokio::test]
     async fn keep_incoming_replaces_the_workspaces_file() -> Result<(), anyhow::Error> {
         let mut ws = clashing().await?;
-        resolve(&ws, "foo.txt", KeepIncoming).await?;
+        resolve(&ws, "foo.txt", KeepSide::Incoming).await?;
 
         // The clean add isn't written until the merge is applied
         assert_eq!(ws.disk_tree()?, workspace_tree().without("Foo.txt").file("foo.txt", "incoming"));
@@ -266,7 +264,7 @@ mod resolved {
     #[tokio::test]
     async fn keep_incoming_replaces_the_workspaces_folder_with_what_the_incoming_one_holds() -> Result<(), anyhow::Error> {
         let mut ws = clashing().await?;
-        resolve(&ws, "dir", KeepIncoming).await?;
+        resolve(&ws, "dir", KeepSide::Incoming).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree().without("Dir").file("dir/i.txt", "i").file("dir/sub/j.txt", "j"));
         // Everything in the workspace's folder is merged as deleted with it
@@ -286,7 +284,7 @@ mod resolved {
     #[tokio::test]
     async fn keep_workspace_changes_and_merges_nothing() -> Result<(), anyhow::Error> {
         let mut ws = clashing().await?;
-        resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepWorkspace).await?;
+        resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepSide::Workspace).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree());
         assert!(ws.pending().await?.is_empty());
@@ -300,7 +298,7 @@ mod resolved {
         let mut ws = clashing().await?;
         ws.write("Foo.txt", "local")?;
         change_file(&ws.dir, &ws.path("Foo.txt")).await?;
-        resolve(&ws, "foo.txt", KeepWorkspace).await?;
+        resolve(&ws, "foo.txt", KeepSide::Workspace).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree().file("Foo.txt", "local"));
         assert_eq!(ws.pending().await?, ["Foo.txt: Changed"]);
@@ -311,8 +309,8 @@ mod resolved {
     #[tokio::test]
     async fn and_the_merge_is_applied_with_them() -> Result<(), anyhow::Error> {
         let mut ws = clashing().await?;
-        resolve(&ws, "dir", KeepIncoming).await?;
-        resolve(&ws, "foo.txt", KeepWorkspace).await?;
+        resolve(&ws, "dir", KeepSide::Incoming).await?;
+        resolve(&ws, "foo.txt", KeepSide::Workspace).await?;
         apply_merge(&ws.dir).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree().without("Dir").file("dir/i.txt", "i").file("dir/sub/j.txt", "j").file("n.txt", "n"));
@@ -333,7 +331,7 @@ mod resolved {
         // Keeping one side keeps it whole
         let ancestor = base_tree().file("Foo.txt", "foo");
         let (mut ws, _) = TestWorkspace::merging(&ancestor, &ancestor.clone().file("Foo.txt", "edited"), &base_tree().file("foo.txt", "foo")).await?;
-        resolve(&ws, "foo.txt", KeepIncoming).await?;
+        resolve(&ws, "foo.txt", KeepSide::Incoming).await?;
         apply_merge(&ws.dir).await?;
 
         assert_eq!(ws.disk_tree()?, base_tree().file("foo.txt", "foo"));
@@ -350,7 +348,7 @@ mod resolved {
         let workspace = ancestor.clone().file("Dir/x.txt", "edited");
         let incoming = base_tree().file("dir/x.txt", "x").file("dir/y.txt", "y");
         let (mut ws, _) = TestWorkspace::merging(&ancestor, &workspace, &incoming).await?;
-        resolve(&ws, "dir", KeepIncoming).await?;
+        resolve(&ws, "dir", KeepSide::Incoming).await?;
         apply_merge(&ws.dir).await?;
 
         assert_eq!(ws.disk_tree()?, incoming);
@@ -373,7 +371,7 @@ mod resolved {
         let (mut ws, _) = TestWorkspace::merging(&base_tree(), &workspace, &incoming_tree()).await?;
         ws.write("Dir/cache.tmp", "ignored")?;
         ws.write("Dir/sub/more.tmp", "ignored")?;
-        resolve(&ws, "dir", KeepIncoming).await?;
+        resolve(&ws, "dir", KeepSide::Incoming).await?;
 
         assert_eq!(ws.disk_tree()?, workspace.without("Dir").file("dir/i.txt", "i").file("dir/sub/j.txt", "j"));
         assert!(ws.pending().await?.is_empty());
@@ -391,7 +389,7 @@ mod resolve_refused {
         ws.write("Foo.txt", "local")?;
         change_file(&ws.dir, &ws.path("Foo.txt")).await?;
         let unchanged = Unchanged::before(&ws).await?;
-        assert_eq!(resolve_error(&ws, "foo.txt", KeepIncoming).await, "Foo.txt has a pending change, so undo it before resolving foo.txt");
+        assert_eq!(resolve_error(&ws, "foo.txt", KeepSide::Incoming).await, "Foo.txt has a pending change, so undo it before resolving foo.txt");
         unchanged.check(&ws).await
     }
 
@@ -401,7 +399,7 @@ mod resolve_refused {
         ws.remove("Foo.txt")?;
         delete_file(&ws.dir, &ws.path("Foo.txt")).await?;
         let unchanged = Unchanged::before(&ws).await?;
-        assert_eq!(resolve_error(&ws, "foo.txt", KeepIncoming).await, "Foo.txt has a pending change, so undo it before resolving foo.txt");
+        assert_eq!(resolve_error(&ws, "foo.txt", KeepSide::Incoming).await, "Foo.txt has a pending change, so undo it before resolving foo.txt");
         unchanged.check(&ws).await
     }
 
@@ -411,7 +409,7 @@ mod resolve_refused {
         ws.write("Dir/new.txt", "new")?;
         add_file(&ws.dir, &ws.path("Dir/new.txt"), rp("Dir/new.txt")).await?;
         let unchanged = Unchanged::before(&ws).await?;
-        assert_eq!(resolve_error(&ws, "dir", KeepIncoming).await, "Dir/new.txt has a pending change, so undo it before resolving dir");
+        assert_eq!(resolve_error(&ws, "dir", KeepSide::Incoming).await, "Dir/new.txt has a pending change, so undo it before resolving dir");
         unchanged.check(&ws).await
     }
 
@@ -421,17 +419,17 @@ mod resolve_refused {
         ws.rename("b", "b2")?;
         rename_file(&ws.dir, &rp("b"), rp("b2")).await?;
         let unchanged = Unchanged::before(&ws).await?;
-        assert_eq!(resolve_error(&ws, "b/foo.txt", KeepIncoming).await, "b has been deleted or renamed, so undo that before resolving b/foo.txt");
+        assert_eq!(resolve_error(&ws, "b/foo.txt", KeepSide::Incoming).await, "b has been deleted or renamed, so undo that before resolving b/foo.txt");
         unchanged.check(&ws).await
     }
 
     #[tokio::test]
     async fn when_already_resolved() -> Result<(), anyhow::Error> {
         let ws = clashing().await?;
-        resolve(&ws, "foo.txt", KeepIncoming).await?;
-        resolve(&ws, "dir", KeepWorkspace).await?;
+        resolve(&ws, "foo.txt", KeepSide::Incoming).await?;
+        resolve(&ws, "dir", KeepSide::Workspace).await?;
         let unchanged = Unchanged::before(&ws).await?;
-        for (path, resolution) in [("foo.txt", KeepWorkspace), ("dir", KeepIncoming)] {
+        for (path, resolution) in [("foo.txt", KeepSide::Workspace), ("dir", KeepSide::Incoming)] {
             assert_eq!(resolve_error(&ws, path, resolution).await, format!("{path} has already been resolved, so undo its resolution first"));
         }
         unchanged.check(&ws).await
@@ -442,7 +440,7 @@ mod resolve_refused {
         // The conflict is at the incoming path
         let ws = clashing().await?;
         let unchanged = Unchanged::before(&ws).await?;
-        assert_eq!(resolve_error(&ws, "Foo.txt", KeepIncoming).await, "No conflict found for Foo.txt");
+        assert_eq!(resolve_error(&ws, "Foo.txt", KeepSide::Incoming).await, "No conflict found for Foo.txt");
         unchanged.check(&ws).await
     }
 }
@@ -460,12 +458,12 @@ mod unresolved {
     }
 
     #[rstest]
-    #[case::a_file("foo.txt", KeepIncoming)]
-    #[case::a_folder("dir", KeepIncoming)]
-    #[case::a_file_kept_as_the_workspaces("foo.txt", KeepWorkspace)]
-    #[case::a_folder_kept_as_the_workspaces("dir", KeepWorkspace)]
+    #[case::a_file("foo.txt", KeepSide::Incoming)]
+    #[case::a_folder("dir", KeepSide::Incoming)]
+    #[case::a_file_kept_as_the_workspaces("foo.txt", KeepSide::Workspace)]
+    #[case::a_folder_kept_as_the_workspaces("dir", KeepSide::Workspace)]
     #[tokio::test]
-    async fn puts_back_the_workspaces_side(#[case] path: &str, #[case] resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+    async fn puts_back_the_workspaces_side(#[case] path: &str, #[case] resolution: KeepSide) -> Result<(), anyhow::Error> {
         let mut ws = clashing().await?;
         resolve(&ws, path, resolution).await?;
         unresolve_conflict(&ws.dir, &rp(path)).await?;
@@ -475,7 +473,7 @@ mod unresolved {
     #[tokio::test]
     async fn leaves_the_other_resolution() -> Result<(), anyhow::Error> {
         let mut ws = clashing().await?;
-        resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepIncoming).await?;
+        resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepSide::Incoming).await?;
         unresolve_conflict(&ws.dir, &rp("dir")).await?;
 
         assert_eq!(ws.disk_tree()?, workspace_tree().without("Foo.txt").file("foo.txt", "incoming"));
@@ -487,9 +485,9 @@ mod unresolved {
     #[tokio::test]
     async fn and_resolved_again_the_other_way() -> Result<(), anyhow::Error> {
         let mut ws = clashing().await?;
-        resolve(&ws, "dir", KeepIncoming).await?;
+        resolve(&ws, "dir", KeepSide::Incoming).await?;
         unresolve_conflict(&ws.dir, &rp("dir")).await?;
-        resolve(&ws, "dir", KeepWorkspace).await?;
+        resolve(&ws, "dir", KeepSide::Workspace).await?;
         assert_eq!(ws.disk_tree()?, workspace_tree());
         assert!(ws.merged().await?.is_empty());
         assert_refresh_changes_nothing(&mut ws).await
@@ -498,7 +496,7 @@ mod unresolved {
     #[tokio::test]
     async fn refused_once_the_incoming_file_has_been_changed() -> Result<(), anyhow::Error> {
         let ws = clashing().await?;
-        resolve(&ws, "dir", KeepIncoming).await?;
+        resolve(&ws, "dir", KeepSide::Incoming).await?;
         ws.write("dir/i.txt", "edited")?;
         change_file(&ws.dir, &ws.path("dir/i.txt")).await?;
         let unchanged = Unchanged::before(&ws).await?;
@@ -517,7 +515,7 @@ mod cancelled {
     #[tokio::test]
     async fn puts_back_the_workspaces_side(#[case] applied: bool) -> Result<(), anyhow::Error> {
         let ws = clashing().await?;
-        resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepIncoming).await?;
+        resolve_conflicts(&ws.dir, &[rp("dir"), rp("foo.txt")], KeepSide::Incoming).await?;
         if applied {
             apply_merge(&ws.dir).await?;
         }
