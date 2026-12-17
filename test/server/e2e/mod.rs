@@ -7,5 +7,7 @@
 //! `cargo nextest run -p server --no-default-features --features server`, which runs each test in its own process, as
 //! the client's session store and HTTP client are set once per process.
 
+mod branches;
 mod harness;
+mod merges;
 mod sync;

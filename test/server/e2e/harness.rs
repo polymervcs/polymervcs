@@ -10,8 +10,9 @@ use common::{
     db::{branch::BranchId, commit::{Commit, CommitId}, onetomany::branchparents::Parent},
     get_workspace,
     open_workspace_db,
-    testing::{TestHome, Tree, TreeEntry},
-    workspace::op::pending::refresh_pending,
+    testing::{TestHome, Tree, TreeEntry, sorted},
+    workspace::{activemerge::ActiveMerge, manytomany::pendingfile::PendingFile, op::pending::refresh_pending},
+    PVCS_ROOT_DIR,
 };
 use dioxus::server::axum::{self, middleware};
 use path_slash::PathExt;
@@ -36,9 +37,10 @@ pub(crate) struct TestServer {
     /// The server's data folder, as `server_dir()` would be.
     #[expect(dead_code, reason = "for tests of what the server stores")]
     pub server_dir: PathBuf,
+    /// The client's home folder and session store, to set the merge tool in its config.
+    pub home: TestHome,
     workspaces_dir: PathBuf,
     serving: JoinHandle<()>,
-    _home: TestHome,
     _temp_dir: TempDir,
 }
 
@@ -71,7 +73,7 @@ impl TestServer {
         });
 
         let url = ServerUrl::new(&format!("127.0.0.1:{port}"))?;
-        let server = Self { url, db, server_dir, workspaces_dir, serving, _home: home, _temp_dir: temp_dir };
+        let server = Self { url, db, server_dir, home, workspaces_dir, serving, _temp_dir: temp_dir };
         server.init_admin().await?;
         let session = signin(&server.url, &Email { email: ADMIN_EMAIL.to_owned() }, &Password { password: ADMIN_PASSWORD.to_owned() }).await?;
         save_session(&server.url, &session).await?;
@@ -104,6 +106,13 @@ impl TestServer {
     pub(crate) async fn latest_commit(&self, branch: BranchId) -> Result<Option<CommitId>, anyhow::Error> {
         let mut db = self.db.clone();
         Ok(branch.get_latest_commit(&mut db).await?.map(|commit: Commit| commit.commit_id))
+    }
+
+    /// The commit `commit_id`, from the server's own database.
+    pub(crate) async fn commit(&self, commit_id: CommitId) -> Result<Commit, anyhow::Error> {
+        let mut db = self.db.clone();
+        Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await?
+            .with_context(|| format!("The server has no commit {commit_id:?}"))
     }
 }
 
@@ -156,10 +165,35 @@ pub(crate) async fn working_parent(dir: &PathBuf) -> Result<Parent, anyhow::Erro
     Ok(get_workspace(&mut workspace_db).await?.working_parent)
 }
 
+/// The merge the workspace at `dir` is in the middle of, if any.
+pub(crate) async fn active_merge(dir: &PathBuf) -> Result<Option<ActiveMerge>, anyhow::Error> {
+    let mut workspace_db = open_workspace_db(dir).await?;
+    Ok(get_workspace(&mut workspace_db).await?.active_merge.0)
+}
+
+/// The paths of the workspace's pending changes, sorted, after recording what changed on disk.
+pub(crate) async fn pending_paths(dir: &PathBuf) -> Result<Vec<String>, anyhow::Error> {
+    refresh_pending(dir).await?;
+    let mut workspace_db = open_workspace_db(dir).await?;
+    Ok(sorted(PendingFile::all().exec(&mut workspace_db).await?.into_iter().map(|pending_file| pending_file.path.to_string())))
+}
+
+/// Whether the folder `dir`, which holds a workspace, reads names differing only by case as one, as file systems
+/// usually do on macOS and Windows.
+pub(crate) fn ignores_case(dir: &Path) -> bool {
+    dir.join(PVCS_ROOT_DIR.to_uppercase()).exists()
+}
+
 /// The `main` branch, as the workspace at `dir` has it.
 pub(crate) async fn main_branch(dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
-    find_branches(dir).await?.into_iter()
-        .find(|branch| branch.name == "main")
-        .map(|branch| branch.branch_id)
-        .context("The workspace has no main branch")
+    branch_named(dir, "main").await
+}
+
+/// The branch named `name` (its own name, not its full name), as the workspace at `dir` has it. Fails unless there's
+/// exactly one.
+pub(crate) async fn branch_named(dir: &PathBuf, name: &str) -> Result<BranchId, anyhow::Error> {
+    let mut branches = find_branches(dir).await?.into_iter().filter(|branch| branch.name == name);
+    let branch = branches.next().with_context(|| format!("The workspace has no branch named {name}"))?;
+    anyhow::ensure!(branches.next().is_none(), "The workspace has more than one branch named {name}");
+    Ok(branch.branch_id)
 }

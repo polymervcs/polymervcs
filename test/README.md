@@ -17,8 +17,8 @@ Every package's tests live here, in a folder named after the package, rather tha
 - `common/integration/` is `common`'s integration test binary, the `[[test]]` target in `common/Cargo.toml`. Add a
   module to its `main.rs` rather than another `[[test]]` target, which would link all of `common` again.
 - `server/e2e/` holds end-to-end tests: the real server, booted in the test's process on a free port of `127.0.0.1`
-  with its data in a temporary folder, and the real client in `common` making workspaces from it, committing and
-  switching. The server is a binary with no library, so `server/src/main.rs` includes the folder as a module of its
+  with its data in a temporary folder, and the real client in `common` making workspaces from it, committing,
+  branching, switching and merging. The server is a binary with no library, so `server/src/main.rs` includes the folder as a module of its
   own test binary, and they run with the server's unit tests. `harness.rs` has the `TestServer` fixture.
 - `common/support/` is `common::testing`, the fixtures the tests share. It's library code (`common/src/lib.rs`
   includes it with a `#[path]`), compiled only for `common`'s own tests or with its `test-util` feature.
