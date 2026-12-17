@@ -113,12 +113,12 @@ pub async fn auto_lock(workspace_dir: &PathBuf, paths: Vec<RepoPath>) -> Result<
         .collect::<Vec<_>>();
 
     let mut db = open_db(workspace_dir).await?;
-    let paths = needs_lock(find_file_locks(&mut db, &workspace.working_parent, pending_paths).await?);
-    if paths.is_empty() { return Ok(vec![]); }
+    if needs_lock(find_file_locks(&mut db, &workspace.working_parent, pending_paths.clone()).await?).is_empty() { return Ok(vec![]); }
 
+    // Synced, every path is checked again: a lock rule or a lock may have changed since for any of them
     let login_session = ensure_fresh_session(&workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
-    let paths = needs_lock(find_file_locks(&mut db, &workspace.working_parent, paths).await?);
+    let paths = needs_lock(find_file_locks(&mut db, &workspace.working_parent, pending_paths).await?);
     if paths.is_empty() { return Ok(vec![]); }
 
     let mut failed = vec![];

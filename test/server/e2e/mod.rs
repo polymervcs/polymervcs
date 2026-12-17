@@ -9,5 +9,6 @@
 
 mod branches;
 mod harness;
+mod locks;
 mod merges;
 mod sync;

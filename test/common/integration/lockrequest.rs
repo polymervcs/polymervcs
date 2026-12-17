@@ -1041,6 +1041,28 @@ mod auto_lock {
         Ok(())
     }
 
+    /// Once another path has it sync, every pending path is checked again against what the server has: a lock of the
+    /// user's released since is asked for again with the path that needed one. It used to check only the paths that
+    /// needed a lock by the workspace's own copy, so neither that lock nor a path a lock rule added since covered was.
+    #[tokio::test]
+    async fn a_lock_released_since_is_noticed_once_another_path_syncs() -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let mut ws = workspace().await?;
+        change(&ws, &["a.png", "b.png"]).await?;
+        let a = lock_mine(&mut ws, "a.png").await?;
+        let server = LockServer::start(&mut ws).await?;
+        let revision = server.revision();
+        server.state().delete_lock(a);
+
+        let failed = auto_lock(&ws.dir, paths(&["a.png", "b.png"])).await?;
+
+        assert!(failed.is_empty(), "{failed:?}");
+        assert_eq!(server.requests().await, [REVISION, &sync_from(revision), POST_LOCKS, POST_LOCKS, &sync_from(revision + 1)]);
+        assert_eq!(server.locked_paths().await, [sent_paths(&["a.png"]), sent_paths(&["b.png"])]);
+        assert_eq!(locks(&mut ws).await?, [mine("a.png"), mine("b.png")]);
+        Ok(())
+    }
+
     /// A path the server refuses is given back with its reason; the others are still locked, and everything synced.
     #[tokio::test]
     async fn a_refused_path_is_given_back_and_the_others_locked() -> Result<(), anyhow::Error> {
