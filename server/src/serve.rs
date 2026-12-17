@@ -48,7 +48,7 @@ async fn serve(services: Services, config: &ServerConfig) {
 }
 
 // Without TLS, the server is only reached by IP address, since domain names are always served over TLS.
-async fn ip_hosts_only(request: Request, next: Next) -> Response {
+pub(crate) async fn ip_hosts_only(request: Request, next: Next) -> Response {
     let url = request.headers().get(HOST).and_then(|host| host.to_str().ok()).and_then(|host| Url::parse(&format!("http://{host}")).ok());
     if let Some(host) = url.as_ref().and_then(Url::host) && needs_tls(&host) {
         return (StatusCode::MISDIRECTED_REQUEST, "This server has no TLS, so it's only reached by IP address").into_response();
@@ -58,7 +58,7 @@ async fn ip_hosts_only(request: Request, next: Next) -> Response {
 
 // What the routes share.
 #[derive(Clone)]
-struct Services {
+pub(crate) struct Services {
     auth: ServerAuth,
     db: toasty::Db,
     blob_storage: ServerBlobStorage,
@@ -68,7 +68,7 @@ struct Services {
 }
 
 impl Services {
-    async fn new(config: &ServerConfig, server_dir: &PathBuf, db: &toasty::Db) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(config: &ServerConfig, server_dir: &PathBuf, db: &toasty::Db) -> Result<Self, anyhow::Error> {
         let tls = match &config.tls_domain {
             Some(domain) => Some(manage_cert(server_dir, domain, config.tls_port, config.tls_type, config.cert_warden.as_ref()).await?),
             None => None,
@@ -82,7 +82,7 @@ impl Services {
         })
     }
 
-    fn router(&self) -> Router {
+    pub(crate) fn router(&self) -> Router {
         dioxus::server::router(App)
             .layer(Extension(self.auth.clone()))
             .layer(Extension(self.db.clone()))

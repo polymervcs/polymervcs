@@ -8855,6 +8855,7 @@ dependencies = [
  "serde",
  "serde_json",
  "spire_enum",
+ "tempfile",
  "toasty",
  "toasty-driver-turso",
  "tokio",

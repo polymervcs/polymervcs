@@ -22,6 +22,10 @@ mod serve;
 #[cfg(feature = "server")]
 mod updatecheck;
 
+#[cfg(all(test, feature = "server"))]
+#[path = "../../test/server/e2e/mod.rs"]
+mod e2e;
+
 #[cfg(feature = "server")]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;

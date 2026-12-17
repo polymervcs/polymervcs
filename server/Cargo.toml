@@ -96,8 +96,8 @@ uuid = { workspace = true }
 validator = { workspace = true }
 
 [dev-dependencies]
-# For `common::testing`'s repository fixture
-common = { workspace = true, features = ["test-util"] }
+common = { workspace = true, features = ["test-util", "desktop"] }
+tempfile = { workspace = true }
 
 [features]
 default = ["web"]

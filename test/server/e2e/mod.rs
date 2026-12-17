@@ -1,0 +1,11 @@
+//! End-to-end tests: the real server, booted in this process, and the real client in `common`, with nothing mocked in
+//! between. Each test starts a [`TestServer`](harness::TestServer), makes workspaces from it as a person would, and
+//! checks what reaches the other workspaces and the server.
+//!
+//! They're compiled into the server's own test binary (`server/src/main.rs` includes this folder), as the server is a
+//! binary with no library another test crate could link. Like the server's unit tests, they run with
+//! `cargo nextest run -p server --no-default-features --features server`, which runs each test in its own process, as
+//! the client's session store and HTTP client are set once per process.
+
+mod harness;
+mod sync;
