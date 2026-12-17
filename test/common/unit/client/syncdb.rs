@@ -1186,6 +1186,7 @@ mod download {
 
     impl BlobFolder {
         /// The same with the files' sizes in place of their bytes, which would fill the screen when large.
+        #[cfg(unix)]
         pub(super) fn sizes(&self) -> (BTreeMap<&Path, usize>, usize) {
             (self.at_their_paths.iter().map(|(path, bytes)| (path.as_path(), bytes.len())).collect(), self.files)
         }

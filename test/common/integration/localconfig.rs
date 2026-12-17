@@ -15,6 +15,7 @@ use common::{
         mergetool::MergeTool,
     },
 };
+#[cfg(unix)]
 use rstest::rstest;
 use tempfile::TempDir;
 
