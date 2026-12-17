@@ -112,6 +112,7 @@ too_many_arguments = "allow"
 
 [profile.release]
 strip = true
+overflow-checks = true
 
 [profile.wasm-release]
 inherits = "release"
