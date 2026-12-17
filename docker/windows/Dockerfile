@@ -56,7 +56,7 @@ ARG RUSTUP_INIT_SHA256
 ARG RUST_VERSION
 RUN curl.exe -sSfL -o C:\downloads\rustup-init.exe $env:RUSTUP_INIT_URL
 RUN if ((Get-FileHash C:\downloads\rustup-init.exe -Algorithm SHA256).Hash -ne $env:RUSTUP_INIT_SHA256) { throw 'rustup-init.exe: SHA-256 mismatch' }
-RUN C:\downloads\rustup-init.exe -y --no-modify-path --profile minimal --default-toolchain $env:RUST_VERSION --target wasm32-unknown-unknown --component llvm-tools
+RUN C:\downloads\rustup-init.exe -y --no-modify-path --profile minimal --default-toolchain $env:RUST_VERSION --target wasm32-unknown-unknown --component llvm-tools --component clippy
 
 # Git for Windows provides the bash that runs ci.sh and the other packaging scripts.
 ARG GIT_URL

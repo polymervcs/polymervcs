@@ -3,7 +3,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
+use uuid::Uuid;
 
 use crate::{db::user::UserId};
 
@@ -20,8 +20,7 @@ impl std::fmt::Display for BranchId {
 
 impl BranchId {
     pub fn new(time: &jiff::Timestamp) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
-        BranchId(Uuid::new_v7(timestamp))
+        BranchId(crate::db::uuid_v7(time))
     }
 
     pub async fn get_parent_commit(&self, db: &mut dyn toasty::Executor) -> Result<Option<Commit>, anyhow::Error> {

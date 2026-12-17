@@ -115,7 +115,7 @@ async fn load_cert_warden_cert(cert_dir: &Path, domain: &str, cert_warden: &Cert
 async fn download_cert_warden_cert(client: &reqwest::Client, cert_warden: &CertWarden, domain: &str) -> Result<(Vec<u8>, ServerConfig), anyhow::Error> {
     let mut url = cert_warden.url.clone();
     // `CertWarden::new` checked that the URL can have a path.
-    url.path_segments_mut().expect("cert_warden_url can't have a path")
+    url.path_segments_mut().map_err(|()| anyhow::anyhow!("The Cert Warden URL {} can't have a path", cert_warden.url))?
         .pop_if_empty()
         .extend(["certwarden", "api", "v1", "download", "privatecertchains", cert_warden.cert_name.as_deref().unwrap_or(domain)]);
     // The combined download takes both keys, joined by a dot.

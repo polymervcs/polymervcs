@@ -36,6 +36,7 @@ fn main() {
         use dioxus::logger::{tracing::{Level, info}, init};
 
         common::install_crypto_provider();
+        #[expect(clippy::expect_used, reason = "it only fails when a logger is already set, and nothing has set one yet")]
         init(Level::INFO).expect("logger failed to init");
         info!("Starting Polymer VCS Server");
         crate::serve::launch();

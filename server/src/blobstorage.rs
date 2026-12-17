@@ -23,7 +23,7 @@ impl BlobStorage {
                 if tokio::fs::try_exists(&path).await? {
                     return Ok(false);
                 }
-                tokio::fs::create_dir_all(path.parent().unwrap()).await?;
+                common::paths::create_parent_dir(&path).await?;
                 tokio::fs::write(path, &blob.bytes).await?;
                 Ok(true)
             },

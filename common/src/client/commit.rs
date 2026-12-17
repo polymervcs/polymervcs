@@ -249,6 +249,7 @@ pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, 
             let new_paths = new_file_ids.keys().cloned().collect::<HashSet<_>>();
             let hierarchy = Ancestry::get_hierarcy(&mut db, prev_root, &new_paths).await?;
             for (path, old_ancestry) in &hierarchy {
+                #[expect(clippy::indexing_slicing, reason = "the hierarchy only holds paths from new_file_ids' keys")]
                 let new_dir_id = new_file_ids[path];
                 add_old_children(&mut db, &mut new_ancestries, &creation_time, &old_ancestry.child_file_id, &new_dir_id, &new_excluded_paths).await?;
             }

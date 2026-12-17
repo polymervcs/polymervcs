@@ -24,7 +24,7 @@ impl ServerUrl {
 
     pub fn extend<I>(&self, segments: I) -> Result<ExtendedServerUrl, anyhow::Error> where I: IntoIterator, I::Item: AsRef<str>, {
         let mut url = self.to_url()?;
-        url.path_segments_mut().unwrap().pop_if_empty().extend(segments);
+        url.path_segments_mut().map_err(|()| anyhow::anyhow!("{} can't have a path", self.server_url))?.pop_if_empty().extend(segments);
         Ok(ExtendedServerUrl { extended_server_url: url.to_string()})
     }
 }

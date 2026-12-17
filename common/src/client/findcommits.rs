@@ -45,15 +45,15 @@ pub async fn find_commits_and_display_data(workspace_dir: &Path) -> Result<FindC
         branch_lookup.insert(branch.branch_id.0, branch);
     }
 
-    let commit_display_data = commits.iter().map(|c| {
+    // A commit is made with its branch, so each has one; one that didn't would be left out, as above
+    let commit_display_data = commits.iter().filter_map(|c| {
         let branch = commit_branch_lookup.get(&c.commit_id.0)
-            .and_then(|b| branch_lookup.get(b)).cloned()
-            .unwrap();
+            .and_then(|b| branch_lookup.get(b)).cloned()?;
 
-        CommitDisplayData {
+        Some(CommitDisplayData {
             commit: c.clone(),
             branch,
-        }
+        })
     }).collect();
 
     let branch_lookup = branches.into_iter()

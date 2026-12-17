@@ -169,6 +169,7 @@ pub async fn get_working_parent_branch_and_commit(db: &mut dyn toasty::Executor,
 // prefer-post-quantum feature. Called first thing in every binary.
 #[cfg(feature = "non-wasm")]
 pub fn install_crypto_provider() {
+    #[expect(clippy::let_underscore_must_use, reason = "it only fails when a provider is already installed, which is what's wanted")]
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 }
 

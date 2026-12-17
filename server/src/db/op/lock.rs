@@ -256,6 +256,7 @@ async fn check_can_lock(tx: &mut toasty::Transaction<'_>, user_id: &UserId, targ
     }
 
     for (target, latest_commit_id) in to_check.into_iter().zip(latest_commit_ids) {
+        #[expect(clippy::indexing_slicing, reason = "latest_files has every commit in latest_commit_ids, through latest_by_commit")]
         let latest = latest_files[&latest_commit_id].get(&target.path);
         if bases.iter().any(|base| base.get(&target.path) == latest) { continue; }
 

@@ -378,7 +378,9 @@ fn PatternRow(draft: Signal<LockRuleDraft>, list: PatternList, index: usize, pat
         let Some(edited) = editing.cloned() else { return; };
         let checked = draft.read().check_pattern(list, &edited, Some(index));
         let Ok(pattern) = checked else { return; };
-        draft.write().patterns_mut(list)[index] = pattern;
+        if let Some(slot) = draft.write().patterns_mut(list).get_mut(index) {
+            *slot = pattern;
+        }
         editing.set(None);
     };
 

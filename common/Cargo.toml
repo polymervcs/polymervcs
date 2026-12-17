@@ -62,7 +62,7 @@ tempfile = { workspace = true }
 wiremock = { workspace = true }
 
 [target.'cfg(unix)'.dev-dependencies]
-libc = { workspace = true }
+rustix = { workspace = true }
 
 [target.'cfg(not(windows))'.dependencies]
 shlex = { workspace = true, optional = true }

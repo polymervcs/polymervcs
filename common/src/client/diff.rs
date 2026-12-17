@@ -228,8 +228,9 @@ fn read_diff_tool() -> Result<DiffTool, anyhow::Error> {
 }
 
 async fn write_diff_side(temp_dir: &Path, side: &str, file_name: &str, blobs_dir: PathBuf, entry: Option<FileEntry>) -> Result<PathBuf, anyhow::Error> {
-    let file = temp_dir.join(side).join(file_name);
-    tokio::fs::create_dir_all(file.parent().unwrap()).await?;
+    let side_dir = temp_dir.join(side);
+    tokio::fs::create_dir_all(&side_dir).await?;
+    let file = side_dir.join(file_name);
     match entry {
         Some(entry @ FileEntry::File(_)) => write_file_entry(file.clone(), blobs_dir, entry).await?,
         Some(FileEntry::Directory) | None => tokio::fs::write(&file, []).await?,
@@ -240,7 +241,9 @@ async fn write_diff_side(temp_dir: &Path, side: &str, file_name: &str, blobs_dir
 fn open_and_keep_temp_dir(diff_tool: &DiffTool, files: &DiffToolFiles<'_>, temp_dir: TempDir) -> Result<(), anyhow::Error> {
     let mut child = diff_tool.open(files)?;
     tokio::spawn(async move {
-        let _ = child.wait().await;
+        if let Err(err) = child.wait().await {
+            dioxus::prelude::warn!("Failed to wait for the diff tool to close: {err}");
+        }
         drop(temp_dir);
     });
     Ok(())

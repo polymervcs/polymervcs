@@ -47,7 +47,7 @@ fi
 rustup toolchain install stable --profile minimal
 rustup default stable
 rustup target add wasm32-unknown-unknown aarch64-apple-darwin x86_64-apple-darwin
-rustup component add llvm-tools
+rustup component add llvm-tools clippy
 
 cd "$src"
 built=

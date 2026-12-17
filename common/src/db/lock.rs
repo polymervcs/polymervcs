@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
+use uuid::Uuid;
 
 use crate::{db::{branch::BranchId, commit::CommitId, user::UserId}, paths::RepoPath};
 
@@ -16,8 +16,7 @@ pub struct LockId(pub Uuid);
 
 impl LockId {
     pub fn new(time: &jiff::Timestamp) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
-        LockId(Uuid::new_v7(timestamp))
+        LockId(crate::db::uuid_v7(time))
     }
 }
 

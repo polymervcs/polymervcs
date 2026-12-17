@@ -58,7 +58,10 @@ impl<T: Serialize + DeserializeOwned + Clone + PartialEq + 'static> UseLocalStor
     #[inline]
     pub fn set(&mut self, value: Option<T>) {
         let mut inner = self.inner.write();
-        LocalStorage::set(inner.key.as_str(), &value).unwrap();
+        // The value is kept for this page either way; the browser may have no room, or no storage at all
+        if let Err(err) = LocalStorage::set(inner.key.as_str(), &value) {
+            warn!("Couldn't save {} in the browser's local storage: {err}", inner.key);
+        }
         inner.value = value;
         inner.loaded = true;
     }

@@ -277,11 +277,16 @@ impl SelfManaged {
     async fn open_auth_db(server_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {    
         info!("Opening auth db");
         tokio::fs::create_dir_all(server_auth_dir(server_dir)).await?;
+        let auth_db_path = server_auth_db_path(server_dir);
+        let is_new = !tokio::fs::try_exists(&auth_db_path).await?;
         let auth_db= toasty::Db::builder()
             .models(auth_models())
-            .build(Turso::file(server_auth_db_path(server_dir)).concurrent_writes())
+            .build(Turso::file(auth_db_path).concurrent_writes())
             .await?;
-        let _ = auth_db.push_schema().await;
+        // Pushing the schema again would fail on the tables already there
+        if is_new {
+            auth_db.push_schema().await?;
+        }
         Ok(auth_db)
     }
 
@@ -388,3 +393,7 @@ impl SelfManaged {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../test/server/unit/auth/selfmanaged.rs"]
+mod tests;

@@ -71,7 +71,9 @@ pub fn ResizableTable(columns: ColumnWidths, class: String, children: Element) -
                         return;
                     }
                     let width = (start_width + e.client_coordinates().x - start_x).max(MIN_COLUMN_WIDTH);
-                    widths.write()[index] = width;
+                    if let Some(column_width) = widths.write().get_mut(index) {
+                        *column_width = width;
+                    }
                 },
                 onmouseup: move |_| end_drag(&mut columns),
             }
@@ -97,10 +99,11 @@ pub fn ResizableHeader(columns: ColumnWidths, index: usize, class: String, child
                 onmousedown: move |e| {
                     e.prevent_default();
                     e.stop_propagation();
+                    let Some(&start_width) = widths.peek().get(index) else { return; };
                     drag.set(Some(Drag {
                         index,
                         start_x: e.client_coordinates().x,
-                        start_width: widths.peek()[index],
+                        start_width,
                     }));
                 },
                 div { class: "w-px h-full bg-base-content/25" }

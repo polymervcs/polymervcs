@@ -937,7 +937,7 @@ fn spawn_workspace_watcher(
     workspace_dir: ReadStore<PathBuf>,
     mut workspace_resource: Loader<WorkspaceResult>,
     mut lock_warnings: Signal<Vec<(Vec<RepoPath>, String)>>,
-    watcher_error: Signal<Option<WatcherError>>,
+    mut watcher_error: Signal<Option<WatcherError>>,
 ) -> Task {
     spawn(async move {
         #[inline(always)]
@@ -974,14 +974,16 @@ fn spawn_workspace_watcher(
                     match modify_kind {
                         // Windows reports content changes as Any, Linux and kqueue as Data
                         ModifyKind::Any | ModifyKind::Data(_) => {
-                            let _ = change_file(&workspace_dir, &file_path).await;
+                            if let Err(err) = change_file(&workspace_dir, &file_path).await {
+                                warn!("Changing {}: {err:?}", file_path.display());
+                            }
                         },
                         ModifyKind::Name(rename_mode) => {
                             match rename_mode {
                                 RenameMode::From => {
                                     #[cfg(unix)]
-                                    {
-                                        let _ = delete_file(&workspace_dir, &file_path).await;
+                                    if let Err(err) = delete_file(&workspace_dir, &file_path).await {
+                                        warn!("Deleting {}: {err:?}", file_path.display());
                                     }
                                     #[cfg(not(unix))]
                                     {
@@ -1017,7 +1019,9 @@ fn spawn_workspace_watcher(
                     }
                 },
                 EventKind::Remove(_) => {
-                    let _ = delete_file(&workspace_dir, &file_path).await;
+                    if let Err(err) = delete_file(&workspace_dir, &file_path).await {
+                        warn!("Deleting {}: {err:?}", file_path.display());
+                    }
                 },
                 EventKind::Other => { },
             };
@@ -1026,7 +1030,7 @@ fn spawn_workspace_watcher(
         let (tx, mut rx) = mpsc::channel(16);
 
         let watcher_workspace_dir = workspace_dir.cloned();
-        let mut watcher = RecommendedWatcher::new(
+        let watcher = RecommendedWatcher::new(
             move |ev: notify::Result<notify::Event>| {
 
                 let tx = tx.clone();
@@ -1043,17 +1047,30 @@ fn spawn_workspace_watcher(
 
                 match ev.kind {
                     // Fails once the watcher task has been cancelled, while the watcher is still shutting down.
-                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => { let _ = tx.blocking_send(ev); },
+                    EventKind::Create(_) | EventKind::Modify(_) | EventKind::Remove(_) => {
+                        #[expect(clippy::let_underscore_must_use, reason = "it only fails once no one is listening")]
+                        let _ = tx.blocking_send(ev);
+                    },
                     _ => (),
                 }
             },
             Config::default(),
-        ).unwrap();
+        );
 
         let watcher_workspace_dir = workspace_dir.cloned();
-        watcher.watch(&watcher_workspace_dir.clone(), RecursiveMode::Recursive).unwrap();
+        // Watching fails on Linux when the workspace has more folders than inotify may watch (fs.inotify.max_user_watches)
+        let watching = watcher.and_then(|mut watcher| watcher.watch(&watcher_workspace_dir, RecursiveMode::Recursive).map(|()| watcher));
         // watcher should stop watching on drop
-        
+        let _watcher = match watching {
+            Ok(watcher) => watcher,
+            Err(err) => {
+                error!("Not watching {} for changes: {err}", watcher_workspace_dir.display());
+                let err = anyhow::Error::from(err).context("Changes made in the workspace won't show until it's refreshed");
+                watcher_error.set(Some(WatcherError { operation: "Watching the Workspace".to_string(), err: err.into() }));
+                return;
+            },
+        };
+
         let in_progress_rename = Signal::new(None);
         while let Some(ev) = rx.recv().await {
             let mut changed_paths = vec![];
@@ -1067,8 +1084,9 @@ fn spawn_workspace_watcher(
                 if cfg!(not(unix)) && matches!(ev.kind, EventKind::Modify(ModifyKind::Name(RenameMode::From))) { continue; }
                 let Ok(relative_path) = workspace_repo_path(&watcher_workspace_dir, file_path) else { continue; };
                 for path in std::iter::once(relative_path).chain(renamed_from) {
-                    if let Some(folder) = ignore_rules_folder(&path) {
-                        let _ = refresh_ignored(&watcher_workspace_dir, &folder).await;
+                    if let Some(folder) = ignore_rules_folder(&path)
+                        && let Err(err) = refresh_ignored(&watcher_workspace_dir, &folder).await {
+                        warn!("Refreshing what's ignored under {folder}: {err:?}");
                     }
                     changed_paths.push(path);
                 }

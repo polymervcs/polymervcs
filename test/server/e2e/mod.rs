@@ -7,6 +7,17 @@
 //! `cargo nextest run -p server --no-default-features --features server`, which runs each test in its own process, as
 //! the client's session store and HTTP client are set once per process.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::print_stdout,
+    reason = "test code, where a panic is a failed test"
+)]
+
 mod branches;
 mod edits;
 mod harness;

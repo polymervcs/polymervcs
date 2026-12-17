@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
+use uuid::Uuid;
 
 use crate::auth::{permission::{Permission, PermissionType}, rolepermission::RolePermission, user::User, userrole::UserRole};
 
@@ -39,8 +39,7 @@ impl RoleId {
     }
 
     pub fn new(time: &jiff::Timestamp) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
-        RoleId(Uuid::new_v7(timestamp))
+        RoleId(crate::db::uuid_v7(time))
     }
 }
 

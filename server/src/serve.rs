@@ -8,6 +8,7 @@ use url::Url;
 use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
 
 pub(crate) fn launch() {
+    #[expect(clippy::expect_used, reason = "the server can't run without its async runtime")]
     let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("Failed to start the async runtime");
     runtime.block_on(run());
 }

@@ -103,7 +103,7 @@ impl PendingFile {
                 .collect::<HashSet<_>>();
             let left_out = to_be_committed.iter()
                 .copied()
-                .filter(|path| matches!(by_path[path].pending_file_type, PendingFileType::Delete { .. }) && has_excluded_under.contains(path))
+                .filter(|path| by_path.get(path).is_some_and(|pending_file| matches!(pending_file.pending_file_type, PendingFileType::Delete { .. })) && has_excluded_under.contains(path))
                 .collect::<Vec<_>>();
 
             if left_out.is_empty() {

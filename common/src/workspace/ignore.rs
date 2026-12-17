@@ -83,7 +83,9 @@ impl Ignore {
             };
             self.lists.insert(RepoPath::from(folder), list);
         }
-        self.lists[folder].as_ref()
+        #[expect(clippy::indexing_slicing, reason = "the folder's list was put in above if it wasn't there")]
+        let list = &self.lists[folder];
+        list.as_ref()
     }
 }
 

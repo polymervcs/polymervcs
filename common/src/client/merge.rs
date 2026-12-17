@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, create_parent_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
@@ -331,10 +331,11 @@ pub async fn run_merge_tool(workspace_dir: &PathBuf, path: &RepoPath) -> Result<
 
     // A folder per side keeps the file's name, so the merge tool can tell its type from the extension
     let temp_dir = tempfile::Builder::new().prefix("pvcs-merge-").tempdir()?;
-    let [workspace_file, ancestor_file, incoming_file, merged_file] = ["workspace", "ancestor", "incoming", "merged"].map(|side| temp_dir.path().join(side).join(file_name));
-    for file in [&workspace_file, &ancestor_file, &incoming_file, &merged_file] {
-        tokio::fs::create_dir_all(file.parent().unwrap()).await?;
+    let sides = ["workspace", "ancestor", "incoming", "merged"].map(|side| temp_dir.path().join(side));
+    for side in &sides {
+        tokio::fs::create_dir_all(side).await?;
     }
+    let [workspace_file, ancestor_file, incoming_file, merged_file] = sides.map(|side| side.join(file_name));
 
     let blobs_dir = blobs_dir(workspace_dir);
     // Local edits are workspace changes too, so the merge starts from them
@@ -441,7 +442,7 @@ async fn write_resolution(workspace_dir: &PathBuf, path: &RepoPath, resolution: 
         Some(entry)
     } else if let Some(merged_file) = merged_file {
         if replaces_folder { delete_file_entry(absolute_path.clone()).await?; }
-        tokio::fs::create_dir_all(absolute_path.parent().unwrap()).await?;
+        create_parent_dir(&absolute_path).await?;
         tokio::fs::copy(merged_file, &absolute_path).await?;
         snapshot_entry(&absolute_path, &blob_size, &blobs_dir)?
     } else {

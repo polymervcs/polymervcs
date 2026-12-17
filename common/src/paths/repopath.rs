@@ -99,7 +99,7 @@ impl RepoPath {
     /// This path, with `from` (a folder it's at or under) replaced by `to`, as when that folder is renamed or moved.
     pub fn moved(&self, from: &[String], to: &[String]) -> RepoPath {
         debug_assert!(self.is_at_or_under(from), "{self:?} isn't under {from:?}");
-        RepoPath(to.iter().chain(&self.0[from.len()..]).cloned().collect())
+        RepoPath(to.iter().chain(self.0.iter().skip(from.len())).cloned().collect())
     }
 
     /// This path with its own name replaced by `name`. The root has no name to replace, so stays as it is.
@@ -113,7 +113,8 @@ impl RepoPath {
 
 /// The folders `path` is in, innermost first, not including the root.
 pub fn parent_paths(path: &[String]) -> impl Iterator<Item = &[String]> {
-    (0..path.len()).rev().map(move |len| &path[..len]).filter(|parent| !parent.is_empty())
+    std::iter::successors(path.split_last().map(|(_, parent)| parent), |path| path.split_last().map(|(_, parent)| parent))
+        .filter(|parent| !parent.is_empty())
 }
 
 impl Deref for RepoPath {

@@ -2,7 +2,7 @@ use std::fmt::Display;
 use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
+use uuid::Uuid;
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, Hash, Default, toasty::Embed)]
 pub struct UserId(pub Uuid);
@@ -14,8 +14,7 @@ impl UserId {
     }
 
     pub fn new(time: &jiff::Timestamp) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
-        UserId(Uuid::new_v7(timestamp))
+        UserId(crate::db::uuid_v7(time))
     }
 }
 

@@ -1,3 +1,5 @@
+#![allow(clippy::print_stdout, reason = "printing is how a command-line tool answers")]
+
 mod command;
 mod find;
 mod signininput;
@@ -14,7 +16,7 @@ use validator::Validate;
 async fn main() -> Result<(), anyhow::Error> {
     common::install_crypto_provider();
     let subscriber = tracing_subscriber::FmtSubscriber::builder().with_target(false).finish();
-    tracing::subscriber::set_global_default(subscriber).expect("Could not create global tracing subscriber");
+    tracing::subscriber::set_global_default(subscriber)?;
 
     let current_dir = current_dir()?;
     let cli = command::Cli::parse();

@@ -23,6 +23,12 @@ Every package's tests live here, in a folder named after the package, rather tha
   includes the folder as a module of its own test binary, and they run with the server's unit tests. `harness.rs` has the `TestServer` fixture.
 - `common/support/` is `common::testing`, the fixtures the tests share. It's library code (`common/src/lib.rs`
   includes it with a `#[path]`), compiled only for `common`'s own tests or with its `test-util` feature.
+- The workspace denies clippy's panic lints (`unwrap_used`, `indexing_slicing`, `string_slice`, the lossy casts...,
+  listed in the root `Cargo.toml`), but a panic in a test is a failed test, so test code may use them. The root
+  `clippy.toml` allows the first four in `#[test]` functions and `#[cfg(test)]` modules; code outside those (the
+  integration tests' helpers, `common::testing`, the end-to-end tests) gets an `#![allow(...)]` at the top of its
+  folder's root file (`common/integration/main.rs`, `common/support/mod.rs`, `server/e2e/mod.rs`). Copy it into a new
+  test folder's root, or into a unit test file that needs more than those four. `unsafe` is forbidden, in tests too.
 - A failing property test saves its seed in `<package>/proptest-regressions/`.
 - `common/fuzz/` holds fuzz targets for what `common` reads from clients, servers and people: blob download frames
   (`blob_frames`), commit frames as the server decodes them (`commit_frame`), lock rule patterns (`lock_rule_pattern`)

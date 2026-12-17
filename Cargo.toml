@@ -51,7 +51,6 @@ jiff = { version = "0.2.38", features = ["serde"] }
 keyring-core = { version = "1.1.0" }
 jsonwebtoken = { version = "11.1.0", features = ["rust_crypto"] }
 linux-keyutils-keyring-store = { version = "1.0.0" }
-libc = { version = "0.2.191" }
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "pool", "smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier", "web"] }
 mimalloc = { version = "0.1.52" }
 notify = { version = "8.2.1", default-features = false }
@@ -61,6 +60,7 @@ quinn = { version = "0.11.12", default-features = false, features = ["rustls-aws
 proptest = { version = "1.12.0" }
 rand = { version = "0.10.3" }
 rpassword = { version = "7.5.5" }
+rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
 rustls = { version = "0.23.46", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std"] }
 rustls-acme = { version = "0.15.4", default-features = false, features = ["aws-lc-rs", "webpki-roots"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
@@ -93,9 +93,22 @@ zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-i
 
 [workspace.lints.rust]
 unused_variables = "deny"
+unsafe_code = "forbid"
 
+# The panic lints deny what can panic or lose a value in code that ships: each place that can't is marked with
+# #[expect(..., reason = "...")] saying why. Tests may panic, as a panic is a failed test: clippy.toml allows the first
+# four in #[test] functions and #[cfg(test)] modules, and the roots of the test folders allow the rest (see
+# test/README.md). cmd's main.rs allows print_stdout, as printing is how a command-line tool answers.
 [workspace.lints.clippy]
 too_many_arguments = "allow"
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+let_underscore_must_use = "deny"
+print_stdout = "deny"
 
 [profile.release]
 strip = true

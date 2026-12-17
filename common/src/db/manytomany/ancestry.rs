@@ -30,8 +30,9 @@ impl Ancestry {
                     folders.push((Some(child_ancestry), grandchildren));
                 },
                 None => {
-                    let (folder_ancestry, _) = folders.pop().expect("the last folder is there");
-                    decendents.extend(folder_ancestry);
+                    if let Some((folder_ancestry, _)) = folders.pop() {
+                        decendents.extend(folder_ancestry);
+                    }
                 },
             }
         }
@@ -80,10 +81,12 @@ async fn get_at_path_inner(db: &mut dyn toasty::Executor, path: &[String], root:
     let mut ancestry = root.clone();
     // Each folder the path is in, outermost first, then the path itself
     for len in 1..=path.len() {
+        #[expect(clippy::indexing_slicing, reason = "len is at most the path's length")]
+        let folder = &path[..len];
         let mut found = None;
         for child in Ancestry::filter_by_parent_file_id(ancestry.child_file_id).exec(db).await? {
             let child_file = child.committed_file().exec(db).await?;
-            if child_file.path != path[..len] { continue; }
+            if child_file.path != folder { continue; }
             found = Some(child);
             break;
         }

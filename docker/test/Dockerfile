@@ -7,6 +7,8 @@ FROM rust:latest
 # instead of reusing cached layers.
 ARG REFRESH
 
+# packaging/test.sh runs clippy, which the image leaves out.
+RUN rustup component add clippy
 RUN apt-get update
 # gui links against webkit, as in docker/gui/Dockerfile.
 RUN apt-get install -y --no-install-recommends pkg-config libwebkit2gtk-4.1-dev

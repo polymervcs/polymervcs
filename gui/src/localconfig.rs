@@ -55,6 +55,7 @@ async fn load_hotswap_config() -> HotswapConfig<LocalConfig> {
 /// Reloads the config when it changes on disk (`cmd` signing the GUI out, say). This watches the config's folder, not
 /// the file: `LocalConfig::write` renames a new file over the config, and a watch on the file itself (as hotswap's is)
 /// sees nothing after that.
+#[expect(clippy::let_underscore_must_use, reason = "a full channel already has a reload pending")]
 async fn reload_on_change(hotswap: HotswapConfig<LocalConfig>) {
     let (tx, mut rx) = channel(1);
     // A full channel already has a reload pending, which reads the config as it is then.
@@ -92,6 +93,7 @@ fn watch_config_folder(on_change: impl Fn() + Send + 'static) -> Result<Recommen
     Ok(watcher)
 }
 
+#[expect(clippy::let_underscore_must_use, reason = "a full channel already has a reload pending, and a closed one means the provider is shutting down")]
 async fn apply_reloads(hotswap: HotswapConfig<LocalConfig>, mut store: Store<LocalConfig>) {
     let (tx, mut rx) = channel(1);
     // A full channel already has a reload pending, and a closed one means the

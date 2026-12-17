@@ -8,6 +8,17 @@
 //! This module is part of the library, not of a test target, so it can't use `common`'s dev-dependencies. A test
 //! library it needs must also be an optional normal dependency that `test-util` turns on.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::print_stdout,
+    reason = "test code, where a panic is a failed test"
+)]
+
 #[cfg(feature = "non-wasm")]
 pub mod faketool;
 #[cfg(feature = "keyring")]

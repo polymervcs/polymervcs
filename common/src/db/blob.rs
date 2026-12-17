@@ -117,6 +117,7 @@ impl Blob {
         use std::io::Write as _;
 
         let blob_path = blobs_dir.join(self.blob_id.path());
+        #[expect(clippy::unwrap_used, reason = "a blob's path is in folders under blobs_dir")]
         let folder = blob_path.parent().unwrap();
         fs::create_dir_all(folder)?;
         let mut file = tempfile::NamedTempFile::new_in(folder)?;

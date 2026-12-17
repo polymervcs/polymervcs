@@ -6,6 +6,7 @@ use crate::REQUEST_TIMEOUT;
 
 // Shared so requests reuse connections, which matters most for QUIC's handshake. Built inside the async runtime, since
 // its QUIC endpoint needs one.
+#[expect(clippy::expect_used, reason = "building fails only when the TLS backend can't start, which install_crypto_provider rules out, and a request can't be made without it")]
 static CLIENT: LazyLock<Client> = LazyLock::new(|| {
     Client::builder().connect_timeout(REQUEST_TIMEOUT).build().expect("Failed to build the HTTP client")
 });

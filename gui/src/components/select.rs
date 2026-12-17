@@ -72,7 +72,7 @@ pub fn use_select_attributes<K: Clone + Eq + Hash + 'static>(
             // added to the selection if ctrl is held too, and leave the anchor be so the next shift-click resizes the range.
             match (modifiers.shift(), selection.anchor.as_ref().and_then(position), position(&key)) {
                 (true, Some(from), Some(to)) => {
-                    let range = keys[from.min(to)..=from.max(to)].iter().cloned();
+                    let range = keys.iter().take(from.max(to) + 1).skip(from.min(to)).cloned();
                     if ctrl {
                         selection.selected.extend(range);
                     } else {

@@ -16,7 +16,7 @@ const REBIND_INTERVAL: Duration = Duration::from_millis(100);
 // Takes the TLS config's certificate resolver, but offers only HTTP/3.
 pub(crate) fn quic_config(mut tls: rustls::ServerConfig) -> ServerConfig {
     tls.alpn_protocols = vec![ALPN.to_vec()];
-    // Only fails without TLS 1.3's AES-128-GCM, which aws-lc-rs' provider always has.
+    #[expect(clippy::expect_used, reason = "it only fails without TLS 1.3's AES-128-GCM, which aws-lc-rs' provider always has")]
     let crypto = QuicServerConfig::try_from(tls).expect("The TLS config can't be used for QUIC");
     ServerConfig::with_crypto(Arc::new(crypto))
 }

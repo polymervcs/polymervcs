@@ -2,6 +2,17 @@
 //! `common/Cargo.toml`), rather than one binary each, so that `common` and its dependencies are linked once instead of
 //! once per file.
 
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::string_slice,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::print_stdout,
+    reason = "test code, where a panic is a failed test"
+)]
+
 #[cfg(feature = "keyring")]
 mod home;
 #[cfg(feature = "non-wasm")]

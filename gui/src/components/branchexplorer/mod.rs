@@ -83,6 +83,7 @@ enum DisplayCell {
     },
 }
 
+#[expect(clippy::unwrap_used, clippy::expect_used, reason = "the lookups are built above from the same commits and dates")]
 #[component]
 pub fn BranchExplorer(
     send_workspace_msg: SendWorkspaceMsg,
@@ -329,6 +330,7 @@ fn get_all_unique_sorted_dates(branchid_to_items_lookup: &HashMap<BranchId, Vec<
         .collect::<Vec<_>>()
 }
 
+#[expect(clippy::indexing_slicing, reason = "commit_times has every commit")]
 fn get_branch_id_to_sorted_items(
     commits: &Vec<CommitDisplayData>,
     working_commit: Option<(BranchId, Timestamp)>,
@@ -422,6 +424,7 @@ fn get_branches_sorted_by_creation(branches: &HashMap<BranchId, Branch>) -> Vec<
     sorted_branches
 }
 
+#[expect(clippy::expect_used, reason = "the rows and columns are worked out from the same branches and dates")]
 fn get_display_cells(
     branches: &HashMap<BranchId, Branch>,
     branchid_to_items_lookup: &HashMap<BranchId, Vec<BranchItem>>,
@@ -590,6 +593,7 @@ fn get_bg_class_lookup(all_unique_sorted_dates: &Vec<Timestamp>) -> HashMap<Time
         .collect::<HashMap<_, _>>()
 }
 
+#[expect(clippy::expect_used, reason = "only the first day jiff can hold has no start in range, and no commit is made then")]
 fn get_date(ts: &Timestamp) -> Timestamp {
     ts.to_zoned(TimeZone::UTC).start_of_day().expect("Could not create date").timestamp()
 }

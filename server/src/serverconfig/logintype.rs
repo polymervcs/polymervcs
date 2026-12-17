@@ -11,6 +11,7 @@ pub(crate) enum LoginType {
 }
 
 impl Display for LoginType {
+    #[expect(clippy::expect_used, reason = "no value is skipped, so each has a possible value")]
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         self.to_possible_value()
             .expect("no values are skipped")

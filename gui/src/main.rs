@@ -23,6 +23,7 @@ const BACKGROUND_COLOR: (u8, u8, u8, u8) = (29, 35, 42, 255);
 fn main() {
     common::install_crypto_provider();
     // Before launch, which would otherwise set up its own logger
+    #[expect(clippy::expect_used, reason = "it only fails when a logger is already set, and nothing has set one yet")]
     logs::init(Level::INFO).expect("failed to init logger");
     // GTK uses the program name as the Wayland app id (and X11 WM_CLASS), which desktops match against
     // .desktop file names to find the window's icon. Must match packaging/linux/pvcsgui.desktop, and the

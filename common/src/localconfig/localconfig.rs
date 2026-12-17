@@ -243,6 +243,7 @@ impl LocalConfig {
       // even the POSIX rename is refused until it's done
       let renamed = Self::retry_access_denied(|| fs::rename(&temp_path, real_path));
       if renamed.is_err() {
+         #[expect(clippy::let_underscore_must_use, reason = "the rename's error is the one to give; failing to tidy up the temporary file only leaves it behind")]
          let _ = fs::remove_file(&temp_path);
       }
       renamed

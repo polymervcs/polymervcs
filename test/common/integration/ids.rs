@@ -57,6 +57,21 @@ fn an_id_made_a_millisecond_later_sorts_after() {
     }
 }
 
+/// A UUIDv7 can't carry a time before 1970, so one made from such a time carries 1970's first millisecond and sorts
+/// before IDs made since. Each type's `new` used to cast the negative seconds to `u64`, which wrapped them to a time
+/// past the year 10000, after every other ID.
+#[test]
+fn an_id_made_before_1970_carries_1970_and_sorts_first() {
+    for time in [time("1969-12-31T23:59:59.999Z"), time("1900-01-01T00:00:00Z"), jiff::Timestamp::MIN] {
+        for (name, new) in NEW_IDS {
+            let uuid = new(&time);
+            assert_eq!(uuid.get_version(), Some(Version::SortRand), "{name} at {time}");
+            assert_eq!(uuid_millis(&uuid), 0, "{name} at {time}");
+            assert!(uuid < new(&jiff::Timestamp::UNIX_EPOCH.checked_add(jiff::SignedDuration::from_millis(1)).unwrap()), "{name} at {time}");
+        }
+    }
+}
+
 proptest! {
     #[test]
     fn new_ids_carry_any_time_since_1970(

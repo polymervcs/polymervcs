@@ -106,6 +106,7 @@ async fn find_common_ancestor(db: &mut dyn toasty::Executor, a: &CommitId, b: &C
     let mut reached_from = HashMap::from([(*a, FROM_A), (*b, FROM_B)]);
     let mut to_visit = BinaryHeap::from([*a, *b]);
     while let Some(commit_id) = to_visit.pop() {
+        #[expect(clippy::indexing_slicing, reason = "a commit is put in reached_from before it's put in to_visit")]
         let sides = reached_from[&commit_id];
         if sides == FROM_A | FROM_B {
             return Ok(Some(commit_id));

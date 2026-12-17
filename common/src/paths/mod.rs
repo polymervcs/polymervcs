@@ -92,12 +92,12 @@ pub fn workspace_db_path(workspace_dir: &Path) -> PathBuf {
 #[cfg(feature = "non-wasm")]
 pub async fn create_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
     let workspace_db_path = workspace_db_path(workspace_dir);
-    std::fs::create_dir_all(workspace_db_path.parent().unwrap())?;
+    create_parent_dir(&workspace_db_path).await?;
     let workspace_db = toasty::Db::builder()
         .models(workspace_models())
         .build(Turso::file(&workspace_db_path))
         .await?;
-    let _ = workspace_db.push_schema().await;
+    workspace_db.push_schema().await?;
     Ok(workspace_db)
 }
 
@@ -113,6 +113,7 @@ pub fn blobs_dir(workspace_dir: &Path) -> PathBuf {
 
 #[cfg(feature = "server")]
 pub fn server_dir() -> PathBuf {
+    #[expect(clippy::expect_used, reason = "the server keeps its data in the home folder, so can't start without one")]
     let home_dir = dirs::home_dir().expect("Failed to find the home folder for the server's data");
     PathBuf::from(String::from(home_dir.join(PVCS_SERVER_DIR).to_slash_lossy()))
 }
@@ -246,6 +247,15 @@ pub fn rename(from: &Path, to: &Path) -> Result<(), anyhow::Error> {
     Ok(std::fs::rename(&free_path, to)?)
 }
 
+/// Makes the folders `path` is in, as `create_dir_all` does. A path with no parent (a root) has none to make.
+#[cfg(feature = "non-wasm")]
+pub async fn create_parent_dir(path: &Path) -> std::io::Result<()> {
+    match path.parent() {
+        Some(parent) => create_dir_all(parent).await,
+        None => Ok(()),
+    }
+}
+
 #[cfg(feature = "non-wasm")]
 pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_dir: PathBuf, blob_ids: &Vec<BlobId>) -> Result<(), anyhow::Error> {
     // This all could probably be optimized
@@ -255,7 +265,7 @@ pub async fn write_file_entry_file(absolute_workspace_file_path: PathBuf, blobs_
             return Err(anyhow::anyhow!("Blob {:?} not found", blob_id));
         }
     }
-    tokio::fs::create_dir_all(&absolute_workspace_file_path.parent().unwrap()).await?;
+    create_parent_dir(&absolute_workspace_file_path).await?;
     let mut new_file = tokio::fs::File::create(&absolute_workspace_file_path).await?;
     for blob_id in blob_ids {
         let blob =  Blob::read(blob_id, &blobs_dir).ok_or_else(|| anyhow::anyhow!("Blob {:?} not found", blob_id))?;
@@ -456,10 +466,7 @@ pub fn component_is_windows_device(input: &str) -> bool {
 /// It reads `\` as the separator on any system, though only Windows gives such paths.
 pub fn plain_windows_path(path: &str) -> Option<&str> {
     let plain = path.strip_prefix(r"\\?\")?;
-    let names = match plain.as_bytes() {
-        [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic() => &plain[3..],
-        _ => return None,
-    };
+    let names = plain.strip_prefix(|drive: char| drive.is_ascii_alphabetic())?.strip_prefix(r":\")?;
     // `MAX_PATH` counts the closing nul, in UTF-16 code units
     if plain.encode_utf16().count() >= 260 {
         return None;
@@ -574,17 +581,15 @@ fn is_dot_pvcs_ntfs(input: &str) -> bool {
 /// What follows the start of `input` that reads as `prefix` (in upper case) in any case, by Unicode's rules.
 fn strip_prefix_ignoring_case<'a>(input: &'a str, prefix: &str) -> Option<&'a str> {
     let mut prefix = prefix.chars().peekable();
-    for (i, c) in input.char_indices() {
-        if prefix.peek().is_none() {
-            return Some(&input[i..]);
-        }
-        for upper in c.to_uppercase() {
+    let mut rest = input.chars();
+    while prefix.peek().is_some() {
+        for upper in rest.next()?.to_uppercase() {
             if prefix.next() != Some(upper) {
                 return None;
             }
         }
     }
-    prefix.peek().is_none().then_some("")
+    Some(rest.as_str())
 }
 
 /// Check if trailing filename bytes leave a match to special files like `.pvcs` unchanged in NTFS.

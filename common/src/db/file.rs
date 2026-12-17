@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use uuid::{NoContext, Timestamp, Uuid};
+use uuid::Uuid;
 
 use super::blob::BlobId;
 
@@ -8,8 +8,7 @@ pub struct FileId(pub Uuid);
 
 impl FileId {
     pub fn new(time: &jiff::Timestamp) -> Self {
-        let timestamp = Timestamp::from_unix(NoContext, time.as_second() as u64, time.subsec_nanosecond() as u32);
-        FileId(Uuid::new_v7(timestamp))
+        FileId(crate::db::uuid_v7(time))
     }
 }
 

@@ -21,6 +21,7 @@ impl<'a> Signin<SigninUserExists<'a>> {
 
         let Ok(user) = User::get_by_email(&mut auth_db, email).await else {
             // Check against a dummy hash to prevent timing / enumeration attacks
+            #[expect(clippy::let_underscore_must_use, reason = "it's only run for the time it takes")]
             let _ = bcrypt::verify("dummy", &auth.dummy_hash);
             return Err(HttpError{ status: StatusCode::UNAUTHORIZED, message: Some("Incorrect Login".into())}.into());
         };

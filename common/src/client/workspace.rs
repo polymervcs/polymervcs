@@ -4,7 +4,7 @@ use anyhow::Context;
 use dioxus::prelude::*;
 use tokio::task::JoinSet;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{refresh::ensure_fresh_session, syncdb::sync_db}, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, new_workspace, open_db, open_workspace_db, paths::{blobs_dir, db_path, hide_root_dir, workspace_absolute_path, workspace_db_path, write_file_entry}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{refresh::ensure_fresh_session, syncdb::sync_db}, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, new_workspace, open_db, open_workspace_db, paths::{blobs_dir, db_dir, db_path, hide_root_dir, workspace_absolute_path, workspace_db_path, write_file_entry}};
 
 pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Path,) -> Result<(), anyhow::Error> {
     let login_session = ensure_fresh_session(server_url).await?;
@@ -51,7 +51,7 @@ fn remove_contents(dir: &Path) -> std::io::Result<()> {
 }
 
 async fn make_workspace(server_url: &ServerUrl, login_session: &LoginSession, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
-    tokio::fs::create_dir_all(db_path(workspace_dir).parent().unwrap()).await?;
+    tokio::fs::create_dir_all(db_dir(workspace_dir)).await?;
     hide_root_dir(workspace_dir);
 
     info!("Syncing Db");
@@ -81,7 +81,8 @@ async fn build_workspace(workspace_dir: PathBuf, working_parent: &Parent) -> Res
             }
         },
         Parent::Commit(commit_id) => {
-            let commit = Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await?.unwrap();
+            let commit = Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await?
+                .ok_or_else(|| anyhow::anyhow!("Commit {} not found", commit_id.0))?;
             build_workspace_files(&workspace_dir, &commit, &mut db).await?;
         },
     };

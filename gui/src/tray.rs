@@ -5,6 +5,7 @@ const EXIT_ID: &str = "EXIT";
 
 pub(crate) fn init_tray() {    
     let menu = DioxusTrayMenu::new();
+    #[expect(clippy::unwrap_used, reason = "appending a new item to a new menu doesn't fail")]
     menu.append(&MenuItem::with_id (EXIT_ID, "Exit", true, None)).unwrap();
     init_tray_icon(menu, None);
 

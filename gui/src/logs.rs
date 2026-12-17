@@ -66,6 +66,7 @@ pub fn subscribe() -> watch::Receiver<()> {
 
 /// Sets the global tracing subscriber. The console shows `level` and up, as RUST_LOG says otherwise, like
 /// `dioxus::logger::init`. The buffer keeps the same, plus every level from the GUI's own crates.
+#[expect(clippy::expect_used, reason = "the directives are constants that parse")]
 pub fn init(level: Level) -> Result<(), SetGlobalDefaultError> {
     let base_filter = || EnvFilter::builder()
         .with_default_directive(level.into())
@@ -133,6 +134,7 @@ impl Visit for MessageVisitor {
         }
     }
 
+    #[expect(clippy::let_underscore_must_use, reason = "writing to a String can't fail")]
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
         match field.name() {
             "message" => { let _ = write!(self.message, "{value:?}"); },

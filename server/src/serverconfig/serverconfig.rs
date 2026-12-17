@@ -34,6 +34,7 @@ impl Default for ServerConfig {
             tls_type: TLSType::default(),
             cert_warden: None,
             login_type: LoginType::default(),
+            #[expect(clippy::unwrap_used, reason = "a constant URL that parses")]
             base_url: Url::parse("http://localhost").unwrap(),
             smtp: None,
             s3: None,
@@ -78,6 +79,7 @@ impl ServerConfig {
     }
 
     // The URL clients reach this server at.
+    #[expect(clippy::unwrap_used, clippy::let_underscore_must_use, reason = "validate checked the domain, and that base_url can take a port and the http scheme")]
     pub fn public_url(&self) -> Url {
         // TLS-ALPN-01 challenges only reach port 443, whatever tls_port is mapped from.
         if let Some(domain) = &self.tls_domain {
@@ -151,7 +153,7 @@ impl TryFrom<Cli> for ServerConfig {
         if base_url.port().is_some() {
             warn!("Ignoring the port in base_url {base_url}; links use the server's port instead");
         }
-        // Only fails for URLs `validate` rejects.
+        #[expect(clippy::let_underscore_must_use, reason = "it only fails for URLs validate rejects")]
         let _ = base_url.set_port(None);
 
         let config = ServerConfig {

@@ -1731,20 +1731,18 @@ mod download {
     }
 
     /// Runs `future` with this process unable to write past `limit` bytes of any file: a write that would pass it
-    /// writes up to it and then fails (`EFBIG`), as on a full disk. `SIGXFSZ`, which would end the process, is ignored.
-    /// The limit is process-wide, so this relies on nextest's process per test; it's taken away afterwards.
+    /// writes up to it and then fails (`EFBIG`), as on a full disk. `SIGXFSZ`, which would end the process, is caught
+    /// by a tokio signal listener instead, which stays for the rest of the process (as nothing reads it, the signal is
+    /// dropped). The limit is process-wide, so this relies on nextest's process per test; it's taken away afterwards.
     #[cfg(unix)]
     async fn with_file_size_limit<T>(limit: u64, future: impl Future<Output = T>) -> Result<T, anyhow::Error> {
-        // SAFETY: setting a signal's disposition to "ignore" runs no code of ours in a signal handler.
-        let previous = unsafe { libc::signal(libc::SIGXFSZ, libc::SIG_IGN) };
-        anyhow::ensure!(previous != libc::SIG_ERR, "signal: {}", std::io::Error::last_os_error());
-        let mut unlimited = libc::rlimit { rlim_cur: 0, rlim_max: 0 };
-        // SAFETY: `getrlimit` and `setrlimit` only read and write the `rlimit` they're given.
-        anyhow::ensure!(unsafe { libc::getrlimit(libc::RLIMIT_FSIZE, &mut unlimited) } == 0, "getrlimit: {}", std::io::Error::last_os_error());
-        let limited = libc::rlimit { rlim_cur: limit as libc::rlim_t, rlim_max: unlimited.rlim_max };
-        anyhow::ensure!(unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &limited) } == 0, "setrlimit: {}", std::io::Error::last_os_error());
+        use rustix::process::{getrlimit, setrlimit, Resource, Rlimit};
+        use tokio::signal::unix::{signal, SignalKind};
+        let _listener = signal(SignalKind::from_raw(rustix::process::Signal::XFSZ.as_raw()))?;
+        let unlimited = getrlimit(Resource::Fsize);
+        setrlimit(Resource::Fsize, Rlimit { current: Some(limit), maximum: unlimited.maximum })?;
         let output = future.await;
-        anyhow::ensure!(unsafe { libc::setrlimit(libc::RLIMIT_FSIZE, &unlimited) } == 0, "setrlimit: {}", std::io::Error::last_os_error());
+        setrlimit(Resource::Fsize, unlimited)?;
         Ok(output)
     }
 }

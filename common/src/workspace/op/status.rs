@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use crate::{client::refresh::ensure_fresh_session, get_working_parent_branch_and_commit, get_workspace, open_workspace_db, paths::RepoPath, workspace::op::shouldupdatedb::open_and_update_db};
 
+#[expect(clippy::print_stdout, reason = "cmd's status command, which isn't finished")]
 pub async fn status(workspace_dir: &PathBuf) -> Result<Vec<RepoPath>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
