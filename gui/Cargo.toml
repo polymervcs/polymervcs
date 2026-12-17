@@ -3,6 +3,7 @@ name = "gui"
 version.workspace = true
 authors = ["Andrew Macdonald <andrew.dot.macdonald@gmail.com>"]
 edition = "2024"
+publish = false
 description = "PolymerVCS desktop client"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

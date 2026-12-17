@@ -1,0 +1,80 @@
+# cargo-deny's checks of the workspace's dependencies: run `cargo deny --locked check` in the workspace root
+# (install it with `cargo binstall cargo-deny`).
+
+[graph]
+# The platforms the binaries are built for: gui on glibc, cmd and server on musl, macOS and Windows for all three, and
+# the server's web client on wasm32.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "wasm32-unknown-unknown",
+]
+# Each package's default features (gui's desktop app, cmd, the server's web client), plus the server and what the
+# tests build. Features are unified over every target, so the wasm32 graph also holds the server's dependencies,
+# which are never built for it.
+features = ["server/server", "common/desktop", "common/server"]
+
+[advisories]
+ignore = [
+    # The server's tokens are HS256 only (a shared secret, and `Validation` accepts nothing else), so none of
+    # jsonwebtoken's RSA, elliptic-curve or Ed25519 code is run. Its `rust_crypto` backend builds them anyway.
+    { id = "RUSTSEC-2023-0071", reason = "rsa: timing leak of a private key; only jsonwebtoken uses it, and the server signs with HS256 only" },
+    { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5: timing variability; only jsonwebtoken's p256 and p384 use it, and the server signs with HS256 only" },
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek: the AVX-512 backend needs a nightly cfg flag nothing sets; only jsonwebtoken's Ed25519 uses it, and the server signs with HS256 only" },
+    # tao (dioxus-desktop) needs gtk-rs 0.18; the fix is in glib 0.20.
+    { id = "RUSTSEC-2024-0429", reason = "glib 0.18: unsound VariantStrIter; nothing here reads a GVariant string array, and tao needs gtk-rs 0.18" },
+]
+
+[licenses]
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+# The workspace's own crates (`publish = false`) have no `license` field: LICENSE.md covers them.
+private = { ignore = true }
+
+[bans]
+# A warning, not an error: most duplicates come from dependencies needing different versions of a crate.
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies between the workspace's crates are fine, since none is published.
+allow-wildcard-paths = true
+deny = [
+    # Every binary installs aws-lc-rs as rustls' provider (common::install_crypto_provider), so ring is kept out of the
+    # build (see the root Cargo.toml's patch of dioxus-fullstack). quinn-proto always depends on ring on wasm32, where
+    # the server (the only user of quinn) isn't built, so it's allowed to; elsewhere only its `ring` feature brings
+    # ring, which is banned below. Through any other crate (rustls, rustls-webpki...) ring is refused.
+    { crate = "ring", wrappers = ["quinn-proto"], reason = "aws-lc-rs is rustls' provider; ring would be a second crypto library" },
+]
+features = [
+    # `rustls-ring` turns on `ring` too.
+    { crate = "quinn-proto", deny = ["ring"], reason = "builds ring on every platform; quinn uses aws-lc-rs" },
+]
+skip = [
+    # getrandom 0.2, 0.3 and 0.4 each need their own feature for wasm32 (root Cargo.toml's getrandom02/03/04).
+    { crate = "getrandom@0.2", reason = "different dependencies need each version; each gets its wasm32 feature" },
+    { crate = "getrandom@0.3", reason = "different dependencies need each version; each gets its wasm32 feature" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/DioxusLabs/components"]
