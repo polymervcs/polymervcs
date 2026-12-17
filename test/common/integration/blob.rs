@@ -75,7 +75,6 @@ fn path_is_four_two_character_folders_then_the_rest_of_the_id() {
 fn s3_path(#[case] prefix: Option<&str>, #[case] key: &str) -> Result<(), anyhow::Error> {
     let s3_path = BlobId::new(b"").s3_path(&prefix.map(str::to_owned));
     // The server parses it into an object store path, which refuses an empty segment (`pvcs//rx`).
-    #[cfg(feature = "server")]
     assert_eq!(object_store::path::Path::parse(&s3_path)?.as_ref(), key);
     assert_eq!(s3_path, key);
     Ok(())
