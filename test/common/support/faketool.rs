@@ -50,6 +50,8 @@ static WRITING: RwLock<()> = RwLock::const_new(());
 ///     within one tick of the file system's clock would
 ///   - `wait`: waits until the file given as its second argument exists
 pub struct FakeTool {
+    /// Held so the folder lives as long as the tool; outside Windows it is also where the arguments are recorded.
+    #[cfg_attr(windows, expect(dead_code, reason = "only read outside Windows; held to keep the TempDir alive"))]
     dir: TempDir,
     program: PathBuf,
 }
