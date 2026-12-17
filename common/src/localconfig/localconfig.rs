@@ -85,7 +85,7 @@ impl LocalConfig {
 
    pub fn read(config_path: &Path) -> Result<Self, anyhow::Error> {
       Self::ensure_exists(config_path)?;
-      let config_str = fs::read_to_string(config_path).with_context(|| format!("Failed to read local config {}", config_path.display()))?;
+      let config_str = Self::retry_while_replaced(|| fs::read_to_string(config_path)).with_context(|| format!("Failed to read local config {}", config_path.display()))?;
       serde_json::from_str::<Self>(&config_str).with_context(|| format!("Failed to parse local config {}", config_path.display()))
    }
 
@@ -191,11 +191,23 @@ impl LocalConfig {
 
    /// Runs `op`, and on Windows runs it again for a moment while it fails with "Access is denied", which another writer
    /// at work on the same file or folder can cause for as long as it holds it open
-   fn retry_access_denied<T>(mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+   fn retry_access_denied<T>(op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+      Self::retry_on_windows(&[io::ErrorKind::PermissionDenied], op)
+   }
+
+   /// Runs `op`, and on Windows runs it again for a moment while it fails with "The system cannot find the file
+   /// specified" or "Access is denied". Replacing a file isn't one step there as it is elsewhere: opening the config
+   /// while another writer renames a new file over it can find no file at all, or the one being replaced (B91).
+   fn retry_while_replaced<T>(op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+      Self::retry_on_windows(&[io::ErrorKind::NotFound, io::ErrorKind::PermissionDenied], op)
+   }
+
+   /// Runs `op`, and on Windows runs it again, every 5 ms for up to 100 ms, while it fails with one of `kinds`
+   fn retry_on_windows<T>(kinds: &[io::ErrorKind], mut op: impl FnMut() -> io::Result<T>) -> io::Result<T> {
       let mut tries = 0;
       loop {
          match op() {
-            Err(err) if cfg!(windows) && err.kind() == io::ErrorKind::PermissionDenied && tries < 20 => {
+            Err(err) if cfg!(windows) && kinds.contains(&err.kind()) && tries < 20 => {
                tries += 1;
                std::thread::sleep(std::time::Duration::from_millis(5));
             },
@@ -237,7 +249,17 @@ impl LocalConfig {
    }
 
    pub fn ensure_exists(config_path: &Path) -> Result<(), anyhow::Error> {
-      if !config_path.try_exists().with_context(|| format!("Failed to check for local config {}", config_path.display()))? {
+      // Only missing once it stays missing: a config another writer is replacing can seem to be gone for a moment on
+      // Windows, and writing the default then would replace the user's config (B91)
+      let exists = Self::retry_while_replaced(|| match config_path.try_exists() {
+         Ok(false) => Err(io::ErrorKind::NotFound.into()),
+         result => result,
+      });
+      let exists = match exists {
+         Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+         result => result.with_context(|| format!("Failed to check for local config {}", config_path.display()))?,
+      };
+      if !exists {
          LocalConfig::default().write(config_path)?;
       }
       Ok(())
