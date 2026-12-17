@@ -66,6 +66,8 @@ cleanup() {
     # tart run exits once the VM has stopped, which frees its memory before the next VM starts.
     wait || true
     tart delete "$vm" 2> /dev/null || true
+    # The cache disk image is sparse, so it can't grow once the host's disk is full, whatever the VM sees as free on it.
+    df -h "${cache%/*}"
 }
 trap cleanup EXIT
 tart set "$vm" --cpu "$(sysctl -n hw.ncpu)" --memory "$(( $(sysctl -n hw.memsize) / 1048576 * 3 / 4 ))"

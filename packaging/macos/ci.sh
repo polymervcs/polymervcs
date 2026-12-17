@@ -28,6 +28,19 @@ fi
 # If the guest honours ownership on the volume, its root may not belong to this user.
 [ -w "$cache" ] || sudo chown "$(id -un)" "$cache"
 
+# Nothing else trims the target folder, which grows with every run until the cache disk is full, so it's cleared once
+# the disk has less than this much free (in GiB) for the run to build in. The space left is logged at the start and
+# the end, so a run that fills the disk shows it.
+min_free_gib=30
+df -h "$cache"
+trap 'df -h "$cache"' EXIT
+free_kib=$(df -Pk "$cache" | awk 'NR == 2 { print $4 }')
+if [ "$free_kib" -lt $(( min_free_gib * 1024 * 1024 )) ]; then
+    echo "The cache disk has less than ${min_free_gib}G free, so its target folder is cleared."
+    rm -rf "$cache/target"
+    df -h "$cache"
+fi
+
 # macOS's rsync may be openrsync, which doesn't handle anchored patterns, and the tree has no other folders by these
 # names.
 rsync -a --delete --exclude .git --exclude target --exclude dist --exclude node_modules "$shares/src/" "$src/"
