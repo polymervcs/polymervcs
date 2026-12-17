@@ -62,11 +62,11 @@ pub async fn open_diff_tool(workspace_dir: &Path, paths: &[RepoPath], base: Diff
                 let MergedPath::Merged(merged_file) = merged_path else {
                     return Err(anyhow::anyhow!("No merge resolution found for {}", path));
                 };
-                let title = match merged_file.entry {
+                let title = match merged_file.entry() {
                     Some(_) => format!("{} (merge resolution)", path),
                     None => format!("{} (deleted by merge)", path),
                 };
-                (merged_file.entry.clone(), title)
+                (merged_file.entry().cloned(), title)
             },
         };
         download_missing_blobs(&workspace.server_url, workspace_dir, &base_entry).await?;
@@ -100,7 +100,7 @@ pub async fn open_merged_diff_tool(workspace_dir: &Path, paths: &[RepoPath]) -> 
         let Some(merged_file) = workspace.merged_files().iter().find(|merged_file| merged_file.path == *path) else {
             return Err(anyhow::anyhow!("No merged file found for {}", path));
         };
-        if !merged_file.is_dir { merged_files.push(merged_file); }
+        if !merged_file.is_dir() { merged_files.push(merged_file); }
     }
     if merged_files.is_empty() {
         return Err(anyhow::anyhow!("Folders can't be diffed"));
@@ -113,20 +113,20 @@ pub async fn open_merged_diff_tool(workspace_dir: &Path, paths: &[RepoPath]) -> 
         };
 
         let working_entry = get_working_entry(&mut db, merged_file).await?;
-        download_missing_blobs(&workspace.server_url, workspace_dir, working_entry.iter().chain(&merged_file.entry)).await?;
+        download_missing_blobs(&workspace.server_url, workspace_dir, working_entry.iter().chain(merged_file.entry())).await?;
 
         let old_title = match working_entry {
             Some(_) => format!("{} (committed, {})", path, branch_name),
             None => format!("{} (not in {})", path, branch_name),
         };
-        let new_title = match merged_file.entry {
+        let new_title = match merged_file.entry() {
             Some(_) => format!("{} (merged)", path),
             None => format!("{} (deleted)", path),
         };
 
         let temp_dir = tempfile::Builder::new().prefix("pvcs-diff-").tempdir()?;
         let old_file = write_diff_side(temp_dir.path(), "old", file_name, blobs_dir(workspace_dir), working_entry).await?;
-        let new_file = write_diff_side(temp_dir.path(), "new", file_name, blobs_dir(workspace_dir), merged_file.entry.clone()).await?;
+        let new_file = write_diff_side(temp_dir.path(), "new", file_name, blobs_dir(workspace_dir), merged_file.entry().cloned()).await?;
 
         open_and_keep_temp_dir(&diff_tool, &DiffToolFiles { old: &old_file, old_title: &old_title, new: &new_file, new_title: &new_title }, temp_dir)?;
     }
@@ -219,7 +219,7 @@ async fn get_entry_at(db: &mut dyn toasty::Executor, root: Option<&Ancestry>, pa
 async fn get_working_entry(db: &mut dyn toasty::Executor, merged_file: &MergedFile) -> Result<Option<FileEntry>, anyhow::Error> {
     match merged_file.merged_file_type {
         MergedFileType::Add { .. } => Ok(None),
-        MergedFileType::Changed { changed_file_id: file_id } | MergedFileType::Delete { delete_file_id: file_id } => Ok(Some(get_committed_entry(db, &file_id).await?)),
+        MergedFileType::Changed { changed_file_id: file_id, .. } | MergedFileType::Delete { delete_file_id: file_id, .. } => Ok(Some(get_committed_entry(db, &file_id).await?)),
     }
 }
 

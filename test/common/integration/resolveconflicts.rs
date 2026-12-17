@@ -150,10 +150,8 @@ mod resolved {
         assert_eq!(ws.merged().await?, ["a.txt: Changed (KeepIncoming)"]);
         let expected = MergedFile {
             path: rp("a.txt"),
-            merged_file_type: MergedFileType::Changed { changed_file_id: workspace_file_id(&mut ws, "a.txt").await? },
-            is_dir: false,
+            merged_file_type: MergedFileType::Changed { changed_file_id: workspace_file_id(&mut ws, "a.txt").await?, entry: incoming_entry(&mut ws, "a.txt").await? },
             resolution: Some(ConflictResolution::KeepIncoming),
-            entry: Some(incoming_entry(&mut ws, "a.txt").await?),
             pre_merge: None,
         };
         assert_eq!(merged_file(&ws, "a.txt").await?, expected);
@@ -172,10 +170,8 @@ mod resolved {
         let workspace_file_id = workspace_file_id(&mut ws, "a.txt").await?;
         let expected = MergedFile {
             path: rp("a.txt"),
-            merged_file_type: MergedFileType::Changed { changed_file_id: workspace_file_id },
-            is_dir: false,
+            merged_file_type: MergedFileType::Changed { changed_file_id: workspace_file_id, entry: committed_entry(&ws, workspace_file_id).await? },
             resolution: Some(ConflictResolution::KeepWorkspace),
-            entry: Some(committed_entry(&ws, workspace_file_id).await?),
             pre_merge: None,
         };
         assert_eq!(merged_file(&ws, "a.txt").await?, expected);
@@ -221,7 +217,7 @@ mod resolved {
         resolve(&ws, "n.txt", KeepSide::Incoming).await?;
         assert_eq!(ws.disk_tree()?, base_tree().file("n.txt", "incoming"));
         let merged = merged_file(&ws, "n.txt").await?;
-        assert_eq!(merged.merged_file_type, MergedFileType::Changed { changed_file_id: workspace_file_id(&mut ws, "n.txt").await? });
+        assert_eq!(merged.merged_file_type, MergedFileType::Changed { changed_file_id: workspace_file_id(&mut ws, "n.txt").await?, entry: incoming_entry(&mut ws, "n.txt").await? });
         assert_refresh_changes_nothing(&mut ws).await
     }
 
@@ -254,7 +250,7 @@ mod over_a_local_change {
         assert_eq!(ws.merged().await?, ["a.txt: Changed (KeepIncoming)"]);
         let workspace_file_id = workspace_file_id(&mut ws, "a.txt").await?;
         let merged = merged_file(&ws, "a.txt").await?;
-        assert_eq!(merged.entry, Some(incoming_entry(&mut ws, "a.txt").await?));
+        assert_eq!(merged.entry(), Some(&incoming_entry(&mut ws, "a.txt").await?));
         let pre_merge = merged.pre_merge.expect("The local edit wasn't kept");
         assert_eq!(pre_merge.pending_file_type, PendingFileType::Changed { changed_file_id: workspace_file_id });
         assert!(!pre_merge.is_dir);
@@ -262,7 +258,7 @@ mod over_a_local_change {
         // The local edit, which is neither side's file
         let Some(local_entry @ FileEntry::File(_)) = pre_merge.entry else { panic!("The local edit's entry wasn't kept") };
         assert_ne!(local_entry, committed_entry(&ws, workspace_file_id).await?);
-        assert_ne!(Some(local_entry), merged.entry);
+        assert_ne!(Some(&local_entry), merged.merged_file_type.entry());
         assert_refresh_changes_nothing(&mut ws).await
     }
 
@@ -279,8 +275,8 @@ mod over_a_local_change {
         assert_eq!(ws.merged().await?, ["a.txt: Changed (KeepWorkspace)"]);
         let merged = merged_file(&ws, "a.txt").await?;
         let pre_merge = merged.pre_merge.expect("The local edit wasn't kept");
-        assert_eq!(merged.entry, pre_merge.entry);
-        assert!(merged.entry.is_some());
+        assert_eq!(merged.merged_file_type.entry(), pre_merge.entry.as_ref());
+        assert!(merged.merged_file_type.entry().is_some());
         assert_refresh_changes_nothing(&mut ws).await
     }
 
@@ -297,8 +293,7 @@ mod over_a_local_change {
         assert_eq!(ws.merged().await?, ["a.txt: Delete (KeepWorkspace)"]);
         let workspace_file_id = workspace_file_id(&mut ws, "a.txt").await?;
         let merged = merged_file(&ws, "a.txt").await?;
-        assert_eq!(merged.merged_file_type, MergedFileType::Delete { delete_file_id: workspace_file_id });
-        assert_eq!(merged.entry, None);
+        assert_eq!(merged.merged_file_type, MergedFileType::Delete { delete_file_id: workspace_file_id, is_dir: false });
         let pre_merge = merged.pre_merge.expect("The local delete wasn't kept");
         assert_eq!(pre_merge.pending_file_type, PendingFileType::Delete { delete_file_id: workspace_file_id });
         assert_eq!(pre_merge.entry, None);
@@ -372,7 +367,7 @@ mod over_a_local_change {
         assert!(ws.pending().await?.is_empty());
         assert_eq!(ws.merged().await?, ["a.txt/: Changed (KeepWorkspace)"]);
         let merged = merged_file(&ws, "a.txt").await?;
-        assert_eq!(merged.entry, Some(FileEntry::Directory));
+        assert_eq!(merged.entry(), Some(&FileEntry::Directory));
         assert!(merged.pre_merge.expect("The local folder wasn't kept").is_dir);
         assert_refresh_changes_nothing(&mut ws).await
     }

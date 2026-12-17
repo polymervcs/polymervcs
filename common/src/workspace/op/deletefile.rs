@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, path::Path};
 
-use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_repo_path}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
+use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_repo_path}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, workspace::WorkspaceId}};
 
 pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -29,8 +29,8 @@ pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
         for (deleted_path, to_be_committed) in deleted {
             let deleted_path = PendingFile::unrename(&mut db, &deleted_path, &renames).await?;
             let (delete_file_id, is_dir) = match MergedFile::get(workspace.merged_files(), &deleted_path) {
-                MergedPath::Merged(MergedFile { merged_file_type, entry: Some(entry), .. }) => (merged_file_type.file_id(), entry.is_dir()),
-                MergedPath::Merged(_) | MergedPath::InDeletedFolder => continue,
+                MergedPath::Merged(MergedFile { merged_file_type: MergedFileType::Delete { .. }, .. }) | MergedPath::InDeletedFolder => continue,
+                MergedPath::Merged(MergedFile { merged_file_type, .. }) => (merged_file_type.file_id(), merged_file_type.is_dir()),
                 MergedPath::Unmerged => {
                     let committed_path = PendingFile::committed_path(&mut tx, &mut db, &deleted_path).await?;
                     let Some(ancestry) = Ancestry::get_at_path(&mut db, working_root, &committed_path).await? else { continue; };
@@ -61,7 +61,7 @@ pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
         // And what the merge wrote in it, which is there as committed is, after what was pending there. What the merge
         // deleted is gone already.
         for merged_file in workspace.merged_files() {
-            let Some(entry) = &merged_file.entry else { continue; };
+            let Some(entry) = merged_file.entry() else { continue; };
             if !merged_file.path.is_under(&path) { continue; }
             create_delete(&mut tx, merged_file.path.clone(), merged_file.merged_file_type.file_id(), entry.is_dir(), folder_to_be_committed).await?;
         }

@@ -184,10 +184,9 @@ mod resolved {
         assert_eq!(resolutions(&m.ws).await?, ["a.txt: Merged", "b/c.txt: unresolved"]);
         assert_eq!(m.ws.merged().await?, ["a.txt: Changed (Merged)"]);
         let merged = merged_file(&m.ws, "a.txt").await?;
-        assert_eq!(merged.merged_file_type, MergedFileType::Changed { changed_file_id: workspace_file_id(&mut m.ws, "a.txt").await? });
-        assert!(!merged.is_dir);
+        let workspace_id = workspace_file_id(&mut m.ws, "a.txt").await?;
+        assert!(matches!(merged.merged_file_type, MergedFileType::Changed { changed_file_id, entry: FileEntry::File(_) } if changed_file_id == workspace_id));
         assert_eq!(merged.resolution, Some(ConflictResolution::Merged));
-        assert!(matches!(merged.entry, Some(FileEntry::File(_))));
         assert_eq!(merged.pre_merge, None);
         // Which also checks that the entry is the file on disk
         assert_refresh_changes_nothing(&mut m.ws).await
@@ -301,7 +300,7 @@ mod over_a_local_change {
         assert!(!pre_merge.is_dir);
         assert!(pre_merge.to_be_committed);
         assert!(matches!(pre_merge.entry, Some(FileEntry::File(_))));
-        assert_ne!(pre_merge.entry, merged.entry);
+        assert_ne!(pre_merge.entry.as_ref(), merged.merged_file_type.entry());
         assert_refresh_changes_nothing(&mut m.ws).await?;
 
         // Unresolving puts the edit back

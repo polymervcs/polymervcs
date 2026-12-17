@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, HashMap};
 use anyhow::Context;
 use common::{
     db::{
-        blob::BlobId,
         file::{FileEntry, FileId},
         manytomany::ancestry::Ancestry,
         onetomany::branchparents::Parent,
@@ -441,13 +440,24 @@ mod base_file_id {
         FileId(Uuid::from_u128(0x1000 + n))
     }
 
-    fn merged_file(path: &str, merged_file_type: MergedFileType, is_dir: bool) -> MergedFile {
-        let entry = match (&merged_file_type, is_dir) {
-            (MergedFileType::Delete { .. }, _) => None,
-            (_, DIR) => Some(FileEntry::Directory),
-            (_, FILE) => Some(FileEntry::File(vec![BlobId::new(path.as_bytes())])),
-        };
-        MergedFile { path: rp(path), merged_file_type, is_dir, resolution: None, entry, pre_merge: None }
+    fn merged_file(path: &str, merged_file_type: MergedFileType) -> MergedFile {
+        MergedFile { path: rp(path), merged_file_type, resolution: None, pre_merge: None }
+    }
+
+    /// What an add or a change wrote: a folder, or a file (whose contents these tests don't read)
+    fn entry(is_dir: bool) -> FileEntry {
+        match is_dir {
+            DIR => FileEntry::Directory,
+            FILE => FileEntry::File(vec![]),
+        }
+    }
+
+    fn added(added_file_id: FileId, is_dir: bool) -> MergedFileType {
+        MergedFileType::Add { added_file_id, entry: entry(is_dir) }
+    }
+
+    fn changed(changed_file_id: FileId, is_dir: bool) -> MergedFileType {
+        MergedFileType::Changed { changed_file_id, entry: entry(is_dir) }
     }
 
     #[rstest]
@@ -519,14 +529,14 @@ mod base_file_id {
     }
 
     #[rstest]
-    #[case::added(MergedFileType::Add { added_file_id: merged_id(1) }, "new.txt")]
-    #[case::changed(MergedFileType::Changed { changed_file_id: merged_id(2) }, "f.txt")]
-    #[case::changed_in_a_folder(MergedFileType::Changed { changed_file_id: merged_id(3) }, "a/b/c.txt")]
+    #[case::added(added(merged_id(1), FILE), "new.txt")]
+    #[case::changed(changed(merged_id(2), FILE), "f.txt")]
+    #[case::changed_in_a_folder(changed(merged_id(3), FILE), "a/b/c.txt")]
     #[tokio::test]
     async fn a_merged_path_is_the_merged_file(#[case] merged_file_type: MergedFileType, #[case] path: &str) -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         let expected = merged_file_type.file_id();
-        let merged_files = [merged_file(path, merged_file_type, FILE), merged_file("a/e.txt", MergedFileType::Add { added_file_id: merged_id(9) }, FILE)];
+        let merged_files = [merged_file(path, merged_file_type), merged_file("a/e.txt", added(merged_id(9), FILE))];
         assert_eq!(fx.base_file_id(&merged_files, path).await?, Some(expected));
         // With or without a working root
         let base_file_id = PendingFile::base_file_id(&mut fx.workspace_db, &mut fx.repo.db, None, &merged_files, &rp(path)).await?;
@@ -537,7 +547,7 @@ mod base_file_id {
     #[tokio::test]
     async fn a_merged_folder_is_the_merged_folder_and_what_is_under_it_the_committed_files() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
-        let merged_files = [merged_file("a/b", MergedFileType::Changed { changed_file_id: merged_id(1) }, DIR)];
+        let merged_files = [merged_file("a/b", changed(merged_id(1), DIR))];
         assert_eq!(fx.base_file_id(&merged_files, "a/b").await?, Some(merged_id(1)));
         assert_eq!(fx.base_file_id(&merged_files, "a/b/c.txt").await?, Some(fx.id("a/b/c.txt")));
         Ok(())
@@ -546,15 +556,7 @@ mod base_file_id {
     #[tokio::test]
     async fn a_path_the_merge_deleted_has_none() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
-        let merged_files = [merged_file("f.txt", MergedFileType::Delete { delete_file_id: fx.id("f.txt") }, FILE)];
-        assert_eq!(fx.base_file_id(&merged_files, "f.txt").await?, None);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn a_merged_file_with_no_entry_counts_as_deleted() -> Result<(), anyhow::Error> {
-        let mut fx = Fixture::new().await?;
-        let merged_files = [MergedFile { entry: None, ..merged_file("f.txt", MergedFileType::Changed { changed_file_id: merged_id(1) }, FILE) }];
+        let merged_files = [merged_file("f.txt", MergedFileType::Delete { delete_file_id: fx.id("f.txt"), is_dir: FILE })];
         assert_eq!(fx.base_file_id(&merged_files, "f.txt").await?, None);
         Ok(())
     }
@@ -562,7 +564,7 @@ mod base_file_id {
     #[tokio::test]
     async fn a_path_in_a_folder_the_merge_deleted_has_none() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
-        let merged_files = [merged_file("a/b", MergedFileType::Delete { delete_file_id: fx.id("a/b") }, DIR)];
+        let merged_files = [merged_file("a/b", MergedFileType::Delete { delete_file_id: fx.id("a/b"), is_dir: DIR })];
         assert_eq!(fx.base_file_id(&merged_files, "a/b/c.txt").await?, None);
         assert_eq!(fx.base_file_id(&merged_files, "a/b/new.txt").await?, None);
         // Beside it, the committed files
@@ -575,9 +577,9 @@ mod base_file_id {
     async fn other_merged_paths_leave_an_unmerged_path_as_committed() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         let merged_files = [
-            merged_file("a/b/d.txt", MergedFileType::Changed { changed_file_id: merged_id(1) }, FILE),
-            merged_file("a/b2", MergedFileType::Add { added_file_id: merged_id(2) }, DIR),
-            merged_file("dir2", MergedFileType::Delete { delete_file_id: fx.id("dir2") }, DIR),
+            merged_file("a/b/d.txt", changed(merged_id(1), FILE)),
+            merged_file("a/b2", added(merged_id(2), DIR)),
+            merged_file("dir2", MergedFileType::Delete { delete_file_id: fx.id("dir2"), is_dir: DIR }),
         ];
         assert_eq!(fx.base_file_id(&merged_files, "a/b/c.txt").await?, Some(fx.id("a/b/c.txt")));
         assert_eq!(fx.base_file_id(&merged_files, "dir/x.txt").await?, Some(fx.id("dir/x.txt")));
@@ -588,7 +590,7 @@ mod base_file_id {
     async fn a_merged_path_is_not_looked_up_through_renames() -> Result<(), anyhow::Error> {
         let mut fx = Fixture::new().await?;
         fx.add("top", PendingFileType::Renamed { renamed_file_id: unknown_id() }, DIR).await?;
-        let merged_files = [merged_file("top/x.txt", MergedFileType::Changed { changed_file_id: merged_id(1) }, FILE)];
+        let merged_files = [merged_file("top/x.txt", changed(merged_id(1), FILE))];
         assert_eq!(fx.base_file_id(&merged_files, "top/x.txt").await?, Some(merged_id(1)));
         // An unmerged path in it is
         assert!(fx.base_file_id(&merged_files, "top/y.txt").await.is_err());

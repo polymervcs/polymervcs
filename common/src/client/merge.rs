@@ -100,7 +100,7 @@ pub async fn apply_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     // A resolution keeping the incoming side of a name clash has deleted and merged the workspace's folder already, with
     // what's in it. Where file systems ignore case, a path in it is also one in the incoming folder written in its place.
     let resolved_deletes = merged_files.iter()
-        .filter(|merged_file| merged_file.entry.is_none())
+        .filter(|merged_file| merged_file.entry().is_none())
         .map(|merged_file| merged_file.path.names())
         .collect::<HashSet<_>>();
     let deleted_paths = clean_files.iter()
@@ -111,11 +111,11 @@ pub async fn apply_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut new_merged_files = vec![];
     let mut writes = vec![];
     for clean_file in clean_files.iter() {
-        let (merged_file_type, entry) = match clean_file.merge_file_type {
+        let merged_file_type = match clean_file.merge_file_type {
             MergeFileType::Add { added_file_id } => {
                 let entry = get_committed_entry(&mut db, &added_file_id).await?;
                 writes.push((clean_file.path.clone(), entry.clone()));
-                (MergedFileType::Add { added_file_id }, Some(entry))
+                MergedFileType::Add { added_file_id, entry }
             },
             MergeFileType::Changed { changed_file_id } => {
                 let entry = get_committed_entry(&mut db, &changed_file_id).await?;
@@ -123,21 +123,19 @@ pub async fn apply_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
                 let Some(workspace_ancestry) = Ancestry::get_at_path(&mut db, &working_root, &clean_file.path).await? else {
                     return Err(anyhow::anyhow!("{} not found in the workspace's commit", clean_file.path));
                 };
-                (MergedFileType::Changed { changed_file_id: workspace_ancestry.child_file_id }, Some(entry))
+                MergedFileType::Changed { changed_file_id: workspace_ancestry.child_file_id, entry }
             },
             MergeFileType::Delete { delete_file_id } => {
                 // Like a folder deleted by hand, everything in a deleted folder is merged as deleted too, so a folder
                 // made again at its path doesn't bring back what it held
                 if resolved_deletes.iter().any(|deleted_path| clean_file.path.is_at_or_under(deleted_path)) { continue; }
-                (MergedFileType::Delete { delete_file_id }, None)
+                MergedFileType::Delete { delete_file_id, is_dir: clean_file.is_dir }
             },
         };
         new_merged_files.push(MergedFile {
             path: clean_file.path.clone(),
             merged_file_type,
-            is_dir: clean_file.is_dir,
             resolution: None,
-            entry,
             pre_merge: None,
         });
     }
@@ -157,11 +155,11 @@ pub async fn apply_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     // a deleted folder stay, but what's committed there is merged as deleted with it, so it goes whatever the rules say.
     let mut ignore = Ignore::new(workspace_dir);
     let merged_deletes = merged_files.iter().chain(&new_merged_files)
-        .filter(|merged_file| merged_file.entry.is_none())
+        .filter(|merged_file| merged_file.entry().is_none())
         .map(|merged_file| merged_file.path.clone())
         .collect::<HashSet<_>>();
     for merged_file in &new_merged_files {
-        if merged_file.entry.is_some() { continue; }
+        if merged_file.entry().is_some() { continue; }
         // Gone with the folder it's in
         if merged_file.path.parent_paths().any(|parent_path| deleted_paths.contains(parent_path)) { continue; }
         let absolute_path = workspace_absolute_path(workspace_dir, &merged_file.path);
@@ -480,12 +478,11 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Res
     merged_files.push(MergedFile {
         path: path.clone(),
         merged_file_type: match entry {
-            Some(_) => MergedFileType::Changed { changed_file_id: workspace_file_id },
-            None => MergedFileType::Delete { delete_file_id: workspace_file_id },
+            Some(entry) => MergedFileType::Changed { changed_file_id: workspace_file_id, entry },
+            // The workspace's delete of the conflicted file, kept
+            None => MergedFileType::Delete { delete_file_id: workspace_file_id, is_dir: false },
         },
-        is_dir: entry.as_ref().is_some_and(|entry| entry.is_dir()),
         resolution: Some(resolution.into()),
-        entry,
         pre_merge,
     });
 
@@ -571,18 +568,14 @@ async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir
 
     let deleted = deletes.into_iter().map(|(path, delete_file_id, is_dir)| MergedFile {
         path,
-        merged_file_type: MergedFileType::Delete { delete_file_id },
-        is_dir,
+        merged_file_type: MergedFileType::Delete { delete_file_id, is_dir },
         resolution: Some(resolution),
-        entry: None,
         pre_merge: None,
     });
     let added = writes.into_iter().map(|(path, added_file_id, entry)| MergedFile {
         path,
-        merged_file_type: MergedFileType::Add { added_file_id },
-        is_dir: entry.is_dir(),
+        merged_file_type: MergedFileType::Add { added_file_id, entry },
         resolution: Some(resolution),
-        entry: Some(entry),
         pre_merge: None,
     });
     Ok(deleted.chain(added).collect())
@@ -682,7 +675,7 @@ async fn revert_merged_files(workspace_dir: &Path, server_url: &ServerUrl, merge
             },
             None => match merged_file.merged_file_type {
                 MergedFileType::Add { .. } => (),
-                MergedFileType::Changed { changed_file_id: file_id } | MergedFileType::Delete { delete_file_id: file_id } => {
+                MergedFileType::Changed { changed_file_id: file_id, .. } | MergedFileType::Delete { delete_file_id: file_id, .. } => {
                     let entry = get_committed_entry(&mut db, &file_id).await?;
                     add_writes(&mut db, &mut writes, merged_file.path.clone(), &file_id, entry).await?;
                 },

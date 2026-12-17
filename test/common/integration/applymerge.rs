@@ -208,26 +208,20 @@ mod applied {
         let expected = [
             MergedFile {
                 path: rp("b/c.txt"),
-                merged_file_type: MergedFileType::Changed { changed_file_id: workspace_ids["b/c.txt"] },
-                is_dir: false,
+                merged_file_type: MergedFileType::Changed { changed_file_id: workspace_ids["b/c.txt"], entry: committed_entry(&ws, incoming_ids["b/c.txt"]).await? },
                 resolution: None,
-                entry: Some(committed_entry(&ws, incoming_ids["b/c.txt"]).await?),
                 pre_merge: None,
             },
             MergedFile {
                 path: rp("f.txt"),
-                merged_file_type: MergedFileType::Delete { delete_file_id: workspace_ids["f.txt"] },
-                is_dir: false,
+                merged_file_type: MergedFileType::Delete { delete_file_id: workspace_ids["f.txt"], is_dir: false },
                 resolution: None,
-                entry: None,
                 pre_merge: None,
             },
             MergedFile {
                 path: rp("n.txt"),
-                merged_file_type: MergedFileType::Add { added_file_id: incoming_ids["n.txt"] },
-                is_dir: false,
+                merged_file_type: MergedFileType::Add { added_file_id: incoming_ids["n.txt"], entry: committed_entry(&ws, incoming_ids["n.txt"]).await? },
                 resolution: None,
-                entry: Some(committed_entry(&ws, incoming_ids["n.txt"]).await?),
                 pre_merge: None,
             },
         ];

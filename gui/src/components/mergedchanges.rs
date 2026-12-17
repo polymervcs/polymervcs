@@ -36,7 +36,7 @@ pub fn MergedChanges(
         if let Some(resolution) = merged_file.resolution {
             resolutions.insert(merged_file.path.clone(), resolution);
         }
-        if merged_file.is_dir {
+        if merged_file.is_dir() {
             dir_paths.insert(merged_file.path.clone());
         }
     }

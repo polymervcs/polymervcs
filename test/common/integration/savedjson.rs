@@ -81,10 +81,8 @@ fn resolving_merge() -> ActiveMerge {
         }]),
         merged_files: toasty::Json(vec![MergedFile {
             path: rp("readme.txt"),
-            merged_file_type: MergedFileType::Changed { changed_file_id: file_id(5) },
-            is_dir: false,
+            merged_file_type: MergedFileType::Changed { changed_file_id: file_id(5), entry: FileEntry::File(vec![BlobId::new(b"readme")]) },
             resolution: Some(ConflictResolution::Merged),
-            entry: Some(FileEntry::File(vec![BlobId::new(b"readme")])),
             pre_merge: Some(PreMergeFile {
                 pending_file_type: PendingFileType::RenamedAndChanged { renamed_and_changed_file_id: file_id(5) },
                 is_dir: false,
@@ -102,18 +100,14 @@ fn merge_ready() -> ActiveMerge {
         merged_files: toasty::Json(vec![
             MergedFile {
                 path: rp("new"),
-                merged_file_type: MergedFileType::Add { added_file_id: file_id(6) },
-                is_dir: true,
+                merged_file_type: MergedFileType::Add { added_file_id: file_id(6), entry: FileEntry::Directory },
                 resolution: None,
-                entry: Some(FileEntry::Directory),
                 pre_merge: None,
             },
             MergedFile {
                 path: rp("old"),
-                merged_file_type: MergedFileType::Delete { delete_file_id: file_id(7) },
-                is_dir: true,
+                merged_file_type: MergedFileType::Delete { delete_file_id: file_id(7), is_dir: true },
                 resolution: None,
-                entry: None,
                 pre_merge: None,
             },
         ]),
@@ -314,49 +308,48 @@ fn a_merge_with_conflicts_is_saved_like_this() -> Result<(), anyhow::Error> {
             ],
             "merged_file_type": {
               "Changed": {
-                "changed_file_id": "00000000-0000-0000-0000-000000000005"
+                "changed_file_id": "00000000-0000-0000-0000-000000000005",
+                "entry": {
+                  "File": [
+                    [
+                      74,
+                      79,
+                      2,
+                      121,
+                      60,
+                      217,
+                      240,
+                      9,
+                      204,
+                      163,
+                      124,
+                      22,
+                      132,
+                      58,
+                      60,
+                      150,
+                      52,
+                      22,
+                      205,
+                      232,
+                      73,
+                      191,
+                      218,
+                      8,
+                      194,
+                      198,
+                      2,
+                      118,
+                      122,
+                      218,
+                      130,
+                      253
+                    ]
+                  ]
+                }
               }
             },
-            "is_dir": false,
             "resolution": "Merged",
-            "entry": {
-              "File": [
-                [
-                  74,
-                  79,
-                  2,
-                  121,
-                  60,
-                  217,
-                  240,
-                  9,
-                  204,
-                  163,
-                  124,
-                  22,
-                  132,
-                  58,
-                  60,
-                  150,
-                  52,
-                  22,
-                  205,
-                  232,
-                  73,
-                  191,
-                  218,
-                  8,
-                  194,
-                  198,
-                  2,
-                  118,
-                  122,
-                  218,
-                  130,
-                  253
-                ]
-              ]
-            },
             "pre_merge": {
               "pending_file_type": {
                 "RenamedAndChanged": {
@@ -390,12 +383,11 @@ fn a_merge_ready_to_commit_is_saved_like_this() -> Result<(), anyhow::Error> {
             ],
             "merged_file_type": {
               "Add": {
-                "added_file_id": "00000000-0000-0000-0000-000000000006"
+                "added_file_id": "00000000-0000-0000-0000-000000000006",
+                "entry": "Directory"
               }
             },
-            "is_dir": true,
             "resolution": null,
-            "entry": "Directory",
             "pre_merge": null
           },
           {
@@ -404,12 +396,11 @@ fn a_merge_ready_to_commit_is_saved_like_this() -> Result<(), anyhow::Error> {
             ],
             "merged_file_type": {
               "Delete": {
-                "delete_file_id": "00000000-0000-0000-0000-000000000007"
+                "delete_file_id": "00000000-0000-0000-0000-000000000007",
+                "is_dir": true
               }
             },
-            "is_dir": true,
             "resolution": null,
-            "entry": null,
             "pre_merge": null
           }
         ]

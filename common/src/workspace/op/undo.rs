@@ -161,7 +161,7 @@ fn can_be_put_back(workspace_dir: &Path, path: &[String]) -> Result<bool, anyhow
 
 async fn changed_entry(db: &mut dyn toasty::Executor, merged_files: &[MergedFile], path: &[String], changed_file_id: &FileId) -> Result<FileEntry, anyhow::Error> {
     match MergedFile::get(merged_files, path) {
-        MergedPath::Merged(MergedFile { entry: Some(entry), .. }) => Ok(entry.clone()),
+        MergedPath::Merged(MergedFile { merged_file_type: MergedFileType::Add { entry, .. } | MergedFileType::Changed { entry, .. }, .. }) => Ok(entry.clone()),
         _ => get_committed_entry(db, changed_file_id).await,
     }
 }

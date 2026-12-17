@@ -173,7 +173,7 @@ impl TestWorkspace {
                 None => position.clone(),
             };
             positions.insert(position.clone());
-            if matches!(MergedFile::get(workspace.merged_files(), &RepoPath::from_slash(&position)), MergedPath::Merged(MergedFile { entry: None, .. }) | MergedPath::InDeletedFolder) {
+            if matches!(MergedFile::get(workspace.merged_files(), &RepoPath::from_slash(&position)), MergedPath::Merged(MergedFile { merged_file_type: MergedFileType::Delete { .. }, .. }) | MergedPath::InDeletedFolder) {
                 merge_deleted.insert(position.clone());
             }
             working.insert(committed_path, working_path.clone());

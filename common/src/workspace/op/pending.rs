@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, path::Path};
 
 use fastcdc::v2020::StreamCDC;
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, parent_paths, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, parent_paths, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, workspace::WorkspaceId}};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file, refreshignored::remove_ignored_pending};
 
@@ -49,7 +49,7 @@ pub async fn refresh_pending(workspace_dir: &Path) -> Result<(), anyhow::Error> 
     }
     // Each folder before what's in it
     committed.sort_by(|(path, _), (other_path, _)| path.cmp(other_path));
-    let merged_paths = merged_files.iter().filter(|merged_file| merged_file.entry.is_some()).map(|merged_file| merged_file.path.clone()).collect::<HashSet<_>>();
+    let merged_paths = merged_files.iter().filter(|merged_file| merged_file.entry().is_some()).map(|merged_file| merged_file.path.clone()).collect::<HashSet<_>>();
 
     // Tracked: where each committed item is now, where it was before its own rename or delete, and what the merge wrote
     let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
@@ -109,7 +109,7 @@ pub async fn refresh_pending(workspace_dir: &Path) -> Result<(), anyhow::Error> 
         let MergedPath::Merged(merged_file) = MergedFile::get(merged_files, path) else { continue; };
         let absolute_path = workspace_absolute_path(workspace_dir, path);
         let is_dir = absolute_path.is_dir();
-        let is_changed = match &merged_file.entry {
+        let is_changed = match merged_file.entry() {
             Some(FileEntry::File(blob_ids)) => is_dir || get_blob_ids(&absolute_path, &blob_size)? != *blob_ids,
             Some(FileEntry::Directory) => !is_dir,
             None => true,
@@ -203,7 +203,7 @@ fn committed_items(committed: &[(RepoPath, FileId)], merged_files: &[MergedFile]
             None => position.clone(),
         };
         working.insert(committed_path.names(), working_path.clone());
-        if matches!(MergedFile::get(merged_files, &working_path), MergedPath::Merged(MergedFile { entry: None, .. }) | MergedPath::InDeletedFolder) { continue; }
+        if matches!(MergedFile::get(merged_files, &working_path), MergedPath::Merged(MergedFile { merged_file_type: MergedFileType::Delete { .. }, .. }) | MergedPath::InDeletedFolder) { continue; }
         items.push(CommittedItem { file_id: *file_id, working_path, position });
     }
     items

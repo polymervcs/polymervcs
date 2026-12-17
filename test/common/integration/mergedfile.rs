@@ -64,12 +64,17 @@ fn pending_id(path: &str) -> FileId {
     hash_id(&format!("pending {path}"))
 }
 
-fn merged_file_type(path: &str, kind: Merged) -> MergedFileType {
+/// What the merge did at `path`. An add or a change writes a folder, or a file whose one blob is named after the path.
+fn merged_file_type(path: &str, kind: Merged, is_dir: bool) -> MergedFileType {
     let file_id = merged_id(path);
+    let entry = match is_dir {
+        DIR => FileEntry::Directory,
+        FILE => FileEntry::File(vec![BlobId::new(path.as_bytes())]),
+    };
     match kind {
-        Merged::Add => MergedFileType::Add { added_file_id: file_id },
-        Merged::Changed => MergedFileType::Changed { changed_file_id: file_id },
-        Merged::Delete => MergedFileType::Delete { delete_file_id: file_id },
+        Merged::Add => MergedFileType::Add { added_file_id: file_id, entry },
+        Merged::Changed => MergedFileType::Changed { changed_file_id: file_id, entry },
+        Merged::Delete => MergedFileType::Delete { delete_file_id: file_id, is_dir },
     }
 }
 
@@ -84,22 +89,11 @@ fn pending_file_type(path: &str, kind: Pending) -> PendingFileType {
     }
 }
 
-/// What the merge wrote at `path`: nothing for a delete, as the merge leaves it
-fn entry(path: &str, kind: Merged, is_dir: bool) -> Option<FileEntry> {
-    match (kind, is_dir) {
-        (Merged::Delete, _) => None,
-        (_, DIR) => Some(FileEntry::Directory),
-        (_, FILE) => Some(FileEntry::File(vec![BlobId::new(path.as_bytes())])),
-    }
-}
-
 fn merged_file(path: &str, kind: Merged, is_dir: bool) -> MergedFile {
     MergedFile {
         path: rp(path),
-        merged_file_type: merged_file_type(path, kind),
-        is_dir,
+        merged_file_type: merged_file_type(path, kind, is_dir),
         resolution: None,
-        entry: entry(path, kind, is_dir),
         pre_merge: None,
     }
 }
@@ -193,14 +187,6 @@ mod get {
         assert!(matches!(MergedFile::get(&[], &rp("a.txt")), MergedPath::Unmerged));
         assert!(matches!(MergedFile::get(&[], &rp("d/x")), MergedPath::Unmerged));
     }
-
-    // A resolved conflict where the workspace's delete was kept is a delete with nothing written: it's what has no
-    // entry that counts as deleted, so a folder like that has its contents deleted too
-    #[test]
-    fn a_folder_with_no_entry_counts_as_deleted() {
-        let merged_files = vec![MergedFile { entry: None, ..merged_file("k", Merged::Changed, DIR) }];
-        assert!(matches!(MergedFile::get(&merged_files, &rp("k/x")), MergedPath::InDeletedFolder));
-    }
 }
 
 #[rstest]
@@ -220,7 +206,7 @@ fn writes_under(#[case] path: &str, #[case] expected: &[&str]) {
     writes.sort_by(|a, b| a.0.cmp(&b.0));
     let expected = expected.iter().map(|&path| {
         let merged_file = merged_files.iter().find(|merged_file| merged_file.path == path).unwrap();
-        (rp(path), merged_file.entry.clone().unwrap())
+        (rp(path), merged_file.entry().unwrap().clone())
     }).collect::<Vec<_>>();
     assert_eq!(writes, expected);
 }
@@ -291,9 +277,26 @@ fn find_changed_since(#[case] merged_paths: &[&str], #[case] pending_entries: &[
 #[test]
 fn file_id_is_the_file_id_of_each_type() {
     let file_id = merged_id("a");
-    assert_eq!(MergedFileType::Add { added_file_id: file_id }.file_id(), file_id);
-    assert_eq!(MergedFileType::Changed { changed_file_id: file_id }.file_id(), file_id);
-    assert_eq!(MergedFileType::Delete { delete_file_id: file_id }.file_id(), file_id);
+    for is_dir in [FILE, DIR] {
+        for kind in [Merged::Add, Merged::Changed, Merged::Delete] {
+            assert_eq!(merged_file_type("a", kind, is_dir).file_id(), file_id);
+        }
+    }
+}
+
+#[rstest]
+#[case::an_added_file(Merged::Add, FILE, Some(FileEntry::File(vec![BlobId::new(b"a")])))]
+#[case::an_added_folder(Merged::Add, DIR, Some(FileEntry::Directory))]
+#[case::a_changed_file(Merged::Changed, FILE, Some(FileEntry::File(vec![BlobId::new(b"a")])))]
+#[case::a_changed_folder(Merged::Changed, DIR, Some(FileEntry::Directory))]
+#[case::a_deleted_file(Merged::Delete, FILE, None)]
+#[case::a_deleted_folder(Merged::Delete, DIR, None)]
+fn an_add_or_a_change_has_what_it_wrote_and_a_delete_nothing(#[case] kind: Merged, #[case] is_dir: bool, #[case] expected: Option<FileEntry>) {
+    let merged_file = merged_file("a", kind, is_dir);
+    assert_eq!(merged_file.entry(), expected.as_ref());
+    assert_eq!(merged_file.merged_file_type.entry(), expected.as_ref());
+    assert_eq!(merged_file.is_dir(), is_dir);
+    assert_eq!(merged_file.merged_file_type.is_dir(), is_dir);
 }
 
 #[rstest]
@@ -534,7 +537,7 @@ mod flatten {
             let mut expected = pending_files.iter()
                 .filter(|pending_file| !merged_by_path(&pending_file.path).is_some_and(|merged_file| match (&merged_file.merged_file_type, &pending_file.pending_file_type) {
                     (MergedFileType::Add { .. }, PendingFileType::Delete { .. }) => true,
-                    (MergedFileType::Delete { .. }, PendingFileType::Add) => merged_file.is_dir && pending_file.is_dir,
+                    (MergedFileType::Delete { .. }, PendingFileType::Add) => merged_file.is_dir() && pending_file.is_dir,
                     _ => false,
                 }))
                 .map(|pending_file| &pending_file.path)
@@ -558,7 +561,7 @@ mod flatten {
                             false => merged_file.pending_file_type(),
                         };
                         prop_assert_eq!(&pending_file.pending_file_type, &pending_file_type);
-                        prop_assert_eq!(pending_file.is_dir, merged_file.is_dir);
+                        prop_assert_eq!(pending_file.is_dir, merged_file.is_dir());
                         prop_assert!(pending_file.to_be_committed);
                     },
                     (None, None) => prop_assert!(false, "{} came from nowhere", pending_file.path),

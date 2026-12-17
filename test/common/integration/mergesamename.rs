@@ -10,7 +10,7 @@
 use common::{
     client::merge::{KeepSide, apply_merge, cancel_merge, resolve_conflicts, unresolve_conflict},
     db::{
-        file::FileId,
+        file::{FileEntry, FileId},
         op::merge::{ConflictKind, MergeConflict, MergeFileType},
     },
     testing::{TestWorkspace, Tree, rp},
@@ -253,11 +253,11 @@ mod resolved {
         assert_eq!(conflicts(&ws).await?, ["dir: unresolved, same name as Dir", "foo.txt: KeepIncoming, same name as Foo.txt"]);
         assert_eq!(ws.merged().await?, ["Foo.txt: Delete (KeepIncoming)", "foo.txt: Add (KeepIncoming)"]);
         let deleted = merged_file(&ws, "Foo.txt").await?;
-        assert_eq!(deleted.merged_file_type, MergedFileType::Delete { delete_file_id: workspace_file_id(&mut ws, "Foo.txt").await? });
-        assert_eq!((deleted.entry, deleted.pre_merge), (None, None));
+        assert_eq!(deleted.merged_file_type, MergedFileType::Delete { delete_file_id: workspace_file_id(&mut ws, "Foo.txt").await?, is_dir: false });
+        assert_eq!(deleted.pre_merge, None);
         let added = merged_file(&ws, "foo.txt").await?;
-        assert_eq!(added.merged_file_type, MergedFileType::Add { added_file_id: incoming_file_id(&mut ws, "foo.txt").await? });
-        assert!(added.entry.is_some());
+        let incoming_id = incoming_file_id(&mut ws, "foo.txt").await?;
+        assert!(matches!(added.merged_file_type, MergedFileType::Add { added_file_id, entry: FileEntry::File(_) } if added_file_id == incoming_id));
         assert_refresh_changes_nothing(&mut ws).await
     }
 
@@ -277,7 +277,8 @@ mod resolved {
             "dir/sub/j.txt: Add (KeepIncoming)",
         ]);
         let added = merged_file(&ws, "dir/sub/j.txt").await?;
-        assert_eq!(added.merged_file_type, MergedFileType::Add { added_file_id: incoming_file_id(&mut ws, "dir/sub/j.txt").await? });
+        let incoming_id = incoming_file_id(&mut ws, "dir/sub/j.txt").await?;
+        assert!(matches!(added.merged_file_type, MergedFileType::Add { added_file_id, entry: FileEntry::File(_) } if added_file_id == incoming_id));
         assert_refresh_changes_nothing(&mut ws).await
     }
 

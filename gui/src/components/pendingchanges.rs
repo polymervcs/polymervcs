@@ -52,7 +52,7 @@ pub fn PendingChanges(
     let selected_merged_paths = use_memo(move || {
         let workspace = workspace.read();
         let merged_paths = workspace.merged_files().iter()
-            .filter(|merged_file| !merged_file.is_dir)
+            .filter(|merged_file| !merged_file.is_dir())
             .map(|merged_file| &merged_file.path)
             .collect::<HashSet<_>>();
         selection.read().selected_in_order(&pending_paths.read()).into_iter().filter(|path| merged_paths.contains(path)).collect::<Vec<_>>()

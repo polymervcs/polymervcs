@@ -327,7 +327,7 @@ impl TestWorkspace {
         let mut merged_files = active_merge.merged_files().to_vec();
         merged_files.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(merged_files.iter().map(|merged_file| {
-            let slash = if merged_file.is_dir { "/" } else { "" };
+            let slash = if merged_file.is_dir() { "/" } else { "" };
             let kind = match merged_file.merged_file_type {
                 MergedFileType::Add { .. } => "Add",
                 MergedFileType::Changed { .. } => "Changed",
@@ -693,14 +693,15 @@ mod tests {
     async fn merged_describes_each_merged_file_in_path_order() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&first_tree()).await?;
         assert!(ws.merged().await?.is_empty());
-        let merged_file = |path: &str, merged_file_type, is_dir, resolution| crate::workspace::mergedfile::MergedFile {
-            path: rp(path), merged_file_type, is_dir, resolution, entry: None, pre_merge: None,
+        let merged_file = |path: &str, merged_file_type, resolution| crate::workspace::mergedfile::MergedFile {
+            path: rp(path), merged_file_type, resolution, pre_merge: None,
         };
         let file_id = FileId::default();
+        let entry = crate::db::file::FileEntry::File(vec![]);
         let merged_files = vec![
-            merged_file("g.txt", MergedFileType::Changed { changed_file_id: file_id }, false, Some(crate::db::op::merge::ConflictResolution::KeepIncoming)),
-            merged_file("a", MergedFileType::Delete { delete_file_id: file_id }, true, None),
-            merged_file("n.txt", MergedFileType::Add { added_file_id: file_id }, false, None),
+            merged_file("g.txt", MergedFileType::Changed { changed_file_id: file_id, entry: entry.clone() }, Some(crate::db::op::merge::ConflictResolution::KeepIncoming)),
+            merged_file("a", MergedFileType::Delete { delete_file_id: file_id, is_dir: true }, None),
+            merged_file("n.txt", MergedFileType::Add { added_file_id: file_id, entry }, None),
         ];
         Workspace::update_by_workspace_id(WorkspaceId::default())
             .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id: CommitId::new(0), merged_files: toasty::Json(merged_files) })))
