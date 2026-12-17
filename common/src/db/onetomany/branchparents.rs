@@ -13,6 +13,14 @@ pub enum Parent {
     Commit(#[column("commit_id")] CommitId),
 }
 
+// Why a commit can't be made from a parent. Its message is what the user is shown.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, thiserror::Error)]
+pub enum CommitBlocker {
+    // Another commit on the parent's branch already follows it, so the branch would fork.
+    #[error("A commit on this branch already has this parent. Commit from the branch's latest commit or create a new branch")]
+    ParentAlreadyFollowed,
+}
+
 impl Default for Parent {
     fn default() -> Self {
         Parent::Branch(BranchId::default())
@@ -27,7 +35,7 @@ impl Parent {
         })
     }
 
-    pub async fn get_commit_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<&'static str>, anyhow::Error> {
+    pub async fn get_commit_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<CommitBlocker>, anyhow::Error> {
         let Some(branch) = Branch::get_from_parent(db, self).await? else {
             return Err(anyhow::anyhow!("Parent {:?} has no branch", self));
         };
@@ -40,7 +48,7 @@ impl Parent {
 
         for commit in Commit::filter(has_same_parent).exec(db).await? {
             if BranchCommits::filter_by_branch_id_and_commit_id(branch.branch_id, commit.commit_id).first().exec(db).await?.is_some() {
-                return Ok(Some("A commit on this branch already has this parent. Commit from the branch's latest commit or create a new branch"));
+                return Ok(Some(CommitBlocker::ParentAlreadyFollowed));
             }
         }
 

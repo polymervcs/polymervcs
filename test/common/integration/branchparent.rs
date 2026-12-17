@@ -13,12 +13,12 @@ use common::{
     db::{
         branch::BranchId,
         commit::CommitId,
-        onetomany::{branchcommits::BranchCommits, branchparents::Parent},
+        onetomany::{branchcommits::BranchCommits, branchparents::{CommitBlocker, Parent}},
     },
     testing::{TestRepo, Tree},
 };
 
-const SAME_PARENT: &str = "A commit on this branch already has this parent. Commit from the branch's latest commit or create a new branch";
+const SAME_PARENT: CommitBlocker = CommitBlocker::ParentAlreadyFollowed;
 
 fn tree(contents: &str) -> Tree {
     Tree::new().file("a.txt", contents)
@@ -138,7 +138,7 @@ mod get_commit_id {
 mod get_commit_blocker {
     use super::*;
 
-    async fn blocker(repo: &mut TestRepo, parent: Parent) -> Result<Option<&'static str>, anyhow::Error> {
+    async fn blocker(repo: &mut TestRepo, parent: Parent) -> Result<Option<CommitBlocker>, anyhow::Error> {
         parent.get_commit_blocker(&mut repo.db).await
     }
 
@@ -291,6 +291,14 @@ mod get_commit_blocker {
             assert_eq!(err.to_string(), format!("Parent Commit({commit_id:?}) has no branch"));
         }
         Ok(())
+    }
+
+    /// What it says: the message the server's refusal and the client's `commit` error carry.
+    #[test]
+    fn its_message() {
+        let expected = "A commit on this branch already has this parent. Commit from the branch's latest commit or create a new branch";
+        assert_eq!(SAME_PARENT.to_string(), expected);
+        assert_eq!(anyhow::Error::from(SAME_PARENT).to_string(), expected);
     }
 }
 

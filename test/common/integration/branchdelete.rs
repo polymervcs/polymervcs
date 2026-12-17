@@ -3,14 +3,18 @@
 //! workspace is on and which the GUI uses to say why a branch can't be deleted.
 //!
 //! A branch can be deleted only when it isn't the root, has no commits, no branch was made from it, no lock rule applies
-//! to it and no file is locked on or toward it. When several of those hold, the first in that order is given.
+//! to it and no file is locked on or toward it. When several of those hold, the first in that order is given. Each
+//! reason's message is what the server sends and the GUI shows.
 
 use std::collections::HashMap;
 
 use common::{
-    client::{branch::get_branch_delete_blocker, findbranches::find_branch_delete_blockers},
+    client::{
+        branch::{WorkspaceBranchDeleteBlocker, get_branch_delete_blocker},
+        findbranches::find_branch_delete_blockers,
+    },
     db::{
-        branch::BranchId,
+        branch::{BranchDeleteBlocker, BranchId},
         lock::{Lock, LockId},
         lockrule::{LockRule, LockRuleId},
         manytomany::lockruledestinations::LockRuleDestinations,
@@ -20,22 +24,22 @@ use common::{
 };
 use rstest::rstest;
 
-const ROOT: &str = "The root branch can't be deleted";
-const COMMITS: &str = "This branch has commits and cannot be deleted";
-const CHILDREN: &str = "This branch has child branches and cannot be deleted";
-const LOCK_RULES: &str = "Lock rules apply to this branch, so it must be removed from them before it can be deleted";
-const LOCKS: &str = "Files are locked on or toward this branch, so their locks must be removed before it can be deleted";
-const WORKSPACE: &str = "The workspace is on this branch, so switch to another branch before deleting it";
+const ROOT: BranchDeleteBlocker = BranchDeleteBlocker::Root;
+const COMMITS: BranchDeleteBlocker = BranchDeleteBlocker::HasCommits;
+const CHILDREN: BranchDeleteBlocker = BranchDeleteBlocker::HasChildBranches;
+const LOCK_RULES: BranchDeleteBlocker = BranchDeleteBlocker::InLockRules;
+const LOCKS: BranchDeleteBlocker = BranchDeleteBlocker::HasLocks;
+const WORKSPACE: WorkspaceBranchDeleteBlocker = WorkspaceBranchDeleteBlocker::WorkspaceOnBranch;
 
 fn tree(contents: &str) -> Tree {
     Tree::new().file("a.txt", contents)
 }
 
-async fn blocker(repo: &mut TestRepo, branch_id: BranchId) -> Result<Option<&'static str>, anyhow::Error> {
+async fn blocker(repo: &mut TestRepo, branch_id: BranchId) -> Result<Option<BranchDeleteBlocker>, anyhow::Error> {
     branch_id.get_delete_blocker(&mut repo.db).await
 }
 
-async fn client_blocker(repo: &mut TestRepo, working_parent: Parent, branch_id: BranchId) -> Result<Option<&'static str>, anyhow::Error> {
+async fn client_blocker(repo: &mut TestRepo, working_parent: Parent, branch_id: BranchId) -> Result<Option<WorkspaceBranchDeleteBlocker>, anyhow::Error> {
     get_branch_delete_blocker(&mut repo.db, &working_parent, &branch_id).await
 }
 
@@ -319,7 +323,7 @@ mod delete_blocker {
     #[case::from_locks(4, Some(LOCKS))]
     #[case::none(5, None)]
     #[tokio::test]
-    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Option<&str>) -> Result<(), anyhow::Error> {
+    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Option<BranchDeleteBlocker>) -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let branch_id = branch_with_reasons_from(&mut repo, first).await?;
 
@@ -365,7 +369,7 @@ mod client_delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         let c1 = repo.commit(feature, &tree("1")).await?;
 
-        assert_eq!(client_blocker(&mut repo, Parent::Commit(c1), feature).await?, Some(COMMITS));
+        assert_eq!(client_blocker(&mut repo, Parent::Commit(c1), feature).await?, Some(COMMITS.into()));
         Ok(())
     }
 
@@ -376,9 +380,9 @@ mod client_delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         let fix = repo.branch("fix", Parent::Branch(feature)).await?;
 
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), feature).await?, Some(CHILDREN));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), feature).await?, Some(CHILDREN.into()));
         assert_eq!(client_blocker(&mut repo, Parent::Branch(feature), fix).await?, None);
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), main).await?, Some(ROOT));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), main).await?, Some(ROOT.into()));
         Ok(())
     }
 }
@@ -387,12 +391,12 @@ mod client_delete_blocker {
 mod find_blockers {
     use super::*;
 
-    async fn find(repo: &mut TestRepo, working_parent: Parent) -> Result<HashMap<BranchId, String>, anyhow::Error> {
+    async fn find(repo: &mut TestRepo, working_parent: Parent) -> Result<HashMap<BranchId, WorkspaceBranchDeleteBlocker>, anyhow::Error> {
         find_branch_delete_blockers(&mut repo.db, &working_parent).await
     }
 
-    fn blockers(entries: &[(BranchId, &str)]) -> HashMap<BranchId, String> {
-        entries.iter().map(|(branch_id, blocker)| (*branch_id, blocker.to_string())).collect()
+    fn blockers(entries: &[(BranchId, WorkspaceBranchDeleteBlocker)]) -> HashMap<BranchId, WorkspaceBranchDeleteBlocker> {
+        entries.iter().copied().collect()
     }
 
     #[tokio::test]
@@ -411,7 +415,7 @@ mod find_blockers {
         let main = repo.main;
         let c1 = repo.commit(main, &tree("1")).await?;
 
-        assert_eq!(find(&mut repo, Parent::Commit(c1)).await?, blockers(&[(main, ROOT)]));
+        assert_eq!(find(&mut repo, Parent::Commit(c1)).await?, blockers(&[(main, ROOT.into())]));
         Ok(())
     }
 
@@ -435,14 +439,43 @@ mod find_blockers {
         let found = find(&mut repo, Parent::Branch(current)).await?;
 
         assert_eq!(found, blockers(&[
-            (main, ROOT),
-            (committed, COMMITS),
-            (parent, CHILDREN),
-            (ruled, LOCK_RULES),
-            (locked, LOCKS),
+            (main, ROOT.into()),
+            (committed, COMMITS.into()),
+            (parent, CHILDREN.into()),
+            (ruled, LOCK_RULES.into()),
+            (locked, LOCKS.into()),
             (current, WORKSPACE),
         ]));
         assert!(!found.contains_key(&child) && !found.contains_key(&free) && !found.contains_key(&deleted));
         Ok(())
+    }
+}
+
+/// What each reason says: the message the server's refusal and the client's errors carry, and the GUI shows.
+mod messages {
+    use super::*;
+
+    #[rstest]
+    #[case::root(ROOT, "The root branch can't be deleted")]
+    #[case::commits(COMMITS, "This branch has commits and cannot be deleted")]
+    #[case::children(CHILDREN, "This branch has child branches and cannot be deleted")]
+    #[case::lock_rules(LOCK_RULES, "Lock rules apply to this branch, so it must be removed from them before it can be deleted")]
+    #[case::locks(LOCKS, "Files are locked on or toward this branch, so their locks must be removed before it can be deleted")]
+    fn a_branchs_own_reason(#[case] blocker: BranchDeleteBlocker, #[case] expected: &str) {
+        assert_eq!(blocker.to_string(), expected);
+        // The client passes the branch's own reasons on as they are.
+        assert_eq!(WorkspaceBranchDeleteBlocker::from(blocker).to_string(), expected);
+    }
+
+    #[test]
+    fn the_workspace_is_on_it() {
+        assert_eq!(WORKSPACE.to_string(), "The workspace is on this branch, so switch to another branch before deleting it");
+    }
+
+    /// The server's refusal is an error made from the reason, so it carries the same message.
+    #[test]
+    fn as_an_error() {
+        assert_eq!(anyhow::Error::from(LOCKS).to_string(), LOCKS.to_string());
+        assert_eq!(anyhow::Error::from(WORKSPACE).to_string(), WORKSPACE.to_string());
     }
 }

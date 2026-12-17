@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{KeepSide, apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{WorkspaceBranchDeleteBlocker, branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{KeepSide, apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -34,7 +34,7 @@ pub(crate) enum ComponentState {
     Commit,
     CreateBranchFromBranch { branch: ReadSignal<Branch> },
     CreateBranchFromCommit{ commit: ReadSignal<Commit>, branch: ReadSignal<Branch> },
-    DeleteBranch { branch: ReadSignal<Branch>, blocker: Option<String> },
+    DeleteBranch { branch: ReadSignal<Branch>, blocker: Option<WorkspaceBranchDeleteBlocker> },
     DeleteCommit{ commit: ReadSignal<Commit> },
     DeletingBranch,
     DeletingCommit,
@@ -109,7 +109,7 @@ pub(crate) struct WorkspaceResult {
     pub find_commits_and_display_data: FindCommitsAndDisplayData,
     pub branches_display_data: Vec<BranchDisplayData>,
     // Only the branches that can't be deleted, with the reason
-    pub branch_delete_blockers: HashMap<BranchId, String>,
+    pub branch_delete_blockers: HashMap<BranchId, WorkspaceBranchDeleteBlocker>,
     pub file_locks: HashMap<RepoPath, FileLock>,
 }
 
@@ -587,7 +587,7 @@ pub fn workspace(
                 on_commit.call(message);
             },
             Message::DeleteBranch { branch } => {
-                let blocker = workspace_store.branch_delete_blockers().read().get(&(&*branch.read()).branch_id).cloned();
+                let blocker = workspace_store.branch_delete_blockers().read().get(&(&*branch.read()).branch_id).copied();
                 component_state.set(ComponentState::DeleteBranch { branch, blocker });
             },
             Message::DeleteCommit { commit } => {
@@ -1175,7 +1175,7 @@ fn get_modal(
                 body: rsx! {
                     DeleteBranch {
                         branch: *branch,
-                        blocker: blocker.clone(),
+                        blocker: *blocker,
                         on_confirm: on_delete_branch,
                     }
                 },

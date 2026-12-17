@@ -183,7 +183,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     if let Some(blocker) = workspace.working_parent.get_commit_blocker(&mut db).await? {
-        return Err(anyhow::anyhow!(blocker));
+        return Err(blocker.into());
     }
 
     let repository =  Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?;
@@ -512,7 +512,7 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &Path) -> Result
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     if let Some(blocker) = commit_id.get_delete_blocker(&mut db).await? {
-        return Err(anyhow::anyhow!(blocker));
+        return Err(blocker.into());
     }
     if (*workspace.active_merge).as_ref().is_some_and(|active_merge| active_merge.from_commit_id() == commit_id) {
         return Err(anyhow::anyhow!("This commit is being merged from and cannot be deleted"));

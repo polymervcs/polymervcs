@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchId}, onetomany::branchparents::Parent, user::UserId}, get_workspace, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
+use crate::{client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchDeleteBlocker, BranchId}, onetomany::branchparents::Parent, user::UserId}, get_workspace, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
 
 pub async fn branch(parent: &Parent, name: &str, workspace_dir: &Path) -> Result<BranchId, anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -89,12 +89,22 @@ pub async fn rename_branch(branch_id: &BranchId, name: &str, workspace_dir: &Pat
     Ok(())
 }
 
-pub async fn get_branch_delete_blocker(db: &mut dyn toasty::Executor, working_parent: &Parent, branch_id: &BranchId) -> Result<Option<&'static str>, anyhow::Error> {
+// Why the workspace can't delete a branch: the server's reasons, and the branch the workspace is on, which
+// comes first. Its message is what the user is shown.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, thiserror::Error)]
+pub enum WorkspaceBranchDeleteBlocker {
+    #[error("The workspace is on this branch, so switch to another branch before deleting it")]
+    WorkspaceOnBranch,
+    #[error(transparent)]
+    Branch(#[from] BranchDeleteBlocker),
+}
+
+pub async fn get_branch_delete_blocker(db: &mut dyn toasty::Executor, working_parent: &Parent, branch_id: &BranchId) -> Result<Option<WorkspaceBranchDeleteBlocker>, anyhow::Error> {
     if *working_parent == Parent::Branch(*branch_id) {
-        return Ok(Some("The workspace is on this branch, so switch to another branch before deleting it"));
+        return Ok(Some(WorkspaceBranchDeleteBlocker::WorkspaceOnBranch));
     }
 
-    branch_id.get_delete_blocker(db).await
+    Ok(branch_id.get_delete_blocker(db).await?.map(WorkspaceBranchDeleteBlocker::from))
 }
 
 pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
@@ -108,7 +118,7 @@ pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &Path) -> Result
         return Err(anyhow::anyhow!("The branch no longer exists"));
     }
     if let Some(blocker) = get_branch_delete_blocker(&mut db, &workspace.working_parent, branch_id).await? {
-        return Err(anyhow::anyhow!(blocker));
+        return Err(blocker.into());
     }
 
     let branch_id_segment = branch_id.to_string();

@@ -1,10 +1,10 @@
-use common::db::branch::Branch;
+use common::{client::branch::WorkspaceBranchDeleteBlocker, db::branch::Branch};
 use dioxus::prelude::*;
 
 #[component]
 pub fn DeleteBranch(
     branch: ReadSignal<Branch>,
-    blocker: Option<String>,
+    blocker: Option<WorkspaceBranchDeleteBlocker>,
     on_confirm: Action<(ReadSignal<Branch>,), ()>,
 ) -> Element {
     rsx! {

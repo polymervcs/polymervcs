@@ -27,13 +27,13 @@ impl CommitId {
     // Why the commit can't be deleted, or None if it can. Only a branch's latest commit can go, and only
     // while no branch or merge builds on it, so deleting it never changes another commit's history.
     // FindCommitsAndDisplayData::deletable_commit_ids works out the same from already loaded data.
-    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<&'static str>, anyhow::Error> {
+    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<CommitDeleteBlocker>, anyhow::Error> {
         let Some(branch) = CommitId::get_branch(db, self).await? else {
             return Err(anyhow::anyhow!("Commit {:?} has no branch", self));
         };
 
         if branch.branch_id.get_latest_commit(db).await?.map(|commit| commit.commit_id) != Some(*self) {
-            return Ok(Some("Only the latest commit on a branch can be deleted"));
+            return Ok(Some(CommitDeleteBlocker::NotLatest));
         }
 
         let has_child_branches = BranchParents::filter(BranchParents::fields().parent().commit().matches(|parent| parent.inner().eq(self)))
@@ -41,19 +41,32 @@ impl CommitId {
             .exec(db).await?
             .is_some();
         if has_child_branches {
-            return Ok(Some("This commit has branches created from it and cannot be deleted"));
+            return Ok(Some(CommitDeleteBlocker::HasChildBranches));
         }
 
         if Commit::filter(Commit::fields().merge_from_commit_id().eq(Some(*self))).first().exec(db).await?.is_some() {
-            return Ok(Some("This commit has been merged from and cannot be deleted"));
+            return Ok(Some(CommitDeleteBlocker::MergedFrom));
         }
 
         if Lock::filter(Lock::fields().holder_commit_id().eq(Some(*self))).first().exec(db).await?.is_some() {
-            return Ok(Some("File locks are retained by this commit, so they must be removed before it can be deleted"));
+            return Ok(Some(CommitDeleteBlocker::RetainsLocks));
         }
 
         Ok(None)
     }
+}
+
+// Why a commit can't be deleted, checked in this order. Its message is what the user is shown.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, thiserror::Error)]
+pub enum CommitDeleteBlocker {
+    #[error("Only the latest commit on a branch can be deleted")]
+    NotLatest,
+    #[error("This commit has branches created from it and cannot be deleted")]
+    HasChildBranches,
+    #[error("This commit has been merged from and cannot be deleted")]
+    MergedFrom,
+    #[error("File locks are retained by this commit, so they must be removed before it can be deleted")]
+    RetainsLocks,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]

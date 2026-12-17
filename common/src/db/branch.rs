@@ -76,13 +76,13 @@ impl BranchId {
         Ok(commits.into_iter().find(|c| !parent_commit_ids.contains(&c.commit_id)))
     }
 
-    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<&'static str>, anyhow::Error> {
+    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<BranchDeleteBlocker>, anyhow::Error> {
         if BranchParents::filter_by_branch_id(self).first().exec(db).await?.is_none() {
-            return Ok(Some("The root branch can't be deleted"));
+            return Ok(Some(BranchDeleteBlocker::Root));
         }
 
         if BranchCommits::filter_by_branch_id(self).first().exec(db).await?.is_some() {
-            return Ok(Some("This branch has commits and cannot be deleted"));
+            return Ok(Some(BranchDeleteBlocker::HasCommits));
         }
 
         let has_child_branches = BranchParents::filter(BranchParents::fields().parent().branch().matches(|parent| parent.inner().eq(self)))
@@ -90,11 +90,11 @@ impl BranchId {
             .exec(db).await?
             .is_some();
         if has_child_branches {
-            return Ok(Some("This branch has child branches and cannot be deleted"));
+            return Ok(Some(BranchDeleteBlocker::HasChildBranches));
         }
 
         if LockRuleDestinations::filter_by_branch_id(self).first().exec(db).await?.is_some() {
-            return Ok(Some("Lock rules apply to this branch, so it must be removed from them before it can be deleted"));
+            return Ok(Some(BranchDeleteBlocker::InLockRules));
         }
 
         let has_locks = Lock::filter(Lock::fields().holder_branch_id().eq(self).or(Lock::fields().destination_branch_id().eq(self)))
@@ -102,11 +102,26 @@ impl BranchId {
             .exec(db).await?
             .is_some();
         if has_locks {
-            return Ok(Some("Files are locked on or toward this branch, so their locks must be removed before it can be deleted"));
+            return Ok(Some(BranchDeleteBlocker::HasLocks));
         }
 
         Ok(None)
     }
+}
+
+// Why a branch can't be deleted, checked in this order. Its message is what the user is shown.
+#[derive(Serialize, Deserialize, PartialEq, Eq, Debug, Clone, Copy, thiserror::Error)]
+pub enum BranchDeleteBlocker {
+    #[error("The root branch can't be deleted")]
+    Root,
+    #[error("This branch has commits and cannot be deleted")]
+    HasCommits,
+    #[error("This branch has child branches and cannot be deleted")]
+    HasChildBranches,
+    #[error("Lock rules apply to this branch, so it must be removed from them before it can be deleted")]
+    InLockRules,
+    #[error("Files are locked on or toward this branch, so their locks must be removed before it can be deleted")]
+    HasLocks,
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]

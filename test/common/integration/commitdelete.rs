@@ -3,12 +3,12 @@
 //!
 //! A commit can be deleted only when it's the latest on its branch, no branch was made from it, nothing merged from it
 //! and no lock is retained by it, so deleting it never changes another commit's history. When several of those hold,
-//! the first in that order is given.
+//! the first in that order is given. Each reason's message is what the server sends and the client's error says.
 
 use common::{
     db::{
         branch::BranchId,
-        commit::CommitId,
+        commit::{CommitDeleteBlocker, CommitId},
         lock::{Lock, LockId, LockType},
         onetomany::{branchcommits::BranchCommits, branchparents::Parent},
     },
@@ -16,16 +16,16 @@ use common::{
 };
 use rstest::rstest;
 
-const NOT_LATEST: &str = "Only the latest commit on a branch can be deleted";
-const CHILDREN: &str = "This commit has branches created from it and cannot be deleted";
-const MERGED_FROM: &str = "This commit has been merged from and cannot be deleted";
-const LOCKS: &str = "File locks are retained by this commit, so they must be removed before it can be deleted";
+const NOT_LATEST: CommitDeleteBlocker = CommitDeleteBlocker::NotLatest;
+const CHILDREN: CommitDeleteBlocker = CommitDeleteBlocker::HasChildBranches;
+const MERGED_FROM: CommitDeleteBlocker = CommitDeleteBlocker::MergedFrom;
+const LOCKS: CommitDeleteBlocker = CommitDeleteBlocker::RetainsLocks;
 
 fn tree(contents: &str) -> Tree {
     Tree::new().file("a.txt", contents)
 }
 
-async fn blocker(repo: &mut TestRepo, commit_id: CommitId) -> Result<Option<&'static str>, anyhow::Error> {
+async fn blocker(repo: &mut TestRepo, commit_id: CommitId) -> Result<Option<CommitDeleteBlocker>, anyhow::Error> {
     commit_id.get_delete_blocker(&mut repo.db).await
 }
 
@@ -362,11 +362,26 @@ mod delete_blocker {
     #[case::from_locks(3, Some(LOCKS))]
     #[case::none(4, None)]
     #[tokio::test]
-    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Option<&str>) -> Result<(), anyhow::Error> {
+    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Option<CommitDeleteBlocker>) -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let commit_id = commit_with_reasons_from(&mut repo, first).await?;
 
         assert_eq!(blocker(&mut repo, commit_id).await?, expected);
         Ok(())
+    }
+}
+
+/// What each reason says: the message the server's refusal and the client's `delete_commit` error carry.
+mod messages {
+    use super::*;
+
+    #[rstest]
+    #[case::not_latest(NOT_LATEST, "Only the latest commit on a branch can be deleted")]
+    #[case::children(CHILDREN, "This commit has branches created from it and cannot be deleted")]
+    #[case::merged_from(MERGED_FROM, "This commit has been merged from and cannot be deleted")]
+    #[case::locks(LOCKS, "File locks are retained by this commit, so they must be removed before it can be deleted")]
+    fn each_reason(#[case] blocker: CommitDeleteBlocker, #[case] expected: &str) {
+        assert_eq!(blocker.to_string(), expected);
+        assert_eq!(anyhow::Error::from(blocker).to_string(), expected);
     }
 }

@@ -54,7 +54,7 @@ pub async fn delete_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -
         }
 
         if let Some(blocker) = commit_id.get_delete_blocker(&mut tx).await? {
-            return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
+            return Err(HttpError::new(StatusCode::CONFLICT, blocker.to_string()).into());
         }
 
         BranchCommits::filter_by_commit_id(&commit_id).delete().exec(&mut tx).await?;
@@ -156,7 +156,7 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
 
         // Check if there's a later commit on that branch
         if let Some(blocker) = commit_args.parent.get_commit_blocker(&mut tx).await? {
-            return Err(HttpError::new(StatusCode::CONFLICT, blocker).into());
+            return Err(HttpError::new(StatusCode::CONFLICT, blocker.to_string()).into());
         }
 
         let parent_commit_id = commit_args.parent.get_commit_id(&mut tx).await?;
