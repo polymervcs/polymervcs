@@ -1,13 +1,12 @@
 use common::auth::validation::email::Email as AuthEmail;
 use dioxus::prelude::*;
-use validator::{Validate, ValidationErrors};
 
 use crate::components::icons::mail::Mail;
 
 #[component]
 pub fn Email(
-    email: Signal<AuthEmail>,
-    email_validation: Memo<Result<(), ValidationErrors>>,
+    email: Signal<String>,
+    email_validation: Memo<Result<AuthEmail, String>>,
 ) -> Element {
     rsx! {
         fieldset {
@@ -25,7 +24,7 @@ pub fn Email(
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();
-                        email.write().email = e.value();
+                        email.set(e.value());
                     },
                 }
             }
@@ -37,10 +36,12 @@ pub fn Email(
     }
 }
 
-pub fn use_email_signal() -> Signal<AuthEmail>{
-    use_signal(|| AuthEmail { email: String::new() })
+// The email address as typed, which may not be one yet.
+pub fn use_email_signal() -> Signal<String> {
+    use_signal(String::new)
 }
 
-pub fn use_email_validation(email: Signal<AuthEmail>) -> Memo<Result<(), ValidationErrors>> {
-    use_memo(move || (&*email.read()).validate())
+// The email address typed, or why it isn't one.
+pub fn use_email_validation(email: Signal<String>) -> Memo<Result<AuthEmail, String>> {
+    use_memo(move || AuthEmail::new(&email.read()).map_err(|err| err.to_string()))
 }

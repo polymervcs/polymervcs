@@ -35,7 +35,7 @@ pub async fn ensure_fresh_session(server_url: &ServerUrl) -> Result<LoginSession
 /// [`ensure_fresh_session`] as if the time were `now`, so tests can choose how close to expiry the session is.
 pub async fn ensure_fresh_session_at(server_url: &ServerUrl, now: jiff::Timestamp) -> Result<LoginSession, anyhow::Error> {
     let Some(session) = load_session(server_url).await? else {
-        return Err(anyhow::anyhow!("You are not signed in to {}", server_url.server_url));
+        return Err(anyhow::anyhow!("You are not signed in to {}", server_url));
     };
 
     if session.expires_at - CLIENT_REFRESH_CHECK_INTERVAL > now {
@@ -54,7 +54,7 @@ pub async fn ensure_fresh_session_at(server_url: &ServerUrl, now: jiff::Timestam
             if err.downcast_ref::<reqwest::Error>().and_then(reqwest::Error::status) == Some(reqwest::StatusCode::UNAUTHORIZED) {
                 delete_session(server_url).await?;
                 sign_out_gui(server_url)?;
-                return Err(anyhow::anyhow!("Your session for {} has expired. Please sign in again.", server_url.server_url));
+                return Err(anyhow::anyhow!("Your session for {} has expired. Please sign in again.", server_url));
             }
 
             Err(err)

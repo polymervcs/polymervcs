@@ -821,7 +821,7 @@ pub fn workspace(
                         "{login_session.user.email}"
                     }
                     NavbarElement {
-                        {format!("{} @ {}", (&*workspace_store.parent_branch().read()).name, (&*server_url.read()).server_url)}
+                        {format!("{} @ {}", (&*workspace_store.parent_branch().read()).name, server_url.read())}
                     }
                 },
                 div {

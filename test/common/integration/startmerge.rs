@@ -92,7 +92,7 @@ async fn the_servers_refusal_gives_its_reason() -> Result<(), anyhow::Error> {
         .respond_with(ResponseTemplate::new(403).set_body_json(json!({ "message": FORBIDDEN, "code": 403 })))
         .expect(2)
         .mount(&server).await;
-    let url = ServerUrl::new(&server.address().to_string())?;
+    let url = ServerUrl::try_new(server.address().to_string())?;
     ws.set_server_url(url.clone()).await?;
     let session = LoginSession {
         access_token: "access".to_owned(),

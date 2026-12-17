@@ -63,7 +63,7 @@ fn session() -> LoginSession {
 }
 
 fn server_url(server: &MockServer) -> ServerUrl {
-    ServerUrl::new(&server.address().to_string()).unwrap()
+    ServerUrl::try_new(server.address().to_string()).unwrap()
 }
 
 #[derive(Deserialize)]
@@ -344,7 +344,7 @@ async fn not_signed_in_to_the_server_makes_nothing() -> Result<(), anyhow::Error
 
     let err = create_workspace(&url, &NAME.to_owned(), root.path()).await.expect_err("not signed in");
 
-    assert_eq!(err.to_string(), format!("You are not signed in to {}", url.server_url));
+    assert_eq!(err.to_string(), format!("You are not signed in to {url}"));
     server.verify().await;
     assert_eq!(everything_in(root.path())?, Vec::<PathBuf>::new());
     Ok(())

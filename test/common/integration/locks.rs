@@ -475,7 +475,7 @@ mod is_locked_by {
             workspace_id: WorkspaceId::default(),
             name: "laptop".to_string(),
             user_id: ME,
-            server_url: ServerUrl::new("127.0.0.1:1")?,
+            server_url: ServerUrl::try_new("127.0.0.1:1")?,
             working_parent: Parent::default(),
             active_merge: toasty::Json(None),
             files_matched_at: jiff::Timestamp::UNIX_EPOCH,

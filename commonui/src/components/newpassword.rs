@@ -1,20 +1,19 @@
 use common::auth::{get_password_strength, Score, validation::password::Password as AuthPassword};
 use dioxus::prelude::*;
-use validator::{Validate, ValidationErrors};
 
 use crate::components::{icons::key::Key, password::PasswordVisibleToggle};
 
 #[component]
 pub fn NewPassword(
-    new_password: Signal<AuthPassword>,
-    new_password_validation: Memo<Result<(), ValidationErrors>>,
+    new_password: Signal<String>,
+    new_password_validation: Memo<Result<(), String>>,
     new_password_visible: Signal<bool>,
     #[props(default = "Password".to_string())]
     placeholder: String,
     #[props(default = "new-password".to_string())]
     autocomplete: String,
 ) -> Element {
-    let password_strength = use_memo(move || get_password_strength(&new_password.read().password));
+    let password_strength = use_memo(move || get_password_strength(&new_password.read()));
     let password_strength_class = use_memo(move || {
         match &*password_strength.read() {
             Score::Zero => "progress-error",
@@ -53,7 +52,7 @@ pub fn NewPassword(
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();
-                        new_password.write().password = e.value();
+                        new_password.set(e.value());
                     },
                 }
                 PasswordVisibleToggle {
@@ -79,14 +78,17 @@ pub fn NewPassword(
     }
 }
 
-pub fn use_new_password_signal() -> Signal<AuthPassword> {
-    use_signal(|| AuthPassword { password: String::new() })
+// The new password as typed, which may be empty.
+pub fn use_new_password_signal() -> Signal<String> {
+    use_signal(String::new)
 }
 
 pub fn use_new_password_visible_signal() -> Signal<bool> {
     use_signal(|| false)
 }
 
-pub fn use_new_password_validation(new_password: Signal<AuthPassword>) -> Memo<Result<(), ValidationErrors>> {
-    use_memo(move || (&*new_password.read()).validate())
+// Whether the new password typed can be one, or why not, as for `use_password_validation`. How strong it is is only
+// shown, and checked by the server.
+pub fn use_new_password_validation(new_password: Signal<String>) -> Memo<Result<(), String>> {
+    use_memo(move || AuthPassword::new(&new_password.read()).map(|_| ()).map_err(|err| err.to_string()))
 }

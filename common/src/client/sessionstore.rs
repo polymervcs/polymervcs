@@ -136,8 +136,8 @@ fn entry(server_url: &ServerUrl) -> Result<Entry, anyhow::Error> {
         KEYRING_LOCKED.send_modify(|()| {});
         return Err(KeyringLocked.into());
     }
-    Entry::new_in_store(&keyring.store, SERVICE, &server_url.server_url)
-        .with_context(|| format!("Failed to find your session for {} in the keyring", server_url.server_url))
+    Entry::new_in_store(&keyring.store, SERVICE, server_url.as_str())
+        .with_context(|| format!("Failed to find your session for {} in the keyring", server_url))
 }
 
 /// Returns the session saved for `server_url`, or `None` when there isn't one.
@@ -147,10 +147,10 @@ pub(crate) fn load_session_blocking(server_url: &ServerUrl) -> Result<Option<Log
         let secret = match entry(server_url)?.get_secret() {
             Ok(secret) => secret,
             Err(keyring_core::Error::NoEntry) => return Ok(None),
-            Err(err) => return Err(err).with_context(|| format!("Failed to read your session for {} from the keyring", server_url.server_url)),
+            Err(err) => return Err(err).with_context(|| format!("Failed to read your session for {} from the keyring", server_url)),
         };
         let session = serde_json::from_slice(&secret)
-            .with_context(|| format!("Your saved session for {} couldn't be read. Please sign in again.", server_url.server_url))?;
+            .with_context(|| format!("Your saved session for {} couldn't be read. Please sign in again.", server_url))?;
         Ok(Some(session))
     }
     #[cfg(not(feature = "keyring"))]
@@ -168,7 +168,7 @@ pub(crate) fn save_session_blocking(server_url: &ServerUrl, session: &LoginSessi
         let secret = serde_json::to_vec(session)?;
         entry(server_url)?
             .set_secret(&secret)
-            .with_context(|| format!("Failed to save your session for {} in the keyring", server_url.server_url))
+            .with_context(|| format!("Failed to save your session for {} in the keyring", server_url))
     }
     #[cfg(not(feature = "keyring"))]
     {
@@ -183,7 +183,7 @@ pub(crate) fn delete_session_blocking(server_url: &ServerUrl) -> Result<(), anyh
     {
         match entry(server_url)?.delete_credential() {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
-            Err(err) => Err(err).with_context(|| format!("Failed to remove your session for {} from the keyring", server_url.server_url)),
+            Err(err) => Err(err).with_context(|| format!("Failed to remove your session for {} from the keyring", server_url)),
         }
     }
     #[cfg(not(feature = "keyring"))]

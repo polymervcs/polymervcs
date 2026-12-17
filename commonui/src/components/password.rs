@@ -1,12 +1,11 @@
 use common::auth::validation::password::Password as AuthPassword;
 use dioxus::prelude::*;
-use validator::{Validate, ValidationErrors};
 
 use crate::components::icons::{eye::Eye, eyeslash::EyeSlash, key::Key};
 
 #[component]
 pub fn Password(
-    password: Signal<AuthPassword>,
+    password: Signal<String>,
     password_visible: Signal<bool>,
     #[props(default = "Password".to_string())]
     placeholder: String,
@@ -30,7 +29,7 @@ pub fn Password(
                     required: true,
                     oninput: move |e| {
                         e.prevent_default();
-                        password.write().password = e.value();
+                        password.set(e.value());
                     },
                 }
                 PasswordVisibleToggle {
@@ -69,8 +68,9 @@ pub fn PasswordVisibleToggle(
     }
 }
 
-pub fn use_password_signal() -> Signal<AuthPassword> {
-    use_signal(|| AuthPassword { password: String::new() })
+// The password as typed, which may be empty.
+pub fn use_password_signal() -> Signal<String> {
+    use_signal(String::new)
 }
 
 // Forms should set this to false when submitted, so the password isn't left on screen.
@@ -78,6 +78,8 @@ pub fn use_password_visible_signal() -> Signal<bool> {
     use_signal(|| false)
 }
 
-pub fn use_password_validation(password: Signal<AuthPassword>) -> Memo<Result<(), ValidationErrors>> {
-     use_memo(move || (&*password.read()).validate())
+// Whether the password typed can be one, or why not. The form makes the `Password` itself when it's sent, as a
+// `Password` can't be compared, which a memo's value must be.
+pub fn use_password_validation(password: Signal<String>) -> Memo<Result<(), String>> {
+    use_memo(move || AuthPassword::new(&password.read()).map(|_| ()).map_err(|err| err.to_string()))
 }

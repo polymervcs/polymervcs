@@ -18,6 +18,7 @@ bstr = { workspace = true, optional = true }
 bytes = { workspace = true, features = ["serde"], optional = true }
 dioxus = { workspace = true, features = ["fullstack", "logger"] }
 dirs = { workspace = true, optional = true }
+email_address = { workspace = true }
 enum-iterator = { workspace = true }
 fastcdc = { workspace = true, optional = true }
 futures-util = { workspace = true, optional = true }
@@ -25,11 +26,13 @@ gix-ignore = { workspace = true, optional = true }
 globset = { workspace = true, optional = true }
 keyring-core = { workspace = true, optional = true }
 jiff = { workspace = true }
+nutype = { workspace = true }
 path-slash = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["http3", "rustls-no-provider", "stream", "zstd"], optional = true }
 rustls = { workspace = true, optional = true }
 same-file = { workspace = true, optional = true }
+secrecy = { workspace = true }
 semver = { workspace = true, features = ["serde"], optional = true }
 serde = { workspace = true }
 serde_bytes = { workspace = true }

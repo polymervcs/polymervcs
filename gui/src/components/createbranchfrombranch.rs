@@ -26,7 +26,7 @@ pub fn CreateBranchFromBranch(
                     }
                 },
                 label {
-                    class: "label col-span-9", {(&*server_url.read()).server_url.to_string()}
+                    class: "label col-span-9", {server_url.read().to_string()}
                 },
                 label {
                     class: "label col-span-3",

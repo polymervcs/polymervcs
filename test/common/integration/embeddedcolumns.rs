@@ -103,7 +103,7 @@ mod tables {
             "workspace_id" BLOB NOT NULL,
             "name" TEXT NOT NULL,
             "user_id" BLOB NOT NULL,
-            "server_url_server_url" TEXT NOT NULL,
+            "server_url" TEXT NOT NULL,
             "working_parent" TEXT NOT NULL CHECK ("working_parent" IN ('branch', 'commit')),
             "working_parent_branch_id" BLOB,
             "working_parent_commit_id" INTEGER,

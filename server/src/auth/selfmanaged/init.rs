@@ -1,7 +1,6 @@
 use common::{auth::{validate_password, role::{ROLE_ADMIN_ID, Role}, user::User, validation::{email::Email, password::Password}}, db::user::UserId};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
-use validator::Validate;
 
 use crate::auth::SelfManaged;
 
@@ -30,10 +29,7 @@ impl<'a> Init<InitIsServerUninitialized<'a>> {
 impl<'a> Init<InitIsEmailValid<'a>> {
     pub async fn check_email_valid(self, email: &str) -> Result<Init<InitIsPasswordValid<'a>>, anyhow::Error> {
         let Self { state: InitIsEmailValid { auth } }  = self;
-        let email = Email { email: email.to_string() };
-        if email.validate().is_err() {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Email is invalid").into());
-        }
+        let email = Email::new(email).map_err(|_| HttpError::new(StatusCode::BAD_REQUEST, "Email is invalid"))?;
         Ok(Init::<InitIsPasswordValid<'a>> { state: InitIsPasswordValid { auth, email } } )
     }
 }
@@ -41,10 +37,8 @@ impl<'a> Init<InitIsEmailValid<'a>> {
 impl<'a> Init<InitIsPasswordValid<'a>> {
     pub async fn check_password_valid(self, password: &str) -> Result<Init<InitInitializeServer<'a>>, anyhow::Error> {
         let Self { state: InitIsPasswordValid { auth, email } }  = self;
-        let password = Password { password: password.to_string() };
-        if password.validate().is_err() || validate_password(&password.password).is_err() {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
-        }
+        let password = Password::new(password).ok().filter(|password| validate_password(password.expose_secret()).is_ok())
+            .ok_or_else(|| HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak"))?;
 
         Ok(Init::<InitInitializeServer<'a>> { state: InitInitializeServer { auth, email, password } } )
     }
@@ -62,8 +56,8 @@ impl<'a> Init<InitInitializeServer<'a>> {
             toasty::create!(User {
                 id: user_id.clone(),
                 aud: "authenticated",
-                email: email.email.clone(),
-                encrypted_password: bcrypt::hash(&password.password, bcrypt::DEFAULT_COST)?,
+                email: email.to_string(),
+                encrypted_password: bcrypt::hash(password.expose_secret(), bcrypt::DEFAULT_COST)?,
                 created_at: now,
                 updated_at: now,
                 confirmed_at: Some(now),
@@ -82,11 +76,11 @@ impl<'a> Init<InitSendWelcomeEmail<'a>> {
     pub async fn send_welcome_email(self) {
         let Self { state: InitSendWelcomeEmail { auth, email } }  = self;
         let Some(mailer) = &auth.mailer else {
-            warn!("SMTP is not configured, skipping the welcome email to {}", &email.email);
+            warn!("SMTP is not configured, skipping the welcome email to {email}");
             return;
         };
-        if let Err(err) = mailer.send_init_welcome(&email.email).await {
-            error!("Could not send welcome email to {}: {err:?}", &email.email);
+        if let Err(err) = mailer.send_init_welcome(email.as_str()).await {
+            error!("Could not send welcome email to {email}: {err:?}");
         }
     }
 }

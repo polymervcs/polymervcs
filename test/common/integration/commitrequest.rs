@@ -235,7 +235,7 @@ impl CommitServer {
     async fn start_answering(ws: &mut TestWorkspace, answer: Answer) -> Result<Self, anyhow::Error> {
         common::install_crypto_provider();
         let server = MockServer::start().await;
-        let url = ServerUrl::new(&server.address().to_string())?;
+        let url = ServerUrl::try_new(server.address().to_string())?;
         ws.set_server_url(url.clone()).await?;
         save_session(&url, &session()).await?;
 

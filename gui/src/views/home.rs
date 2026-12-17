@@ -121,7 +121,7 @@ pub fn home(
                         "{login_session.user.email}"
                     }
                     NavbarElement {
-                        { (&*server_url.read()).server_url.to_string() }
+                        { server_url.read().to_string() }
                     },
                 }
 

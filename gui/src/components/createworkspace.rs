@@ -41,7 +41,7 @@ pub fn create_workspace(
                 label { class: "label col-span-3",
                     b { "Repository:" }
                 }
-                label { class: "label col-span-9", {server_url.server_url.to_string()} }
+                label { class: "label col-span-9", {server_url.to_string()} }
 
                 label { class: "label col-span-3",
                     b { "Workspace Name" }

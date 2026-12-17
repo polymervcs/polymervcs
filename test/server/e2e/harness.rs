@@ -92,10 +92,10 @@ impl TestServer {
             axum::serve(listener, router).await.expect("the test server stopped serving");
         });
 
-        let url = ServerUrl::new(&format!("127.0.0.1:{port}"))?;
+        let url = ServerUrl::try_new(format!("127.0.0.1:{port}"))?;
         let server = Self { url, db, server_dir, home, port, workspaces_dir, serving, _temp_dir: temp_dir };
         server.init_admin().await?;
-        let session = signin(&server.url, &Email { email: ADMIN_EMAIL.to_owned() }, &Password { password: ADMIN_PASSWORD.to_owned() }).await?;
+        let session = signin(&server.url, &Email::new(ADMIN_EMAIL)?, &Password::new(ADMIN_PASSWORD)?).await?;
         save_session(&server.url, &session).await?;
         Ok(server)
     }
@@ -141,7 +141,7 @@ impl TestServer {
         let link = invite.delivery.unsent_link().context("The invite was emailed, though the server has no mailer")?;
         let token = link.rsplit('/').next().context("The invite link has no token")?;
 
-        let url = ServerUrl::new(&format!("localhost:{}", self.port))?;
+        let url = ServerUrl::try_new(format!("localhost:{}", self.port))?;
         let session: LoginSession = call(&url, None, Method::POST, &["invite", "accept"], "", Some(json!({ "token": token, "password": INVITED_PASSWORD }))).await?;
         save_session(&url, &session).await?;
         Ok(OtherUser { url, user_id: session.user.id })

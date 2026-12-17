@@ -1,7 +1,6 @@
 use dioxus::prelude::*;
 
 use commonui::components::{newpassword::{NewPassword, use_new_password_signal, use_new_password_validation, use_new_password_visible_signal}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}};
-use common::auth::validation::password::Password as AuthPassword;
 
 use crate::{api::protected::changepassword::post_change_password, uicomponents::{hooks::uselocalstorageloginsession::{set_bearer_headers, use_local_storage_login_session}, resetform::reset_form}};
 
@@ -43,15 +42,15 @@ pub fn ChangePasswordForm(onchanged: EventHandler<()>) -> Element {
 
         component_state.set(ComponentState::Changing);
 
-        match post_change_password(current_password.cloned().password, new_password.cloned().password).await {
+        match post_change_password(current_password.cloned(), new_password.cloned()).await {
             Ok(login_session) => {
                 info!("Password changed, using the new session");
                 // Every other session was ended, including the one this page was using.
                 // Switch the headers now, rather than when storage next renders, so onchanged can reload with them.
                 set_bearer_headers(Some(login_session.clone()));
                 local_storage_login_session.set(Some(login_session));
-                current_password.set(AuthPassword { password: String::new() });
-                new_password.set(AuthPassword { password: String::new() });
+                current_password.set(String::new());
+                new_password.set(String::new());
                 reset_form(CHANGE_PASSWORD_FORM_ID);
                 component_state.set(ComponentState::Changed);
                 onchanged.call(());

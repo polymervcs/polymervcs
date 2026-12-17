@@ -39,7 +39,7 @@ fn full_config() -> Result<LocalConfig, anyhow::Error> {
     Ok(LocalConfig {
         workspaces: vec![PathBuf::from("/home/user/game"), PathBuf::from("/home/user/old game")],
         gui_state: GuiState::SignedIn(SignedInState {
-            server_url: ServerUrl::new("pvcs.example.com")?,
+            server_url: ServerUrl::try_new("pvcs.example.com")?,
             gui_view: GuiViewState::Workspace(WorkspaceViewState {
                 workspace_dir: PathBuf::from("/home/user/game"),
                 changed_items_expanded: true,
@@ -147,9 +147,7 @@ fn a_full_config_is_written_like_this() -> Result<(), anyhow::Error> {
       ],
       "gui_state": {
         "SignedIn": {
-          "server_url": {
-            "server_url": "pvcs.example.com"
-          },
+          "server_url": "pvcs.example.com",
           "gui_view": {
             "Workspace": {
               "workspace_dir": "/home/user/game",
@@ -228,6 +226,26 @@ fn a_config_without_settings_loads_as_the_default(#[case] json: &str) -> Result<
 #[test]
 fn a_config_with_an_unknown_merge_tool_does_not_load() {
     assert!(serde_json::from_str::<LocalConfig>(r#"{"merge_tool": "NewTool"}"#).is_err());
+}
+
+/// A server address edited by hand is read as the sign-in form reads one typed.
+#[test]
+fn a_server_address_saved_with_a_scheme_loads_as_it_would_be_typed() -> Result<(), anyhow::Error> {
+    let json = r#"{"gui_state": {"SignedIn": {"server_url": "HTTPS://PVCS.example.com/", "gui_view": "Home"}}}"#;
+    let GuiState::SignedIn(signed_in) = serde_json::from_str::<LocalConfig>(json)?.gui_state else { panic!("signed out") };
+    assert_eq!(signed_in.server_url, ServerUrl::try_new("pvcs.example.com")?);
+    Ok(())
+}
+
+/// A server address the sign-in form would refuse fails the whole config, so `read_or_recover` moves it aside and
+/// starts from the default.
+#[rstest]
+#[case::empty("")]
+#[case::another_scheme("ftp://pvcs.example.com")]
+#[case::a_username("user@pvcs.example.com")]
+fn a_config_with_a_server_address_that_is_refused_does_not_load(#[case] server_url: &str) {
+    let json = format!(r#"{{"gui_state": {{"SignedIn": {{"server_url": "{server_url}", "gui_view": "Home"}}}}}}"#);
+    assert!(serde_json::from_str::<LocalConfig>(&json).is_err(), "{json}");
 }
 
 // The merge in progress, in `workspace.db`

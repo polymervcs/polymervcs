@@ -42,7 +42,7 @@ pub fn Signin() -> Element {
 
         component_state.set(ComponentState::Creating);
         
-        match post_signin(email.cloned().email, password.cloned().password).await {
+        match post_signin(email.cloned(), password.cloned()).await {
             Ok(login_session) => {
                 info!("Updating local_storage_login_session");
                 local_storage_login_session.set(Some(login_session));

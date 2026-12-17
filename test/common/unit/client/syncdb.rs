@@ -1269,7 +1269,7 @@ mod download {
     }
 
     pub(super) fn url(server: &MockServer) -> ServerUrl {
-        ServerUrl::new(&server.address().to_string()).unwrap()
+        ServerUrl::try_new(server.address().to_string()).unwrap()
     }
 
     /// The IDs each request to `server` asked for, in the order the requests came.
@@ -1296,7 +1296,7 @@ mod download {
         end: End,
     ) -> Result<(ServerUrl, JoinHandle<Result<Vec<u8>, anyhow::Error>>), anyhow::Error> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
-        let url = ServerUrl::new(&listener.local_addr()?.to_string())?;
+        let url = ServerUrl::try_new(listener.local_addr()?.to_string())?;
         let task = tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await?;
             let mut request = Vec::new();

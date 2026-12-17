@@ -35,6 +35,7 @@ mod branchrequest;
 #[cfg(feature = "non-wasm")]
 mod branchparent;
 mod commitchange;
+mod credentials;
 #[cfg(feature = "keyring")]
 mod createworkspace;
 mod commitpaths;

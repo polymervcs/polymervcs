@@ -10,7 +10,6 @@ use clap::Parser;
 use command::Command;
 use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, paths::{RepoPath, current_dir}, workspace::op::{pending::refresh_pending, status::status}};
 use find::FindCommands;
-use validator::Validate;
 
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
@@ -43,7 +42,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
             commit(&message, &current_dir).await.map(|_| ())
         },
         Command::CreateWorkspace { server_url, name } => {
-            let server_url = ServerUrl::new(&server_url)?;
+            let server_url = ServerUrl::try_new(server_url)?;
             create_workspace(&server_url, &name, &current_dir,).await
         },
         Command::DeleteBranch { branch_name } => {
@@ -109,18 +108,14 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
         },
         Command::Signin => {
             // Each is checked before the next is asked for, so a typo doesn't cost a password
-            let server_url = signininput::ask(&signininput::SERVER_URL, |server_url| Ok(ServerUrl::new(&server_url)?))?;
+            let server_url = signininput::ask(&signininput::SERVER_URL, |server_url| Ok(ServerUrl::try_new(server_url)?))?;
 
             let email = signininput::ask(&signininput::EMAIL, |email| {
-                let email = Email { email };
-                email.validate().map_err(|_| anyhow::anyhow!("Email is invalid"))?;
-                Ok(email)
+                Email::new(&email).map_err(|_| anyhow::anyhow!("Email is invalid"))
             })?;
 
             let password = signininput::ask(&signininput::PASSWORD, |password| {
-                let password = Password { password };
-                password.validate().map_err(|_| anyhow::anyhow!("Password is invalid"))?;
-                Ok(password)
+                Password::new(&password).map_err(|_| anyhow::anyhow!("Password is invalid"))
             })?;
 
             tracing::info!("signing in");

@@ -79,7 +79,7 @@ pub fn RecentWorkspaces(
                                                 class: "h-[1em] shrink-0 opacity-50",
                                             }
                                             span { class: "truncate",
-                                                "{recent_workspace.server_url.server_url}"
+                                                "{recent_workspace.server_url}"
                                             }
                                         }
                                     }

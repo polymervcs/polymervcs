@@ -92,7 +92,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
         blobs_dir: &Path,
     ) -> Result<CommitId, anyhow::Error> {
     
-        heartbeat(server_url).await.with_context(|| format!("Couldn't reach the server at {}", server_url.server_url))?;
+        heartbeat(server_url).await.with_context(|| format!("Couldn't reach the server at {}", server_url))?;
 
         let meta_frame = CommitFrame::Meta(CommitMeta {
             message: message.to_owned(),

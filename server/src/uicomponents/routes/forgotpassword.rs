@@ -26,7 +26,7 @@ pub fn ForgotPassword() -> Element {
 
         component_state.set(ComponentState::Requesting);
 
-        let email = email.cloned().email;
+        let email = email.cloned();
         match post_request_password_reset(email.clone()).await {
             Ok(()) => component_state.set(ComponentState::Requested(email)),
             Err(err) => component_state.set(ComponentState::Failed(err.to_string())),

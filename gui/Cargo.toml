@@ -65,7 +65,6 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url = { workspace = true }
 uuid = { workspace = true }
-validator = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 glib = { workspace = true }

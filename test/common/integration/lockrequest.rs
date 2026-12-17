@@ -307,7 +307,7 @@ impl LockServer {
     async fn start_signed_out(ws: &mut TestWorkspace) -> Result<Self, anyhow::Error> {
         common::install_crypto_provider();
         let server = MockServer::start().await;
-        ws.set_server_url(ServerUrl::new(&server.address().to_string())?).await?;
+        ws.set_server_url(ServerUrl::try_new(server.address().to_string())?).await?;
 
         let db = &mut ws.repo.db;
         let mut branch_names = HashMap::new();
@@ -332,7 +332,7 @@ impl LockServer {
     }
 
     fn url(&self) -> ServerUrl {
-        ServerUrl::new(&self.server.address().to_string()).unwrap()
+        ServerUrl::try_new(self.server.address().to_string()).unwrap()
     }
 
     fn state(&self) -> MutexGuard<'_, State> {

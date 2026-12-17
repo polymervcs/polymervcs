@@ -1,17 +1,16 @@
 use common::auth::validation::serverurl::ServerUrl as AuthServerUrl;
 use dioxus::prelude::*;
-use validator::{Validate, ValidationErrors};
 
 use crate::components::icons::link::Link;
 
 #[component]
 pub fn ServerUrl(
-    server_url: Signal<AuthServerUrl>,
-    server_url_validation: Memo<Result<(), ValidationErrors>>,
+    server_url: Signal<String>,
+    server_url_validation: Memo<Result<AuthServerUrl, String>>,
 ) -> Element {
     let mut typed_server_url = use_signal(String::new);
     
-    let is_filled = server_url.read().server_url != *typed_server_url.read();
+    let is_filled = *server_url.read() != *typed_server_url.read();
     let is_filled_valid = is_filled && server_url_validation.read().is_ok();
     let is_filled_invalid = is_filled && server_url_validation.read().is_err();
 
@@ -33,12 +32,12 @@ pub fn ServerUrl(
                     spellcheck: false,
                     required: true,
                     // Bound so the url can also be filled in without typing it.
-                    value: "{server_url.read().server_url}",
+                    value: "{server_url.read()}",
                     aria_invalid: is_filled_invalid,
                     oninput: move |e| {
                         e.prevent_default();
                         typed_server_url.set(e.value());
-                        server_url.write().server_url = e.value();
+                        server_url.set(e.value());
                     },
                 }
             }
@@ -50,10 +49,12 @@ pub fn ServerUrl(
     }
 }
 
-pub fn use_server_url_signal() -> Signal<AuthServerUrl> {
-    use_signal(|| AuthServerUrl { server_url: String::new() })
+// The server address as typed, or as filled in, which may not be one yet.
+pub fn use_server_url_signal() -> Signal<String> {
+    use_signal(String::new)
 }
 
-pub fn use_server_url_validation(server_url: Signal<AuthServerUrl>) -> Memo<Result<(), ValidationErrors>> {
-    use_memo(move || (&*server_url.read()).validate())
+// The server address typed, or why it isn't one.
+pub fn use_server_url_validation(server_url: Signal<String>) -> Memo<Result<AuthServerUrl, String>> {
+    use_memo(move || AuthServerUrl::try_new(server_url.cloned()).map_err(|err| err.to_string()))
 }

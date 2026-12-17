@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, invite::Invite, linkdelivery::LinkDelivery, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role, RoleId}, validation::email::Email}, db::user::UserId};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, invite::Invite, linkdelivery::LinkDelivery, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role, RoleId}}, db::user::UserId};
 use dioxus::prelude::*;
 
 use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, key::Key, link::Link, mail::Mail, trash::Trash}};
@@ -123,10 +123,10 @@ pub fn Users() -> Element {
 
         component_state.set(ComponentState::Working);
 
-        match put_create_user(email.cloned().email, role_id.cloned()).await {
+        match put_create_user(email.cloned(), role_id.cloned()).await {
             Ok(invite) => {
                 info!("Invited {}", &invite.user.email);
-                email.set(Email{ email: String::new() });
+                email.set(String::new());
                 role_id.set(ROLE_DEVELOPER_ID);
                 reset_form(INVITE_FORM_ID);
                 component_state.set(ComponentState::Invited(invite));
@@ -423,10 +423,10 @@ pub fn Users() -> Element {
                                             name: "email",
                                             placeholder: "Email",
                                             required: true,
-                                            value: "{email.read().email}",
+                                            value: "{email.read()}",
                                             oninput: move |e| {
                                                 e.prevent_default();
-                                                email.write().email = e.value();
+                                                email.set(e.value());
                                             },
                                         }
                                     }

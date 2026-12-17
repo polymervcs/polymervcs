@@ -601,7 +601,7 @@ mod active_merge {
             workspace_id: WorkspaceId::default(),
             name: "workspace".to_string(),
             user_id: UserId(Uuid::nil()),
-            server_url: ServerUrl::new("127.0.0.1:1")?,
+            server_url: ServerUrl::try_new("127.0.0.1:1")?,
             working_parent: Parent::default(),
             active_merge: toasty::Json(active_merge),
             files_matched_at: jiff::Timestamp::UNIX_EPOCH,

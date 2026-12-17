@@ -1,7 +1,6 @@
 use common::{auth::{validate_password, INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
-use validator::Validate;
 
 use crate::auth::SelfManaged;
 
@@ -58,10 +57,8 @@ impl AcceptInvite<AcceptInviteIsPasswordValid> {
     pub async fn check_password_valid(self, password: &str) -> Result<AcceptInvite<AcceptInviteUpdateUser>, anyhow::Error> {
         let Self { state: AcceptInviteIsPasswordValid { auth_db, invite, user } } = self;
 
-        let password = Password { password: password.to_string() };
-        if password.validate().is_err() || validate_password(&password.password).is_err() {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak").into());
-        }
+        let password = Password::new(password).ok().filter(|password| validate_password(password.expose_secret()).is_ok())
+            .ok_or_else(|| HttpError::new(StatusCode::BAD_REQUEST, "Password is too weak"))?;
 
         Ok(AcceptInvite { state: AcceptInviteUpdateUser { auth_db, invite, user, password } })
     }
@@ -75,7 +72,7 @@ impl AcceptInvite<AcceptInviteUpdateUser> {
         let mut tx = auth_db.transaction().await?;
         {
             toasty::update!(User::filter_by_id(user.id) {
-                encrypted_password: bcrypt::hash(&password.password, bcrypt::DEFAULT_COST)?,
+                encrypted_password: bcrypt::hash(password.expose_secret(), bcrypt::DEFAULT_COST)?,
                 confirmed_at: now,
                 updated_at: now,
             }).exec(&mut tx).await?;

@@ -107,7 +107,7 @@ impl TestWorkspace {
             workspace_id: WorkspaceId::default(),
             name: repo.workspace_name.clone(),
             user_id: repo.user_id,
-            server_url: ServerUrl::new(TEST_SERVER_URL)?,
+            server_url: ServerUrl::try_new(TEST_SERVER_URL)?,
             working_parent: Parent::Branch(repo.main),
             active_merge: None,
             files_matched_at: files_matched_at(),
@@ -349,7 +349,7 @@ pub async fn in_memory_workspace_db(repo: &TestRepo) -> Result<toasty::Db, anyho
         workspace_id: WorkspaceId::default(),
         name: repo.workspace_name.clone(),
         user_id: repo.user_id,
-        server_url: ServerUrl::new(TEST_SERVER_URL)?,
+        server_url: ServerUrl::try_new(TEST_SERVER_URL)?,
         working_parent: Parent::Branch(repo.main),
         active_merge: None,
         files_matched_at: files_matched_at(),
@@ -427,7 +427,7 @@ mod tests {
         let workspace = ws.workspace().await?;
         assert_eq!(workspace.working_parent, Parent::Branch(ws.repo.main));
         assert_eq!((workspace.name.as_str(), workspace.user_id), ("Workspace", ws.repo.user_id));
-        assert_eq!(workspace.server_url, ServerUrl::new(TEST_SERVER_URL)?);
+        assert_eq!(workspace.server_url, ServerUrl::try_new(TEST_SERVER_URL)?);
         assert_eq!(*workspace.active_merge, None);
         assert_eq!(ws.working_commit().await?, None);
 
@@ -443,12 +443,12 @@ mod tests {
     async fn set_server_url_changes_only_the_server() -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::with_tree(&Tree::new().file("a.txt", "a")).await?;
         let before = ws.workspace().await?;
-        let server_url = ServerUrl::new("127.0.0.1:2")?;
+        let server_url = ServerUrl::try_new("127.0.0.1:2")?;
 
         ws.set_server_url(server_url.clone()).await?;
 
         assert_eq!(ws.workspace().await?, Workspace { server_url, ..before });
-        assert_eq!(crate::workspace_server_url(&ws.dir).await?, ServerUrl::new("127.0.0.1:2")?);
+        assert_eq!(crate::workspace_server_url(&ws.dir).await?, ServerUrl::try_new("127.0.0.1:2")?);
         Ok(())
     }
 

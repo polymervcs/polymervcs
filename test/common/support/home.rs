@@ -20,7 +20,7 @@
 //!
 //! # async fn example() -> Result<(), anyhow::Error> {
 //! let home = TestHome::install()?;
-//! let server_url = ServerUrl::new("127.0.0.1:1")?;
+//! let server_url = ServerUrl::try_new("127.0.0.1:1")?;
 //! save_session(&server_url, &LoginSession::default()).await?;
 //! signout(&server_url).await?;
 //! assert_eq!(load_session(&server_url).await?, None);
@@ -98,7 +98,7 @@ impl TestHome {
     /// through an `Entry`'s methods, leaves an error set by [`fail_next`](Self::fail_next) for the session store.
     fn with_credential<T>(&self, server_url: &ServerUrl, f: impl FnOnce(&mut mock::CredData) -> T) -> Result<T, anyhow::Error> {
         // The mock store gives every entry with the same service and user the same credential, as a real keyring does
-        let entry = Entry::new_in_store(&self.store, SERVICE, &server_url.server_url)?;
+        let entry = Entry::new_in_store(&self.store, SERVICE, server_url.as_str())?;
         let credential = entry.as_any().downcast_ref::<mock::Cred>().ok_or_else(|| anyhow!("The keyring isn't a mock"))?;
         let mut data = credential.inner.lock().map_err(|_| anyhow!("A test panicked while changing a mock credential"))?;
         Ok(f(data.get_mut()))
@@ -117,7 +117,7 @@ mod tests {
     use super::TestHome;
 
     fn server_url() -> ServerUrl {
-        ServerUrl::new(TEST_SERVER_URL).unwrap()
+        ServerUrl::try_new(TEST_SERVER_URL).unwrap()
     }
 
     fn session() -> LoginSession {
@@ -154,7 +154,7 @@ mod tests {
     #[tokio::test]
     async fn sessions_are_kept_in_the_mock_keyring() -> Result<(), anyhow::Error> {
         let home = TestHome::install()?;
-        let other_server_url = ServerUrl::new("127.0.0.1:2")?;
+        let other_server_url = ServerUrl::try_new("127.0.0.1:2")?;
         assert_eq!(load_session(&server_url()).await?, None);
 
         save_session(&server_url(), &session()).await?;

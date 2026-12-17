@@ -72,7 +72,7 @@ async fn refresh_server(expires_at: Timestamp, refreshes: u64) -> MockServer {
 }
 
 fn server_url(server: &MockServer) -> ServerUrl {
-    ServerUrl::new(&server.address().to_string()).unwrap()
+    ServerUrl::try_new(server.address().to_string()).unwrap()
 }
 
 #[rstest]
@@ -157,7 +157,7 @@ async fn a_401_deletes_the_session_and_signs_out_the_gui_on_that_server() -> Res
     home.write_config(&config(signed_in(url.clone())))?;
     save_session(&url, &saved_session(expires_at())).await?;
     // Another server's session isn't touched
-    let other_url = ServerUrl::new(TEST_SERVER_URL)?;
+    let other_url = ServerUrl::try_new(TEST_SERVER_URL)?;
     save_session(&other_url, &saved_session(expires_at())).await?;
 
     let err = ensure_fresh_session_at(&url, after_expiry()).await.unwrap_err();
@@ -170,7 +170,7 @@ async fn a_401_deletes_the_session_and_signs_out_the_gui_on_that_server() -> Res
 }
 
 #[rstest]
-#[case::signed_in_to_another_server(Some(config(signed_in(ServerUrl::new(TEST_SERVER_URL).unwrap()))))]
+#[case::signed_in_to_another_server(Some(config(signed_in(ServerUrl::try_new(TEST_SERVER_URL).unwrap()))))]
 #[case::signed_out(Some(config(GuiState::SignedOut)))]
 #[case::no_config(None)]
 #[tokio::test]
@@ -298,7 +298,7 @@ async fn a_success_that_is_not_a_session_keeps_the_saved_one(#[case] response: R
 async fn a_server_that_cannot_be_reached_keeps_the_session() -> Result<(), anyhow::Error> {
     let home = TestHome::install()?;
     // Nothing listens on port 1
-    let url = ServerUrl::new(TEST_SERVER_URL)?;
+    let url = ServerUrl::try_new(TEST_SERVER_URL)?;
     home.write_config(&config(signed_in(url.clone())))?;
     save_session(&url, &saved_session(expires_at())).await?;
 

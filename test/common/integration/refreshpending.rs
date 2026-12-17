@@ -313,7 +313,7 @@ mod modification_time {
         let dir = tempfile::tempdir()?;
         let repo = TestRepo::in_workspace(dir.path()).await?;
         let before = jiff::Timestamp::now();
-        let mut workspace_db = new_workspace(dir.path(), &repo.user_id, &ServerUrl::new("127.0.0.1:1")?).await?;
+        let mut workspace_db = new_workspace(dir.path(), &repo.user_id, &ServerUrl::try_new("127.0.0.1:1")?).await?;
         let after = jiff::Timestamp::now();
         let files_matched_at = get_workspace(&mut workspace_db).await?.files_matched_at;
         assert!(before <= files_matched_at && files_matched_at <= after, "{before} <= {files_matched_at} <= {after}");

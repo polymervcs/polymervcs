@@ -1,4 +1,4 @@
-use common::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl as AuthServerUrl}, client::sessionstore::save_session, localconfig::localconfig::*, paths::workspace_exists};
+use common::{auth::{loginsession::LoginSession, validation::password::Password as AuthPassword}, client::sessionstore::save_session, localconfig::localconfig::*, paths::workspace_exists};
 use commonui::components::{email::{Email, use_email_signal, use_email_validation}, password::{Password, use_password_signal, use_password_validation, use_password_visible_signal}, serverurl::{ServerUrl, use_server_url_signal, use_server_url_validation}};
 use dioxus::prelude::*;
 
@@ -36,18 +36,18 @@ pub fn signin() -> Element {
     let mut selected_workspace = use_signal(|| None::<RecentWorkspace>);
     // Only opened while the server url still matches the selected workspace's, so editing the url away from it deselects it.
     let workspace_to_open = use_memo(move || {
-        let typed = AuthServerUrl::new(&server_url.read().server_url).ok();
+        let typed = server_url_validation.read().clone().ok();
         selected_workspace.read().clone()
-            .filter(|recent_workspace| typed.is_some() && AuthServerUrl::new(&recent_workspace.server_url.server_url).ok() == typed)
+            .filter(|recent_workspace| typed.as_ref() == Some(&recent_workspace.server_url))
     });
 
     let onselect_workspace = move |recent_workspace: RecentWorkspace| {
         // Selecting the selected workspace again deselects it, clearing the server url it filled in.
         if workspace_to_open.read().as_ref() == Some(&recent_workspace) {
             selected_workspace.set(None);
-            server_url.write().server_url.clear();
+            server_url.write().clear();
         } else {
-            server_url.set(recent_workspace.server_url.clone());
+            server_url.set(recent_workspace.server_url.to_string());
             selected_workspace.set(Some(recent_workspace));
         }
     };
@@ -60,12 +60,12 @@ pub fn signin() -> Element {
             if *has_any_validation_errors.read() { return ;}
 
             // Read up front, so selecting another workspace while signing in doesn't change where this sign in leads.
-            let Ok(server_url) = AuthServerUrl::new(&server_url.read().server_url) else { return; };
+            let (Ok(server_url), Ok(email), Ok(password)) = (server_url_validation.cloned(), email_validation.cloned(), AuthPassword::new(&password.read())) else { return; };
             let workspace_to_open = workspace_to_open.cloned();
 
             component_state.set(ComponentState::SigningIn);
 
-            let signed_in = match signin(&server_url, &email.cloned(), &password.cloned()).await {
+            let signed_in = match signin(&server_url, &email, &password).await {
                 Ok(login_session) => save_session(&server_url, &login_session).await.map(|()| login_session),
                 Err(err) => Err(err),
             };

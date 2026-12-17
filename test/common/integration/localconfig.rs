@@ -43,7 +43,7 @@ fn backup_path(config_path: &Path) -> PathBuf {
 fn some_config() -> Result<LocalConfig, anyhow::Error> {
     Ok(LocalConfig {
         workspaces: vec![PathBuf::from("/home/user/game"), PathBuf::from("/home/user/old game")],
-        gui_state: GuiState::SignedIn(SignedInState { server_url: ServerUrl::new("pvcs.example.com")?, gui_view: Default::default() }),
+        gui_state: GuiState::SignedIn(SignedInState { server_url: ServerUrl::try_new("pvcs.example.com")?, gui_view: Default::default() }),
         merge_tool: Some(MergeTool::Custom { exec: r#"tool "$WORKSPACE" "$MERGED""#.to_owned() }),
         diff_tool: Some(DiffTool::Meld),
         ..LocalConfig::default()

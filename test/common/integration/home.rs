@@ -18,7 +18,7 @@ use common::{
 };
 
 fn server_url() -> ServerUrl {
-    ServerUrl::new(TEST_SERVER_URL).unwrap()
+    ServerUrl::try_new(TEST_SERVER_URL).unwrap()
 }
 
 fn signed_in(server_url: ServerUrl) -> GuiState {

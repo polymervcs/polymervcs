@@ -1,7 +1,6 @@
 use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{ROLE_ADMIN_ID, Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
-use validator::Validate;
 
 use crate::auth::SelfManaged;
 
@@ -68,10 +67,7 @@ impl<'a> CreateUser<CreateUserEmailIsValid<'a>> {
     pub fn check_is_email_valid(self, email: &'a str) -> Result<CreateUser<CreateUserEmailIsAvailable<'a>>, anyhow::Error> {
         let Self { state: CreateUserEmailIsValid { auth, invited_by } } = self;
 
-        let email = Email { email: email.to_string() };
-        if email.validate().is_err() {
-            return Err(HttpError::new(StatusCode::BAD_REQUEST, "A valid email address is required").into());
-        }
+        let email = Email::new(email).map_err(|_| HttpError::new(StatusCode::BAD_REQUEST, "A valid email address is required"))?;
 
         Ok(CreateUser { state: CreateUserEmailIsAvailable { auth, invited_by, email } })
     }
@@ -82,7 +78,7 @@ impl<'a> CreateUser<CreateUserEmailIsAvailable<'a>> {
         let Self { state: CreateUserEmailIsAvailable { auth, invited_by, email } } = self;
         let mut auth_db = auth.auth_db.clone();
 
-        if User::filter_by_email(&email.email).first().exec(&mut auth_db).await?.is_some() {
+        if User::filter_by_email(email.as_str()).first().exec(&mut auth_db).await?.is_some() {
             return Err(HttpError::new(StatusCode::CONFLICT, "A user with that email address already exists").into());
         }
 
@@ -117,7 +113,7 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
             let user = toasty::create!(User {
                 id: user_id.clone(),
                 aud: "authenticated",
-                email: email.email.clone(),
+                email: email.to_string(),
                 encrypted_password: bcrypt::hash(random_alphanumeric(32), bcrypt::DEFAULT_COST)?,
                 created_at: now,
                 updated_at: now,

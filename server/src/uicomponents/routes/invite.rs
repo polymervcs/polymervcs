@@ -32,7 +32,7 @@ pub fn Invite(token: String) -> Element {
 
             component_state.set(ComponentState::Accepting);
 
-            match post_accept_invite(token, new_password.cloned().password).await {
+            match post_accept_invite(token, new_password.cloned()).await {
                 Ok(login_session) => {
                     info!("Invite accepted, signing in");
                     local_storage_login_session.set(Some(login_session));

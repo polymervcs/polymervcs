@@ -30,12 +30,12 @@ use wiremock::{
 };
 
 fn server_url(server: &MockServer) -> ServerUrl {
-    ServerUrl::new(&server.address().to_string()).unwrap()
+    ServerUrl::try_new(server.address().to_string()).unwrap()
 }
 
 /// A server where nothing answers: nothing listens on port 1.
 fn unreachable() -> ServerUrl {
-    ServerUrl::new(TEST_SERVER_URL).unwrap()
+    ServerUrl::try_new(TEST_SERVER_URL).unwrap()
 }
 
 /// The error for an error status without a message from `endpoint` on `server`. `reason` is the status as `reqwest`'s
@@ -217,11 +217,11 @@ mod signin {
     use super::*;
 
     fn email() -> Email {
-        Email { email: "someone@example.com".to_owned() }
+        Email::new("someone@example.com").unwrap()
     }
 
     fn password() -> Password {
-        Password { password: "a password".to_owned() }
+        Password::new("a password").unwrap()
     }
 
     fn session() -> LoginSession {
@@ -232,7 +232,7 @@ mod signin {
             refresh_token: "refresh".to_owned(),
             user: User {
                 id: UserId(Uuid::from_u128(1)),
-                email: email().email,
+                email: email().to_string(),
                 created_at: "2026-01-01T00:00:00Z".parse().unwrap(),
                 ..User::default()
             },
@@ -244,7 +244,7 @@ mod signin {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/v1/signin"))
-            .and(body_json(json!({ "email": email.email, "password": password.password })))
+            .and(body_json(json!({ "email": email.as_str(), "password": password.expose_secret() })))
             .respond_with(response)
             .expect(1)
             .mount(&server).await;
@@ -270,8 +270,8 @@ mod signin {
     #[tokio::test]
     async fn sends_the_email_and_password_as_they_are() -> Result<(), anyhow::Error> {
         common::install_crypto_provider();
-        let email = Email { email: "Some.One+pvcs@Example.com".to_owned() };
-        let password = Password { password: " p\"ä\\ss\n{}&= ".to_owned() };
+        let email = Email::new("Some.One+pvcs@Example.com")?;
+        let password = Password::new(" p\"ä\\ss\n{}&= ")?;
         let server = signin_server(&email, &password, ResponseTemplate::new(200).set_body_json(session())).await;
 
         assert_eq!(signin(&server_url(&server), &email, &password).await?, session());

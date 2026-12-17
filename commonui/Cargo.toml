@@ -13,7 +13,6 @@ workspace = true
 common = { workspace = true }
 
 dioxus = { workspace = true, default-features = true, features = ["html", "router"] }
-validator = { workspace = true }
 
 [features]
 web = [

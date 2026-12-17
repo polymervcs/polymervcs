@@ -32,7 +32,7 @@ pub fn ResetPassword(token: String) -> Element {
 
             component_state.set(ComponentState::Resetting);
 
-            match post_reset_password(token, new_password.cloned().password).await {
+            match post_reset_password(token, new_password.cloned()).await {
                 Ok(login_session) => {
                     info!("Password reset, signing in");
                     local_storage_login_session.set(Some(login_session));
