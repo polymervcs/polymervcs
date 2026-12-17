@@ -515,6 +515,25 @@ mod clean_files {
         Ok(())
     }
 
+    /// The workspace changed `f.txt` and back, so its `f.txt` has a new FileId but is as in the common ancestor, and the
+    /// incoming side changing it into a folder is still clean, with what's in the folder.
+    #[tokio::test]
+    async fn a_file_changed_into_a_folder_is_taken_when_the_workspace_changed_it_back() -> Result<(), anyhow::Error> {
+        let mut repo = TestRepo::new().await?;
+        let ancestor = repo.commit(repo.main, &base_tree()).await?;
+        let feature = repo.branch("feature", Parent::Commit(ancestor)).await?;
+        let incoming = repo.commit(feature, &base_tree().without("f.txt").file("f.txt/x.txt", "x")).await?;
+        repo.commit(repo.main, &base_tree().file("f.txt", "changed")).await?;
+        let workspace = repo.commit(repo.main, &base_tree()).await?;
+        assert_ne!(repo.file_ids(workspace).await?["f.txt"], repo.file_ids(ancestor).await?["f.txt"]);
+
+        let (conflicts, clean_files) = merge(&mut repo.db, &workspace, &incoming).await?;
+        let incoming = repo.file_ids(incoming).await?;
+        assert_eq!(conflicts, []);
+        assert_eq!(clean_files, [changed("f.txt", incoming["f.txt"], true), add("f.txt/x.txt", incoming["f.txt/x.txt"], false)]);
+        Ok(())
+    }
+
     #[tokio::test]
     async fn a_folder_changed_into_a_file_is_taken_with_what_it_held_deleted() -> Result<(), anyhow::Error> {
         let (mut three_way, _, clean_files) = merged(&base_tree(), &base_tree(), &base_tree().without("b/d").file("b/d", "d")).await?;
@@ -592,6 +611,18 @@ mod clean_files {
         let (mut three_way, _, clean_files) = merged(&base_tree(), &base_tree().without("b/d"), &base_tree().without("b")).await?;
         let workspace = three_way.workspace_ids().await?;
         assert_eq!(clean_files, [delete("b", workspace["b"], true), delete("b/c.txt", workspace["b/c.txt"], false)]);
+        Ok(())
+    }
+
+    /// The workspace's `b` has a new FileId, as something in it was deleted, but it's still a folder, so the incoming
+    /// side changing it into a file is clean, and what's left in it is deleted.
+    #[tokio::test]
+    async fn a_folder_changed_into_a_file_is_taken_when_the_workspace_deleted_some_of_it() -> Result<(), anyhow::Error> {
+        let (mut three_way, conflicts, clean_files) = merged(&base_tree(), &base_tree().without("b/d"), &base_tree().without("b").file("b", "b")).await?;
+        let (workspace, incoming) = (three_way.workspace_ids().await?, three_way.incoming_ids().await?);
+        assert_ne!(workspace["b"], three_way.ancestor_ids().await?["b"]);
+        assert_eq!(conflicts, []);
+        assert_eq!(clean_files, [changed("b", incoming["b"], false), delete("b/c.txt", workspace["b/c.txt"], false)]);
         Ok(())
     }
 
