@@ -805,6 +805,23 @@ mod delete_branch {
         Ok(())
     }
 
+    /// A branch someone else deleted since the last sync (shown by the GUI from before) is refused as gone, not as the
+    /// root branch, which it used to be taken for, having no parent once synced.
+    #[tokio::test]
+    async fn a_branch_deleted_since_the_last_sync_is_refused_as_gone() -> Result<(), anyhow::Error> {
+        let _home = TestHome::install()?;
+        let (mut ws, feature, server) = workspace_with_feature().await?;
+        let revision = server.revision();
+        server.state().delete_branch(feature);
+
+        let err = delete_branch(&feature, &ws.dir).await.unwrap_err();
+
+        assert_eq!(err.to_string(), "The branch no longer exists");
+        assert_eq!(server.requests().await, [REVISION, &sync_from(revision)]);
+        assert_eq!(branch_names(&mut ws).await?, ["main"]);
+        Ok(())
+    }
+
     /// The server's refusal (a blocker made between the sync and the delete, say) is the error, and nothing is synced.
     #[rstest]
     #[case::conflict(409, COMMITS)]

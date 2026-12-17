@@ -5,9 +5,15 @@ use std::{net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}};
 
 use anyhow::Context;
 use common::{
-    auth::{invite::Invite, loginsession::LoginSession, role::ROLE_DEVELOPER_ID, validation::{email::Email, password::Password, serverurl::ServerUrl}},
+    auth::{
+        invite::Invite,
+        loginsession::LoginSession,
+        permission::PermissionType,
+        role::{ROLE_DEVELOPER_ID, Role, RoleId},
+        validation::{email::Email, password::Password, serverurl::ServerUrl},
+    },
     client::{findbranches::find_branches, sessionstore::{load_session, save_session}, signin::signin, workspace::create_workspace},
-    db::{branch::BranchId, commit::{Commit, CommitId}, lock::Lock, lockrule::LockRuleId, onetomany::branchparents::Parent, user::UserId},
+    db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, lock::Lock, lockrule::LockRuleId, onetomany::branchparents::Parent, user::UserId},
     get_workspace,
     open_workspace_db,
     testing::{TestHome, Tree, TreeEntry, sorted},
@@ -16,7 +22,7 @@ use common::{
 };
 use dioxus::server::axum::{self, middleware};
 use path_slash::PathExt;
-use reqwest::Method;
+use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use tempfile::TempDir;
@@ -31,7 +37,7 @@ pub(crate) const ADMIN_PASSWORD: &str = "Quartz-Lantern-Orbit-7193";
 /// The password everyone the admin invites sets.
 const INVITED_PASSWORD: &str = "Velvet-Harbor-Comet-4826";
 
-/// Someone other than the admin, with the developer role, signed in to the server through an address of their own, as
+/// Someone other than the admin, with a role the admin gave them, signed in to the server through an address of their own, as
 /// sessions are kept per address.
 pub(crate) struct OtherUser {
     /// Where they reach the server: `localhost:<port>`, which the client also reaches over HTTP/1.1.
@@ -122,24 +128,41 @@ impl TestServer {
         Ok(self.workspaces_dir.join(name))
     }
 
-    /// Invites `email` as a developer, as the admin, and accepts the invite, as they would from its link, which the
-    /// server gives back as it has no mailer. Their session is kept for `localhost:<port>`.
+    /// Invites `email` as a developer, as [`add_user`](Self::add_user) does.
     pub(crate) async fn add_developer(&self, email: &str) -> Result<OtherUser, anyhow::Error> {
-        let invite: Invite = self.call(&self.url, Method::PUT, &["users"], json!({ "email": email, "role_id": ROLE_DEVELOPER_ID })).await?;
+        self.add_user(email, ROLE_DEVELOPER_ID).await
+    }
+
+    /// Invites `email` with the role `role_id`, as the admin, and accepts the invite, as they would from its link,
+    /// which the server gives back as it has no mailer. Their session is kept for `localhost:<port>`, so there can be
+    /// one such user per server.
+    pub(crate) async fn add_user(&self, email: &str, role_id: RoleId) -> Result<OtherUser, anyhow::Error> {
+        let invite: Invite = self.call(&self.url, Method::PUT, &["users"], "", Some(json!({ "email": email, "role_id": role_id }))).await?;
         let link = invite.delivery.unsent_link().context("The invite was emailed, though the server has no mailer")?;
         let token = link.rsplit('/').next().context("The invite link has no token")?;
 
         let url = ServerUrl::new(&format!("localhost:{}", self.port))?;
-        let session: LoginSession = call(&url, None, Method::POST, &["invite", "accept"], json!({ "token": token, "password": INVITED_PASSWORD })).await?;
+        let session: LoginSession = call(&url, None, Method::POST, &["invite", "accept"], "", Some(json!({ "token": token, "password": INVITED_PASSWORD }))).await?;
         save_session(&url, &session).await?;
         Ok(OtherUser { url, user_id: session.user.id })
+    }
+
+    /// Makes a role named `name` with only `permissions`, as the admin does on the server's web page.
+    pub(crate) async fn add_role(&self, name: &str, permissions: &[PermissionType]) -> Result<RoleId, anyhow::Error> {
+        let role: Role = self.call(&self.url, Method::PUT, &["roles", ""], &format!("name={name}"), None).await?;
+        let mut query = format!("role_id={}", role.id);
+        for (i, permission) in permissions.iter().enumerate() {
+            query.push_str(&format!("&permission_types[{i}]={permission:?}"));
+        }
+        self.call::<serde_json::Value>(&self.url, Method::PATCH, &["roles", ""], &query, None).await?;
+        Ok(role.id)
     }
 
     /// Adds a lock rule locking files matching `pattern` toward `destinations`, as the admin does on the server's web
     /// page.
     pub(crate) async fn add_lock_rule(&self, pattern: &str, destinations: &[BranchId]) -> Result<LockRuleId, anyhow::Error> {
         let body = json!({ "patterns": [pattern], "destinations": destinations, "excluded_branches": Vec::<String>::new() });
-        let mut lock_rule_ids: Vec<LockRuleId> = self.call(&self.url, Method::POST, &["lockrules"], body).await?;
+        let mut lock_rule_ids: Vec<LockRuleId> = self.call(&self.url, Method::POST, &["lockrules"], "", Some(body)).await?;
         anyhow::ensure!(lock_rule_ids.len() == 1, "Adding one lock rule gave {} IDs", lock_rule_ids.len());
         Ok(lock_rule_ids.remove(0))
     }
@@ -147,7 +170,7 @@ impl TestServer {
     /// Changes the lock rule `lock_rule_id`'s pattern and destinations, as the admin does on the server's web page.
     pub(crate) async fn edit_lock_rule(&self, lock_rule_id: &LockRuleId, pattern: &str, destinations: &[BranchId]) -> Result<(), anyhow::Error> {
         let body = json!({ "lock_rule_id": lock_rule_id, "pattern": pattern, "destinations": destinations, "excluded_branches": Vec::<String>::new() });
-        self.call::<serde_json::Value>(&self.url, Method::PATCH, &["lockrules"], body).await?;
+        self.call::<serde_json::Value>(&self.url, Method::PATCH, &["lockrules"], "", Some(body)).await?;
         Ok(())
     }
 
@@ -159,10 +182,17 @@ impl TestServer {
         Ok(locks)
     }
 
-    /// Calls the server's `/api/v1/<path>` as whoever's session is kept for `url`.
-    async fn call<T: DeserializeOwned>(&self, url: &ServerUrl, method: Method, path: &[&str], body: serde_json::Value) -> Result<T, anyhow::Error> {
+    /// Calls the server's `/api/v1/<path>?<query>` as whoever's session is kept for `url`.
+    async fn call<T: DeserializeOwned>(&self, url: &ServerUrl, method: Method, path: &[&str], query: &str, body: Option<serde_json::Value>) -> Result<T, anyhow::Error> {
         let session = load_session(url).await?.with_context(|| format!("No one is signed in at {url:?}"))?;
-        call(url, Some(&session.access_token), method, path, body).await
+        call(url, Some(&session.access_token), method, path, query, body).await
+    }
+
+    /// Sends `method` to the server's `/api/v1/<path>` with no body, as the admin, as a client other than this one
+    /// could, skipping the checks this client makes first, and gives back the status and what the server answered.
+    pub(crate) async fn send(&self, method: Method, path: &[&str]) -> Result<(StatusCode, String), anyhow::Error> {
+        let session = load_session(&self.url).await?.context("The admin isn't signed in")?;
+        send(&self.url, Some(&session.access_token), method, path, "", None).await
     }
 
     /// The server's latest commit on `branch`, from its own database.
@@ -173,25 +203,50 @@ impl TestServer {
 
     /// The commit `commit_id`, from the server's own database.
     pub(crate) async fn commit(&self, commit_id: CommitId) -> Result<Commit, anyhow::Error> {
+        self.find_commit(commit_id).await?.with_context(|| format!("The server has no commit {commit_id:?}"))
+    }
+
+    /// The commit `commit_id`, from the server's own database, if it has it.
+    pub(crate) async fn find_commit(&self, commit_id: CommitId) -> Result<Option<Commit>, anyhow::Error> {
         let mut db = self.db.clone();
-        Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await?
-            .with_context(|| format!("The server has no commit {commit_id:?}"))
+        Ok(Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await?)
+    }
+
+    /// The full name of every branch the server has, from its own database, sorted.
+    pub(crate) async fn branch_names(&self) -> Result<Vec<String>, anyhow::Error> {
+        let mut db = self.db.clone();
+        let mut names = Vec::new();
+        for branch in Branch::all().exec(&mut db).await? {
+            names.push(branch.branch_id.get_full_branch_name(&mut db).await?);
+        }
+        Ok(sorted(names))
     }
 }
 
-/// Calls `/api/v1/<path>` on the server at `url` with the JSON `body`, with `access_token` if there is one, and reads
-/// the answer as JSON. A refusal gives the server's reason.
-async fn call<T: DeserializeOwned>(url: &ServerUrl, access_token: Option<&str>, method: Method, path: &[&str], body: serde_json::Value) -> Result<T, anyhow::Error> {
-    let url = url.extend(["api", "v1"].into_iter().chain(path.iter().copied()))?.extended_server_url;
-    let mut request = reqwest::Client::new().request(method.clone(), &url).json(&body);
+/// Calls `/api/v1/<path>?<query>` on the server at `url` as [`send`] does, and reads the answer as JSON. A refusal
+/// gives the server's reason.
+async fn call<T: DeserializeOwned>(url: &ServerUrl, access_token: Option<&str>, method: Method, path: &[&str], query: &str, body: Option<serde_json::Value>) -> Result<T, anyhow::Error> {
+    let (status, text) = send(url, access_token, method.clone(), path, query, body).await?;
+    anyhow::ensure!(status.is_success(), "{method} {path:?} failed with {status}: {text}");
+    serde_json::from_str(&text).with_context(|| format!("{method} {path:?} gave {text:?}"))
+}
+
+/// Sends `method` to `/api/v1/<path>?<query>` on the server at `url`, with the JSON `body` if there is one and
+/// `access_token` if there is one, and gives back the status and the answer's text.
+async fn send(url: &ServerUrl, access_token: Option<&str>, method: Method, path: &[&str], query: &str, body: Option<serde_json::Value>) -> Result<(StatusCode, String), anyhow::Error> {
+    let mut url = url.extend(["api", "v1"].into_iter().chain(path.iter().copied()))?.extended_server_url;
+    if !query.is_empty() {
+        url = format!("{url}?{query}");
+    }
+    let mut request = reqwest::Client::new().request(method, &url);
+    if let Some(body) = body {
+        request = request.json(&body);
+    }
     if let Some(access_token) = access_token {
         request = request.bearer_auth(access_token);
     }
     let response = request.send().await?;
-    let status = response.status();
-    let text = response.text().await?;
-    anyhow::ensure!(status.is_success(), "{method} {url} failed with {status}: {text}");
-    serde_json::from_str(&text).with_context(|| format!("{method} {url} gave {text:?}"))
+    Ok((response.status(), response.text().await?))
 }
 
 /// Makes the folder of static files the router serves, an empty one, if it isn't there. The router won't build

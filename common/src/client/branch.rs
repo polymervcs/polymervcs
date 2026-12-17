@@ -103,6 +103,10 @@ pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &PathBuf) -> Res
     let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
+    // Deleted elsewhere since the caller found it. The blockers would take it for the root, as it has no parent.
+    if Branch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.is_none() {
+        return Err(anyhow::anyhow!("The branch no longer exists"));
+    }
     if let Some(blocker) = get_branch_delete_blocker(&mut db, &workspace.working_parent, branch_id).await? {
         return Err(anyhow::anyhow!(blocker));
     }

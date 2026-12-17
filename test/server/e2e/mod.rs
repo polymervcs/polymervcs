@@ -8,7 +8,9 @@
 //! the client's session store and HTTP client are set once per process.
 
 mod branches;
+mod edits;
 mod harness;
 mod locks;
 mod merges;
+mod permissions;
 mod sync;
