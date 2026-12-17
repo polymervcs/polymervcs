@@ -24,7 +24,7 @@ pub fn pending_item_group(
     #[props(default)]
     on_open_change: Callback<bool>,
 ) -> Element {
-    if pending_items.len() <= 0 { return rsx! {} };
+    if pending_items.is_empty() { return rsx! {} };
 
     let all_to_be_committed = pending_items.iter().all(|p| p.read().to_be_committed);
     

@@ -487,10 +487,10 @@ mod paths {
         let committed_file = response.committed_files.iter_mut().find(|committed_file| committed_file.path == "f.txt").unwrap();
         let commit_change = response.commit_changes.iter_mut().find(|commit_change| commit_change.path == "f.txt").unwrap();
         match place {
-            Place::CommittedFile => committed_file.path = rp(&bad),
-            Place::CommitChange => commit_change.path = rp(&bad),
-            Place::RenamedFrom => commit_change.change_type = CommitChangeType::Renamed { renamed_from: rp(&bad) },
-            Place::RenamedAndChangedFrom => commit_change.change_type = CommitChangeType::RenamedAndChanged { renamed_and_changed_from: rp(&bad) },
+            Place::CommittedFile => committed_file.path = rp(bad),
+            Place::CommitChange => commit_change.path = rp(bad),
+            Place::RenamedFrom => commit_change.change_type = CommitChangeType::Renamed { renamed_from: rp(bad) },
+            Place::RenamedAndChangedFrom => commit_change.change_type = CommitChangeType::RenamedAndChanged { renamed_and_changed_from: rp(bad) },
         }
         Ok((client, response))
     }

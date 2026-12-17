@@ -218,7 +218,7 @@ impl<'a> CreateRole<CreateRoleIsValid<'a>> {
     pub fn check_name_is_valid(self) -> Result<CreateRole<CreateRoleNameIsAvailable<'a>>, anyhow::Error> {
         let Self { state: CreateRoleIsValid { auth, new_role, created_by } } = self;
 
-        if new_role.len() <= 0 {
+        if new_role.is_empty() {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "A valid role name is required").into());
         }
 

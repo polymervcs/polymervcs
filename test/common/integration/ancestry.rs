@@ -330,7 +330,7 @@ mod get_at_path {
         let file_ids = repo.file_ids(c1).await?;
         CommittedFile::filter_by_file_id(file_ids["b"]).delete().exec(&mut repo.db).await?;
 
-        assert!(Ancestry::get_at_path(&mut repo.db, &root, &rp(&"b/c.txt".to_owned())).await.is_err());
+        assert!(Ancestry::get_at_path(&mut repo.db, &root, &rp("b/c.txt")).await.is_err());
         Ok(())
     }
 }

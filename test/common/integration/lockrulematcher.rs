@@ -284,7 +284,7 @@ const BRANCH: &str = "main/feature/fix";
 fn locks_to_each(rules: &[LockRuleDetails], paths: &[String]) -> Vec<Option<String>> {
     let matcher = LockRuleMatcher::new(rules.to_vec());
     let rules = matcher.for_branch(BRANCH);
-    paths.iter().map(|path| rules.destination(&rp(&path)).map(|destination| destination.full_branch_name.clone())).collect()
+    paths.iter().map(|path| rules.destination(&rp(path)).map(|destination| destination.full_branch_name.clone())).collect()
 }
 
 proptest! {
