@@ -360,6 +360,7 @@ fn not_found(file_id: &FileId) -> anyhow::Error {
 }
 
 // The path of everything under the folder, with the files looked up in batches
+#[cfg(feature = "non-wasm")]
 pub(crate) async fn decendent_paths(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<Vec<RepoPath>, anyhow::Error> {
     let mut decendents = vec![];
     Ancestry::get_decendents(db, file_id, &mut decendents).await?;
