@@ -62,14 +62,14 @@ fn resolving_merge() -> ActiveMerge {
         conflicts: toasty::Json(vec![MergeConflict {
             path: rp("art/hero.png"),
             from: file_id(1),
-            ancestor: file_id(2),
+            ancestor: Some(file_id(2)),
             to: file_id(3),
             resolution: Some(ConflictResolution::KeepIncoming),
             kind: ConflictKind::Contents,
         }, MergeConflict {
             path: rp("art/Hero.png"),
             from: file_id(6),
-            ancestor: file_id(7),
+            ancestor: None,
             to: file_id(7),
             resolution: None,
             kind: ConflictKind::SameName { workspace_path: rp("art/hero.png") },
@@ -281,7 +281,7 @@ fn a_merge_with_conflicts_is_saved_like_this() -> Result<(), anyhow::Error> {
               "Hero.png"
             ],
             "from": "00000000-0000-0000-0000-000000000006",
-            "ancestor": "00000000-0000-0000-0000-000000000007",
+            "ancestor": null,
             "to": "00000000-0000-0000-0000-000000000007",
             "resolution": null,
             "kind": {

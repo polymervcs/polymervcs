@@ -572,7 +572,7 @@ mod active_merge {
     use super::*;
 
     fn conflict(path: &str) -> MergeConflict {
-        MergeConflict { path: rp(path), from: hash_id("from"), ancestor: hash_id("ancestor"), to: hash_id("to"), resolution: None, kind: ConflictKind::Contents }
+        MergeConflict { path: rp(path), from: hash_id("from"), ancestor: Some(hash_id("ancestor")), to: hash_id("to"), resolution: None, kind: ConflictKind::Contents }
     }
 
     fn resolved(path: &str) -> MergedFile {

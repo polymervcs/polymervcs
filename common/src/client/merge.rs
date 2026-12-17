@@ -310,10 +310,9 @@ pub async fn run_merge_tool(workspace_dir: &Path, path: &RepoPath) -> Result<Mer
 
         // `from` is the workspace's version and `to` the incoming one, see db::op::merge::merge
         let workspace_entry = get_committed_entry(&mut db, &conflict.from).await?;
-        // Files added on both sides get the incoming file as their ancestor (see db::op::merge::find_conflics), but have nothing in common
-        let ancestor_entry = match conflict.ancestor == conflict.to {
-            true => None,
-            false => Some(get_committed_entry(&mut db, &conflict.ancestor).await?),
+        let ancestor_entry = match &conflict.ancestor {
+            Some(ancestor) => Some(get_committed_entry(&mut db, ancestor).await?),
+            None => None,
         };
         let incoming_entry = get_committed_entry(&mut db, &conflict.to).await?;
         download_missing_blobs(&workspace.server_url, workspace_dir, [&workspace_entry, &incoming_entry].into_iter().chain(&ancestor_entry)).await?;

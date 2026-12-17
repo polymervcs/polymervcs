@@ -38,7 +38,7 @@ fn delete(path: &str, delete_file_id: FileId, is_dir: bool) -> MergeFile {
     MergeFile { path: rp(path), merge_file_type: MergeFileType::Delete { delete_file_id }, is_dir }
 }
 
-fn conflict(path: &str, from: FileId, ancestor: FileId, to: FileId) -> MergeConflict {
+fn conflict(path: &str, from: FileId, ancestor: Option<FileId>, to: FileId) -> MergeConflict {
     MergeConflict { path: rp(path), from, ancestor, to, resolution: None, kind: ConflictKind::Contents }
 }
 
@@ -326,7 +326,7 @@ mod conflicts {
         ).await?;
         let (ancestor, workspace, incoming) = (three_way.ancestor_ids().await?, three_way.workspace_ids().await?, three_way.incoming_ids().await?);
 
-        assert_eq!(conflicts, [conflict("b/d/e.txt", workspace["b/d/e.txt"], ancestor["b/d/e.txt"], incoming["b/d/e.txt"])]);
+        assert_eq!(conflicts, [conflict("b/d/e.txt", workspace["b/d/e.txt"], Some(ancestor["b/d/e.txt"]), incoming["b/d/e.txt"])]);
         assert_eq!(clean_files, []);
         Ok(())
     }
@@ -341,7 +341,7 @@ mod conflicts {
     }
 
     #[tokio::test]
-    async fn a_file_both_sides_added_differently_conflicts_with_the_incoming_one_as_its_ancestor() -> Result<(), anyhow::Error> {
+    async fn a_file_both_sides_added_differently_conflicts_with_no_ancestor() -> Result<(), anyhow::Error> {
         let (mut three_way, conflicts, clean_files) = merged(
             &base_tree(),
             &base_tree().file("b/new.txt", "workspace"),
@@ -349,7 +349,7 @@ mod conflicts {
         ).await?;
         let (workspace, incoming) = (three_way.workspace_ids().await?, three_way.incoming_ids().await?);
 
-        assert_eq!(conflicts, [conflict("b/new.txt", workspace["b/new.txt"], incoming["b/new.txt"], incoming["b/new.txt"])]);
+        assert_eq!(conflicts, [conflict("b/new.txt", workspace["b/new.txt"], None, incoming["b/new.txt"])]);
         assert_eq!(clean_files, []);
         Ok(())
     }
@@ -378,7 +378,7 @@ mod conflicts {
 
     /// Neither side's file was there before, as when both added it.
     #[tokio::test]
-    async fn a_folder_both_sides_changed_into_different_files_conflicts_with_the_incoming_one_as_its_ancestor() -> Result<(), anyhow::Error> {
+    async fn a_folder_both_sides_changed_into_different_files_conflicts_with_no_ancestor() -> Result<(), anyhow::Error> {
         let (mut three_way, conflicts, clean_files) = merged(
             &base_tree(),
             &base_tree().without("b").file("b", "workspace"),
@@ -386,7 +386,7 @@ mod conflicts {
         ).await?;
         let (workspace, incoming) = (three_way.workspace_ids().await?, three_way.incoming_ids().await?);
 
-        assert_eq!(conflicts, [conflict("b", workspace["b"], incoming["b"], incoming["b"])]);
+        assert_eq!(conflicts, [conflict("b", workspace["b"], None, incoming["b"])]);
         assert_eq!(clean_files, []);
         Ok(())
     }
@@ -714,7 +714,7 @@ mod clean_files {
         ).await?;
         let (ancestor, workspace, incoming) = (three_way.ancestor_ids().await?, three_way.workspace_ids().await?, three_way.incoming_ids().await?);
 
-        assert_eq!(conflicts, [conflict("a.txt", workspace["a.txt"], ancestor["a.txt"], incoming["a.txt"])]);
+        assert_eq!(conflicts, [conflict("a.txt", workspace["a.txt"], Some(ancestor["a.txt"]), incoming["a.txt"])]);
         assert_eq!(clean_files, [
             delete("b/d", workspace["b/d"], true),
             delete("b/d/e.txt", workspace["b/d/e.txt"], false),

@@ -154,7 +154,7 @@ mod found {
         let foo = MergeConflict {
             path: rp("foo.txt"),
             from: workspace_file_id(&mut ws, "Foo.txt").await?,
-            ancestor: incoming_file_id(&mut ws, "foo.txt").await?,
+            ancestor: None,
             to: incoming_file_id(&mut ws, "foo.txt").await?,
             resolution: None,
             kind: ConflictKind::SameName { workspace_path: rp("Foo.txt") },
@@ -162,6 +162,7 @@ mod found {
         assert_eq!(merge_conflicts(&ws).await?[1], foo);
         assert_eq!(merge_conflicts(&ws).await?[0].from, workspace_file_id(&mut ws, "Dir").await?);
         assert_eq!(merge_conflicts(&ws).await?[0].to, incoming_file_id(&mut ws, "dir").await?);
+        assert_eq!(merge_conflicts(&ws).await?[0].ancestor, None);
         Ok(())
     }
 

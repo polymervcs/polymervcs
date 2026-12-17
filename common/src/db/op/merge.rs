@@ -15,7 +15,7 @@ pub struct MergeConflict {
     #[serde(default)]
     pub path: RepoPath,
     pub from: FileId,
-    pub ancestor: FileId,
+    pub ancestor: Option<FileId>,
     pub to: FileId,
     // Which side of the merge to keep, once the user has picked one
     pub resolution: Option<ConflictResolution>,
@@ -153,7 +153,7 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
                 conflicts.push(MergeConflict {
                     path: from_path.clone(),
                     from: from_file.file_id,
-                    ancestor: ancestor_file.file_id,
+                    ancestor: Some(ancestor_file.file_id),
                     to: to_file.file_id,
                     resolution: None,
                     kind: ConflictKind::Contents,
@@ -164,7 +164,7 @@ async fn find_conflics(db: &mut dyn toasty::Executor, from_ancestries: &HashMap<
             conflicts.push(MergeConflict {
                 path: from_path.clone(),
                 from: from_file.file_id,
-                ancestor: to_file.file_id,
+                ancestor: None,
                 to: to_file.file_id,
                 resolution: None,
                 kind: ConflictKind::Contents,
@@ -287,7 +287,7 @@ fn find_same_names(from_ancestries: &HashMap<RepoPath, Ancestry>, clean_files: &
             path: clean_file.path.clone(),
             from: *workspace_file_id,
             // Like a file both sides added, there's no common ancestor
-            ancestor: added_file_id,
+            ancestor: None,
             to: added_file_id,
             resolution: None,
             kind: ConflictKind::SameName { workspace_path: (*workspace_path).clone() },
