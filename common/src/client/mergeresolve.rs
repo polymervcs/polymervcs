@@ -1,9 +1,9 @@
-use std::{io::BufRead, path::PathBuf};
+use std::{io::BufRead, path::Path};
 
 use crate::{get_workspace, open_workspace_db, workspace::activemerge::ActiveMerge};
 
 #[expect(clippy::print_stdout, reason = "cmd's interactive merge-resolve prompt, which isn't finished")]
-pub async fn merge_resolve(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn merge_resolve(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let conflicts = match workspace.active_merge.as_ref() {
@@ -66,7 +66,7 @@ pub async fn merge_resolve(workspace_dir: &PathBuf) -> Result<(), anyhow::Error>
     Ok(())
 }
 
-// async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, file_id: &FileId, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+// async fn write_file<'a>(r: &RTransaction<'a>, blobs_dir: &Path, file_id: &FileId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
 //     let Some((committed_file, ancestry)) = file_id.get_committed_file_and_ancestry(r)? else {
 //         return Err(anyhow::anyhow!(""));
 //     };
@@ -79,7 +79,7 @@ pub async fn merge_resolve(workspace_dir: &PathBuf) -> Result<(), anyhow::Error>
 //     Ok(())
 // }
 
-// async fn write_temp_file<'a>(r: &RTransaction<'a>, blobs_dir: &PathBuf, temp_dir: &PathBuf, file_id: &FileId) -> Result<PathBuf, anyhow::Error>{
+// async fn write_temp_file<'a>(r: &RTransaction<'a>, blobs_dir: &Path, temp_dir: &Path, file_id: &FileId) -> Result<PathBuf, anyhow::Error>{
 //     let Some((committed_file, ancestry)) = file_id.get_committed_file_and_ancestry(r)? else {
 //         return Err(anyhow::anyhow!(""));
 //     };

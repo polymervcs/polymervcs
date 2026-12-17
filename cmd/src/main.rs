@@ -4,7 +4,7 @@ mod command;
 mod find;
 mod signininput;
 
-use std::{collections::HashMap, path::{Component, PathBuf}};
+use std::{collections::HashMap, path::{Component, Path, PathBuf}};
 
 use clap::Parser;
 use command::Command;
@@ -163,7 +163,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
     }
 }
 
-fn workspace_paths(workspace_dir: &PathBuf, paths: Vec<String>) -> Result<Vec<RepoPath>, anyhow::Error> {
+fn workspace_paths(workspace_dir: &Path, paths: Vec<String>) -> Result<Vec<RepoPath>, anyhow::Error> {
     paths.into_iter()
         .map(|path| {
             let mut absolute_path = PathBuf::new();

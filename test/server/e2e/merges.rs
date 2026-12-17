@@ -2,7 +2,7 @@
 //! with conflicts resolved each way, and a merge of two names some systems read as one, checked in a workspace made
 //! afterwards. The workspace merging didn't make the branch's commits, so their files come from the server.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use common::{
     client::{
@@ -44,7 +44,7 @@ struct Merging {
 }
 
 impl Merging {
-    async fn new(base: &Tree, main: impl FnOnce(&PathBuf) -> Result<(), anyhow::Error>, feature: impl FnOnce(&PathBuf) -> Result<(), anyhow::Error>) -> Result<Self, anyhow::Error> {
+    async fn new(base: &Tree, main: impl FnOnce(&Path) -> Result<(), anyhow::Error>, feature: impl FnOnce(&Path) -> Result<(), anyhow::Error>) -> Result<Self, anyhow::Error> {
         let server = TestServer::start().await?;
         let ws = server.workspace("ws").await?;
         write_tree(&ws, base)?;

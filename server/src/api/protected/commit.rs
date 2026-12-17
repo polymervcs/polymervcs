@@ -1,5 +1,5 @@
 #[cfg(feature = "server")]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[cfg(feature = "server")]
 use common::auth::IAuth;
@@ -65,7 +65,7 @@ pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<
 }
 
 #[cfg(feature = "server")]
-async fn rollback_blobs(blob_storage: &BlobStorage, server_dir: &PathBuf, blob_ids: &[BlobId]) {
+async fn rollback_blobs(blob_storage: &BlobStorage, server_dir: &Path, blob_ids: &[BlobId]) {
     for blob_id in blob_ids {
         if let Err(err) = blob_storage.delete_blob(server_dir, blob_id).await {
             error!("Failed to roll back blob {blob_id:?} after a failed commit: {err}");

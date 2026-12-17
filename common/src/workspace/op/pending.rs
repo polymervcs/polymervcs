@@ -1,18 +1,18 @@
-use std::{collections::{HashMap, HashSet}, fs, path::{Path, PathBuf}};
+use std::{collections::{HashMap, HashSet}, fs, path::Path};
 
 use fastcdc::v2020::StreamCDC;
 use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, parent_paths, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedPath}, workspace::WorkspaceId}};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file, refreshignored::remove_ignored_pending};
 
-pub async fn update_pending_file_to_be_committed(workspace_dir: &PathBuf, to_be_committed: bool, path: RepoPath) -> Result<(), anyhow::Error> {
+pub async fn update_pending_file_to_be_committed(workspace_dir: &Path, to_be_committed: bool, path: RepoPath) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     PendingFile::update_by_path(path).to_be_committed(to_be_committed).exec(&mut workspace_db).await?;
 
     Ok(())
 }
 
-pub async fn update_pending_files_to_be_committed(workspace_dir: &PathBuf, to_be_committed: bool, paths: Vec<RepoPath>) -> Result<(), anyhow::Error> {
+pub async fn update_pending_files_to_be_committed(workspace_dir: &Path, to_be_committed: bool, paths: Vec<RepoPath>) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let mut tx = workspace_db.transaction().await?;
     for path in paths {
@@ -28,7 +28,7 @@ pub const MTIME_MARGIN: jiff::SignedDuration = jiff::SignedDuration::from_secs(2
 // Records what the pending changes don't already describe: each committed file or folder is looked for where the
 // pending changes put it (through pending renames), pending rows that no longer fit what's on disk are redone, and
 // what's on disk and in neither is added.
-pub async fn refresh_pending(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn refresh_pending(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -228,7 +228,7 @@ fn expected_paths(committed: &[(RepoPath, FileId)], merged_files: &[MergedFile],
 // the pending changes, so only paths that differ between that tree and the new one, or that were pending,
 // can have changed. Those are compared by content, since modification times say nothing about the new
 // working parent.
-pub async fn rebuild_pending(workspace_dir: &PathBuf, old_root: Option<FileId>) -> Result<(), anyhow::Error> {
+pub async fn rebuild_pending(workspace_dir: &Path, old_root: Option<FileId>) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -330,14 +330,14 @@ pub(crate) fn exists(path: &Path) -> Result<bool, std::io::Error> {
 }
 
 // The blobs a commit would split the file into
-fn get_blob_ids(path: &PathBuf, blob_size: &BlobSize) -> Result<Vec<BlobId>, anyhow::Error> {
+fn get_blob_ids(path: &Path, blob_size: &BlobSize) -> Result<Vec<BlobId>, anyhow::Error> {
     let source = fs::File::open(path)?;
     StreamCDC::new(source, blob_size.min.try_into()?, blob_size.average.try_into()?, blob_size.max.try_into()?)
         .map(|chunk| Ok(BlobId::new(&chunk?.data)))
         .collect()
 }
 
-pub(crate) fn snapshot_entry(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &Path) -> Result<Option<FileEntry>, anyhow::Error> {
+pub(crate) fn snapshot_entry(path: &Path, blob_size: &BlobSize, blobs_dir: &Path) -> Result<Option<FileEntry>, anyhow::Error> {
     if !path.try_exists()? { return Ok(None); }
     if path.is_dir() { return Ok(Some(FileEntry::Directory)); }
 
@@ -355,7 +355,7 @@ pub(crate) fn snapshot_entry(path: &PathBuf, blob_size: &BlobSize, blobs_dir: &P
 
 // Leaves out what's ignored and not tracked, without looking inside ignored folders for more than what's tracked there.
 // A name that isn't valid UTF-8, or that no commit can have, can't be pending, so it's an error unless it's ignored.
-fn collect_all_children(set: &mut HashSet<RepoPath>, ignore: &mut Ignore, tracked: &HashSet<RepoPath>, root_path: &PathBuf, current_path: &PathBuf, in_ignored_folder: bool) -> Result<(), anyhow::Error> {
+fn collect_all_children(set: &mut HashSet<RepoPath>, ignore: &mut Ignore, tracked: &HashSet<RepoPath>, root_path: &Path, current_path: &Path, in_ignored_folder: bool) -> Result<(), anyhow::Error> {
     for entry in fs::read_dir(current_path)? {
         let path = entry?.path();
         let is_dir = path.is_dir();

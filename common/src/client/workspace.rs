@@ -50,7 +50,7 @@ fn remove_contents(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-async fn make_workspace(server_url: &ServerUrl, login_session: &LoginSession, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+async fn make_workspace(server_url: &ServerUrl, login_session: &LoginSession, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     tokio::fs::create_dir_all(db_dir(workspace_dir)).await?;
     hide_root_dir(workspace_dir);
 
@@ -65,7 +65,7 @@ async fn make_workspace(server_url: &ServerUrl, login_session: &LoginSession, wo
     info!("Building Workspace");
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let working_parent = get_workspace(&mut workspace_db).await?.working_parent;
-    build_workspace(workspace_dir.clone(), &working_parent).await?;
+    build_workspace(workspace_dir.to_path_buf(), &working_parent).await?;
     debug!("Building Workspace Complete");
 
     Ok(())

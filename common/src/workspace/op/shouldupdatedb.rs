@@ -1,10 +1,10 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use dioxus::prelude::*;
 
 use crate::{auth::validation::serverurl::ServerUrl, client::revision, db::op, open_db, workspace::op::downloaddb::download_db};
 
-pub async fn open_and_update_db(repository_url: &ServerUrl, bearer_token: &String, workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
+pub async fn open_and_update_db(repository_url: &ServerUrl, bearer_token: &String, workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
     let mut db = open_db(workspace_dir).await?;
     let db = if should_update_db(repository_url, bearer_token, &mut db).await? {
         debug!("open_and_update_db(): Downloading updated database");

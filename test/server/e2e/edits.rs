@@ -30,7 +30,7 @@ fn base_tree() -> Tree {
 }
 
 /// Each commit's message, as the workspace at `dir` has them after syncing, by commit.
-async fn messages(dir: &std::path::PathBuf) -> Result<Vec<(CommitId, String)>, anyhow::Error> {
+async fn messages(dir: &std::path::Path) -> Result<Vec<(CommitId, String)>, anyhow::Error> {
     Ok(sorted(find_commits(dir).await?.into_iter().map(|commit| (commit.commit_id, commit.message))))
 }
 

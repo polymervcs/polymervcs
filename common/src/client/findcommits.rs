@@ -1,8 +1,8 @@
-use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
+use std::{collections::{HashMap, HashSet}, path::Path};
 
 use crate::{client::{BranchParentDisplayData, CommitDisplayData, FindCommitsAndDisplayData, refresh::ensure_fresh_session}, db::{branch::Branch, commit::{Commit, CommitId}, commitchange::CommitChange, diff::TreeChanges, lock::Lock}, get_workspace, open_db, open_workspace_db, workspace::op::shouldupdatedb::open_and_update_db};
 
-pub async fn find_commits(workspace_dir: &PathBuf) -> Result<Vec<Commit>, anyhow::Error> {
+pub async fn find_commits(workspace_dir: &Path) -> Result<Vec<Commit>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let login_session = ensure_fresh_session(&workspace.server_url).await?;

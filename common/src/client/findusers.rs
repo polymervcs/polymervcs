@@ -1,8 +1,8 @@
-use std::path::PathBuf;
+use std::path::Path;
 
 use crate::{auth::user::User, client::{refresh::ensure_fresh_session, transport::{SendToServer, client}}, get_workspace, open_workspace_db, REQUEST_TIMEOUT};
 
-pub async fn find_users(workspace_dir: &PathBuf) -> Result<Vec<User>, anyhow::Error> {
+pub async fn find_users(workspace_dir: &Path) -> Result<Vec<User>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;

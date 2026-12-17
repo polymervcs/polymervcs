@@ -1,4 +1,4 @@
-use std::{collections::HashSet, fs, path::PathBuf};
+use std::{collections::HashSet, fs, path::Path};
 
 use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::{Ignore, PVCS_IGNORE_FILE}, manytomany::pendingfile::{PendingFile, PendingFileType}}};
 
@@ -7,7 +7,7 @@ use super::addfile::add_file_inner;
 // Brings the pending changes under `folder` (the root for the whole workspace) back in line with the ignore rules after
 // they may have changed there, e.g. because a .pvcsignore was edited or the folder moved: untracked files that are
 // ignored now are dropped, and ones that no longer are get added.
-pub async fn refresh_ignored(workspace_dir: &PathBuf, folder: &[String]) -> Result<(), anyhow::Error> {
+pub async fn refresh_ignored(workspace_dir: &Path, folder: &[String]) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -77,7 +77,7 @@ pub fn ignore_rules_folder(path: &[String]) -> Option<RepoPath> {
 }
 
 // Refreshes each of `folders` that isn't inside another
-pub(crate) async fn refresh_ignored_folders(workspace_dir: &PathBuf, mut folders: Vec<RepoPath>) -> Result<(), anyhow::Error> {
+pub(crate) async fn refresh_ignored_folders(workspace_dir: &Path, mut folders: Vec<RepoPath>) -> Result<(), anyhow::Error> {
     folders.sort();
     folders.dedup();
     for folder in &folders {

@@ -1,6 +1,6 @@
 pub(crate) mod op;
 
-use std::{path::PathBuf, time::Duration};
+use std::{path::Path, time::Duration};
 
 use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch}, commit::DeletedCommit, lock::DeletedLock, repository::{Repository, RepositoryId}, user::UserId}, db_models, paths::{server_db_dir, server_db_path}};
 use dioxus::prelude::*;
@@ -10,7 +10,7 @@ use crate::db::op::revision::bump_revision;
 
 const DELETED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30 days
 
-pub(crate) async fn open_server_db(server_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {
+pub(crate) async fn open_server_db(server_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
     let db_path = server_db_path(server_dir);
     let db = if db_path.try_exists()? {
         toasty::Db::builder()

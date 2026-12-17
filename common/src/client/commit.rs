@@ -1,4 +1,4 @@
-use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
+use std::{collections::{HashMap, HashSet}, path::Path};
 
 use anyhow::Context;
 use fastcdc::v2020::StreamCDC;
@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, full_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn commit(message: &str, workspace_dir: &PathBuf) -> Result<CommitId, anyhow::Error> {
+pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
         workspace_dir: &Path,
         blob_size: &BlobSize,
@@ -482,7 +482,7 @@ pub(crate) fn to_blobs(path: &Path, blob_size: &BlobSize, blobs_dir: &Path, new_
     Ok(file_hashes)
 }
 
-pub async fn edit_commit_message(commit_id: &CommitId, message: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn edit_commit_message(commit_id: &CommitId, message: &str, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     #[derive(Serialize)]
     struct EditCommitMessageArgs {
         commit_id: CommitId,
@@ -505,7 +505,7 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &str, workspace_
     Ok(())
 }
 
-pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;

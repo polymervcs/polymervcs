@@ -10,7 +10,7 @@ pub enum DiffBase {
     MergeResolution,
 }
 
-pub async fn open_diff_tool(workspace_dir: &PathBuf, paths: &[RepoPath], base: DiffBase) -> Result<(), anyhow::Error> {
+pub async fn open_diff_tool(workspace_dir: &Path, paths: &[RepoPath], base: DiffBase) -> Result<(), anyhow::Error> {
     let diff_tool = read_diff_tool()?;
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -87,7 +87,7 @@ pub async fn open_diff_tool(workspace_dir: &PathBuf, paths: &[RepoPath], base: D
     Ok(())
 }
 
-pub async fn open_merged_diff_tool(workspace_dir: &PathBuf, paths: &[RepoPath]) -> Result<(), anyhow::Error> {
+pub async fn open_merged_diff_tool(workspace_dir: &Path, paths: &[RepoPath]) -> Result<(), anyhow::Error> {
     let diff_tool = read_diff_tool()?;
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -135,7 +135,7 @@ pub async fn open_merged_diff_tool(workspace_dir: &PathBuf, paths: &[RepoPath]) 
 }
 
 // Diffs each path in the commit to how it was in the commit's parent, following renames. A first commit is diffed to nothing.
-pub async fn open_commit_diff_tool(workspace_dir: &PathBuf, commit_id: &CommitId, paths: &[RepoPath]) -> Result<(), anyhow::Error> {
+pub async fn open_commit_diff_tool(workspace_dir: &Path, commit_id: &CommitId, paths: &[RepoPath]) -> Result<(), anyhow::Error> {
     let diff_tool = read_diff_tool()?;
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;

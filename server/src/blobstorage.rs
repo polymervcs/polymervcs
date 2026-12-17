@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::Arc};
+use std::{path::Path, sync::Arc};
 
 use common::{db::blob::{Blob, BlobId}, paths::server_blobs_dir};
 use dioxus::prelude::*;
@@ -16,7 +16,7 @@ pub enum BlobStorage {
 }
 
 impl BlobStorage {
-    pub(crate) async fn write_blob(&self, server_dir: &PathBuf, blob: &Blob) -> Result<bool, anyhow::Error> {
+    pub(crate) async fn write_blob(&self, server_dir: &Path, blob: &Blob) -> Result<bool, anyhow::Error> {
         match self {
             BlobStorage::Local => {
                 let path = server_blobs_dir(server_dir).join(blob.blob_id.path());
@@ -40,7 +40,7 @@ impl BlobStorage {
         }
     }
 
-    pub(crate) async fn read_blob(&self, server_dir: &PathBuf, blob_id: &BlobId) -> Result<Option<Vec<u8>>, anyhow::Error> {
+    pub(crate) async fn read_blob(&self, server_dir: &Path, blob_id: &BlobId) -> Result<Option<Vec<u8>>, anyhow::Error> {
         match self {
             BlobStorage::Local => {
                 let path = server_blobs_dir(server_dir).join(blob_id.path());
@@ -63,7 +63,7 @@ impl BlobStorage {
         }
     }
 
-    pub(crate) async fn delete_blob(&self, server_dir: &PathBuf, blob_id: &BlobId) -> Result<(), anyhow::Error> {
+    pub(crate) async fn delete_blob(&self, server_dir: &Path, blob_id: &BlobId) -> Result<(), anyhow::Error> {
         match self {
             BlobStorage::Local => {
                 let path = server_blobs_dir(server_dir).join(blob_id.path());
@@ -87,7 +87,7 @@ impl BlobStorage {
     }
 }
 
-pub(crate) async fn build_blob_storage(server_dir: &PathBuf, config: &Option<S3>) -> Result<ServerBlobStorage, anyhow::Error> {
+pub(crate) async fn build_blob_storage(server_dir: &Path, config: &Option<S3>) -> Result<ServerBlobStorage, anyhow::Error> {
     let Some(config) = config else {
         info!("Blob Storage: Disk");
         info!("  Dir: {:?}", server_blobs_dir(server_dir));

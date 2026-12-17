@@ -2,7 +2,7 @@
 //! the server after a workspace last synced; a lock someone else holds refusing a lock and a commit; and a lock
 //! committed on a branch other than its destination, kept (retained) until that branch is merged into it.
 
-use std::path::PathBuf;
+use std::path::Path;
 
 use common::{
     client::{
@@ -34,7 +34,7 @@ fn art_tree() -> Tree {
 }
 
 /// The user the workspace at `dir` belongs to.
-async fn user_of(dir: &PathBuf) -> Result<UserId, anyhow::Error> {
+async fn user_of(dir: &Path) -> Result<UserId, anyhow::Error> {
     Ok(get_workspace(&mut open_workspace_db(dir).await?).await?.user_id)
 }
 
@@ -55,7 +55,7 @@ async fn lock_id(server: &TestServer, path: &str) -> Result<LockId, anyhow::Erro
 
 /// Writes `contents` to `path` in the workspace at `dir` and records the change, as the GUI's watcher would before
 /// locking it.
-async fn change(dir: &PathBuf, path: &str, contents: &str) -> Result<(), anyhow::Error> {
+async fn change(dir: &Path, path: &str, contents: &str) -> Result<(), anyhow::Error> {
     std::fs::write(dir.join(path), contents)?;
     refresh_pending(dir).await?;
     Ok(())

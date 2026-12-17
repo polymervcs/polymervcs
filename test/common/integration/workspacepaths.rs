@@ -149,7 +149,7 @@ mod relative {
     use super::*;
 
     fn relative(file_path: &str) -> Result<String, anyhow::Error> {
-        Ok(text(workspace_relative_path(&PathBuf::from(WS), Path::new(file_path))?))
+        Ok(text(workspace_relative_path(Path::new(WS), Path::new(file_path))?))
     }
 
     #[rstest]
@@ -203,7 +203,7 @@ mod slash {
     #[test]
     fn a_path_joined_natively_has_slashes() -> Result<(), anyhow::Error> {
         let file_path = Path::new(WS).join("a").join("b").join("c.txt");
-        assert_eq!(workspace_repo_path(&PathBuf::from(WS), &file_path)?, "a/b/c.txt");
+        assert_eq!(workspace_repo_path(Path::new(WS), &file_path)?, "a/b/c.txt");
         Ok(())
     }
 
@@ -214,14 +214,14 @@ mod slash {
     #[case::backslashes_after_the_workspace_folder(r"C:/Users/u/ws\a\b\c.txt")]
     #[case::mixed(r"C:\Users/u\ws/a\b/c.txt")]
     fn backslashes_become_slashes_on_windows(#[case] file_path: &str) -> Result<(), anyhow::Error> {
-        assert_eq!(workspace_repo_path(&PathBuf::from(WS), Path::new(file_path))?, "a/b/c.txt");
+        assert_eq!(workspace_repo_path(Path::new(WS), Path::new(file_path))?, "a/b/c.txt");
         Ok(())
     }
 
     #[test]
     fn a_path_outside_the_workspace_is_still_an_error() {
         let file_path = Path::new("/srv/other").join("a.txt");
-        assert!(workspace_repo_path(&PathBuf::from(WS), &file_path).is_err());
+        assert!(workspace_repo_path(Path::new(WS), &file_path).is_err());
     }
 
     /// Adding a folder adds what's in it under paths made from its listing

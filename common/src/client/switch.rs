@@ -1,4 +1,4 @@
-use std::{collections::HashSet, path::{Path, PathBuf}};
+use std::{collections::HashSet, path::Path};
 
 use tokio::task::JoinSet;
 
@@ -16,7 +16,7 @@ impl std::fmt::Display for SwitchHasPendingChangesError {
 
 impl std::error::Error for SwitchHasPendingChangesError {}
 
-pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn switch(to: &Parent, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, from) = open_for_switch(workspace_dir).await?;
 
     let to = match to {
@@ -33,7 +33,7 @@ pub async fn switch(to: &Parent, workspace_dir: &PathBuf) -> Result<(), anyhow::
     refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
 }
 
-pub async fn switch_to_branch_name(full_branch_name: &str, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn switch_to_branch_name(full_branch_name: &str, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, from) = open_for_switch(workspace_dir).await?;
 
     let Some(branch) = Branch::get_from_full_branch_name(&mut db, full_branch_name).await? else {
@@ -45,7 +45,7 @@ pub async fn switch_to_branch_name(full_branch_name: &str, workspace_dir: &PathB
     refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
 }
 
-async fn open_for_switch(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::Db, Parent), anyhow::Error> {
+async fn open_for_switch(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db, Parent), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
 

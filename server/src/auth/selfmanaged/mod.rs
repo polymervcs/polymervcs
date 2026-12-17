@@ -20,7 +20,7 @@ pub(crate) mod sync;
 pub(crate) mod updatenotice;
 pub(crate) mod users;
 
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
@@ -54,7 +54,7 @@ const REFRESH_TOKEN_LENGTH: usize = 128;
 const LINK_TOKEN_LENGTH: usize = 32;
 
 impl SelfManaged {
-    pub(crate) async fn new(server_dir: &PathBuf, smtp: &Option<SMTP>, base_url: &Url) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &Path, smtp: &Option<SMTP>, base_url: &Url) -> Result<Self, anyhow::Error> {
         info!("SelfManaged Auth initializing");
         let mut auth_db = Self::open_auth_db(server_dir).await?;
         Self::init_default_roles_and_permissions(&mut auth_db).await?;
@@ -96,7 +96,7 @@ impl SelfManaged {
         }
     }
 
-    async fn open_auth_secret(auth_secret_path: &PathBuf, auth_db: &mut Db) -> Result<String, anyhow::Error>{
+    async fn open_auth_secret(auth_secret_path: &Path, auth_db: &mut Db) -> Result<String, anyhow::Error>{
         if !tokio::fs::try_exists(auth_secret_path).await? {
             info!("Auth Secret does not exist (anymore?). Purging all current Sessions and RefreshTokens.");
             Session::all().delete().exec(auth_db).await?;
@@ -108,7 +108,7 @@ impl SelfManaged {
         Ok(tokio::fs::read_to_string(auth_secret_path).await?)
     }
 
-    async fn generate_auth_secret(auth_secret_path: &PathBuf) -> Result<(), anyhow::Error>{
+    async fn generate_auth_secret(auth_secret_path: &Path) -> Result<(), anyhow::Error>{
         let secret = random_alphanumeric(128);
         Ok(tokio::fs::write(auth_secret_path, secret.as_bytes()).await?)
     }
@@ -274,7 +274,7 @@ impl SelfManaged {
         Ok(tx.commit().await?)
     }
 
-    async fn open_auth_db(server_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error> {    
+    async fn open_auth_db(server_dir: &Path) -> Result<toasty::Db, anyhow::Error> {    
         info!("Opening auth db");
         tokio::fs::create_dir_all(server_auth_dir(server_dir)).await?;
         let auth_db_path = server_auth_db_path(server_dir);

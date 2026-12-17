@@ -60,7 +60,7 @@ pub fn root_dir(workspace_dir: &Path) -> PathBuf {
 // Its leading dot hides it on Linux and macOS, but Windows goes by the hidden attribute. Failing to set it, like on
 // a drive that doesn't support it, leaves the workspace working.
 #[cfg(all(feature = "non-wasm", windows))]
-pub fn hide_root_dir(workspace_dir: &PathBuf) {
+pub fn hide_root_dir(workspace_dir: &Path) {
     let root_dir = root_dir(workspace_dir);
     let hidden = hf::is_hidden(&root_dir).and_then(|hidden| match hidden {
         true => Ok(()),
@@ -72,7 +72,7 @@ pub fn hide_root_dir(workspace_dir: &PathBuf) {
 }
 
 #[cfg(all(feature = "non-wasm", not(windows)))]
-pub fn hide_root_dir(_workspace_dir: &PathBuf) {}
+pub fn hide_root_dir(_workspace_dir: &Path) {}
 
 #[cfg(feature = "non-wasm")]
 pub fn db_path(workspace_dir: &Path) -> PathBuf {
@@ -161,7 +161,7 @@ pub fn workspace_absolute_path(workspace_dir: &Path, path: &[String]) -> PathBuf
 // A path that isn't under the workspace folder, or leaves it with `..`, is an error. A file watcher can report one:
 // macOS reports paths with symbolic links resolved, so under another path than the workspace folder's if it was opened
 // through a link.
-pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<PathBuf, anyhow::Error> {
+pub fn workspace_relative_path(workspace_dir: &Path, file_path: &Path) -> Result<PathBuf, anyhow::Error> {
     match file_path.strip_prefix(workspace_dir) {
         Ok(relative_path) if relative_path.components().all(|component| matches!(component, std::path::Component::Normal(_))) => Ok(relative_path.to_path_buf()),
         _ => Err(anyhow::anyhow!("{} isn't in the workspace {}", file_path.display(), workspace_dir.display())),
@@ -171,7 +171,7 @@ pub fn workspace_relative_path(workspace_dir: &PathBuf, file_path: &Path) -> Res
 #[cfg(feature = "non-wasm")]
 /// [`workspace_relative_path`] as a commit and pending files name it: the names it's made of. A name that isn't valid
 /// UTF-8 is an error.
-pub fn workspace_repo_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
+pub fn workspace_repo_path(workspace_dir: &Path, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
     let relative_path = workspace_relative_path(workspace_dir, file_path)?;
     RepoPath::from_relative(&relative_path).map_err(|_| anyhow::anyhow!("{} isn't valid UTF-8", file_path.display()))
 }
@@ -179,7 +179,7 @@ pub fn workspace_repo_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<
 #[cfg(feature = "non-wasm")]
 /// [`workspace_repo_path`], but a name that isn't valid UTF-8 has what isn't replaced by `�`. Only for matching ignore
 /// rules against a path that can't be pending.
-pub fn workspace_repo_path_lossy(workspace_dir: &PathBuf, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
+pub fn workspace_repo_path_lossy(workspace_dir: &Path, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
     let relative_path = workspace_relative_path(workspace_dir, file_path)?;
     Ok(relative_path.iter().map(|name| name.to_string_lossy().into_owned()).collect())
 }
@@ -187,7 +187,7 @@ pub fn workspace_repo_path_lossy(workspace_dir: &PathBuf, file_path: &Path) -> R
 #[cfg(feature = "non-wasm")]
 /// [`workspace_repo_path`] for a file that could be pending, which only a name a commit can have can be: one
 /// [`component()`] refuses is an error too, naming the file. What finds one on disk leaves it alone if it's ignored.
-pub fn workspace_relative_pending_path(workspace_dir: &PathBuf, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
+pub fn workspace_relative_pending_path(workspace_dir: &Path, file_path: &Path) -> Result<RepoPath, anyhow::Error> {
     let path = workspace_repo_path(workspace_dir, file_path)?;
     match path.iter().find_map(|name| component(name).err().map(|err| (name, err))) {
         Some((name, err)) => Err(anyhow::anyhow!("{} can't be committed: {name:?} {err}", file_path.display())),

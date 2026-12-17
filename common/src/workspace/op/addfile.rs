@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 
 use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::deletefile::delete_file, workspace::WorkspaceId}};
 
-pub async fn add_file(workspace_dir: &PathBuf, file_path: &PathBuf, relative_path: RepoPath) -> Result<(), anyhow::Error> {
+pub async fn add_file(workspace_dir: &Path, file_path: &Path, relative_path: RepoPath) -> Result<(), anyhow::Error> {
     info!("add_file() {:?}", file_path);
 
     // A name that isn't valid UTF-8, or that no commit can have, can't be pending, so it's an error unless it's
@@ -39,7 +39,7 @@ async fn set_to_be_committed(workspace_db: &mut toasty::Db, path: &RepoPath, to_
     Ok(())
 }
 
-async fn add_file_at(workspace_dir: &PathBuf, file_path: &Path, relative_path: RepoPath) -> Result<(), anyhow::Error> {
+async fn add_file_at(workspace_dir: &Path, file_path: &Path, relative_path: RepoPath) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
@@ -57,7 +57,7 @@ async fn add_file_at(workspace_dir: &PathBuf, file_path: &Path, relative_path: R
 pub(crate) async fn add_file_inner(
     workspace_db: &mut dyn toasty::Executor,
     db: &mut dyn toasty::Executor,
-    workspace_dir: &PathBuf,
+    workspace_dir: &Path,
     working_root: Option<&Ancestry>,
     merged_files: &[MergedFile],
     ignore: &mut Ignore,

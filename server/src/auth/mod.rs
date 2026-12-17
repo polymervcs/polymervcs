@@ -1,7 +1,7 @@
 //pub(crate) mod polymervcs;
 pub(crate) mod selfmanaged;
 
-use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::Arc};
+use std::{collections::{HashMap, HashSet}, path::Path, sync::Arc};
 
 use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile, }, db::user::UserId,};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
@@ -26,7 +26,7 @@ pub(crate) enum Auth {
 }
 
 impl Auth {
-    pub(crate) async fn new(server_dir: &PathBuf, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url) -> Result<ServerAuth, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &Path, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url) -> Result<ServerAuth, anyhow::Error> {
         Ok(match login_type {
             // LoginType::PolymerVCS => {
             //     info!("PolymerVCS Auth initialized");  

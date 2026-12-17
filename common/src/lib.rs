@@ -13,7 +13,7 @@ pub mod testing;
 pub mod workspace;
 
 #[cfg(feature = "non-wasm")]
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 #[cfg(feature = "non-wasm")]
@@ -120,7 +120,7 @@ pub async fn open_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> 
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn open_workspace_db(workspace_dir: &PathBuf) -> Result<toasty::Db, anyhow::Error>{
+pub async fn open_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error>{
     let workspace_db = toasty::Db::builder()
         .models(workspace_models())
         .build(Turso::file(workspace_db_path(workspace_dir)))
@@ -136,7 +136,7 @@ pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Wo
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn workspace_server_url(workspace_dir: &PathBuf) -> Result<ServerUrl, anyhow::Error> {
+pub async fn workspace_server_url(workspace_dir: &Path) -> Result<ServerUrl, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     Ok(get_workspace(&mut workspace_db).await?.server_url)
 }

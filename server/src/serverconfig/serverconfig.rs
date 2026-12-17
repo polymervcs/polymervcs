@@ -1,4 +1,4 @@
-use std::{fs, io::{self, Write}, path::PathBuf};
+use std::{fs, io::{self, Write}, path::{Path, PathBuf}};
 
 use anyhow::{Context, bail};
 use clap::Parser;
@@ -127,7 +127,7 @@ impl ServerConfig {
         }
     }
 
-    fn write(&self, config_path: &PathBuf) -> Result<(), anyhow::Error> {
+    fn write(&self, config_path: &Path) -> Result<(), anyhow::Error> {
         if let Some(parent) = config_path.parent() {
             fs::create_dir_all(parent).with_context(|| format!("Failed to create {}", parent.display()))?;
         }

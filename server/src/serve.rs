@@ -1,4 +1,4 @@
-use std::{net::{Ipv4Addr, SocketAddr}, path::PathBuf};
+use std::{net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}};
 
 use common::{auth::validation::serverurl::needs_tls, paths::server_dir};
 use dioxus::{prelude::*, server::axum::{Extension, Router, extract::Request, http::header::HOST, middleware::{self, Next}, response::{IntoResponse, Response}}};
@@ -69,7 +69,7 @@ pub(crate) struct Services {
 }
 
 impl Services {
-    pub(crate) async fn new(config: &ServerConfig, server_dir: &PathBuf, db: &toasty::Db) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(config: &ServerConfig, server_dir: &Path, db: &toasty::Db) -> Result<Self, anyhow::Error> {
         let tls = match &config.tls_domain {
             Some(domain) => Some(manage_cert(server_dir, domain, config.tls_port, config.tls_type, config.cert_warden.as_ref()).await?),
             None => None,
@@ -78,7 +78,7 @@ impl Services {
             auth: Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url()).await?,
             db: db.clone(),
             blob_storage: build_blob_storage(server_dir, &config.s3).await?,
-            server_dir: server_dir.clone(),
+            server_dir: server_dir.to_path_buf(),
             tls,
         })
     }

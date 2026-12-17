@@ -500,7 +500,7 @@ mod find_users {
         let _home = TestHome::install()?;
         let dir = tempfile::tempdir()?;
 
-        find_users(&dir.path().to_path_buf()).await.unwrap_err();
+        find_users(dir.path()).await.unwrap_err();
         Ok(())
     }
 }

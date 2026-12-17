@@ -14,7 +14,7 @@
 //! `sync_db` as a whole, which puts these together, is tested in `sync_db`, against a mock server too, and
 //! `open_and_update_db`, which runs it when the server's revision is newer than the client's, in `open_and_update_db`.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use proptest::prelude::*;
 
@@ -1822,7 +1822,7 @@ mod sync_db {
         server
     }
 
-    async fn sync(server: &MockServer, dir: &PathBuf) -> Result<(), anyhow::Error> {
+    async fn sync(server: &MockServer, dir: &Path) -> Result<(), anyhow::Error> {
         crate::install_crypto_provider();
         sync_db(&url(server), TOKEN, dir).await
     }

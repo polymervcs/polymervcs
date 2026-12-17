@@ -4,7 +4,7 @@ use tempfile::TempDir;
 
 use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, create_parent_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
 
-pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
 
     let Some(from_branch) = Branch::get_from_full_branch_name(&mut db, from_branch_name).await? else {
@@ -18,13 +18,13 @@ pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &PathBu
     start_merge(&mut workspace_db, &mut db, &to_commit_id, &from_branch_latest_commit.commit_id).await
 }
 
-pub async fn merge_from_commit(from_commit_id: &CommitId, workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn merge_from_commit(from_commit_id: &CommitId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
 
     start_merge(&mut workspace_db, &mut db, &to_commit_id, from_commit_id).await
 }
 
-async fn open_for_merge(workspace_dir: &PathBuf) -> Result<(toasty::Db, toasty::Db, CommitId), anyhow::Error> {
+async fn open_for_merge(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db, CommitId), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     if workspace.active_merge.is_some() {
@@ -70,7 +70,7 @@ async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_comm
     Ok(())
 }
 
-pub async fn apply_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn apply_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let (from_commit_id, conflicts, clean_files, merged_files) = match &*workspace.active_merge {
@@ -270,7 +270,7 @@ pub struct MergeToolOutput {
 
 // Waits for the merge tool to be closed. Only temp files are written, so the workspace can keep changing until the conflict is
 // resolved with resolve_conflict_with_merge_tool_output.
-pub async fn run_merge_tool(workspace_dir: &PathBuf, path: &RepoPath) -> Result<MergeToolOutput, anyhow::Error> {
+pub async fn run_merge_tool(workspace_dir: &Path, path: &RepoPath) -> Result<MergeToolOutput, anyhow::Error> {
     let Some(merge_tool) = LocalConfig::read(&LocalConfig::path())?.merge_tool else {
         return Err(anyhow::anyhow!("No merge tool is set in {}", LocalConfig::path().display()));
     };
@@ -363,11 +363,11 @@ pub async fn run_merge_tool(workspace_dir: &PathBuf, path: &RepoPath) -> Result<
     Ok(MergeToolOutput { path: path.clone(), merged_file, _temp_dir: temp_dir })
 }
 
-pub async fn resolve_conflict_with_merge_tool_output(workspace_dir: &PathBuf, merge_tool_output: &MergeToolOutput) -> Result<(), anyhow::Error> {
+pub async fn resolve_conflict_with_merge_tool_output(workspace_dir: &Path, merge_tool_output: &MergeToolOutput) -> Result<(), anyhow::Error> {
     write_resolution(workspace_dir, &merge_tool_output.path, ConflictResolution::Merged, Some(&merge_tool_output.merged_file)).await
 }
 
-pub async fn resolve_conflicts(workspace_dir: &PathBuf, paths: &[RepoPath], resolution: ConflictResolution) -> Result<(), anyhow::Error> {
+pub async fn resolve_conflicts(workspace_dir: &Path, paths: &[RepoPath], resolution: ConflictResolution) -> Result<(), anyhow::Error> {
     for path in paths {
         write_resolution(workspace_dir, path, resolution, None).await?;
     }
@@ -375,7 +375,7 @@ pub async fn resolve_conflicts(workspace_dir: &PathBuf, paths: &[RepoPath], reso
 }
 
 // `merged_file` is the merge tool's result, which only a Merged resolution has
-async fn write_resolution(workspace_dir: &PathBuf, path: &RepoPath, resolution: ConflictResolution, merged_file: Option<&Path>) -> Result<(), anyhow::Error> {
+async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: ConflictResolution, merged_file: Option<&Path>) -> Result<(), anyhow::Error> {
     if (resolution == ConflictResolution::Merged) != merged_file.is_some() {
         return Err(anyhow::anyhow!("Only a merge tool's result can resolve {} as merged", path));
     }
@@ -560,7 +560,7 @@ async fn write_same_name_resolution(db: &mut dyn toasty::Executor, workspace_dir
     Ok(deleted.chain(added).collect())
 }
 
-pub async fn unresolve_conflict(workspace_dir: &PathBuf, path: &RepoPath) -> Result<(), anyhow::Error> {
+pub async fn unresolve_conflict(workspace_dir: &Path, path: &RepoPath) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
@@ -608,7 +608,7 @@ pub async fn unresolve_conflict(workspace_dir: &PathBuf, path: &RepoPath) -> Res
     Ok(())
 }
 
-pub async fn cancel_merge(workspace_dir: &PathBuf) -> Result<(), anyhow::Error> {
+pub async fn cancel_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     if workspace.active_merge.is_none() {

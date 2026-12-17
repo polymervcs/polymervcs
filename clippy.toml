@@ -1,0 +1,7 @@
+# Tests may panic, as a panic is a failed test, so the panic lints the root Cargo.toml denies are allowed in #[test]
+# functions and #[cfg(test)] modules. Test code outside those (the integration tests' helpers, common::testing, the
+# server's end-to-end tests) is allowed them at its folder's root instead.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-print-in-tests = true

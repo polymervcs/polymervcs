@@ -287,25 +287,25 @@ pub(crate) fn write_tree(dir: &Path, tree: &Tree) -> Result<(), anyhow::Error> {
 
 /// Records everything that changed on disk in the workspace at `dir` and commits it, as a person committing all their
 /// changes would.
-pub(crate) async fn commit_all(dir: &PathBuf, message: &str) -> Result<CommitId, anyhow::Error> {
+pub(crate) async fn commit_all(dir: &Path, message: &str) -> Result<CommitId, anyhow::Error> {
     refresh_pending(dir).await?;
     common::client::commit::commit(message, dir).await
 }
 
 /// What the workspace at `dir` works from.
-pub(crate) async fn working_parent(dir: &PathBuf) -> Result<Parent, anyhow::Error> {
+pub(crate) async fn working_parent(dir: &Path) -> Result<Parent, anyhow::Error> {
     let mut workspace_db = open_workspace_db(dir).await?;
     Ok(get_workspace(&mut workspace_db).await?.working_parent)
 }
 
 /// The merge the workspace at `dir` is in the middle of, if any.
-pub(crate) async fn active_merge(dir: &PathBuf) -> Result<Option<ActiveMerge>, anyhow::Error> {
+pub(crate) async fn active_merge(dir: &Path) -> Result<Option<ActiveMerge>, anyhow::Error> {
     let mut workspace_db = open_workspace_db(dir).await?;
     Ok(get_workspace(&mut workspace_db).await?.active_merge.0)
 }
 
 /// The paths of the workspace's pending changes, sorted, after recording what changed on disk.
-pub(crate) async fn pending_paths(dir: &PathBuf) -> Result<Vec<String>, anyhow::Error> {
+pub(crate) async fn pending_paths(dir: &Path) -> Result<Vec<String>, anyhow::Error> {
     refresh_pending(dir).await?;
     let mut workspace_db = open_workspace_db(dir).await?;
     Ok(sorted(PendingFile::all().exec(&mut workspace_db).await?.into_iter().map(|pending_file| pending_file.path.to_string())))
@@ -318,13 +318,13 @@ pub(crate) fn ignores_case(dir: &Path) -> bool {
 }
 
 /// The `main` branch, as the workspace at `dir` has it.
-pub(crate) async fn main_branch(dir: &PathBuf) -> Result<BranchId, anyhow::Error> {
+pub(crate) async fn main_branch(dir: &Path) -> Result<BranchId, anyhow::Error> {
     branch_named(dir, "main").await
 }
 
 /// The branch named `name` (its own name, not its full name), as the workspace at `dir` has it. Fails unless there's
 /// exactly one.
-pub(crate) async fn branch_named(dir: &PathBuf, name: &str) -> Result<BranchId, anyhow::Error> {
+pub(crate) async fn branch_named(dir: &Path, name: &str) -> Result<BranchId, anyhow::Error> {
     let mut branches = find_branches(dir).await?.into_iter().filter(|branch| branch.name == name);
     let branch = branches.next().with_context(|| format!("The workspace has no branch named {name}"))?;
     anyhow::ensure!(branches.next().is_none(), "The workspace has more than one branch named {name}");
