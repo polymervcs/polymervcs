@@ -138,7 +138,7 @@ mod get_commit_id {
 mod get_commit_blocker {
     use super::*;
 
-    async fn blocker(repo: &mut TestRepo, parent: Parent) -> Result<Option<CommitBlocker>, anyhow::Error> {
+    async fn blocker(repo: &mut TestRepo, parent: Parent) -> Result<Result<(), CommitBlocker>, anyhow::Error> {
         parent.get_commit_blocker(&mut repo.db).await
     }
 
@@ -147,7 +147,7 @@ mod get_commit_blocker {
         let mut repo = TestRepo::new().await?;
         let main = repo.main;
 
-        assert_eq!(blocker(&mut repo, Parent::Branch(main)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Branch(main)).await?, Ok(()));
         Ok(())
     }
 
@@ -158,7 +158,7 @@ mod get_commit_blocker {
         let main = repo.main;
         repo.commit(main, &tree("1")).await?;
 
-        assert_eq!(blocker(&mut repo, Parent::Branch(main)).await?, Some(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Branch(main)).await?, Err(SAME_PARENT));
         Ok(())
     }
 
@@ -170,9 +170,9 @@ mod get_commit_blocker {
         let c2 = repo.commit(main, &tree("2")).await?;
         let c3 = repo.commit(main, &tree("3")).await?;
 
-        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Some(SAME_PARENT));
-        assert_eq!(blocker(&mut repo, Parent::Commit(c2)).await?, Some(SAME_PARENT));
-        assert_eq!(blocker(&mut repo, Parent::Commit(c3)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Err(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Commit(c2)).await?, Err(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Commit(c3)).await?, Ok(()));
         Ok(())
     }
 
@@ -185,10 +185,10 @@ mod get_commit_blocker {
         let c2 = repo.commit(main, &tree("2")).await?;
         repo.delete_commit(c2).await?;
 
-        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Ok(()));
 
         repo.delete_commit(c1).await?;
-        assert_eq!(blocker(&mut repo, Parent::Branch(main)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Branch(main)).await?, Ok(()));
         Ok(())
     }
 
@@ -202,9 +202,9 @@ mod get_commit_blocker {
         let f1 = repo.commit(feature, &tree("f")).await?;
         let merge = repo.merge_commit(main, f1, &tree("f")).await?;
 
-        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Some(SAME_PARENT));
-        assert_eq!(blocker(&mut repo, Parent::Commit(merge)).await?, None);
-        assert_eq!(blocker(&mut repo, Parent::Commit(f1)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Err(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Commit(merge)).await?, Ok(()));
+        assert_eq!(blocker(&mut repo, Parent::Commit(f1)).await?, Ok(()));
         Ok(())
     }
 
@@ -218,15 +218,15 @@ mod get_commit_blocker {
         let bugfix = repo.branch("bugfix", Parent::Commit(c1)).await?;
 
         // Before main has another commit, then with commits on main and one of the two branches
-        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, None);
-        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Ok(()));
+        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, Ok(()));
 
         repo.commit(main, &tree("2")).await?;
         repo.commit(feature, &tree("f")).await?;
 
-        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Some(SAME_PARENT));
-        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, Some(SAME_PARENT));
-        assert_eq!(blocker(&mut repo, Parent::Branch(bugfix)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Commit(c1)).await?, Err(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, Err(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Branch(bugfix)).await?, Ok(()));
         Ok(())
     }
 
@@ -238,11 +238,11 @@ mod get_commit_blocker {
         repo.commit(main, &tree("1")).await?;
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
 
-        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, Ok(()));
 
         let f1 = repo.commit(feature, &tree("f")).await?;
-        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, Some(SAME_PARENT));
-        assert_eq!(blocker(&mut repo, Parent::Commit(f1)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Branch(feature)).await?, Err(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Commit(f1)).await?, Ok(()));
         Ok(())
     }
 
@@ -256,10 +256,10 @@ mod get_commit_blocker {
         repo.commit(feature, &tree("f")).await?;
         let fix = repo.branch("fix", Parent::Branch(feature)).await?;
 
-        assert_eq!(blocker(&mut repo, Parent::Branch(fix)).await?, None);
+        assert_eq!(blocker(&mut repo, Parent::Branch(fix)).await?, Ok(()));
 
         repo.commit(fix, &tree("x")).await?;
-        assert_eq!(blocker(&mut repo, Parent::Branch(fix)).await?, Some(SAME_PARENT));
+        assert_eq!(blocker(&mut repo, Parent::Branch(fix)).await?, Err(SAME_PARENT));
         Ok(())
     }
 

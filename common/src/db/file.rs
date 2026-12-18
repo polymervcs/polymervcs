@@ -21,6 +21,7 @@ pub enum FileEntry {
 }
 
 impl FileEntry {
+    #[must_use]
     pub fn is_dir(&self) -> bool {
         match self {
             FileEntry::File(_) => false,

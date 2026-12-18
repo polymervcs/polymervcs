@@ -113,12 +113,14 @@ esac
     }
 
     /// A command running the fake tool with `args` after it
+    #[must_use]
     pub fn command(&self, args: &str) -> String {
         format!("\"{}\" {args}", self.program.display())
     }
 
     /// A `Custom` merge tool running the fake tool with `args` after it, to set in the local config. While anything
     /// runs it, hold [`FakeTool::running`].
+    #[must_use]
     pub fn merge_tool(&self, args: &str) -> MergeTool {
         MergeTool::Custom { exec: self.command(args) }
     }

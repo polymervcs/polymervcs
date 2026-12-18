@@ -99,12 +99,13 @@ pub enum WorkspaceBranchDeleteBlocker {
     Branch(#[from] BranchDeleteBlocker),
 }
 
-pub async fn get_branch_delete_blocker(db: &mut dyn toasty::Executor, working_parent: &Parent, branch_id: &BranchId) -> Result<Option<WorkspaceBranchDeleteBlocker>, anyhow::Error> {
+#[must_use = "a blocker means the delete must be refused"]
+pub async fn get_branch_delete_blocker(db: &mut dyn toasty::Executor, working_parent: &Parent, branch_id: &BranchId) -> Result<Result<(), WorkspaceBranchDeleteBlocker>, anyhow::Error> {
     if *working_parent == Parent::Branch(*branch_id) {
-        return Ok(Some(WorkspaceBranchDeleteBlocker::WorkspaceOnBranch));
+        return Ok(Err(WorkspaceBranchDeleteBlocker::WorkspaceOnBranch));
     }
 
-    Ok(branch_id.get_delete_blocker(db).await?.map(WorkspaceBranchDeleteBlocker::from))
+    Ok(branch_id.get_delete_blocker(db).await?.map_err(WorkspaceBranchDeleteBlocker::from))
 }
 
 pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
@@ -117,7 +118,7 @@ pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &Path) -> Result
     if Branch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.is_none() {
         return Err(anyhow::anyhow!("The branch no longer exists"));
     }
-    if let Some(blocker) = get_branch_delete_blocker(&mut db, &workspace.working_parent, branch_id).await? {
+    if let Err(blocker) = get_branch_delete_blocker(&mut db, &workspace.working_parent, branch_id).await? {
         return Err(blocker.into());
     }
 

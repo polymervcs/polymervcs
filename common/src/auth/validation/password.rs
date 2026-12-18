@@ -12,6 +12,7 @@ impl Password {
         Self::try_from(password.to_owned())
     }
 
+    #[must_use]
     pub fn expose_secret(&self) -> &str {
         self.password.expose_secret()
     }

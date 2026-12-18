@@ -17,6 +17,7 @@ impl Email {
         Ok(Self { email })
     }
 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.email.as_str()
     }

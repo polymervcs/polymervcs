@@ -31,6 +31,7 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    #[must_use]
     pub fn merged_files(&self) -> &[MergedFile] {
         (*self.active_merge).as_ref().map_or(&[], |active_merge| active_merge.merged_files())
     }

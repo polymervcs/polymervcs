@@ -173,6 +173,7 @@ impl TestWorkspace {
     }
 
     /// The absolute path of `path` in the workspace, written with `/` as the operations take it.
+    #[must_use]
     pub fn path(&self, path: &str) -> PathBuf {
         PathBuf::from(self.dir.join(path).to_slash_lossy().into_owned())
     }

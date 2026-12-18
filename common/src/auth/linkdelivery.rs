@@ -9,6 +9,7 @@ pub enum LinkDelivery {
 }
 
 impl LinkDelivery {
+    #[must_use]
     pub fn unsent_link(&self) -> Option<&str> {
         match self {
             LinkDelivery::Emailed => None,

@@ -22,11 +22,13 @@ pub struct TreeChanges {
 }
 
 impl TreeChanges {
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.changed.is_empty() && self.added.is_empty() && self.deleted.is_empty() && self.renamed.is_empty() && self.renamed_and_changed.is_empty()
     }
 
     // Where a path in the "to" tree was in the "from" tree, following any renamed folder it's in
+    #[must_use]
     pub fn old_path(&self, path: &RepoPath) -> RepoPath {
         for renamed_path in std::iter::once(path.names()).chain(path.parent_paths()) {
             if let Some(rename) = self.renamed.iter().chain(&self.renamed_and_changed).find(|rename| rename.new_path == renamed_path) {

@@ -35,11 +35,11 @@ fn tree(contents: &str) -> Tree {
     Tree::new().file("a.txt", contents)
 }
 
-async fn blocker(repo: &mut TestRepo, branch_id: BranchId) -> Result<Option<BranchDeleteBlocker>, anyhow::Error> {
+async fn blocker(repo: &mut TestRepo, branch_id: BranchId) -> Result<Result<(), BranchDeleteBlocker>, anyhow::Error> {
     branch_id.get_delete_blocker(&mut repo.db).await
 }
 
-async fn client_blocker(repo: &mut TestRepo, working_parent: Parent, branch_id: BranchId) -> Result<Option<WorkspaceBranchDeleteBlocker>, anyhow::Error> {
+async fn client_blocker(repo: &mut TestRepo, working_parent: Parent, branch_id: BranchId) -> Result<Result<(), WorkspaceBranchDeleteBlocker>, anyhow::Error> {
     get_branch_delete_blocker(&mut repo.db, &working_parent, &branch_id).await
 }
 
@@ -62,7 +62,7 @@ mod delete_blocker {
         let main = repo.main;
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -74,7 +74,7 @@ mod delete_blocker {
         let c1 = repo.commit(main, &tree("1")).await?;
         let feature = repo.branch("feature", Parent::Commit(c1)).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -83,7 +83,7 @@ mod delete_blocker {
         let mut repo = TestRepo::new().await?;
         let main = repo.main;
 
-        assert_eq!(blocker(&mut repo, main).await?, Some(ROOT));
+        assert_eq!(blocker(&mut repo, main).await?, Err(ROOT));
         Ok(())
     }
 
@@ -93,7 +93,7 @@ mod delete_blocker {
     async fn a_missing_branch_reads_as_the_root() -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
 
-        assert_eq!(blocker(&mut repo, BranchId::default()).await?, Some(ROOT));
+        assert_eq!(blocker(&mut repo, BranchId::default()).await?, Err(ROOT));
         Ok(())
     }
 
@@ -104,7 +104,7 @@ mod delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         repo.delete_branch(feature).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, Some(ROOT));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(ROOT));
         Ok(())
     }
 
@@ -115,7 +115,7 @@ mod delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         repo.commit(feature, &tree("1")).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, Some(COMMITS));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(COMMITS));
         Ok(())
     }
 
@@ -127,10 +127,10 @@ mod delete_blocker {
         let c1 = repo.commit(feature, &tree("1")).await?;
         let c2 = repo.commit(feature, &tree("2")).await?;
         repo.delete_commit(c2).await?;
-        assert_eq!(blocker(&mut repo, feature).await?, Some(COMMITS));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(COMMITS));
 
         repo.delete_commit(c1).await?;
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -141,7 +141,7 @@ mod delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         repo.branch("fix", Parent::Branch(feature)).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, Some(CHILDREN));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(CHILDREN));
         Ok(())
     }
 
@@ -153,7 +153,7 @@ mod delete_blocker {
         let fix = repo.branch("fix", Parent::Branch(feature)).await?;
         repo.delete_branch(fix).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -166,8 +166,8 @@ mod delete_blocker {
         let other = repo.branch("other", Parent::Branch(main)).await?;
         repo.branch("fix", Parent::Branch(other)).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, None);
-        assert_eq!(blocker(&mut repo, other).await?, Some(CHILDREN));
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
+        assert_eq!(blocker(&mut repo, other).await?, Err(CHILDREN));
         Ok(())
     }
 
@@ -189,7 +189,7 @@ mod delete_blocker {
             .collect::<Vec<_>>();
         repo.lock_rule("*.png", &destinations, &[]).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, Some(LOCK_RULES));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(LOCK_RULES));
         Ok(())
     }
 
@@ -205,7 +205,7 @@ mod delete_blocker {
         let other = repo.branch("other", Parent::Branch(main)).await?;
         repo.lock_rule("*.png", &[other], excluded_branches).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -217,7 +217,7 @@ mod delete_blocker {
         let lock_rule_id = repo.lock_rule("*.png", &[feature], &[]).await?;
         remove_lock_rule(&mut repo, lock_rule_id).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -229,7 +229,7 @@ mod delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         repo.lock("a.png", main, feature).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, Some(LOCKS));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(LOCKS));
         Ok(())
     }
 
@@ -241,7 +241,7 @@ mod delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         repo.lock("a.png", feature, main).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, Some(LOCKS));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(LOCKS));
         Ok(())
     }
 
@@ -254,7 +254,7 @@ mod delete_blocker {
         let feature = repo.branch("feature", Parent::Commit(c1)).await?;
         repo.retained_lock("a.png", feature, c1).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, Some(LOCKS));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(LOCKS));
         Ok(())
     }
 
@@ -267,7 +267,7 @@ mod delete_blocker {
         repo.lock("a.png", main, other).await?;
         repo.lock("b.png", other, main).await?;
 
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -279,10 +279,10 @@ mod delete_blocker {
         let held = repo.lock("a.png", main, feature).await?;
         let toward = repo.lock("b.png", feature, main).await?;
         release_lock(&mut repo, held).await?;
-        assert_eq!(blocker(&mut repo, feature).await?, Some(LOCKS));
+        assert_eq!(blocker(&mut repo, feature).await?, Err(LOCKS));
 
         release_lock(&mut repo, toward).await?;
-        assert_eq!(blocker(&mut repo, feature).await?, None);
+        assert_eq!(blocker(&mut repo, feature).await?, Ok(()));
         Ok(())
     }
 
@@ -316,14 +316,14 @@ mod delete_blocker {
     }
 
     #[rstest]
-    #[case::every_reason(0, Some(ROOT))]
-    #[case::from_commits(1, Some(COMMITS))]
-    #[case::from_children(2, Some(CHILDREN))]
-    #[case::from_lock_rules(3, Some(LOCK_RULES))]
-    #[case::from_locks(4, Some(LOCKS))]
-    #[case::none(5, None)]
+    #[case::every_reason(0, Err(ROOT))]
+    #[case::from_commits(1, Err(COMMITS))]
+    #[case::from_children(2, Err(CHILDREN))]
+    #[case::from_lock_rules(3, Err(LOCK_RULES))]
+    #[case::from_locks(4, Err(LOCKS))]
+    #[case::none(5, Ok(()))]
     #[tokio::test]
-    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Option<BranchDeleteBlocker>) -> Result<(), anyhow::Error> {
+    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Result<(), BranchDeleteBlocker>) -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let branch_id = branch_with_reasons_from(&mut repo, first).await?;
 
@@ -342,7 +342,7 @@ mod client_delete_blocker {
         let main = repo.main;
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
 
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(feature), feature).await?, Some(WORKSPACE));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(feature), feature).await?, Err(WORKSPACE));
         Ok(())
     }
 
@@ -356,8 +356,8 @@ mod client_delete_blocker {
         repo.lock_rule("*.png", &[feature], &[]).await?;
         repo.lock("a.png", feature, main).await?;
 
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(feature), feature).await?, Some(WORKSPACE));
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(main), main).await?, Some(WORKSPACE));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(feature), feature).await?, Err(WORKSPACE));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(main), main).await?, Err(WORKSPACE));
         Ok(())
     }
 
@@ -369,7 +369,7 @@ mod client_delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         let c1 = repo.commit(feature, &tree("1")).await?;
 
-        assert_eq!(client_blocker(&mut repo, Parent::Commit(c1), feature).await?, Some(COMMITS.into()));
+        assert_eq!(client_blocker(&mut repo, Parent::Commit(c1), feature).await?, Err(COMMITS.into()));
         Ok(())
     }
 
@@ -380,9 +380,9 @@ mod client_delete_blocker {
         let feature = repo.branch("feature", Parent::Branch(main)).await?;
         let fix = repo.branch("fix", Parent::Branch(feature)).await?;
 
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), feature).await?, Some(CHILDREN.into()));
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(feature), fix).await?, None);
-        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), main).await?, Some(ROOT.into()));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), feature).await?, Err(CHILDREN.into()));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(feature), fix).await?, Ok(()));
+        assert_eq!(client_blocker(&mut repo, Parent::Branch(fix), main).await?, Err(ROOT.into()));
         Ok(())
     }
 }

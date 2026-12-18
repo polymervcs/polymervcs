@@ -35,6 +35,7 @@ pub enum MergedPath<'a> {
 }
 
 impl MergedFileType {
+    #[must_use]
     pub fn file_id(&self) -> FileId {
         match self {
             MergedFileType::Add { added_file_id: file_id, .. } | MergedFileType::Changed { changed_file_id: file_id, .. } | MergedFileType::Delete { delete_file_id: file_id, .. } => *file_id,
@@ -42,6 +43,7 @@ impl MergedFileType {
     }
 
     /// What the merge wrote, which a delete has none of
+    #[must_use]
     pub fn entry(&self) -> Option<&FileEntry> {
         match self {
             MergedFileType::Add { entry, .. } | MergedFileType::Changed { entry, .. } => Some(entry),
@@ -49,6 +51,7 @@ impl MergedFileType {
         }
     }
 
+    #[must_use]
     pub fn is_dir(&self) -> bool {
         match self {
             MergedFileType::Add { entry, .. } | MergedFileType::Changed { entry, .. } => entry.is_dir(),
@@ -58,14 +61,17 @@ impl MergedFileType {
 }
 
 impl MergedFile {
+    #[must_use]
     pub fn entry(&self) -> Option<&FileEntry> {
         self.merged_file_type.entry()
     }
 
+    #[must_use]
     pub fn is_dir(&self) -> bool {
         self.merged_file_type.is_dir()
     }
 
+    #[must_use]
     pub fn get<'a>(merged_files: &'a [MergedFile], path: &[String]) -> MergedPath<'a> {
         if let Some(merged_file) = merged_files.iter().find(|merged_file| merged_file.path == path) {
             return MergedPath::Merged(merged_file);
@@ -77,6 +83,7 @@ impl MergedFile {
         }
     }
 
+    #[must_use]
     pub fn pending_file_type(&self) -> PendingFileType {
         match self.merged_file_type {
             MergedFileType::Add { .. } => PendingFileType::Add,
@@ -85,6 +92,7 @@ impl MergedFile {
         }
     }
 
+    #[must_use]
     pub fn writes_under(merged_files: &[MergedFile], path: &[String]) -> Vec<(RepoPath, FileEntry)> {
         merged_files.iter()
             .filter(|merged_file| merged_file.path.is_at_or_under(path))
@@ -92,10 +100,12 @@ impl MergedFile {
             .collect()
     }
 
+    #[must_use]
     pub fn touches(merged_files: &[MergedFile], path: &[String]) -> bool {
         merged_files.iter().any(|merged_file| merged_file.path.is_at_or_under(path)) || !matches!(Self::get(merged_files, path), MergedPath::Unmerged)
     }
 
+    #[must_use]
     pub fn find_changed_since<'a>(merged_files: &[MergedFile], pending_files: &'a [PendingFile]) -> Option<&'a PendingFile> {
         pending_files.iter()
             .filter(|pending_file| !is_folder_change(pending_file))
@@ -123,6 +133,7 @@ impl PendingFile {
         }
     }
 
+    #[must_use]
     pub fn flatten(merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Vec<PendingFile> {
         let pending_by_path = pending_files.iter().map(|pending_file| (pending_file.path.names(), pending_file)).collect::<HashMap<_, _>>();
         let pending_deleted = pending_files.iter()
@@ -172,6 +183,7 @@ impl PendingFile {
     }
 }
 
+#[must_use]
 pub fn is_folder_change(pending_file: &PendingFile) -> bool {
     pending_file.is_dir && matches!(pending_file.pending_file_type, PendingFileType::Changed { .. })
 }

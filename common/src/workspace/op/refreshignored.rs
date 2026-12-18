@@ -71,6 +71,7 @@ pub async fn refresh_ignored(workspace_dir: &Path, folder: &[String]) -> Result<
 // .pvcsignore holds rules, but where file systems ignore case (as they usually do on Windows and macOS), renaming one
 // to .PVCSIGNORE takes them away, and a watcher may only report the new name. Otherwise it's a refresh that changes
 // nothing.
+#[must_use]
 pub fn ignore_rules_folder(path: &[String]) -> Option<RepoPath> {
     let (name, folder) = path.split_last()?;
     name.eq_ignore_ascii_case(PVCS_IGNORE_FILE).then(|| RepoPath::from(folder))

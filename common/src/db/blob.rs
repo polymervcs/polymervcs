@@ -38,10 +38,12 @@ impl<'de> Deserialize<'de> for BlobId {
 }
 
 impl BlobId {
+    #[must_use]
     pub fn new(input: &[u8]) -> Self {
         BlobId(blake3::hash(input))
     }
 
+    #[must_use]
     pub fn path(&self) -> PathBuf {
         self.path_segments().into_iter().collect()
     }
@@ -58,6 +60,7 @@ impl BlobId {
 
     /// The blob's key in S3, under `prefix`. Slashes around the prefix are dropped, since object store paths can't
     /// have empty segments and S3 consoles show a folder as `name/`.
+    #[must_use]
     pub fn s3_path(&self, prefix: &Option<String>) -> String {
         let [a, b, c, d, rest] = self.path_segments();
         match prefix.as_deref().map(|prefix| prefix.trim_matches('/')).filter(|prefix| !prefix.is_empty()) {
@@ -102,6 +105,7 @@ pub struct Blob {
 }
 
 impl Blob {
+    #[must_use]
     pub fn read(blob_id: &BlobId, blobs_dir: &Path) -> Option<Blob> {
         let blob_path = blobs_dir.join(blob_id.path());
         let bytes = fs::read(blob_path).ok()?;
@@ -140,6 +144,7 @@ impl Blob {
 // the receiver hashes the bytes instead, which also checks they arrived intact.
 #[cfg(feature = "non-wasm")]
 impl Blob {
+    #[must_use]
     pub fn encode_frame(data: &[u8]) -> Bytes {
         let mut frame = BytesMut::with_capacity(BLOB_FRAME_HEADER_LEN + data.len());
         frame.put_u64(data.len() as u64);

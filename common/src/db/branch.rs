@@ -68,13 +68,14 @@ impl BranchId {
         Ok(commits.into_iter().find(|c| !parent_commit_ids.contains(&c.commit_id)))
     }
 
-    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<BranchDeleteBlocker>, anyhow::Error> {
+    #[must_use = "a blocker means the delete must be refused"]
+    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Result<(), BranchDeleteBlocker>, anyhow::Error> {
         if BranchParents::filter_by_branch_id(self).first().exec(db).await?.is_none() {
-            return Ok(Some(BranchDeleteBlocker::Root));
+            return Ok(Err(BranchDeleteBlocker::Root));
         }
 
         if BranchCommits::filter_by_branch_id(self).first().exec(db).await?.is_some() {
-            return Ok(Some(BranchDeleteBlocker::HasCommits));
+            return Ok(Err(BranchDeleteBlocker::HasCommits));
         }
 
         let has_child_branches = BranchParents::filter(BranchParents::fields().parent().branch().matches(|parent| parent.inner().eq(self)))
@@ -82,11 +83,11 @@ impl BranchId {
             .exec(db).await?
             .is_some();
         if has_child_branches {
-            return Ok(Some(BranchDeleteBlocker::HasChildBranches));
+            return Ok(Err(BranchDeleteBlocker::HasChildBranches));
         }
 
         if LockRuleDestinations::filter_by_branch_id(self).first().exec(db).await?.is_some() {
-            return Ok(Some(BranchDeleteBlocker::InLockRules));
+            return Ok(Err(BranchDeleteBlocker::InLockRules));
         }
 
         let has_locks = Lock::filter(Lock::fields().holder_branch_id().eq(self).or(Lock::fields().destination_branch_id().eq(self)))
@@ -94,10 +95,10 @@ impl BranchId {
             .exec(db).await?
             .is_some();
         if has_locks {
-            return Ok(Some(BranchDeleteBlocker::HasLocks));
+            return Ok(Err(BranchDeleteBlocker::HasLocks));
         }
 
-        Ok(None)
+        Ok(Ok(()))
     }
 }
 

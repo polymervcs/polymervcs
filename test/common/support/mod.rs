@@ -43,6 +43,7 @@ pub use workspace::{TestWorkspace, in_memory_workspace_db};
 
 /// The [`RepoPath`](crate::paths::RepoPath) that `slash` names, with `/` between its names (`""` for the root), so a
 /// test can write a path as text.
+#[must_use]
 pub fn rp(slash: &str) -> crate::paths::RepoPath {
     crate::paths::RepoPath::from_slash(slash)
 }

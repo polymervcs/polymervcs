@@ -117,13 +117,13 @@ impl Repo {
             },
             Step::DeleteCommit { commit } => {
                 let Some((commit_id, _)) = self.commit(commit) else { return Ok(()) };
-                if commit_id.get_delete_blocker(&mut self.repo.db).await?.is_some() { return Ok(()); }
+                if commit_id.get_delete_blocker(&mut self.repo.db).await?.is_err() { return Ok(()); }
                 self.repo.delete_commit(commit_id).await?;
                 self.commits.retain(|&(id, _)| id != commit_id);
             },
             Step::DeleteBranch { branch } => {
                 let branch_id = self.branch(branch);
-                if branch_id.get_delete_blocker(&mut self.repo.db).await?.is_some() { return Ok(()); }
+                if branch_id.get_delete_blocker(&mut self.repo.db).await?.is_err() { return Ok(()); }
                 self.repo.delete_branch(branch_id).await?;
                 self.branches.retain(|&id| id != branch_id);
             },
@@ -148,7 +148,7 @@ impl Repo {
         for commit in Commit::all().exec(&mut self.repo.db).await? {
             blockers.insert(commit.commit_id, commit.commit_id.get_delete_blocker(&mut self.repo.db).await?);
         }
-        let can_go = blockers.iter().filter(|(_, blocker)| blocker.is_none()).map(|(&commit_id, _)| commit_id).collect::<BTreeSet<_>>();
+        let can_go = blockers.iter().filter(|(_, blocker)| blocker.is_ok()).map(|(&commit_id, _)| commit_id).collect::<BTreeSet<_>>();
         anyhow::ensure!(deletable == can_go, "deletable_commit_ids gave {deletable:?}, get_delete_blocker {blockers:?}");
 
         Ok(deletable)

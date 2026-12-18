@@ -79,6 +79,7 @@ impl PendingFile {
     // - A to-be-committed item's pending added/renamed folders go in too, since its path can't exist in the commit without them.
     // - A to-be-committed folder delete stays out while anything under it isn't taken, since committing it would delete those too.
     //   The folders only it pulled in then stay out as well, so the commit doesn't take changes that nothing to be committed needs.
+    #[must_use]
     pub fn select_for_commit(pending_files: &[PendingFile]) -> Vec<PendingFile> {
         let by_path = pending_files.iter().map(|pending_file| (pending_file.path.names(), pending_file)).collect::<HashMap<_, _>>();
 
@@ -121,6 +122,7 @@ impl PendingFile {
     // Splits the pending files into the ones an undo takes and the paths it must leave alone, starting from the ones to be committed.
     // A to-be-committed item's pending deleted folders go in too, since it can't be restored without them, and so do
     // the folders it's in that a file replaced (changed, and no longer a folder).
+    #[must_use]
     pub fn select_for_undo(pending_files: Vec<PendingFile>) -> (Vec<PendingFile>, HashSet<RepoPath>) {
         let mut included = HashSet::new();
         {

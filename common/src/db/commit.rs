@@ -12,6 +12,7 @@ impl std::fmt::Display for CommitId {
 }
 
 impl CommitId {
+    #[must_use]
     pub fn new(repo_commit_count: u64) -> Self {
         CommitId(repo_commit_count)
     }
@@ -24,16 +25,17 @@ impl CommitId {
         Ok(Some(branch_commit.branch().exec(db).await?))
     }
 
-    // Why the commit can't be deleted, or None if it can. Only a branch's latest commit can go, and only
+    // Why the commit can't be deleted (Err), or Ok(()) if it can. Only a branch's latest commit can go, and only
     // while no branch or merge builds on it, so deleting it never changes another commit's history.
     // FindCommitsAndDisplayData::deletable_commit_ids works out the same from already loaded data.
-    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<CommitDeleteBlocker>, anyhow::Error> {
+    #[must_use = "a blocker means the delete must be refused"]
+    pub async fn get_delete_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Result<(), CommitDeleteBlocker>, anyhow::Error> {
         let Some(branch) = CommitId::get_branch(db, self).await? else {
             return Err(anyhow::anyhow!("Commit {:?} has no branch", self));
         };
 
         if branch.branch_id.get_latest_commit(db).await?.map(|commit| commit.commit_id) != Some(*self) {
-            return Ok(Some(CommitDeleteBlocker::NotLatest));
+            return Ok(Err(CommitDeleteBlocker::NotLatest));
         }
 
         let has_child_branches = BranchParents::filter(BranchParents::fields().parent().commit().matches(|parent| parent.inner().eq(self)))
@@ -41,18 +43,18 @@ impl CommitId {
             .exec(db).await?
             .is_some();
         if has_child_branches {
-            return Ok(Some(CommitDeleteBlocker::HasChildBranches));
+            return Ok(Err(CommitDeleteBlocker::HasChildBranches));
         }
 
         if Commit::filter(Commit::fields().merge_from_commit_id().eq(Some(*self))).first().exec(db).await?.is_some() {
-            return Ok(Some(CommitDeleteBlocker::MergedFrom));
+            return Ok(Err(CommitDeleteBlocker::MergedFrom));
         }
 
         if Lock::filter(Lock::fields().holder_commit_id().eq(Some(*self))).first().exec(db).await?.is_some() {
-            return Ok(Some(CommitDeleteBlocker::RetainsLocks));
+            return Ok(Err(CommitDeleteBlocker::RetainsLocks));
         }
 
-        Ok(None)
+        Ok(Ok(()))
     }
 }
 

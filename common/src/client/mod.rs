@@ -77,6 +77,7 @@ pub struct FindCommitsAndDisplayData {
 }
 
 impl FindCommitsAndDisplayData {
+    #[must_use]
     pub fn deletable_commit_ids(&self) -> HashSet<CommitId> {
         let built_on = self.branch_parents.values()
             .filter_map(|branch_parent| match branch_parent.parent {

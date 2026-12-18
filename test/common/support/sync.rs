@@ -60,6 +60,7 @@ pub async fn server_sync(db: &mut toasty::Db, since_revision: u64) -> Result<Syn
 }
 
 /// The body the server sends for `response`: one CBOR frame.
+#[must_use]
 pub fn sync_frame(response: SyncResponse) -> Vec<u8> {
     encode_stream_frame::<SyncResponse, CborEncoding>(response).expect("a sync response encodes").to_vec()
 }

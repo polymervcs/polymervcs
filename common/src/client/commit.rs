@@ -182,7 +182,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
     info!("opening db");
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
-    if let Some(blocker) = workspace.working_parent.get_commit_blocker(&mut db).await? {
+    if let Err(blocker) = workspace.working_parent.get_commit_blocker(&mut db).await? {
         return Err(blocker.into());
     }
 
@@ -511,7 +511,7 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &Path) -> Result
     let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
-    if let Some(blocker) = commit_id.get_delete_blocker(&mut db).await? {
+    if let Err(blocker) = commit_id.get_delete_blocker(&mut db).await? {
         return Err(blocker.into());
     }
     if (*workspace.active_merge).as_ref().is_some_and(|active_merge| active_merge.from_commit_id() == commit_id) {

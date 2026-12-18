@@ -27,10 +27,11 @@ pub async fn find_branches_and_display_data(workspace_dir: &Path) -> Result<Vec<
     }).collect())
 }
 
+#[must_use = "a branch with a blocker can't be deleted"]
 pub async fn find_branch_delete_blockers(db: &mut dyn toasty::Executor, working_parent: &Parent) -> Result<HashMap<BranchId, WorkspaceBranchDeleteBlocker>, anyhow::Error> {
     let mut blockers = HashMap::new();
     for branch in Branch::all().exec(db).await? {
-        if let Some(blocker) = get_branch_delete_blocker(db, working_parent, &branch.branch_id).await? {
+        if let Err(blocker) = get_branch_delete_blocker(db, working_parent, &branch.branch_id).await? {
             blockers.insert(branch.branch_id, blocker);
         }
     }

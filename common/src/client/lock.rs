@@ -11,6 +11,7 @@ pub struct FileLock {
 }
 
 impl FileLock {
+    #[must_use]
     pub fn is_locked_by(&self, workspace: &Workspace) -> bool {
         self.lock.as_ref().is_some_and(|lock| lock.lock_type == LockType::Locked && lock.user_id == workspace.user_id)
     }

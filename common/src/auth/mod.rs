@@ -39,6 +39,7 @@ pub fn validate_password(password: &str) -> Result<(), ValidationError>{
     }
 }
 
+#[must_use]
 pub fn get_password_strength(password: &str) -> Score {
     zxcvbn(password, &[]).score()
 }

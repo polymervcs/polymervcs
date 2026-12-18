@@ -26,10 +26,12 @@ pub struct RepoPath(Vec<String>);
 
 impl RepoPath {
     /// The workspace folder: the path with no names.
+    #[must_use]
     pub fn root() -> Self {
         RepoPath(Vec::new())
     }
 
+    #[must_use]
     pub fn new(names: Vec<String>) -> Self {
         RepoPath(names)
     }
@@ -44,18 +46,22 @@ impl RepoPath {
     }
 
     /// The names joined by `/`, which is how a path is shown, matched by ignore and lock rules, and stored.
+    #[must_use]
     pub fn to_slash(&self) -> String {
         self.0.join("/")
     }
 
+    #[must_use]
     pub fn names(&self) -> &[String] {
         &self.0
     }
 
+    #[must_use]
     pub fn into_names(self) -> Vec<String> {
         self.0
     }
 
+    #[must_use]
     pub fn is_root(&self) -> bool {
         self.0.is_empty()
     }
@@ -66,11 +72,13 @@ impl RepoPath {
     }
 
     /// The folder it's in. The root is in none.
+    #[must_use]
     pub fn parent(&self) -> Option<&[String]> {
         self.0.split_last().map(|(_, parent)| parent)
     }
 
     /// The path of `name` in this folder.
+    #[must_use]
     pub fn join(&self, name: impl Into<String>) -> RepoPath {
         let mut path = self.clone();
         path.push(name);
@@ -87,22 +95,26 @@ impl RepoPath {
     }
 
     /// Whether it's `folder`, or in it at any depth.
+    #[must_use]
     pub fn is_at_or_under(&self, folder: &[String]) -> bool {
         self.0.starts_with(folder)
     }
 
     /// Whether it's in `folder` at any depth, and isn't `folder` itself.
+    #[must_use]
     pub fn is_under(&self, folder: &[String]) -> bool {
         self.0.len() > folder.len() && self.0.starts_with(folder)
     }
 
     /// This path, with `from` (a folder it's at or under) replaced by `to`, as when that folder is renamed or moved.
+    #[must_use]
     pub fn moved(&self, from: &[String], to: &[String]) -> RepoPath {
         debug_assert!(self.is_at_or_under(from), "{self:?} isn't under {from:?}");
         RepoPath(to.iter().chain(self.0.iter().skip(from.len())).cloned().collect())
     }
 
     /// This path with its own name replaced by `name`. The root has no name to replace, so stays as it is.
+    #[must_use]
     pub fn with_name(&self, name: impl Into<String>) -> RepoPath {
         match self.parent() {
             Some(parent) => RepoPath(parent.to_vec()).join(name),

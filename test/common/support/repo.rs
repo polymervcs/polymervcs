@@ -84,6 +84,7 @@ impl std::fmt::Debug for TreeEntry {
 pub struct Tree(BTreeMap<String, TreeEntry>);
 
 impl Tree {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -91,6 +92,7 @@ impl Tree {
     /// Adds or replaces the file at `path`, and adds the folders it's in.
     ///
     /// Panics if `path` isn't a valid path, is a folder, or is under a file.
+    #[must_use]
     pub fn file(mut self, path: &str, contents: impl AsRef<[u8]>) -> Self {
         self.add_parents(path);
         if let Some(TreeEntry::Dir) = self.0.get(path) {
@@ -103,6 +105,7 @@ impl Tree {
     /// Adds the folder at `path`, and the folders it's in. Only needed for a folder that holds nothing.
     ///
     /// Panics if `path` isn't a valid path, is a file, or is under a file.
+    #[must_use]
     pub fn dir(mut self, path: &str) -> Self {
         self.add_parents(path);
         if let Some(TreeEntry::File(_)) = self.0.get(path) {
@@ -115,6 +118,7 @@ impl Tree {
     /// Removes `path` and, if it's a folder, everything under it.
     ///
     /// Panics if there's nothing at `path`.
+    #[must_use]
     pub fn without(mut self, path: &str) -> Self {
         assert!(self.0.remove(path).is_some(), "There's nothing at {path} to remove");
         let under = format!("{path}/");
@@ -122,10 +126,12 @@ impl Tree {
         self
     }
 
+    #[must_use]
     pub fn get(&self, path: &str) -> Option<&TreeEntry> {
         self.0.get(path)
     }
 
+    #[must_use]
     pub fn entries(&self) -> &BTreeMap<String, TreeEntry> {
         &self.0
     }
@@ -369,6 +375,7 @@ impl TestRepo {
 
     /// Every blob the helpers have written, as a server's blob storage holds them: each blob of every file committed so
     /// far, once.
+    #[must_use]
     pub fn blobs(&self) -> Vec<Blob> {
         self.blobs.iter().map(|(blob_id, bytes)| Blob { blob_id: *blob_id, bytes: bytes.clone() }).collect()
     }
@@ -703,31 +710,31 @@ mod tests {
     #[case::dot_dot("a/../b")]
     #[should_panic]
     fn a_tree_refuses_a_bad_path(#[case] path: &str) {
-        let _ = Tree::new().file(path, "x");
+        let _tree = Tree::new().file(path, "x");
     }
 
     #[test]
     #[should_panic(expected = "a is a file, so it can't hold a/b.txt")]
     fn a_tree_refuses_a_file_under_a_file() {
-        let _ = Tree::new().file("a", "a").file("a/b.txt", "b");
+        let _tree = Tree::new().file("a", "a").file("a/b.txt", "b");
     }
 
     #[test]
     #[should_panic(expected = "a is a folder, so it can't be made a file")]
     fn a_tree_refuses_to_make_a_folder_a_file() {
-        let _ = Tree::new().file("a/b.txt", "b").file("a", "a");
+        let _tree = Tree::new().file("a/b.txt", "b").file("a", "a");
     }
 
     #[test]
     #[should_panic(expected = "a is a file, so it can't be made a folder")]
     fn a_tree_refuses_to_make_a_file_a_folder() {
-        let _ = Tree::new().file("a", "a").dir("a");
+        let _tree = Tree::new().file("a", "a").dir("a");
     }
 
     #[test]
     #[should_panic(expected = "There's nothing at a to remove")]
     fn without_refuses_a_path_that_is_not_there() {
-        let _ = Tree::new().without("a");
+        let _tree = Tree::new().without("a");
     }
 
     #[tokio::test]

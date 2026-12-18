@@ -48,11 +48,13 @@ pub fn current_dir() -> Result<PathBuf, anyhow::Error> {
 }
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn full_path(workspace_dir: &Path, file_path: &[String]) -> PathBuf {
     workspace_absolute_path(workspace_dir, file_path)
 }
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn root_dir(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).to_slash_lossy()))
 }
@@ -75,16 +77,19 @@ pub fn hide_root_dir(workspace_dir: &Path) {
 pub fn hide_root_dir(_workspace_dir: &Path) {}
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn db_path(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).join(DB_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn db_dir(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(DB_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn workspace_db_path(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(WORKSPACE_DB_PATH).to_slash_lossy()))
 }
@@ -102,16 +107,19 @@ pub async fn create_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, any
 }
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn workspace_exists(workspace_dir: &Path) -> bool {
     workspace_db_path(workspace_dir).try_exists().unwrap_or(false)
 }
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn blobs_dir(workspace_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(workspace_dir.join(PVCS_ROOT_DIR).join(BLOBS_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn server_dir() -> PathBuf {
     #[expect(clippy::expect_used, reason = "the server keeps its data in the home folder, so can't start without one")]
     let home_dir = dirs::home_dir().expect("Failed to find the home folder for the server's data");
@@ -119,31 +127,37 @@ pub fn server_dir() -> PathBuf {
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn server_db_dir(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(DB_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn server_db_path(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(DB_DIR).join(DB_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn server_blobs_dir(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(BLOBS_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn server_auth_dir(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(AUTH_DIR).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn server_auth_db_path(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_DB_PATH).to_slash_lossy()))
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn server_auth_secret_path(server_dir: &Path) -> PathBuf {
     PathBuf::from(String::from(server_dir.join(AUTH_DIR).join(AUTH_SECRET_PATH).to_slash_lossy()))
 }
@@ -151,6 +165,7 @@ pub fn server_auth_secret_path(server_dir: &Path) -> PathBuf {
 /// Where `path` is on disk in the workspace folder `workspace_dir`: each name a folder in the last, with `/` between
 /// them on every system, as the workspace's other paths are.
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn workspace_absolute_path(workspace_dir: &Path, path: &[String]) -> PathBuf {
     let mut absolute_path = workspace_dir.to_path_buf();
     absolute_path.extend(path);
@@ -427,6 +442,7 @@ pub fn check_path(path: &[String]) -> Result<(), anyhow::Error> {
 
 /// Whether some system reads `name` as the workspace's `.pvcs` folder: `.pvcs` in any case, or as NTFS or HFS+ also
 /// read it. [`component()`] refuses these names, and they're always ignored.
+#[must_use]
 pub fn is_dot_pvcs(name: &str) -> bool {
     is_dot_hfs(name, ".PVCS") || is_dot_pvcs_ntfs(name)
 }
@@ -436,6 +452,7 @@ pub fn is_dot_pvcs(name: &str) -> bool {
 /// It's Unicode's canonical caseless match (full case folding between canonical decompositions), the strictest of
 /// what APFS, NTFS and Linux's case-folding folders ignore, so a name no other name in its folder shares a key with
 /// keeps its own file everywhere. HFS+'s ignorable code points still count, as only macOS before 2017 skips them.
+#[must_use]
 pub fn name_key(name: &str) -> String {
     // Folding can leave marks out of their canonical order (the combining iota subscript, U+0345, folds to a plain
     // `ι`), so the folded name is decomposed again, as Unicode's definition does. An ASCII name has nothing to
@@ -445,6 +462,7 @@ pub fn name_key(name: &str) -> String {
 }
 
 /// [`name_key()`] of each name in `path`, so a folder's key is the start of the key of what's in it.
+#[must_use]
 pub fn path_key(path: &[String]) -> RepoPath {
     path.iter().map(|name| name_key(name)).collect()
 }
@@ -454,6 +472,7 @@ pub fn path_key(path: &[String]) -> RepoPath {
 ///
 /// This is relevant only on Windows, where one may be tricked into reading or writing to such devices.
 /// When reading from `CON`, a console-program may block until the user provided input.
+#[must_use]
 pub fn component_is_windows_device(input: &str) -> bool {
     is_win_device(input.as_bytes())
 }
@@ -464,6 +483,7 @@ pub fn component_is_windows_device(input: &str) -> bool {
 /// `CON` (with any extension) for the device, resolves `.` and `..`, and stops at 259 characters. So only a path on a
 /// drive letter whose names all mean the same either way is given; network paths (`\\?\UNC\...`) keep the prefix.
 /// It reads `\` as the separator on any system, though only Windows gives such paths.
+#[must_use]
 pub fn plain_windows_path(path: &str) -> Option<&str> {
     let plain = path.strip_prefix(r"\\?\")?;
     let names = plain.strip_prefix(|drive: char| drive.is_ascii_alphabetic())?.strip_prefix(r":\")?;

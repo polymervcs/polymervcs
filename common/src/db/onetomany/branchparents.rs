@@ -35,7 +35,8 @@ impl Parent {
         })
     }
 
-    pub async fn get_commit_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Option<CommitBlocker>, anyhow::Error> {
+    #[must_use = "a blocker means the commit must be refused"]
+    pub async fn get_commit_blocker(&self, db: &mut dyn toasty::Executor) -> Result<Result<(), CommitBlocker>, anyhow::Error> {
         let Some(branch) = Branch::get_from_parent(db, self).await? else {
             return Err(anyhow::anyhow!("Parent {:?} has no branch", self));
         };
@@ -48,11 +49,11 @@ impl Parent {
 
         for commit in Commit::filter(has_same_parent).exec(db).await? {
             if BranchCommits::filter_by_branch_id_and_commit_id(branch.branch_id, commit.commit_id).first().exec(db).await?.is_some() {
-                return Ok(Some(CommitBlocker::ParentAlreadyFollowed));
+                return Ok(Err(CommitBlocker::ParentAlreadyFollowed));
             }
         }
 
-        Ok(None)
+        Ok(Ok(()))
     }
 
     // What a workspace working from this falls back to once the deleted commits and branches are gone: a

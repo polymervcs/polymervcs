@@ -55,7 +55,7 @@ pub async fn delete_branch(db: &mut dyn toasty::Executor, branch_id: BranchId) -
             return Err(anyhow::anyhow!("Branch {:?} does not exist", branch_id));
         }
 
-        if let Some(blocker) = branch_id.get_delete_blocker(&mut tx).await? {
+        if let Err(blocker) = branch_id.get_delete_blocker(&mut tx).await? {
             return Err(HttpError::new(StatusCode::CONFLICT, blocker.to_string()).into());
         }
 

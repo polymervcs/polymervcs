@@ -35,6 +35,7 @@ pub enum ActiveMerge {
 }
 
 impl ActiveMerge {
+    #[must_use]
     pub fn from_commit_id(&self) -> &CommitId {
         match self {
             ActiveMerge::ResolvingMerge { from_commit_id, .. } => from_commit_id,
@@ -42,6 +43,7 @@ impl ActiveMerge {
         }
     }
 
+    #[must_use]
     pub fn merged_files(&self) -> &[MergedFile] {
         match self {
             ActiveMerge::ResolvingMerge { merged_files, .. } | ActiveMerge::MergeReady { merged_files, .. } => merged_files,

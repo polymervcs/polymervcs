@@ -15,6 +15,7 @@ use url::{Host, Position, Url};
 pub struct ServerUrl(String);
 
 impl ServerUrl {
+    #[must_use]
     pub fn as_str(&self) -> &str {
         self.as_ref()
     }
@@ -56,6 +57,7 @@ fn check(address: &str) -> Result<(), ServerUrlError> {
 
 // Domain names are only served over TLS. IP addresses, and localhost since it only ever means this machine, are
 // served without it.
+#[must_use]
 pub fn needs_tls(host: &Host<&str>) -> bool {
     match host {
         Host::Domain(domain) => {

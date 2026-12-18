@@ -27,6 +27,7 @@ pub enum CommitChangeType {
 }
 
 impl CommitChange {
+    #[must_use]
     pub fn from_tree_changes(commit_id: CommitId, revision: u64, changes: TreeChanges) -> Vec<CommitChange> {
         let TreeChanges { changed, added, deleted, renamed, renamed_and_changed, dir_paths } = changes;
         changed.into_iter().map(|path| (path, CommitChangeType::Changed))
@@ -38,6 +39,7 @@ impl CommitChange {
             .collect()
     }
 
+    #[must_use]
     pub fn to_tree_changes(commit_changes: Vec<CommitChange>) -> TreeChanges {
         let mut changes = TreeChanges::default();
         for commit_change in commit_changes {

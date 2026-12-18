@@ -19,6 +19,7 @@ pub struct BranchLockRules<'a> {
 }
 
 impl LockRuleMatcher {
+    #[must_use]
     pub fn new(rules: Vec<LockRuleDetails>) -> Self {
         let rules = rules.into_iter()
             .filter_map(|rule| match CompiledLockRule::new(&rule) {
@@ -40,6 +41,7 @@ impl LockRuleMatcher {
         compile_branch_pattern(excluded_branch).map(|_| ())
     }
 
+    #[must_use]
     pub fn for_branch(&self, full_branch_name: &str) -> BranchLockRules<'_> {
         let rules = self.rules.iter()
             .filter(|rule| !rule.excluded_branches.iter().any(|excluded_branch| excluded_branch.is_match(full_branch_name)))
@@ -55,10 +57,12 @@ impl LockRuleMatcher {
 }
 
 impl BranchLockRules<'_> {
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.rules.is_empty()
     }
 
+    #[must_use]
     pub fn destination(&self, path: &[String]) -> Option<&LockRuleDestination> {
         let (rule, destination) = self.rules.iter().rev().find(|(rule, _)| rule.matches(path))?;
         (!rule.is_negative).then_some(*destination)

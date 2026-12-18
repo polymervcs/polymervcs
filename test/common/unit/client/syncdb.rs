@@ -693,14 +693,14 @@ mod random {
                 Step::DeleteCommit { branch } => {
                     let branch = pick(&branches, branch).unwrap();
                     if let Some(commit_id) = repo.latest_commit(branch).await?
-                        && commit_id.get_delete_blocker(&mut repo.db).await?.is_none()
+                        && commit_id.get_delete_blocker(&mut repo.db).await?.is_ok()
                     {
                         repo.delete_commit(commit_id).await?;
                     }
                 },
                 Step::DeleteBranch { branch } => {
                     let branch = pick(&branches, branch).unwrap();
-                    if branch.get_delete_blocker(&mut repo.db).await?.is_none() {
+                    if branch.get_delete_blocker(&mut repo.db).await?.is_ok() {
                         repo.delete_branch(branch).await?;
                         branches.retain(|kept| *kept != branch);
                     }

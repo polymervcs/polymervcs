@@ -25,7 +25,7 @@ fn tree(contents: &str) -> Tree {
     Tree::new().file("a.txt", contents)
 }
 
-async fn blocker(repo: &mut TestRepo, commit_id: CommitId) -> Result<Option<CommitDeleteBlocker>, anyhow::Error> {
+async fn blocker(repo: &mut TestRepo, commit_id: CommitId) -> Result<Result<(), CommitDeleteBlocker>, anyhow::Error> {
     commit_id.get_delete_blocker(&mut repo.db).await
 }
 
@@ -128,7 +128,7 @@ mod delete_blocker {
         let main = repo.main;
         let c1 = repo.commit(main, &tree("1")).await?;
 
-        assert_eq!(blocker(&mut repo, c1).await?, None);
+        assert_eq!(blocker(&mut repo, c1).await?, Ok(()));
         Ok(())
     }
 
@@ -140,9 +140,9 @@ mod delete_blocker {
         let c2 = repo.commit(main, &tree("2")).await?;
         let c3 = repo.commit(main, &tree("3")).await?;
 
-        assert_eq!(blocker(&mut repo, c1).await?, Some(NOT_LATEST));
-        assert_eq!(blocker(&mut repo, c2).await?, Some(NOT_LATEST));
-        assert_eq!(blocker(&mut repo, c3).await?, None);
+        assert_eq!(blocker(&mut repo, c1).await?, Err(NOT_LATEST));
+        assert_eq!(blocker(&mut repo, c2).await?, Err(NOT_LATEST));
+        assert_eq!(blocker(&mut repo, c3).await?, Ok(()));
         Ok(())
     }
 
@@ -156,11 +156,11 @@ mod delete_blocker {
         let c3 = repo.commit(main, &tree("3")).await?;
 
         repo.delete_commit(c3).await?;
-        assert_eq!(blocker(&mut repo, c1).await?, Some(NOT_LATEST));
-        assert_eq!(blocker(&mut repo, c2).await?, None);
+        assert_eq!(blocker(&mut repo, c1).await?, Err(NOT_LATEST));
+        assert_eq!(blocker(&mut repo, c2).await?, Ok(()));
 
         repo.delete_commit(c2).await?;
-        assert_eq!(blocker(&mut repo, c1).await?, None);
+        assert_eq!(blocker(&mut repo, c1).await?, Ok(()));
         Ok(())
     }
 
@@ -174,9 +174,9 @@ mod delete_blocker {
         let f1 = repo.commit(feature, &tree("f1")).await?;
         let f2 = repo.commit(feature, &tree("f2")).await?;
 
-        assert_eq!(blocker(&mut repo, m1).await?, None);
-        assert_eq!(blocker(&mut repo, f1).await?, Some(NOT_LATEST));
-        assert_eq!(blocker(&mut repo, f2).await?, None);
+        assert_eq!(blocker(&mut repo, m1).await?, Ok(()));
+        assert_eq!(blocker(&mut repo, f1).await?, Err(NOT_LATEST));
+        assert_eq!(blocker(&mut repo, f2).await?, Ok(()));
         Ok(())
     }
 
@@ -189,11 +189,11 @@ mod delete_blocker {
         let c1 = repo.commit(main, &tree("1")).await?;
         let feature = repo.branch("feature", Parent::Commit(c1)).await?;
 
-        assert_eq!(blocker(&mut repo, c1).await?, Some(CHILDREN));
+        assert_eq!(blocker(&mut repo, c1).await?, Err(CHILDREN));
 
         let c2 = repo.commit(feature, &tree("2")).await?;
-        assert_eq!(blocker(&mut repo, c1).await?, Some(CHILDREN));
-        assert_eq!(blocker(&mut repo, c2).await?, None);
+        assert_eq!(blocker(&mut repo, c1).await?, Err(CHILDREN));
+        assert_eq!(blocker(&mut repo, c2).await?, Ok(()));
         Ok(())
     }
 
@@ -205,7 +205,7 @@ mod delete_blocker {
         let feature = repo.branch("feature", Parent::Commit(c1)).await?;
         repo.delete_branch(feature).await?;
 
-        assert_eq!(blocker(&mut repo, c1).await?, None);
+        assert_eq!(blocker(&mut repo, c1).await?, Ok(()));
         Ok(())
     }
 
@@ -220,7 +220,7 @@ mod delete_blocker {
         repo.branch("from_c1", Parent::Commit(c1)).await?;
         repo.branch("from_main", Parent::Branch(main)).await?;
 
-        assert_eq!(blocker(&mut repo, c2).await?, None);
+        assert_eq!(blocker(&mut repo, c2).await?, Ok(()));
         Ok(())
     }
 
@@ -233,11 +233,11 @@ mod delete_blocker {
         let f1 = repo.commit(feature, &tree("2")).await?;
         let merge = repo.merge_commit(main, f1, &tree("2")).await?;
 
-        assert_eq!(blocker(&mut repo, f1).await?, Some(MERGED_FROM));
+        assert_eq!(blocker(&mut repo, f1).await?, Err(MERGED_FROM));
         // The merge commit itself is free to go, and once it has gone, so is the commit it merged.
-        assert_eq!(blocker(&mut repo, merge).await?, None);
+        assert_eq!(blocker(&mut repo, merge).await?, Ok(()));
         repo.delete_commit(merge).await?;
-        assert_eq!(blocker(&mut repo, f1).await?, None);
+        assert_eq!(blocker(&mut repo, f1).await?, Ok(()));
         Ok(())
     }
 
@@ -254,9 +254,9 @@ mod delete_blocker {
         let into_other = repo.merge_commit(other, f1, &tree("2")).await?;
 
         repo.delete_commit(into_main).await?;
-        assert_eq!(blocker(&mut repo, f1).await?, Some(MERGED_FROM));
+        assert_eq!(blocker(&mut repo, f1).await?, Err(MERGED_FROM));
         repo.delete_commit(into_other).await?;
-        assert_eq!(blocker(&mut repo, f1).await?, None);
+        assert_eq!(blocker(&mut repo, f1).await?, Ok(()));
         Ok(())
     }
 
@@ -268,9 +268,9 @@ mod delete_blocker {
         let f1 = repo.commit(feature, &tree("1")).await?;
         let lock = repo.retained_lock("a.png", main, f1).await?;
 
-        assert_eq!(blocker(&mut repo, f1).await?, Some(LOCKS));
+        assert_eq!(blocker(&mut repo, f1).await?, Err(LOCKS));
         release_lock(&mut repo, lock).await?;
-        assert_eq!(blocker(&mut repo, f1).await?, None);
+        assert_eq!(blocker(&mut repo, f1).await?, Ok(()));
         Ok(())
     }
 
@@ -284,7 +284,7 @@ mod delete_blocker {
         let lock = repo.retained_lock("a.png", main, f1).await?;
         Lock::update_by_lock_id(lock).lock_type(LockType::Locked).exec(&mut repo.db).await?;
 
-        assert_eq!(blocker(&mut repo, f1).await?, Some(LOCKS));
+        assert_eq!(blocker(&mut repo, f1).await?, Err(LOCKS));
         Ok(())
     }
 
@@ -300,7 +300,7 @@ mod delete_blocker {
         repo.lock("b.png", main, feature).await?;
         repo.lock("c.png", feature, main).await?;
 
-        assert_eq!(blocker(&mut repo, f2).await?, None);
+        assert_eq!(blocker(&mut repo, f2).await?, Ok(()));
         Ok(())
     }
 
@@ -356,13 +356,13 @@ mod delete_blocker {
     }
 
     #[rstest]
-    #[case::every_reason(0, Some(NOT_LATEST))]
-    #[case::from_children(1, Some(CHILDREN))]
-    #[case::from_merged_from(2, Some(MERGED_FROM))]
-    #[case::from_locks(3, Some(LOCKS))]
-    #[case::none(4, None)]
+    #[case::every_reason(0, Err(NOT_LATEST))]
+    #[case::from_children(1, Err(CHILDREN))]
+    #[case::from_merged_from(2, Err(MERGED_FROM))]
+    #[case::from_locks(3, Err(LOCKS))]
+    #[case::none(4, Ok(()))]
     #[tokio::test]
-    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Option<CommitDeleteBlocker>) -> Result<(), anyhow::Error> {
+    async fn the_first_reason_wins(#[case] first: usize, #[case] expected: Result<(), CommitDeleteBlocker>) -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         let commit_id = commit_with_reasons_from(&mut repo, first).await?;
 

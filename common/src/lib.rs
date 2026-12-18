@@ -1,3 +1,8 @@
+// A public function whose result is the only reason to call it is #[must_use], so a call that drops it is a warning
+// where it's made, in every crate. These two pedantic lints keep it so in common, beside the workspace's lints in the
+// root Cargo.toml (a crate taking [workspace.lints] can't add its own there).
+#![deny(clippy::must_use_candidate, clippy::return_self_not_must_use)]
+
 pub mod auth;
 #[cfg(feature = "non-wasm")]
 pub mod client;
@@ -53,6 +58,7 @@ pub(crate) const AUTH_DB_PATH: &str = "auth.db";
 pub(crate) const AUTH_SECRET_PATH: &str = "auth.secret";
 
 #[cfg(feature = "non-wasm")]
+#[must_use]
 pub fn db_models() -> toasty::ModelSet {
     toasty::models!(
         Ancestry,
@@ -174,6 +180,7 @@ pub fn install_crypto_provider() {
 }
 
 #[cfg(feature = "server")]
+#[must_use]
 pub fn random_alphanumeric(len: usize) -> String {
     Alphanumeric.sample_string(&mut rand::rng(), len)
 }

@@ -30,11 +30,13 @@ pub struct Ignore {
 
 impl Ignore {
     // Matching case the way this platform's file systems usually do
+    #[must_use]
     pub fn new(workspace_dir: &Path) -> Self {
         Self::with_case(workspace_dir, CASE)
     }
 
     // Matching case as `case` says, whatever the platform. Lets tests check both on any platform.
+    #[must_use]
     pub fn with_case(workspace_dir: &Path, case: Case) -> Self {
         Self { workspace_dir: workspace_dir.to_path_buf(), case, lists: HashMap::new() }
     }
