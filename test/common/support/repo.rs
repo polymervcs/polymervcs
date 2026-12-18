@@ -201,7 +201,7 @@ impl TestRepo {
 
         // As `open_server_db` seeds a new server database
         toasty::create!(Repository {
-            repository_id: RepositoryId::default(),
+            repository_id: RepositoryId::ONLY,
             name: "Repository",
             commit_count: 0,
             blob_size: TEST_BLOB_SIZE,
@@ -308,14 +308,14 @@ impl TestRepo {
         let lock_rule_id = LockRuleId::new(&self.tick());
 
         toasty::create!(LockRule {
-            lock_rule_id: lock_rule_id.clone(),
+            lock_rule_id: lock_rule_id,
             excluded_branches: excluded_branches.iter().map(|branch| branch.to_string()).collect::<Vec<_>>(),
             pattern,
         }).exec(&mut self.db).await?;
 
         for branch_id in destinations {
             toasty::create!(LockRuleDestinations {
-                lock_rule_id: lock_rule_id.clone(),
+                lock_rule_id: lock_rule_id,
                 branch_id: *branch_id,
             }).exec(&mut self.db).await?;
         }
@@ -428,7 +428,7 @@ impl TestRepo {
             revision,
         }).exec(&mut self.db).await?;
 
-        self.create_file_rows(FileId::default(), root_file_id, "", FileEntry::Directory, creation_time, revision).await?;
+        self.create_file_rows(FileId::ROOT_PARENT, root_file_id, "", FileEntry::Directory, creation_time, revision).await?;
 
         // Sorted by path, so each folder comes before what's in it
         let mut file_ids = HashMap::from([("", root_file_id)]);
@@ -457,7 +457,7 @@ impl TestRepo {
             self.create_file_rows(parent_file_id, file_id, path, entry, creation_time, revision).await?;
         }
 
-        Repository::update_by_repository_id(RepositoryId::default())
+        Repository::update_by_repository_id(RepositoryId::ONLY)
             .commit_count(repository.commit_count + 1)
             .exec(&mut self.db).await?;
 
@@ -507,7 +507,7 @@ impl TestRepo {
     /// Every path of a commit's tree with its FileId and entry, checking that the rows hold together as a tree.
     async fn read_entries(&mut self, commit_id: CommitId) -> Result<BTreeMap<String, (FileId, FileEntry)>, anyhow::Error> {
         let root_file_id = self.root_file_id(commit_id).await?;
-        let root_ancestry = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::default(), root_file_id).first().exec(&mut self.db).await?;
+        let root_ancestry = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, root_file_id).first().exec(&mut self.db).await?;
         ensure!(root_ancestry.is_some(),"Commit {commit_id}'s root {root_file_id:?} has no Ancestry row");
         let (root_path, root_entry) = self.read_file(root_file_id).await?;
         ensure!(root_path.is_empty(), "Commit {commit_id}'s root has the path {root_path:?}");
@@ -598,9 +598,9 @@ impl TestRepo {
     }
 
     async fn bump_revision(&mut self) -> Result<Repository, anyhow::Error> {
-        let repository = Repository::get_by_repository_id(&mut self.db, RepositoryId::default()).await?;
+        let repository = Repository::get_by_repository_id(&mut self.db, RepositoryId::ONLY).await?;
         let revision = repository.revision + 1;
-        Repository::update_by_repository_id(RepositoryId::default())
+        Repository::update_by_repository_id(RepositoryId::ONLY)
             .revision(revision)
             .exec(&mut self.db).await?;
         Ok(Repository { revision, ..repository })
@@ -735,7 +735,7 @@ mod tests {
         let mut repo = TestRepo::new().await?;
         let main = repo.main;
 
-        let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?;
+        let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?;
         assert_eq!((repository.commit_count, repository.revision, repository.blob_size), (0, 1, TEST_BLOB_SIZE));
         let branches = Branch::all().exec(&mut repo.db).await?;
         assert_eq!(branches.iter().map(|branch| (branch.branch_id, branch.name.as_str())).collect::<Vec<_>>(), [(main, "main")]);
@@ -774,7 +774,7 @@ mod tests {
         let feature_parent = BranchParents::filter_by_branch_id(feature).first().exec(&mut repo.db).await?.map(|branch_parent| branch_parent.parent);
         assert_eq!(feature_parent, Some(Parent::Commit(c2)));
 
-        let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?;
+        let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?;
         assert_eq!(repository.commit_count, 3);
         Ok(())
     }
@@ -913,7 +913,7 @@ mod tests {
         let lock_id = repo.lock("g.txt", main, feature).await?;
         repo.delete_commit(c1).await?;
 
-        let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?;
+        let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?;
         assert_eq!(repository.revision, 6);
         let file_ids = repo.file_ids(c1).await.err();
         assert!(file_ids.is_some(), "c1 was deleted, so its tree can't be found from it");
@@ -964,7 +964,7 @@ mod tests {
         let rule1 = repo.lock_rule("*.png", &[main], &["main/feature"]).await?;
         let rule2 = repo.lock_rule("!a.png", &[main, feature], &[]).await?;
         assert!(rule1.0 < rule2.0, "lock rules sort in the order they were added");
-        let rule1_row = LockRule::get_by_lock_rule_id(&mut repo.db, rule1.clone()).await?;
+        let rule1_row = LockRule::get_by_lock_rule_id(&mut repo.db, rule1).await?;
         assert_eq!((rule1_row.pattern.as_str(), rule1_row.excluded_branches), ("*.png", vec!["main/feature".to_string()]));
         let destinations = LockRuleDestinations::all().exec(&mut repo.db).await?
             .into_iter()
@@ -1000,9 +1000,9 @@ mod tests {
         assert!(Commit::filter_by_commit_id(c1).first().exec(&mut clone).await?.is_some());
         assert!(Commit::all().exec(&mut other.db).await?.is_empty());
 
-        Repository::update_by_repository_id(RepositoryId::default()).name("Renamed").exec(&mut clone).await?;
-        assert_eq!(Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?.name, "Renamed");
-        assert_eq!(Repository::get_by_repository_id(&mut other.db, RepositoryId::default()).await?.name, "Repository");
+        Repository::update_by_repository_id(RepositoryId::ONLY).name("Renamed").exec(&mut clone).await?;
+        assert_eq!(Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?.name, "Renamed");
+        assert_eq!(Repository::get_by_repository_id(&mut other.db, RepositoryId::ONLY).await?.name, "Repository");
         Ok(())
     }
 

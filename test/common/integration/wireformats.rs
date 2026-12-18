@@ -156,7 +156,7 @@ fn sync_response() -> SyncResponse {
             revision: 5,
         }],
         lock_rules: vec![LockRule {
-            lock_rule_id: lock_rule_id.clone(),
+            lock_rule_id,
             destinations: Default::default(),
             excluded_branches: vec!["main/old".to_owned()],
             pattern: "*.png".to_owned(),

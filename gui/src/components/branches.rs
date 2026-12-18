@@ -78,7 +78,7 @@ fn branch_row(
                 branch_context_menu { send_workspace_msg, branch,
                     if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
                         "{creator_email}"
-                    } else if user_id != UserId::default() {
+                    } else if user_id != UserId::NONE {
                         "{user_id}"
                     }
                 }

@@ -89,7 +89,7 @@ mod lock_rule_details {
         }
 
         let rules = get_all(&mut repo).await?;
-        assert_eq!(rules.iter().map(|rule| rule.lock_rule_id.clone()).collect::<Vec<_>>(), lock_rule_ids);
+        assert_eq!(rules.iter().map(|rule| rule.lock_rule_id).collect::<Vec<_>>(), lock_rule_ids);
         assert_eq!(rules.iter().map(|rule| rule.pattern.as_str()).collect::<Vec<_>>(), ["*.psd", "!*.png", "*.blend", "*.png", "a/"]);
         Ok(())
     }
@@ -472,7 +472,7 @@ mod is_locked_by {
 
     fn workspace() -> Result<Workspace, anyhow::Error> {
         Ok(Workspace {
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
             name: "laptop".to_string(),
             user_id: ME,
             server_url: ServerUrl::try_new("127.0.0.1:1")?,

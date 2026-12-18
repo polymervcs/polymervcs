@@ -186,7 +186,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
         return Err(blocker.into());
     }
 
-    let repository =  Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?;
+    let repository =  Repository::get_by_repository_id(&mut db, RepositoryId::ONLY).await?;
 
     info!("building commit");
     let creation_time = jiff::Timestamp::now();
@@ -314,7 +314,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
             pending_file.update().pending_file_type(pending_file_type).exec(&mut tx).await?;
         }
     }
-    Workspace::update_by_workspace_id(WorkspaceId::default())
+    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
         .active_merge(Option::None)
         .working_parent(Parent::Commit(commit_id))
         .files_matched_at(creation_time)
@@ -334,7 +334,7 @@ fn build_new_ancestries(new_file_ids: &HashMap<RepoPath, FileId>, creation_time:
 
     for (path, file_id) in new_file_ids {
         let parent_file_id = match path.parent() {
-            None => FileId::default(),
+            None => FileId::ROOT_PARENT,
             Some(parent_path) => new_file_ids[parent_path],
         };
 

@@ -44,8 +44,8 @@ async fn client_blocker(repo: &mut TestRepo, working_parent: Parent, branch_id: 
 }
 
 async fn remove_lock_rule(repo: &mut TestRepo, lock_rule_id: LockRuleId) -> Result<(), anyhow::Error> {
-    LockRuleDestinations::filter_by_lock_rule_id(&lock_rule_id).delete().exec(&mut repo.db).await?;
-    LockRule::filter_by_lock_rule_id(&lock_rule_id).delete().exec(&mut repo.db).await?;
+    LockRuleDestinations::filter_by_lock_rule_id(lock_rule_id).delete().exec(&mut repo.db).await?;
+    LockRule::filter_by_lock_rule_id(lock_rule_id).delete().exec(&mut repo.db).await?;
     Ok(())
 }
 

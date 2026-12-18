@@ -1,5 +1,5 @@
 //! `Ancestry`, the rows that make a commit's files a tree: each says a file or folder (`child_file_id`) is in a folder
-//! (`parent_file_id`), and a commit's root folder is in `FileId::default()`. A file or folder a commit didn't change
+//! (`parent_file_id`), and a commit's root folder is in `FileId::ROOT_PARENT`. A file or folder a commit didn't change
 //! keeps its `FileId` from the parent commit, with a second row under the new commit's folder if that folder changed,
 //! so a `FileId` can be in several folders, one per commit.
 //!
@@ -219,7 +219,7 @@ mod get_at_path {
         let c1 = repo.commit(repo.main, &first_tree()).await?;
         let root = root_row(&mut repo, c1).await?;
 
-        assert_eq!(at_path(&mut repo, &root, "").await?, Some((FileId::default(), repo.root_file_id(c1).await?)));
+        assert_eq!(at_path(&mut repo, &root, "").await?, Some((FileId::ROOT_PARENT, repo.root_file_id(c1).await?)));
         Ok(())
     }
 
@@ -343,9 +343,9 @@ mod get_working_root {
         Ok(Ancestry::get_working_root(&mut repo.db, &parent).await?.as_ref().map(pair))
     }
 
-    /// The commit's root row, which is in `FileId::default()`.
+    /// The commit's root row, which is in `FileId::ROOT_PARENT`.
     async fn root_of(repo: &mut TestRepo, commit_id: CommitId) -> Result<Option<(FileId, FileId)>, anyhow::Error> {
-        Ok(Some((FileId::default(), repo.root_file_id(commit_id).await?)))
+        Ok(Some((FileId::ROOT_PARENT, repo.root_file_id(commit_id).await?)))
     }
 
     #[tokio::test]
@@ -485,7 +485,7 @@ mod get_working_root {
         Ok(())
     }
 
-    /// A commit whose root has no row in `FileId::default()` is an error, from a commit or a branch made from it.
+    /// A commit whose root has no row in `FileId::ROOT_PARENT` is an error, from a commit or a branch made from it.
     #[tokio::test]
     async fn a_root_with_no_row_is_an_error() -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
@@ -493,7 +493,7 @@ mod get_working_root {
         let c1 = repo.commit(main, &first_tree()).await?;
         let feature = repo.branch("feature", Parent::Commit(c1)).await?;
         let root = repo.root_file_id(c1).await?;
-        Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::default(), root).delete().exec(&mut repo.db).await?;
+        Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, root).delete().exec(&mut repo.db).await?;
 
         let message = format!("Ancestry {root:?} does not exist");
         assert_eq!(working_root(&mut repo, Parent::Commit(c1)).await.unwrap_err().to_string(), message);

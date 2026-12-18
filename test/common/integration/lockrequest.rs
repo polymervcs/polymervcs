@@ -315,7 +315,7 @@ impl LockServer {
             branch_names.insert(branch.branch_id, branch.branch_id.get_full_branch_name(&mut *db).await?);
         }
         let state = Arc::new(Mutex::new(State {
-            repository: Repository::get_by_repository_id(&mut *db, RepositoryId::default()).await?,
+            repository: Repository::get_by_repository_id(&mut *db, RepositoryId::ONLY).await?,
             locks: Lock::all().exec(&mut *db).await?.into_iter().map(|lock| (lock.lock_id, lock)).collect(),
             deleted_locks: vec![],
             lock_rules: LockRule::all().exec(&mut *db).await?,
@@ -459,7 +459,7 @@ async fn lock_id(ws: &mut TestWorkspace, path: &str) -> Result<LockId, anyhow::E
 
 /// The revision the workspace's repository was last synced to.
 async fn synced_revision(ws: &mut TestWorkspace) -> Result<u64, anyhow::Error> {
-    Ok(Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::default()).await?.revision)
+    Ok(Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::ONLY).await?.revision)
 }
 
 /// Writes new contents to each file and records the changes.

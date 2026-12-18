@@ -22,7 +22,7 @@ pub(crate) mod users;
 
 use std::{path::Path, sync::Arc, time::Duration};
 
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_ID, ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
@@ -292,8 +292,8 @@ impl SelfManaged {
 
     async fn init_default_roles_and_permissions(auth_db: &mut Db) -> Result<(), anyhow::Error> {
         let mut tx = auth_db.transaction().await?; {
-            let (role_admin, _) = Self::get_or_create_role(&mut tx, ROLE_ADMIN_ID, ROLE_ADMIN_NAME).await?;
-            let (role_developer, developer_created) = Self::get_or_create_role(&mut tx, ROLE_DEVELOPER_ID, ROLE_DEVELOPER_NAME).await?;
+            let (role_admin, _) = Self::get_or_create_role(&mut tx, RoleId::ADMIN, ROLE_ADMIN_NAME).await?;
+            let (role_developer, developer_created) = Self::get_or_create_role(&mut tx, RoleId::DEVELOPER, ROLE_DEVELOPER_NAME).await?;
 
             for permission_type in all::<PermissionType>() {
                 let permission = match Self::get_or_create_permission(&mut tx, permission_type.clone()).await {
@@ -335,7 +335,7 @@ impl SelfManaged {
     }
 
     async fn grant_permission(executor: &mut dyn Executor, role_id: &RoleId, permission_type: &PermissionType) -> Result<(), anyhow::Error> {
-        let granted = RolePermission::filter_by_role_id_and_permission_type(role_id.clone(), permission_type.clone())
+        let granted = RolePermission::filter_by_role_id_and_permission_type(*role_id, permission_type.clone())
             .first()
             .exec(&mut *executor).await?
             .is_some();
@@ -345,7 +345,7 @@ impl SelfManaged {
         }
 
         toasty::create!(RolePermission {
-            role_id: role_id.clone(),
+            role_id: *role_id,
             permission_type: permission_type.clone(),
         }).exec(executor).await?;
 

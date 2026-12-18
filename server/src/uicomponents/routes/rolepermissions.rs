@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use common::auth::{permission::PermissionType, role::{ROLE_ADMIN_ID, RoleId}};
+use common::auth::{permission::PermissionType, role::RoleId};
 use dioxus::prelude::*;
 use enum_iterator::all;
 
@@ -62,20 +62,20 @@ pub fn RolePermissions() -> Element {
         let Ok(current_role_permissions) = &*current_role_permissions.read() else { return; };
         draft.set(current_role_permissions.iter()
             .filter(|(role_id, _)| saved.read().contains_key(role_id))
-            .map(|(role_id, permission_types)| (role_id.clone(), permission_types.clone()))
+            .map(|(role_id, permission_types)| (*role_id, permission_types.clone()))
             .collect());
     });
 
     let role_names = use_memo(move || {
         let Ok(roles) = &*roles.read() else { return HashMap::new(); };
         roles.into_iter()
-            .map(|(role_id, role)| (role_id.clone(), role.name.clone()))
+            .map(|(role_id, role)| (*role_id, role.name.clone()))
             .collect::<HashMap<RoleId, String>>()
     });
 
     let role_rows = use_memo(move || {
         let mut rows: Vec<RoleRow> = saved.read().values()
-            .map(|role| RoleRow { id: role.id.clone(), name: role.name.clone() })
+            .map(|role| RoleRow { id: role.id, name: role.name.clone() })
             .collect();
         rows.sort_by(|a, b| a.name.cmp(&b.name));
         rows
@@ -99,7 +99,7 @@ pub fn RolePermissions() -> Element {
         component_state.set(ComponentState::Working);
 
         for (role_id, permission_types) in changes {
-            if let Err(err) =  patch_role_permissions(role_id.clone(), permission_types.clone()).await {
+            if let Err(err) =  patch_role_permissions(*role_id, permission_types.clone()).await {
                 component_state.set(ComponentState::Failed(err.to_string()));
                 roles_resource.restart();
                 current_role_permissions_resource.restart();
@@ -121,7 +121,7 @@ pub fn RolePermissions() -> Element {
         let Ok(current_role_permissions) = &*current_role_permissions.read() else { return; };
         draft.set(current_role_permissions.iter()
             .filter(|(role_id, _)| saved.read().contains_key(role_id))
-            .map(|(role_id, permission_types)| (role_id.clone(), permission_types.clone()))
+            .map(|(role_id, permission_types)| (*role_id, permission_types.clone()))
             .collect());
     };
 
@@ -240,7 +240,7 @@ pub fn RolePermissions() -> Element {
                                             r#type: "button",
                                             title: "Rename role",
                                             "aria-label": "Rename {row.name}",
-                                            disabled: !can_role_edit || working || row.id == ROLE_ADMIN_ID,
+                                            disabled: !can_role_edit || working || row.id == RoleId::ADMIN,
                                             onclick: {
                                                 let row = row.clone();
                                                 move |_| {
@@ -251,13 +251,13 @@ pub fn RolePermissions() -> Element {
                                             Pencil { class: "h-[1.25em]" }
                                         }
                                         span {
-                                            class: if !can_role_edit || working || row.id == ROLE_ADMIN_ID { "cursor-not-allowed" },
+                                            class: if !can_role_edit || working || row.id == RoleId::ADMIN { "cursor-not-allowed" },
                                             button {
                                                 class: "btn btn-ghost btn-sm",
                                                 r#type: "button",
                                                 title: "Delete role",
                                                 "aria-label": "Delete {row.name}",
-                                                disabled: !can_role_edit || working || row.id == ROLE_ADMIN_ID,
+                                                disabled: !can_role_edit || working || row.id == RoleId::ADMIN,
                                                 onclick: {
                                                     let row = row.clone();
                                                     move |_| role_modal.set(RoleModal::Delete(row.clone()))

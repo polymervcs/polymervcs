@@ -244,7 +244,7 @@ mod parent {
     async fn a_workspace_saves_its_parent_like_this(#[case] parent: Parent, #[case] columns: Vec<Value>) -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::new().await?;
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::default()).working_parent(parent).exec(&mut workspace_db).await?;
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY).working_parent(parent).exec(&mut workspace_db).await?;
 
         assert_eq!(saved(&mut workspace_db, "workspaces", &WORKSPACE_COLUMNS).await?, columns);
         Ok(())
@@ -257,7 +257,7 @@ mod parent {
     async fn a_workspace_loads_its_parent_from_these_columns(#[case] parent: Parent, #[case] columns: Vec<Value>) -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::new().await?;
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::default()).working_parent(another(&parent)).exec(&mut workspace_db).await?;
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY).working_parent(another(&parent)).exec(&mut workspace_db).await?;
         hand_write(&mut workspace_db, "workspaces", &WORKSPACE_COLUMNS, columns).await?;
 
         assert_eq!(ws.workspace().await?.working_parent, parent);
@@ -308,7 +308,7 @@ mod pending_file_type {
             pending_file_type,
             is_dir: false,
             to_be_committed: true,
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
         }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())
     }
@@ -472,7 +472,7 @@ mod unexpected_rows {
             pending_file_type: PendingFileType::Add,
             is_dir: false,
             to_be_committed: true,
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
         }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(ws)
     }

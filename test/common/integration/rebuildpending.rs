@@ -67,7 +67,7 @@ async fn move_to(ws: &TestWorkspace, to: Parent) -> Result<Vec<String>, anyhow::
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
         let from = get_workspace(&mut workspace_db).await?.working_parent;
         let old_root = Ancestry::get_working_root(&mut ws.repo.db.clone(), &from).await?.map(|root| root.child_file_id);
-        Workspace::update_by_workspace_id(WorkspaceId::default()).working_parent(to).exec(&mut workspace_db).await?;
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY).working_parent(to).exec(&mut workspace_db).await?;
         old_root
     };
     rebuild_pending(&ws.dir, old_root).await?;

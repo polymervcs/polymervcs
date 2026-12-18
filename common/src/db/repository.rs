@@ -1,10 +1,16 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::blobsize::BlobSize;
+use super::{blobsize::BlobSize, uuidid::uuid_id};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone, Copy, toasty::Embed)]
-pub struct RepositoryId(pub Uuid);
+uuid_id! {
+    pub struct RepositoryId(pub Uuid);
+}
+
+impl RepositoryId {
+    /// The ID of the database's only `Repository` row.
+    pub const ONLY: RepositoryId = RepositoryId(Uuid::nil());
+}
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]
 pub struct Repository {

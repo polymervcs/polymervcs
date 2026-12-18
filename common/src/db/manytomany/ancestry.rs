@@ -58,7 +58,7 @@ impl Ancestry {
         };
         let Some(commit) = commit else { return Ok(None) };
 
-        let Some(root) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::default(), commit.root_file_id).first().exec(db).await? else {
+        let Some(root) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, commit.root_file_id).first().exec(db).await? else {
             return Err(anyhow::anyhow!("Ancestry {:?} does not exist", commit.root_file_id));
         };
         Ok(Some(root))

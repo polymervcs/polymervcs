@@ -248,7 +248,7 @@ mod deep {
 
         async fn root_row(&mut self, commit_id: CommitId) -> Result<Ancestry, anyhow::Error> {
             let root = self.root(commit_id).await?;
-            Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::default(), root).first().exec(&mut self.repo.db).await?
+            Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, root).first().exec(&mut self.repo.db).await?
                 .ok_or_else(|| anyhow::anyhow!("No root row"))
         }
     }

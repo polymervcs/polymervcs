@@ -9,7 +9,7 @@ use common::{
         invite::Invite,
         loginsession::LoginSession,
         permission::PermissionType,
-        role::{ROLE_DEVELOPER_ID, Role, RoleId},
+        role::{Role, RoleId},
         validation::{email::Email, password::Password, serverurl::ServerUrl},
     },
     client::{findbranches::find_branches, sessionstore::{load_session, save_session}, signin::signin, workspace::create_workspace},
@@ -130,7 +130,7 @@ impl TestServer {
 
     /// Invites `email` as a developer, as [`add_user`](Self::add_user) does.
     pub(crate) async fn add_developer(&self, email: &str) -> Result<OtherUser, anyhow::Error> {
-        self.add_user(email, ROLE_DEVELOPER_ID).await
+        self.add_user(email, RoleId::DEVELOPER).await
     }
 
     /// Invites `email` with the role `role_id`, as the admin, and accepts the invite, as they would from its link,

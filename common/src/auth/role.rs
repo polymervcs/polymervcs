@@ -1,10 +1,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::db::uuidid::uuid_id;
 use crate::auth::{permission::{Permission, PermissionType}, rolepermission::RolePermission, user::User, userrole::UserRole};
-
-pub const ROLE_ADMIN_ID: RoleId = RoleId::default();
-pub const ROLE_DEVELOPER_ID: RoleId = RoleId(Uuid::from_u128(1));
 
 pub const ROLE_ADMIN_NAME: &str = "admin";
 pub const ROLE_DEVELOPER_NAME: &str = "developer";
@@ -30,23 +28,15 @@ pub const ROLE_DEVELOPER_DEFAULT_PERMISSIONS: &[PermissionType] = &[
     PermissionType::RoleList,
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, toasty::Embed)]
-pub struct RoleId(Uuid);
-
-impl RoleId {
-    pub const fn default() -> Self {
-        RoleId(Uuid::from_u128(0))
-    }
-
-    pub fn new(time: &jiff::Timestamp) -> Self {
-        RoleId(crate::db::uuid_v7(time))
-    }
+uuid_id! {
+    pub struct RoleId(Uuid);
 }
 
-impl std::fmt::Display for RoleId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0.to_string())
-    }
+impl RoleId {
+    /// The admin role, which has every permission and can't be changed.
+    pub const ADMIN: RoleId = RoleId(Uuid::nil());
+    /// The developer role, made with `ROLE_DEVELOPER_DEFAULT_PERMISSIONS`.
+    pub const DEVELOPER: RoleId = RoleId(Uuid::from_u128(1));
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]

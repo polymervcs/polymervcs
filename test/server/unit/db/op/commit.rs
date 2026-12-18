@@ -239,7 +239,7 @@ mod name_collisions {
             parent: Parent::Commit(parent),
             merge,
             root_file_id,
-            new_ancestries: vec![ancestry(FileId::default(), root_file_id)],
+            new_ancestries: vec![ancestry(FileId::ROOT_PARENT, root_file_id)],
             new_files: vec![CommittedFile { file_id: root_file_id, creation_time, path: RepoPath::root(), entry: toasty::Json(FileEntry::Directory), ..CommittedFile::default() }],
             ..CommitArgs::default()
         };
@@ -260,7 +260,7 @@ mod name_collisions {
     }
 
     async fn revision(repo: &mut TestRepo) -> Result<u64, anyhow::Error> {
-        Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?.revision)
+        Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?.revision)
     }
 
     /// Checks `create_commit` refused `args` with `message` and wrote nothing: no commit, no rows for `args`' root, and

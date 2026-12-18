@@ -90,7 +90,7 @@ pub async fn refresh_pending(workspace_dir: &Path) -> Result<(), anyhow::Error> 
     }
 
     let Some(commit) = &working_commit else { return Ok(()); };
-    let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
+    let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::ONLY).await?.blob_size;
     let unchanged_until = commit.creation_time.min(workspace.files_matched_at) - MTIME_MARGIN;
     let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
     let pending_by_path = pending_files.iter().map(|pending_file| (pending_file.path.names(), pending_file)).collect::<HashMap<_, _>>();
@@ -166,7 +166,7 @@ pub async fn refresh_pending(workspace_dir: &Path) -> Result<(), anyhow::Error> 
                     .pending_file_type(pending_file_type)
                     .is_dir(is_dir)
                     .to_be_committed(to_be_committed)
-                    .workspace_id(WorkspaceId::default())
+                    .workspace_id(WorkspaceId::ONLY)
                     .exec(&mut workspace_db)
                     .await?;
             },
@@ -232,7 +232,7 @@ pub async fn rebuild_pending(workspace_dir: &Path, old_root: Option<FileId>) -> 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     let mut db = open_db(workspace_dir).await?;
-    let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
+    let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::ONLY).await?.blob_size;
     let new_root = Ancestry::get_working_root(&mut db, &workspace.working_parent).await?;
 
     let old_pending_files = workspace.pending_files().exec(&mut workspace_db).await?;

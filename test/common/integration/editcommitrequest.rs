@@ -279,7 +279,7 @@ impl CommitServer {
         ws.set_server_url(ServerUrl::try_new(server.address().to_string())?).await?;
 
         let state = Arc::new(Mutex::new(State {
-            repository: Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::default()).await?,
+            repository: Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::ONLY).await?,
             branches: Branch::all().exec(&mut ws.repo.db).await?.into_iter().map(|branch| (branch.branch_id, branch)).collect(),
             commits: Commit::all().exec(&mut ws.repo.db).await?.into_iter().map(|commit| (commit.commit_id, commit)).collect(),
             commit_branches: BranchCommits::all().exec(&mut ws.repo.db).await?.into_iter().map(|row| (row.commit_id, row.branch_id)).collect(),
@@ -359,7 +359,7 @@ async fn message(ws: &mut TestWorkspace, commit_id: CommitId) -> Result<String, 
 
 /// The revision the workspace's repository was last synced to.
 async fn synced_revision(ws: &mut TestWorkspace) -> Result<u64, anyhow::Error> {
-    Ok(Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::default()).await?.revision)
+    Ok(Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::ONLY).await?.revision)
 }
 
 /// The sync request after a change made from `revision`.

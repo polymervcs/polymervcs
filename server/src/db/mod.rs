@@ -28,7 +28,7 @@ pub(crate) async fn open_server_db(server_dir: &Path) -> Result<toasty::Db, anyh
         let now = jiff::Timestamp::now();
 
         toasty::create!(Repository {
-            repository_id: RepositoryId::default(),
+            repository_id: RepositoryId::ONLY,
             name: "Repository",
             commit_count: 0,
             blob_size: BlobSize { min: 1024, average: 512 * 1024, max: 10 * 1024 * 1024 },
@@ -40,7 +40,7 @@ pub(crate) async fn open_server_db(server_dir: &Path) -> Result<toasty::Db, anyh
             branch_id: BranchId::new(&now),
             name: "main",
             creation_time: now,
-            user_id: UserId::default(),
+            user_id: UserId::NONE,
             revision: 1,
         }).exec(&mut db).await?;
 
@@ -82,7 +82,7 @@ async fn clear_expired_deletions(db: &mut dyn toasty::Executor) -> Result<(), an
         return Ok(());
     };
 
-    Repository::update_by_repository_id(RepositoryId::default())
+    Repository::update_by_repository_id(RepositoryId::ONLY)
         .pruned_revision(pruned_revision.max(repository.pruned_revision))
         .exec(&mut tx)
         .await?;

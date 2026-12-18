@@ -203,7 +203,7 @@ pub fn LockRules() -> Element {
                                                     let lock_rule = lock_rule.clone();
                                                     move |_| {
                                                         edit_draft.set(LockRuleDraft::from(&lock_rule));
-                                                        lock_rule_modal.set(LockRuleModal::Edit(lock_rule.lock_rule_id.clone()));
+                                                        lock_rule_modal.set(LockRuleModal::Edit(lock_rule.lock_rule_id));
                                                     }
                                                 },
                                                 Pencil { class: "h-[1.25em]" }
@@ -215,8 +215,8 @@ pub fn LockRules() -> Element {
                                                 "aria-label": "Delete lock rule",
                                                 disabled: working,
                                                 onclick: {
-                                                    let lock_rule_id = lock_rule.lock_rule_id.clone();
-                                                    move |_| lock_rule_modal.set(LockRuleModal::Delete(lock_rule_id.clone()))
+                                                    let lock_rule_id = lock_rule.lock_rule_id;
+                                                    move |_| lock_rule_modal.set(LockRuleModal::Delete(lock_rule_id))
                                                 },
                                                 Trash { class: "h-[1.25em]" }
                                             }

@@ -40,7 +40,7 @@ async fn client_db() -> Result<Db, anyhow::Error> {
 
 /// The revision a client asks for what changed since, as `sync_db` reads it.
 async fn client_revision(client: &mut Db) -> Result<u64, anyhow::Error> {
-    Ok(match Repository::filter_by_repository_id(RepositoryId::default()).first().exec(client).await? {
+    Ok(match Repository::filter_by_repository_id(RepositoryId::ONLY).first().exec(client).await? {
         Some(repository) => repository.revision,
         None => 0,
     })
@@ -100,8 +100,8 @@ async fn check_in_sync(client: &mut Db, repo: &mut TestRepo) -> Result<(), anyho
 // repository's revision and stamps what it writes with it.
 
 async fn bump_revision(repo: &mut TestRepo) -> Result<u64, anyhow::Error> {
-    let revision = Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?.revision + 1;
-    Repository::update_by_repository_id(RepositoryId::default()).revision(revision).exec(&mut repo.db).await?;
+    let revision = Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?.revision + 1;
+    Repository::update_by_repository_id(RepositoryId::ONLY).revision(revision).exec(&mut repo.db).await?;
     Ok(revision)
 }
 
@@ -140,7 +140,7 @@ async fn set_destinations(repo: &mut TestRepo, lock_rule_id: &LockRuleId, destin
     bump_revision(repo).await?;
     LockRuleDestinations::filter_by_lock_rule_id(lock_rule_id).delete().exec(&mut repo.db).await?;
     for branch_id in destinations {
-        toasty::create!(LockRuleDestinations { lock_rule_id: lock_rule_id.clone(), branch_id: *branch_id }).exec(&mut repo.db).await?;
+        toasty::create!(LockRuleDestinations { lock_rule_id: *lock_rule_id, branch_id: *branch_id }).exec(&mut repo.db).await?;
     }
     Ok(())
 }
@@ -177,8 +177,8 @@ async fn prune(repo: &mut TestRepo) -> Result<(), anyhow::Error> {
         .collect::<Vec<_>>();
     let Some(pruned_revision) = revisions.into_iter().max() else { return Ok(()) };
 
-    let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?;
-    Repository::update_by_repository_id(RepositoryId::default())
+    let repository = Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?;
+    Repository::update_by_repository_id(RepositoryId::ONLY)
         .pruned_revision(pruned_revision.max(repository.pruned_revision))
         .exec(&mut repo.db).await?;
     DeletedBranch::all().delete().exec(&mut repo.db).await?;

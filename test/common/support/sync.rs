@@ -33,7 +33,7 @@ use crate::{
 /// What the server sends a client at `since_revision`, read as `sync` in the server's `db/op/sync.rs` reads it. `common`
 /// can't call the server, so this mirrors it: keep the two alike.
 pub async fn server_sync(db: &mut toasty::Db, since_revision: u64) -> Result<SyncResponse, anyhow::Error> {
-    let repository = Repository::get_by_repository_id(&mut *db, RepositoryId::default()).await?;
+    let repository = Repository::get_by_repository_id(&mut *db, RepositoryId::ONLY).await?;
     let full_resync = since_revision < repository.pruned_revision;
     let since = if full_resync { 0 } else { since_revision };
 

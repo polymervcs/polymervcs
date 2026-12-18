@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
-use crate::{db::{branch::BranchId, commit::CommitId, user::UserId}, paths::RepoPath};
+use crate::{db::{branch::BranchId, commit::CommitId, user::UserId, uuidid::uuid_id}, paths::RepoPath};
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Embed)]
 pub enum LockType {
@@ -11,13 +10,8 @@ pub enum LockType {
     Retained,
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Clone, Copy, toasty::Embed)]
-pub struct LockId(pub Uuid);
-
-impl LockId {
-    pub fn new(time: &jiff::Timestamp) -> Self {
-        LockId(crate::db::uuid_v7(time))
-    }
+uuid_id! {
+    pub struct LockId(pub Uuid);
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]

@@ -58,7 +58,7 @@ mod remove_ignored_pending {
             .pending_file_type(pending_file_type)
             .is_dir(is_dir)
             .to_be_committed(true)
-            .workspace_id(WorkspaceId::default())
+            .workspace_id(WorkspaceId::ONLY)
             .exec(&mut open_workspace_db(&ws.dir).await?)
             .await?;
         Ok(())

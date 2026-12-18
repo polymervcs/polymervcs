@@ -99,7 +99,7 @@ pub async fn new_workspace(workspace_dir: &Path, user_id: &UserId, server_url: &
         .unwrap_or(Parent::Branch(root_branch.branch_id));
 
     toasty::create!(Workspace {
-        workspace_id: WorkspaceId::default(),
+        workspace_id: WorkspaceId::ONLY,
         active_merge: None,
         user_id: *user_id,
         name: "Workspace",
@@ -132,7 +132,7 @@ pub async fn open_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, anyho
 
 #[cfg(feature = "non-wasm")]
 pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Workspace, anyhow::Error> {
-    Ok(Workspace::get_by_workspace_id(workspace_db, &WorkspaceId::default()).await?)
+    Ok(Workspace::get_by_workspace_id(workspace_db, &WorkspaceId::ONLY).await?)
 }
 
 #[cfg(feature = "non-wasm")]

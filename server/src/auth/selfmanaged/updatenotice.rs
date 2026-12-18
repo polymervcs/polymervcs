@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use common::auth::{role::ROLE_ADMIN_ID, userrole::UserRole};
+use common::auth::{role::RoleId, userrole::UserRole};
 use dioxus::prelude::*;
 use semver::Version;
 use tokio::task::JoinSet;
@@ -14,7 +14,7 @@ impl SelfManaged {
             return Ok(());
         };
         let mut auth_db = self.auth_db.clone();
-        let admins = UserRole::filter_by_role_id(&ROLE_ADMIN_ID)
+        let admins = UserRole::filter_by_role_id(RoleId::ADMIN)
             .select(UserRole::fields().user())
             .exec(&mut auth_db).await?;
 

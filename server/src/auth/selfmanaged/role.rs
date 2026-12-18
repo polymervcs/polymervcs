@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{auth::{permission::{Permission, PermissionType}, role::{ROLE_ADMIN_ID, Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
+use common::{auth::{permission::{Permission, PermissionType}, role::{Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use itertools::Itertools;
 use jiff::Timestamp;
@@ -36,7 +36,7 @@ impl<'a> GetAllRoles<GetAllRolesReady<'a>> {
         let Self { state: GetAllRolesReady { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
         Ok(Role::all().exec(&mut auth_db).await?
-            .into_iter().map(|r| (r.id.clone(), r.clone()))
+            .into_iter().map(|r| (r.id, r.clone()))
             .collect())
     }
 }
@@ -154,7 +154,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsRoleIsNotAdmin<'a>> {
     pub fn check_role_is_not_admin(self) -> Result<SetRolePermissions<SetRolePermissionsReady<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsRoleIsNotAdmin { auth, permission_types, edited_by, role } } = self;
 
-        if role.id == ROLE_ADMIN_ID {
+        if role.id == RoleId::ADMIN {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "The admin role always has every permission").into());
         }
 
@@ -175,7 +175,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsReady<'a>> {
             role.role_permissions().delete().exec(&mut tx).await?;
             for permission in permissions {
                 toasty::create!(RolePermission {
-                    role_id: role.id.clone(),
+                    role_id: role.id,
                     permission_type: permission.permission_type,
                 }).exec(&mut tx).await?;
             }
@@ -300,7 +300,7 @@ impl<'a> RenameRole<RenameRoleRoleIsNotAdmin<'a>> {
     pub fn check_role_is_not_admin(self) -> Result<RenameRole<RenameRoleNameIsValid<'a>>, anyhow::Error> {
         let Self { state: RenameRoleRoleIsNotAdmin { auth, name, renamed_by, role } } = self;
 
-        if role.id == ROLE_ADMIN_ID {
+        if role.id == RoleId::ADMIN {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "The admin role cannot be renamed").into());
         }
 
@@ -393,7 +393,7 @@ impl<'a> DeleteRole<DeleteRoleRoleIsNotAdmin<'a>> {
     pub fn check_role_is_not_admin(self) -> Result<DeleteRole<DeleteRoleRoleHasNoUsers<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleRoleIsNotAdmin { auth, deleted_by, role } } = self;
 
-        if role.id == ROLE_ADMIN_ID {
+        if role.id == RoleId::ADMIN {
             return Err(HttpError::new(StatusCode::BAD_REQUEST, "The admin role cannot be deleted").into());
         }
 

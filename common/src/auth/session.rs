@@ -2,10 +2,11 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::db::user::UserId;
+use crate::db::{user::UserId, uuidid::uuid_id};
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Embed)]
-pub struct SessionId(Uuid);
+uuid_id! {
+    pub struct SessionId(Uuid);
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]
 pub struct Session {

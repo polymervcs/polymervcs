@@ -57,7 +57,7 @@ async fn authorize_start_merge(server_url: &ServerUrl, bearer_token: &str) -> Re
 async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_commit_id: &CommitId, from_commit_id: &CommitId) -> Result<(), anyhow::Error> {
     let (conflicts, clean_files) = db::op::merge::merge(db, to_commit_id, from_commit_id).await?;
 
-    Workspace::update_by_workspace_id(WorkspaceId::default())
+    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id: *from_commit_id,
             conflicts: toasty::Json(conflicts),
@@ -178,7 +178,7 @@ pub async fn apply_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
         write_file_entry(absolute_path, blobs_dir.clone(), entry).await?;
     }
 
-    Workspace::update_by_workspace_id(WorkspaceId::default())
+    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
         .active_merge(toasty::Json(Some(ActiveMerge::MergeReady {
             from_commit_id: *from_commit_id,
             merged_files: toasty::Json(merged_files.iter().cloned().chain(new_merged_files).collect()),
@@ -429,14 +429,14 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Res
         let workspace_path = workspace_path.clone();
         let incoming_file_id = conflict.to;
         merged_files.extend(write_same_name_resolution(&mut db, workspace_dir, &workspace.server_url, &pending_files, path, &workspace_path, workspace_file_id, incoming_file_id, resolution).await?);
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts, clean_files, merged_files })))
             .exec(&mut workspace_db)
             .await?;
         return Ok(());
     }
     ensure_can_resolve(&mut db, workspace_dir, &pending_files, path).await?;
-    let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::default()).await?.blob_size;
+    let blob_size = Repository::get_by_repository_id(&mut db, RepositoryId::ONLY).await?.blob_size;
     let blobs_dir = blobs_dir(workspace_dir);
     let absolute_path = workspace_absolute_path(workspace_dir, path);
 
@@ -492,7 +492,7 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Res
         pending_file.delete().exec(&mut tx).await?;
     }
 
-    Workspace::update_by_workspace_id(WorkspaceId::default())
+    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id,
             conflicts,
@@ -615,7 +615,7 @@ pub async fn unresolve_conflict(workspace_dir: &Path, path: &RepoPath) -> Result
 
     let mut tx = workspace_db.transaction().await?;
     replace_pending_files(&mut tx, &reverted, pending_files, restored_pending_files).await?;
-    Workspace::update_by_workspace_id(WorkspaceId::default())
+    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id,
             conflicts,
@@ -642,7 +642,7 @@ pub async fn cancel_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
 
     let mut tx = workspace_db.transaction().await?;
     replace_pending_files(&mut tx, merged_files, pending_files, restored_pending_files).await?;
-    Workspace::update_by_workspace_id(WorkspaceId::default())
+    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
         .active_merge(Option::None)
         .exec(&mut tx)
         .await?;
@@ -669,7 +669,7 @@ async fn revert_merged_files(workspace_dir: &Path, server_url: &ServerUrl, merge
                     pending_file_type: pre_merge.pending_file_type.clone(),
                     is_dir: pre_merge.is_dir,
                     to_be_committed: pre_merge.to_be_committed,
-                    workspace_id: WorkspaceId::default(),
+                    workspace_id: WorkspaceId::ONLY,
                     workspace: Default::default(),
                 });
             },
@@ -723,7 +723,7 @@ async fn replace_pending_files(tx: &mut dyn toasty::Executor, merged_files: &[Me
             pending_file_type: pending_file.pending_file_type,
             is_dir: pending_file.is_dir,
             to_be_committed: pending_file.to_be_committed,
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
         }).exec(tx).await?;
     }
     Ok(())

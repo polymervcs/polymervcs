@@ -5,24 +5,16 @@ use std::pin::Pin;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{db::user::UserId};
+use crate::db::{user::UserId, uuidid::uuid_id};
 
 use super::{commit::{Commit, CommitId}, lock::Lock, manytomany::lockruledestinations::LockRuleDestinations, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}};
 
-#[derive(Serialize, Deserialize, PartialEq, Eq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
-pub struct BranchId(pub Uuid);
-
-impl std::fmt::Display for BranchId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0.to_string())
-    }
+uuid_id! {
+    #[derive(Default)]
+    pub struct BranchId(pub Uuid);
 }
 
 impl BranchId {
-    pub fn new(time: &jiff::Timestamp) -> Self {
-        BranchId(crate::db::uuid_v7(time))
-    }
-
     pub async fn get_parent_commit(&self, db: &mut dyn toasty::Executor) -> Result<Option<Commit>, anyhow::Error> {
         let mut branch_id = *self;
         loop {

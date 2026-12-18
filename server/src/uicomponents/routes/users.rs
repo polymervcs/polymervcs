@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, invite::Invite, linkdelivery::LinkDelivery, permission::PermissionType, role::{ROLE_DEVELOPER_ID, Role, RoleId}}, db::user::UserId};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, invite::Invite, linkdelivery::LinkDelivery, permission::PermissionType, role::{Role, RoleId}}, db::user::UserId};
 use dioxus::prelude::*;
 
 use commonui::components::{email::{use_email_signal, use_email_validation}, icons::{arrowpath::ArrowPath, key::Key, link::Link, mail::Mail, trash::Trash}};
@@ -111,7 +111,7 @@ pub fn Users() -> Element {
     let mut email = use_email_signal();
     let email_validation = use_email_validation(email);
     
-    let mut role_id = use_signal(|| ROLE_DEVELOPER_ID);
+    let mut role_id = use_signal(|| RoleId::DEVELOPER);
     let invite_ttl_days = INVITE_TOKEN_TTL.as_secs() / (60 * 60 * 24);
     let password_reset_ttl_hours = PASSWORD_RESET_TOKEN_TTL.as_secs() / (60 * 60);
     
@@ -127,7 +127,7 @@ pub fn Users() -> Element {
             Ok(invite) => {
                 info!("Invited {}", &invite.user.email);
                 email.set(String::new());
-                role_id.set(ROLE_DEVELOPER_ID);
+                role_id.set(RoleId::DEVELOPER);
                 reset_form(INVITE_FORM_ID);
                 component_state.set(ComponentState::Invited(invite));
                 all_users.restart();
@@ -156,7 +156,7 @@ pub fn Users() -> Element {
     let onchangerole = move |user: UserRow, role_id: String| async move {
         let Some(role) = sorted_roles.read().iter().find(|role| role.id.to_string() == role_id).cloned() else { return; };
 
-        role_drafts.write().insert(user.id, role.id.clone());
+        role_drafts.write().insert(user.id, role.id);
         component_state.set(ComponentState::Working);
 
         match patch_user_role(user.id, role.id).await {

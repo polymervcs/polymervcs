@@ -59,7 +59,7 @@ async fn row(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType,
         pending_file_type,
         is_dir,
         to_be_committed: true,
-        workspace_id: WorkspaceId::default(),
+        workspace_id: WorkspaceId::ONLY,
     }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
     Ok(())
 }
@@ -140,7 +140,7 @@ mod a_merge {
     /// The merged files, as the merge is ready to commit with them.
     async fn set_merged(ws: &TestWorkspace, merged_files: Vec<MergedFile>) -> Result<(), anyhow::Error> {
         let Some(ActiveMerge::MergeReady { from_commit_id, .. }) = ws.active_merge().await? else { panic!("The merge isn't ready") };
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id, merged_files: toasty::Json(merged_files) })))
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())

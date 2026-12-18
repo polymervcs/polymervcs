@@ -57,7 +57,7 @@ fn pending(entries: &[(&str, Kind, bool)]) -> Vec<PendingFile> {
         pending_file_type: pending_file_type(path, kind),
         is_dir: !matches!(kind, ChangedToAFile) && entries.iter().any(|(other, ..)| other.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))),
         to_be_committed,
-        workspace_id: WorkspaceId::default(),
+        workspace_id: WorkspaceId::ONLY,
         workspace: Default::default(),
     }).collect()
 }

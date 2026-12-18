@@ -1,23 +1,11 @@
 use std::{collections::HashMap, iter::Peekable, str::Chars};
 
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
-use super::{branch::{Branch, BranchId}, manytomany::lockruledestinations::LockRuleDestinations};
+use super::{branch::{Branch, BranchId}, manytomany::lockruledestinations::LockRuleDestinations, uuidid::uuid_id};
 
-#[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Embed)]
-pub struct LockRuleId(pub Uuid);
-
-impl std::fmt::Display for LockRuleId {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0.to_string())
-    }
-}
-
-impl LockRuleId {
-    pub fn new(time: &jiff::Timestamp) -> Self {
-        LockRuleId(crate::db::uuid_v7(time))
-    }
+uuid_id! {
+    pub struct LockRuleId(pub Uuid);
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, toasty::Model)]

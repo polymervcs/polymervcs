@@ -12,7 +12,7 @@ pub async fn change_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
     match &workspace.working_parent {
         Parent::Branch(branch_id) => {
             if let Some(parent_commit) = branch_id.get_parent_commit(&mut db).await? {
-                let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::default(), parent_commit.root_file_id).first().exec(&mut db).await? else {
+                let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, parent_commit.root_file_id).first().exec(&mut db).await? else {
                     return Err(anyhow::anyhow!("Ancestry {:?} does not exist", parent_commit.root_file_id));
                 };
                 create_pending_file(&mut db, &mut workspace_db, workspace.merged_files(), file_path, &prev_root_from_branch, path).await?;
@@ -20,7 +20,7 @@ pub async fn change_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
         },
         Parent::Commit(commit_id) => {
             if let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(&mut db).await? {
-                let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::default(), commit.root_file_id).first().exec(&mut db).await? else {
+                let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, commit.root_file_id).first().exec(&mut db).await? else {
                     return Err(anyhow::anyhow!("Ancestry {:?} does not exist", commit.root_file_id));
                 };
                 create_pending_file(&mut db, &mut workspace_db, workspace.merged_files(), file_path, &prev_root_from_commit, path).await?;
@@ -50,7 +50,7 @@ async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut d
         pending_file_type: PendingFileType::Changed { changed_file_id },
         is_dir: file_path.is_dir(),
         to_be_committed: true,
-        workspace_id: WorkspaceId::default(),
+        workspace_id: WorkspaceId::ONLY,
     }).exec(workspace_db).await?;
 
     Ok(())

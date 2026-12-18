@@ -77,7 +77,7 @@ impl<'a> Signin<SigninReady<'a>> {
             let refresh_token = toasty::create!(RefreshToken {
                 token: random_alphanumeric(REFRESH_TOKEN_LENGTH),
                 user_id: user.id.clone(),
-                session_id: session.id.clone(),
+                session_id: session.id,
                 created_at: now,
                 expires_at: refresh_expires_at,
             }).exec(&mut tx).await?;

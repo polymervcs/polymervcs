@@ -22,7 +22,7 @@ fn user(repo: &TestRepo) -> User {
 }
 
 async fn revision(repo: &mut TestRepo) -> Result<u64, anyhow::Error> {
-    Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::default()).await?.revision)
+    Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?.revision)
 }
 
 async fn names(repo: &mut TestRepo) -> Result<Vec<String>, anyhow::Error> {

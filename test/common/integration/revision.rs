@@ -22,7 +22,7 @@ async fn a_new_repository_is_at_its_first_revision() -> Result<(), anyhow::Error
 #[tokio::test]
 async fn it_is_the_repository_rows_revision() -> Result<(), anyhow::Error> {
     let mut repo = TestRepo::new().await?;
-    Repository::update_by_repository_id(RepositoryId::default())
+    Repository::update_by_repository_id(RepositoryId::ONLY)
         .revision(u64::MAX)
         .exec(&mut repo.db).await?;
 
@@ -49,7 +49,7 @@ async fn it_goes_up_with_each_write() -> Result<(), anyhow::Error> {
 #[tokio::test]
 async fn a_database_without_a_repository_row_is_an_error() -> Result<(), anyhow::Error> {
     let mut repo = TestRepo::new().await?;
-    Repository::filter_by_repository_id(RepositoryId::default()).delete().exec(&mut repo.db).await?;
+    Repository::filter_by_repository_id(RepositoryId::ONLY).delete().exec(&mut repo.db).await?;
 
     let err = revision(&mut repo.db).await.unwrap_err();
 
@@ -61,7 +61,7 @@ async fn a_database_without_a_repository_row_is_an_error() -> Result<(), anyhow:
 #[tokio::test]
 async fn a_repository_row_with_another_id_isnt_read() -> Result<(), anyhow::Error> {
     let mut repo = TestRepo::new().await?;
-    Repository::filter_by_repository_id(RepositoryId::default()).delete().exec(&mut repo.db).await?;
+    Repository::filter_by_repository_id(RepositoryId::ONLY).delete().exec(&mut repo.db).await?;
     toasty::create!(Repository {
         repository_id: RepositoryId(Uuid::from_u128(1)),
         name: "Other",

@@ -242,7 +242,7 @@ impl BranchServer {
         ws.set_server_url(ServerUrl::try_new(server.address().to_string())?).await?;
 
         let state = Arc::new(Mutex::new(State {
-            repository: Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::default()).await?,
+            repository: Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::ONLY).await?,
             branches: Branch::all().exec(&mut ws.repo.db).await?.into_iter().map(|branch| (branch.branch_id, branch)).collect(),
             changes: vec![],
             user_id: ws.repo.user_id,
@@ -330,7 +330,7 @@ async fn branch_name(ws: &mut TestWorkspace, branch_id: BranchId) -> Result<Stri
 
 /// The revision the workspace's repository was last synced to.
 async fn synced_revision(ws: &mut TestWorkspace) -> Result<u64, anyhow::Error> {
-    Ok(Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::default()).await?.revision)
+    Ok(Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::ONLY).await?.revision)
 }
 
 /// The sync request after a change made from `revision`.

@@ -104,7 +104,7 @@ impl TestWorkspace {
 
         let mut workspace_db = create_workspace_db(&dir).await?;
         toasty::create!(Workspace {
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
             name: repo.workspace_name.clone(),
             user_id: repo.user_id,
             server_url: ServerUrl::try_new(TEST_SERVER_URL)?,
@@ -149,7 +149,7 @@ impl TestWorkspace {
         let mut workspace_db = open_workspace_db(&self.dir).await?;
         let mut tx = workspace_db.transaction().await?;
         PendingFile::all().delete().exec(&mut tx).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .working_parent(parent)
             .active_merge(Option::None)
             .files_matched_at(files_matched_at())
@@ -214,7 +214,7 @@ impl TestWorkspace {
 
     /// Points the workspace at `server_url`, such as a mock server's, for operations that talk to its server.
     pub async fn set_server_url(&self, server_url: ServerUrl) -> Result<(), anyhow::Error> {
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .server_url(server_url)
             .exec(&mut open_workspace_db(&self.dir).await?).await?;
         Ok(())
@@ -295,7 +295,7 @@ impl TestWorkspace {
             bail!("A merge needs the workspace to work from a commit, not a branch");
         };
         let (conflicts, clean_files) = merge(&mut self.repo.db, &to, &from).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
                 from_commit_id: from,
                 conflicts: toasty::Json(conflicts),
@@ -346,7 +346,7 @@ pub async fn in_memory_workspace_db(repo: &TestRepo) -> Result<toasty::Db, anyho
     let mut workspace_db = toasty::Db::builder().models(workspace_models()).build(Turso::in_memory()).await?;
     workspace_db.push_schema().await?;
     toasty::create!(Workspace {
-        workspace_id: WorkspaceId::default(),
+        workspace_id: WorkspaceId::ONLY,
         name: repo.workspace_name.clone(),
         user_id: repo.user_id,
         server_url: ServerUrl::try_new(TEST_SERVER_URL)?,
@@ -410,7 +410,7 @@ mod tests {
             pending_file_type,
             is_dir,
             to_be_committed,
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
         }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())
     }
@@ -562,7 +562,7 @@ mod tests {
             pending_file_type: PendingFileType::Add,
             is_dir: false,
             to_be_committed: true,
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
         }).exec(&mut workspace_db.clone()).await?;
         assert_eq!(PendingFile::all().exec(&mut workspace_db).await?.len(), 1);
         assert!(PendingFile::all().exec(&mut in_memory_workspace_db(&repo).await?).await?.is_empty());
@@ -586,7 +586,7 @@ mod tests {
         ws.write("untracked/x.txt", "x")?;
         refresh_pending(&ws.dir).await?;
         assert!(!ws.pending().await?.is_empty());
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id: c2, merged_files: toasty::Json(vec![]) })))
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
 
@@ -703,7 +703,7 @@ mod tests {
             merged_file("a", MergedFileType::Delete { delete_file_id: file_id, is_dir: true }, None),
             merged_file("n.txt", MergedFileType::Add { added_file_id: file_id, entry }, None),
         ];
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id: CommitId::new(0), merged_files: toasty::Json(merged_files) })))
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
         assert_eq!(ws.merged().await?, ["a/: Delete", "g.txt: Changed (KeepIncoming)", "n.txt: Add"]);

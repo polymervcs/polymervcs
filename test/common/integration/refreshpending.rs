@@ -239,7 +239,7 @@ mod modification_time {
         let commit_id = ws.working_commit().await?.ok_or_else(|| anyhow::anyhow!("No working commit"))?;
         let now = jiff::Timestamp::now();
         Commit::update_by_commit_id(commit_id).creation_time(now + commit).exec(&mut open_db(&ws.dir).await?).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .files_matched_at(now + files_matched)
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())

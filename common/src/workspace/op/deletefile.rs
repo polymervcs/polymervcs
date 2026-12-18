@@ -80,7 +80,7 @@ async fn create_delete(tx: &mut dyn toasty::Executor, path: RepoPath, delete_fil
         pending_file_type: PendingFileType::Delete { delete_file_id },
         is_dir,
         to_be_committed,
-        workspace_id: WorkspaceId::default(),
+        workspace_id: WorkspaceId::ONLY,
     }).exec(tx).await?;
 
     Ok(())

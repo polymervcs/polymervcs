@@ -142,7 +142,7 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersReady<'a>> {
             .collect::<HashMap<UserId, UserRole>>();
 
         let role_permission_types = RolePermission::all().exec(&mut auth_db).await?
-            .into_iter().map(|role_permission| (role_permission.role_id.clone(), role_permission.permission_type.clone()))
+            .into_iter().map(|role_permission| (role_permission.role_id, role_permission.permission_type.clone()))
             .into_group_map();
 
         Ok(user_roles.into_iter()

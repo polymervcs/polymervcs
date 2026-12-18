@@ -239,7 +239,7 @@ impl CommitServer {
         ws.set_server_url(url.clone()).await?;
         save_session(&url, &session()).await?;
 
-        let repository = Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::default()).await?;
+        let repository = Repository::get_by_repository_id(&mut ws.repo.db, RepositoryId::ONLY).await?;
         let working_parent = ws.workspace().await?.working_parent;
         let branch = Branch::get_from_parent(&mut ws.repo.db, &working_parent).await?.expect("The working parent has a branch");
         let parent_commit_id = ws.repo.parent_commit_id(&working_parent).await?;
@@ -319,7 +319,7 @@ async fn check_posted(ws: &mut TestWorkspace, server: &CommitServer, parent: Opt
 
     // The tree's edges, by child, and the ones that have to be posted: the root's, and those under a new folder
     let edges = new.iter()
-        .map(|(path, file_id)| (*file_id, parent_path(path).map_or(FileId::default(), |parent| new[parent])))
+        .map(|(path, file_id)| (*file_id, parent_path(path).map_or(FileId::ROOT_PARENT, |parent| new[parent])))
         .collect::<HashMap<_, _>>();
     let expected_edges = new.iter()
         .filter(|(path, _)| parent_path(path).is_none_or(|parent| new_file_ids.contains_key(parent)))
@@ -1219,7 +1219,7 @@ mod deep {
     }
 
     async fn add_pending(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType, is_dir: bool) -> Result<(), anyhow::Error> {
-        toasty::create!(PendingFile { path: rp(path), pending_file_type, is_dir, to_be_committed: true, workspace_id: WorkspaceId::default() })
+        toasty::create!(PendingFile { path: rp(path), pending_file_type, is_dir, to_be_committed: true, workspace_id: WorkspaceId::ONLY })
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())
     }

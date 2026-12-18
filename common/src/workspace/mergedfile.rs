@@ -163,7 +163,7 @@ impl PendingFile {
                 pending_file_type,
                 is_dir: merged_file.is_dir(),
                 to_be_committed: true,
-                workspace_id: WorkspaceId::default(),
+                workspace_id: WorkspaceId::ONLY,
                 workspace: Default::default(),
             });
         }

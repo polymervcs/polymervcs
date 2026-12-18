@@ -15,7 +15,7 @@ const WRITE_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
 pub async fn bump_revision(tx: &mut toasty::Transaction<'_>) -> Result<Repository, anyhow::Error> {
     exec_taking_write_lock(tx, "UPDATE repositories SET revision = revision + 1").await?;
 
-    let Some(repository) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(tx).await? else {
+    let Some(repository) = Repository::filter_by_repository_id(RepositoryId::ONLY).first().exec(tx).await? else {
         return Err(anyhow::anyhow!("Could not read Repository table"));
     };
 

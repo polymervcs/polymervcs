@@ -1,15 +1,16 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::blob::BlobId;
+use super::{blob::BlobId, uuidid::uuid_id};
 
-#[derive(Serialize, Deserialize, Eq, PartialEq, Hash, Debug, Default, Clone, Copy, toasty::Embed)]
-pub struct FileId(pub Uuid);
+uuid_id! {
+    #[derive(Default)]
+    pub struct FileId(pub Uuid);
+}
 
 impl FileId {
-    pub fn new(time: &jiff::Timestamp) -> Self {
-        FileId(crate::db::uuid_v7(time))
-    }
+    /// The parent every commit's root folder has in `Ancestry`, which is no file or folder.
+    pub const ROOT_PARENT: FileId = FileId(Uuid::nil());
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Debug, Default, Clone)]

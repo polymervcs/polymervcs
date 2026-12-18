@@ -90,7 +90,7 @@ pub async fn rename_file(workspace_dir: &Path, from_path: &RepoPath, to_path: Re
             pending_file_type: PendingFileType::Renamed { renamed_file_id },
             is_dir: to_is_dir,
             to_be_committed: true,
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
         }).exec(&mut tx).await?;
     }
 

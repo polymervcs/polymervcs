@@ -48,14 +48,14 @@ pub async fn create_lock_rules(db: &mut dyn toasty::Executor, patterns: Vec<Stri
             let lock_rule_id = LockRuleId::new(&(now + jiff::SignedDuration::from_millis(index as i64)));
 
             toasty::create!(LockRule {
-                lock_rule_id: lock_rule_id.clone(),
+                lock_rule_id: lock_rule_id,
                 excluded_branches: excluded_branches.clone(),
                 pattern,
             }).exec(&mut tx).await?;
 
             for branch_id in &destinations {
                 toasty::create!(LockRuleDestinations {
-                    lock_rule_id: lock_rule_id.clone(),
+                    lock_rule_id: lock_rule_id,
                     branch_id: *branch_id,
                 }).exec(&mut tx).await?;
             }
@@ -90,7 +90,7 @@ pub async fn update_lock_rule(db: &mut dyn toasty::Executor, lock_rule_id: LockR
         LockRuleDestinations::filter_by_lock_rule_id(&lock_rule_id).delete().exec(&mut tx).await?;
         for branch_id in destinations {
             toasty::create!(LockRuleDestinations {
-                lock_rule_id: lock_rule_id.clone(),
+                lock_rule_id: lock_rule_id,
                 branch_id,
             }).exec(&mut tx).await?;
         }

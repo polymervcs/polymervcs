@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::auth::{permission::PermissionType, role::{ROLE_ADMIN_ID, RoleId}};
+use common::auth::{permission::PermissionType, role::RoleId};
 use dioxus::prelude::*;
 
 #[component]
@@ -25,11 +25,11 @@ pub fn RolePermissionRow(
                         class: "checkbox checkbox-sm",
                         r#type: "checkbox",
                         "aria-label": "{permission_name}",
-                        checked: permissions.contains(&permission_type) || role_id == &ROLE_ADMIN_ID,
-                        disabled: !can_role_edit || working || role_id == &ROLE_ADMIN_ID,
+                        checked: permissions.contains(&permission_type) || role_id == &RoleId::ADMIN,
+                        disabled: !can_role_edit || working || role_id == &RoleId::ADMIN,
                         onchange: {
                             let permission_type = permission_type.clone();
-                            let role_id = role_id.clone();
+                            let role_id = *role_id;
                             move |_| {
                                 toggle(draft, &role_id, &permission_type);
                                 onedit.call(());

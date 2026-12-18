@@ -1,4 +1,4 @@
-use common::{auth::{validate_password, role::{ROLE_ADMIN_ID, Role}, user::User, validation::{email::Email, password::Password}}, db::user::UserId};
+use common::{auth::{validate_password, role::{Role, RoleId}, user::User, validation::{email::Email, password::Password}}, db::user::UserId};
 use dioxus::{fullstack::HttpError, prelude::*};
 use jiff::Timestamp;
 
@@ -48,7 +48,7 @@ impl<'a> Init<InitInitializeServer<'a>> {
     pub async fn init_server(self) -> Result<Init<InitSendWelcomeEmail<'a>>, anyhow::Error> {
         let Self { state: InitInitializeServer { auth, email, password } }  = self;
         let mut auth_db = auth.auth_db.clone();
-        let admin_role = Role::get_by_id(&mut auth_db, ROLE_ADMIN_ID).await?;
+        let admin_role = Role::get_by_id(&mut auth_db, RoleId::ADMIN).await?;
         let now = Timestamp::now();
         let user_id = UserId::new(&now);
         let mut tx = auth_db.transaction().await?;

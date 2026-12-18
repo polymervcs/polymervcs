@@ -108,7 +108,7 @@ fn pending_file(path: &str, kind: Pending, is_dir: bool, to_be_committed: bool) 
         pending_file_type: pending_file_type(path, kind),
         is_dir,
         to_be_committed,
-        workspace_id: WorkspaceId::default(),
+        workspace_id: WorkspaceId::ONLY,
         workspace: Default::default(),
     }
 }
@@ -396,7 +396,7 @@ mod flatten {
             pending_file_type: merged_files[0].pending_file_type(),
             is_dir,
             to_be_committed: true,
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
             workspace: Default::default(),
         }]);
     }
@@ -601,7 +601,7 @@ mod active_merge {
 
     fn workspace(active_merge: Option<ActiveMerge>) -> Result<Workspace, anyhow::Error> {
         Ok(Workspace {
-            workspace_id: WorkspaceId::default(),
+            workspace_id: WorkspaceId::ONLY,
             name: "workspace".to_string(),
             user_id: UserId(Uuid::nil()),
             server_url: ServerUrl::try_new("127.0.0.1:1")?,

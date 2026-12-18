@@ -127,7 +127,7 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
         join_set.join_all().await.into_iter().collect::<Result<(), _>>()?;
     }
 
-    Workspace::update_by_workspace_id(WorkspaceId::default())
+    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
         .working_parent(to)
         .files_matched_at(files_matched_at)
         .exec(workspace_db)

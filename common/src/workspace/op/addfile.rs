@@ -108,7 +108,7 @@ pub(crate) async fn add_file_inner(
                 .pending_file_type(pending_file_type)
                 .is_dir(is_dir)
                 .to_be_committed(to_be_committed)
-                .workspace_id(WorkspaceId::default())
+                .workspace_id(WorkspaceId::ONLY)
                 .exec(workspace_db)
                 .await?;
         }

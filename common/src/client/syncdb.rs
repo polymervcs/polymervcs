@@ -12,7 +12,7 @@ use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl:
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
 
-    let since_revision = match Repository::filter_by_repository_id(RepositoryId::default()).first().exec(&mut db).await? {
+    let since_revision = match Repository::filter_by_repository_id(RepositoryId::ONLY).first().exec(&mut db).await? {
         Some(repository) => repository.revision,
         None => 0,
     };
@@ -96,14 +96,14 @@ async fn recover_workspace(db: &mut Db, workspace_dir: &Path, response: &SyncRes
                 pending_file_type: pending_file.pending_file_type,
                 is_dir: pending_file.is_dir,
                 to_be_committed: pending_file.to_be_committed,
-                workspace_id: WorkspaceId::default(),
+                workspace_id: WorkspaceId::ONLY,
             }).exec(&mut tx).await?;
         }
         // What the merge added that's ignored was tracked only by the merge, so it's untracked now, as it is when the
         // workspace moves and `rebuild_pending` adds what's on disk
         let pending_files = workspace.pending_files().exec(&mut tx).await?;
         remove_ignored_pending(&mut tx, &mut Ignore::new(workspace_dir), pending_files).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .active_merge(Option::None)
             .exec(&mut tx)
             .await?;
@@ -114,7 +114,7 @@ async fn recover_workspace(db: &mut Db, workspace_dir: &Path, response: &SyncRes
         warn!("Moving the workspace from {:?}, which was deleted on the server, to {:?}", workspace.working_parent, working_parent);
         let old_root = Ancestry::get_working_root(db, &workspace.working_parent).await?.map(|root| root.child_file_id);
         let old_pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::default())
+        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
             .working_parent(working_parent)
             .exec(&mut workspace_db)
             .await?;
@@ -128,10 +128,10 @@ async fn recover_workspace(db: &mut Db, workspace_dir: &Path, response: &SyncRes
                     pending_file_type: pending_file.pending_file_type,
                     is_dir: pending_file.is_dir,
                     to_be_committed: pending_file.to_be_committed,
-                    workspace_id: WorkspaceId::default(),
+                    workspace_id: WorkspaceId::ONLY,
                 }).exec(&mut tx).await?;
             }
-            Workspace::update_by_workspace_id(WorkspaceId::default())
+            Workspace::update_by_workspace_id(WorkspaceId::ONLY)
                 .working_parent(workspace.working_parent.clone())
                 .exec(&mut tx)
                 .await?;

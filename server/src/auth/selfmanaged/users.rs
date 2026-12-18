@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{ROLE_ADMIN_ID, Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 
@@ -119,7 +119,7 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
                 updated_at: now,
                 user_role: {
                     user_id: user_id.clone(),
-                    role_id: role.id.clone(),
+                    role_id: role.id,
                 },
             }).exec(&mut tx).await?;
             toasty::create!(InviteToken {
@@ -294,9 +294,9 @@ impl<'a> SetUserRole<SetUserRoleKeepsAnAdmin<'a>> {
         let Self { state: SetUserRoleKeepsAnAdmin { auth, edited_by, user, old_role, new_role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
-        if old_role.id == ROLE_ADMIN_ID && new_role.id != ROLE_ADMIN_ID {
+        if old_role.id == RoleId::ADMIN && new_role.id != RoleId::ADMIN {
             // Invited admins don't count, since they may never accept
-            let other_admins = UserRole::filter_by_role_id(&ROLE_ADMIN_ID)
+            let other_admins = UserRole::filter_by_role_id(RoleId::ADMIN)
                 .select(UserRole::fields().user())
                 .exec(&mut auth_db).await?
                 .into_iter()
@@ -322,7 +322,7 @@ impl<'a> SetUserRole<SetUserRoleReady<'a>> {
         }
 
         // Updated in place, since deleting the UserRole would cascade to the user it belongs to
-        toasty::update!(UserRole::filter_by_user_id(user.id) { role_id: new_role.id.clone() })
+        toasty::update!(UserRole::filter_by_user_id(user.id) { role_id: new_role.id })
             .exec(&mut auth_db).await?;
 
         info!("{} moved {} from the {} role to {}", edited_by.email, user.email, old_role.name, new_role.name);

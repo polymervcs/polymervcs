@@ -5,7 +5,7 @@ pub async fn sync(db: &mut dyn toasty::Executor, since_revision: u64) -> Result<
     // and pruning can't remove tombstones after the check below has passed.
     let mut tx = db.transaction().await?;
 
-    let Some(repository) = Repository::filter_by_repository_id(RepositoryId::default()).first().exec(&mut tx).await? else {
+    let Some(repository) = Repository::filter_by_repository_id(RepositoryId::ONLY).first().exec(&mut tx).await? else {
         return Err(anyhow::anyhow!("Could not read Repository table"));
     };
 
