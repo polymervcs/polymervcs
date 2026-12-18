@@ -9,8 +9,13 @@ ARG REFRESH
 
 RUN apt-get update
 RUN apt-get install -y --no-install-recommends pkg-config libwebkit2gtk-4.1-dev
-RUN curl -sSfL "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
-    | tar -xz -C /usr/local/cargo/bin cargo-binstall
+# --retry-all-errors also retries dropped connections, which --retry alone gives up on, and --max-time makes a stalled
+# attempt fail so it's retried instead of hanging. The download goes to a file before tar reads it, so each retry
+# starts the file again instead of adding to a partial download.
+RUN curl -sSfL --retry 5 --retry-all-errors --max-time 120 -o /tmp/cargo-binstall.tgz \
+        "https://github.com/cargo-bins/cargo-binstall/releases/latest/download/cargo-binstall-$(uname -m)-unknown-linux-musl.tgz" \
+    && tar -xzf /tmp/cargo-binstall.tgz -C /usr/local/cargo/bin cargo-binstall \
+    && rm /tmp/cargo-binstall.tgz
 
 WORKDIR /app
 COPY Cargo.lock ./

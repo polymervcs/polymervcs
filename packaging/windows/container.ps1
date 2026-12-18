@@ -38,9 +38,29 @@ function Remove-Containers {
     }
 }
 
+# Windows PowerShell's Invoke-WebRequest can't retry by itself, so this tries a request up to 6 times whatever the
+# error, waiting 1, 2, 4, 8 and then 16 seconds in between, as curl's --retry 5 --retry-all-errors does in
+# docker/windows. A request that gets no response for 60 seconds fails and is tried again instead of hanging.
+function Invoke-WebRequestWithRetry([string] $Url, [string] $Method = 'Get') {
+    $wait = 1
+    for ($retriesLeft = 5; ; $retriesLeft--) {
+        try {
+            return Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 -Method $Method -Uri $Url
+        }
+        catch {
+            if ($retriesLeft -eq 0) {
+                throw
+            }
+            Write-Warning "$Method $Url failed, trying again in $wait seconds: $($_.Exception.Message)"
+            Start-Sleep -Seconds $wait
+            $wait *= 2
+        }
+    }
+}
+
 # Reads text whatever type the server says it is, since some send it as plain bytes.
 function Get-Text([string] $Url) {
-    $content = (Invoke-WebRequest -UseBasicParsing -Uri $Url).Content
+    $content = (Invoke-WebRequestWithRetry $Url).Content
     if ($content -is [byte[]]) {
         $content = [Text.Encoding]::UTF8.GetString($content)
     }
@@ -53,7 +73,7 @@ function Get-Json([string] $Url) {
 
 # Gives the address that a link redirects to.
 function Resolve-Redirect([string] $Url) {
-    (Invoke-WebRequest -UseBasicParsing -Method Head -Uri $Url).BaseResponse.ResponseUri.AbsoluteUri
+    (Invoke-WebRequestWithRetry $Url -Method Head).BaseResponse.ResponseUri.AbsoluteUri
 }
 
 # Looks up the newest release of each tool in the image, and gives its download and hash as build arguments.
