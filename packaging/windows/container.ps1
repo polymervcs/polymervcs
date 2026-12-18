@@ -4,8 +4,8 @@
 # containers.
 # Usage: container.ps1 server client (or just one of them), container.ps1 test, or container.ps1 clean to delete
 # containers that earlier runs left behind.
-# REVISION, REQUIRE_SIGNING, the Azure secrets AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET, and the
-# AZURE_SIGNING_* variables are passed on to ci.sh from this script's environment. They reach the container only
+# REVISION, REQUIRE_SIGNING, RELEASE_TESTS, the Azure secrets AZURE_TENANT_ID, AZURE_CLIENT_ID and AZURE_CLIENT_SECRET,
+# and the AZURE_SIGNING_* variables are passed on to ci.sh from this script's environment. They reach the container only
 # through docker exec, so they aren't kept in its config.
 param([Parameter(ValueFromRemainingArguments = $true)] [string[]] $Products = @())
 $ErrorActionPreference = 'Stop'
@@ -160,7 +160,7 @@ if (Test-Path $out) {
 New-Item -ItemType Directory -Path $out | Out-Null
 
 $name = "${prefix}build"
-$passed = 'REVISION', 'REQUIRE_SIGNING', 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET',
+$passed = 'REVISION', 'REQUIRE_SIGNING', 'RELEASE_TESTS', 'AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET',
     'AZURE_SIGNING_ENDPOINT', 'AZURE_SIGNING_ACCOUNT', 'AZURE_SIGNING_PROFILE'
 # Given just a name, docker exec copies the variable from this environment, and leaves it out if it isn't set.
 $envArgs = foreach ($var in $passed) { '--env'; $var }

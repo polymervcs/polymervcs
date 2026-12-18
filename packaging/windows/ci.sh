@@ -3,7 +3,8 @@
 # builds and signs the Windows installers it's given from the source in C:\src, then copies them to C:\out, using the
 # Rust toolchain and dx in the image; given test, it runs every test in the workspace (packaging/test.sh) instead. The source is copied onto the cache volume next to its target folder, and the
 # cargo registry is kept there too, so later containers reuse them.
-# container.ps1 passes REVISION and REQUIRE_SIGNING, and the Azure settings that sign.sh reads.
+# container.ps1 passes REVISION, REQUIRE_SIGNING, RELEASE_TESTS (which packaging/test.sh reads) and the Azure settings
+# that sign.sh reads.
 # Usage: ci.sh server|client|test...
 set -euo pipefail
 : "${1:?usage: ci.sh server|client|test...}"

@@ -1,0 +1,456 @@
+name: Release
+
+# Run by hand from the Actions tab, on the branch to release. It runs every test on Linux, macOS and Windows, built with
+# the release profile (packaging/test.sh's RELEASE_TESTS), then builds every package and installer as
+# buildandpush.yaml does, and uploads each under the name polymervcs.com's downloads page links to
+# (src/views/downloads.rs in polymervcs.github.io): the version in [workspace.package] in Cargo.toml, with no build
+# number, such as polymervcs-gui_0.1.0_amd64.deb. The packages' own versions still have the run number as their build
+# number. With draft_release, it then makes a draft GitHub release tagged v<version> with the files, to check and
+# publish, as the page links to releases/download/v<version>/<name>.
+# Every job runs on the self-hosted runners. The version and release jobs use the GitHub CLI (gh), so the Linux
+# runner needs it installed.
+on:
+  workflow_dispatch:
+    inputs:
+      draft_release:
+        description: 'Make a draft release v<version> with the files'
+        type: boolean
+        default: true
+
+env:
+  TART_IMAGE: 'ghcr.io/cirruslabs/macos-golden-gate-xcode:latest'
+
+jobs:
+  # Reads the version, and checks it isn't released yet, before the tests and builds start.
+  version:
+    runs-on: [self-hosted, Linux]
+    permissions:
+      contents: 'read'
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Read Version
+        id: version
+        shell: bash
+        run: |-
+          version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml)
+          if [ -z "$version" ]; then
+            echo "::error file=Cargo.toml::Couldn't read the version in [workspace.package]"
+            exit 1
+          fi
+          echo "Releasing $version from $GITHUB_SHA"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check the Version Isn't Released
+        if: inputs.draft_release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.version }}
+        run: |-
+          if out=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .html_url 2>&1); then
+            echo "::error::$TAG is already released ($out). Raise the version in Cargo.toml's [workspace.package]."
+            exit 1
+          elif [[ "$out" != *"HTTP 404"* ]]; then
+            echo "::error::Couldn't look for a release $TAG: $out"
+            exit 1
+          fi
+          # A release of a tag that's already there is of the tag's commit, whatever was built here. matching-refs gives
+          # every tag starting with the name, or none.
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+            --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.type + \" \" + .object.sha")
+          if [ -n "$tagged" ]; then
+            commit=${tagged#* }
+            # An annotated tag points at a tag object, which points at the commit.
+            if [ "${tagged%% *}" = tag ]; then
+              commit=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$commit" --jq .object.sha)
+            fi
+            if [ "$commit" != "$GITHUB_SHA" ]; then
+              echo "::error::The tag $TAG is on $commit, not $GITHUB_SHA. Run this on that commit, or delete the tag."
+              exit 1
+            fi
+          fi
+
+  # Every test runs on each platform before any build starts: build needs all three.
+  test:
+    name: test (${{ matrix.os }})
+    needs: version
+    permissions:
+      contents: 'read'
+    env:
+      RELEASE_TESTS: '1'
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: 'linux'
+            platform: [self-hosted, Linux]
+          - os: 'macos'
+            platform: [self-hosted, macOS, ARM64]
+          - os: 'windows'
+            platform: [self-hosted, Windows, X64]
+    runs-on: ${{ matrix.platform }}
+    # The Mac and Windows tests share the builds' VM room and cache volume, so they take turns with them, and with
+    # buildandpush.yaml's jobs. GitHub cancels a job that's waiting in one of these groups when another starts waiting
+    # behind it, so a push to master while a release waits for the Mac or Windows runner cancels the release.
+    concurrency:
+      group: ${{ (matrix.os == 'macos' || matrix.os == 'windows') && format('{0}-build', matrix.os) || format('{0}-test-{1}', matrix.os, github.run_id) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Run Tests - Linux
+        if: matrix.os == 'linux'
+        shell: bash
+        run: |-
+          docker build -f ./docker/test/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }} \
+            --build-arg "RELEASE_TESTS=$RELEASE_TESTS" \
+            --progress=plain \
+            --output type=cacheonly \
+            .
+
+      - name: Run Tests - Windows
+        if: matrix.os == 'windows'
+        shell: cmd
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 test
+
+      - name: Delete Containers
+        if: always() && matrix.os == 'windows'
+        shell: cmd
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 clean
+
+      - name: Run Tests - macOS
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          packaging/macos/vm.sh test
+
+      - name: Delete VMs
+        if: always() && matrix.os == 'macos'
+        shell: bash
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          packaging/macos/vm.sh clean
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: [version, test]
+    permissions:
+      contents: 'read'
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: 'linux'
+            platform: [self-hosted, Linux]
+          - os: 'macos'
+            platform: [self-hosted, macOS, ARM64]
+          - os: 'windows'
+            platform: [self-hosted, Windows, X64]
+    runs-on: ${{ matrix.platform }}
+    # The Mac runner has room for only one VM, and Windows builds share one cache volume, so neither runs two jobs at
+    # once.
+    concurrency:
+      group: ${{ (matrix.os == 'macos' || matrix.os == 'windows') && format('{0}-build', matrix.os) || format('{0}-{1}', matrix.os, github.run_id) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Each package is built as in buildandpush.yaml, then moved to dist/release under its name on the downloads page.
+      # The page only lists x86_64 packages, so only they match.
+      - name: Build Packages - Linux (.deb, .rpm, .pkg.tar.zst)
+        if: matrix.os == 'linux'
+        shell: bash
+        run: |-
+          shopt -s nullglob
+          # Usage: name_for_release <folder> <pattern of the one file built there> <name on the downloads page>
+          name_for_release() {
+            local files=("$1"/$2)
+            if [ "${#files[@]}" -ne 1 ]; then
+              echo "::error::Expected one $2 in $1, found ${#files[@]}: ${files[*]}"
+              exit 1
+            fi
+            mv "${files[0]}" "dist/release/$3"
+          }
+          rm -rf ./dist/release
+          mkdir -p ./dist/release
+          for product in server gui cmd; do
+            for format in deb rpm arch; do
+              echo "::group::Build $product ($format)"
+              case "$format" in
+              deb)
+                build_number=DEB_REVISION
+                built="polymervcs-${product}_*_amd64.deb"
+                name="polymervcs-${product}_${VERSION}_amd64.deb"
+                ;;
+              rpm)
+                build_number=RPM_RELEASE
+                built="polymervcs-$product-*.x86_64.rpm"
+                name="polymervcs-$product-$VERSION.x86_64.rpm"
+                ;;
+              arch)
+                build_number=PKGREL
+                built="polymervcs-$product-*-x86_64.pkg.tar.zst"
+                name="polymervcs-$product-$VERSION-x86_64.pkg.tar.zst"
+                ;;
+              esac
+              rm -rf "./dist/$product-$format"
+              docker build -f "./docker/$product/Dockerfile" \
+                --pull --build-arg REFRESH=${{ github.run_id }} \
+                --target "$format" \
+                --build-arg "$build_number=${{ github.run_number }}" \
+                --output "type=local,dest=./dist/$product-$format" \
+                .
+              name_for_release "dist/$product-$format" "$built" "$name"
+              echo "::endgroup::"
+            done
+          done
+          ls -l dist/release
+
+      - name: Upload Server - Linux (.deb)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-server_${{ env.VERSION }}_amd64.deb
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload Server - Linux (.rpm)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-server-${{ env.VERSION }}.x86_64.rpm
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload Server - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-server-${{ env.VERSION }}-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload GUI - Linux (.deb)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-gui_${{ env.VERSION }}_amd64.deb
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload GUI - Linux (.rpm)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-gui-${{ env.VERSION }}.x86_64.rpm
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload GUI - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-gui-${{ env.VERSION }}-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload CMD - Linux (.deb)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-cmd_${{ env.VERSION }}_amd64.deb
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload CMD - Linux (.rpm)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-cmd-${{ env.VERSION }}.x86_64.rpm
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload CMD - Linux (.pkg.tar.zst)
+        if: matrix.os == 'linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-cmd-${{ env.VERSION }}-x86_64.pkg.tar.zst
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      # Both Windows installers are built in one container, which container.ps1 deletes when it's done.
+      - name: Build GUI + CMD and Server - Windows (.exe)
+        if: matrix.os == 'windows'
+        shell: cmd
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ vars.AZURE_SIGNING_PROFILE }}
+          REVISION: ${{ github.run_number }}
+          REQUIRE_SIGNING: '1'
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 server client
+
+      # Run with -ExecutionPolicy Bypass, as container.ps1 is.
+      - name: Name Installers for Release - Windows
+        if: matrix.os == 'windows'
+        shell: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File {0}
+        run: |-
+          $ErrorActionPreference = 'Stop'
+          # Usage: Rename-ForRelease <pattern of the one file built in dist\windows> <name on the downloads page>
+          function Rename-ForRelease([string] $Pattern, [string] $Name) {
+              $files = @(Get-ChildItem -LiteralPath dist\windows -File | Where-Object { $_.Name -like $Pattern })
+              if ($files.Count -ne 1) {
+                  throw "Expected one $Pattern in dist\windows, found $($files.Count)"
+              }
+              Move-Item -LiteralPath $files[0].FullName -Destination "dist\release\$Name"
+          }
+          if (Test-Path dist\release) {
+              Remove-Item -Recurse -Force dist\release
+          }
+          New-Item -ItemType Directory -Path dist\release | Out-Null
+          Rename-ForRelease 'polymervcs-server-*-x64-setup.exe' "polymervcs-server-${env:VERSION}-x64-setup.exe"
+          Rename-ForRelease 'polymervcs-[0-9]*-x64-setup.exe' "polymervcs-${env:VERSION}-x64-setup.exe"
+          Get-ChildItem dist\release
+
+      - name: Upload Server - Windows (.exe)
+        if: matrix.os == 'windows'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-server-${{ env.VERSION }}-x64-setup.exe
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload GUI + CMD - Windows (.exe)
+        if: matrix.os == 'windows'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-${{ env.VERSION }}-x64-setup.exe
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      # container.ps1 deletes its container when it exits, but not when the runner kills it, such as when the run is
+      # cancelled.
+      - name: Delete Containers
+        if: always() && matrix.os == 'windows'
+        shell: cmd
+        run: powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File packaging\windows\container.ps1 clean
+
+      # Both macOS installers are built in one VM, which vm.sh deletes when it's done.
+      - name: Build GUI + CMD and Server - macOS (.pkg)
+        if: matrix.os == 'macos'
+        shell: bash
+        env:
+          APPLE_APPLICATION_P12: ${{ secrets.APPLE_APPLICATION_P12 }}
+          APPLE_APPLICATION_P12_PASSWORD: ${{ secrets.APPLE_APPLICATION_P12_PASSWORD }}
+          APPLE_INSTALLER_P12: ${{ secrets.APPLE_INSTALLER_P12 }}
+          APPLE_INSTALLER_P12_PASSWORD: ${{ secrets.APPLE_INSTALLER_P12_PASSWORD }}
+          APPLE_NOTARY_API_KEY: ${{ secrets.APPLE_NOTARY_API_KEY }}
+          REVISION: ${{ github.run_number }}
+          REQUIRE_SIGNING: '1'
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          packaging/macos/vm.sh server client
+
+      - name: Name Installers for Release - macOS
+        if: matrix.os == 'macos'
+        shell: bash
+        run: |-
+          shopt -s nullglob
+          # Usage: name_for_release <folder> <pattern of the one file built there> <name on the downloads page>
+          name_for_release() {
+            local files=("$1"/$2)
+            if [ "${#files[@]}" -ne 1 ]; then
+              echo "::error::Expected one $2 in $1, found ${#files[@]}: ${files[*]}"
+              exit 1
+            fi
+            mv "${files[0]}" "dist/release/$3"
+          }
+          rm -rf ./dist/release
+          mkdir -p ./dist/release
+          name_for_release dist/macos 'polymervcs-server-*-universal.pkg' "polymervcs-server-$VERSION-universal.pkg"
+          name_for_release dist/macos 'polymervcs-[0-9]*-universal.pkg' "polymervcs-$VERSION-universal.pkg"
+          ls -l dist/release
+
+      - name: Upload Server - macOS (.pkg)
+        if: matrix.os == 'macos'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-server-${{ env.VERSION }}-universal.pkg
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      - name: Upload GUI + CMD - macOS (.pkg)
+        if: matrix.os == 'macos'
+        uses: actions/upload-artifact@v7
+        with:
+          path: dist/release/polymervcs-${{ env.VERSION }}-universal.pkg
+          if-no-files-found: error
+          archive: false
+          overwrite: true
+
+      # vm.sh deletes its VM when it exits, but not when the runner kills it, such as when the run is cancelled.
+      - name: Delete VMs
+        if: always() && matrix.os == 'macos'
+        shell: bash
+        run: |-
+          export PATH="/opt/homebrew/bin:$PATH"
+          packaging/macos/vm.sh clean
+
+  # Makes a draft release of the commit that was built, with every file the build jobs uploaded. Nothing is published:
+  # check the draft, then publish it on GitHub, which makes the tag.
+  release:
+    name: draft release
+    if: inputs.draft_release
+    needs: [version, build]
+    runs-on: [self-hosted, Linux]
+    permissions:
+      contents: 'write'
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      # The runner empties its temporary folder at the start of each job, so only this run's files are in it. This job
+      # has no checkout, so the workspace may still have the build job's files, or an earlier run's.
+      - name: Download Files
+        uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+
+      - name: Make Draft Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          ls -l "$RUNNER_TEMP/release"
+          # A draft from an earlier run is left alone, as it may have been edited since.
+          if url=$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json url --jq .url 2> /dev/null); then
+            echo "::error::There's already a release v$VERSION ($url). Delete it if it's an old draft, then re-run."
+            exit 1
+          fi
+          gh release create "v$VERSION" "$RUNNER_TEMP"/release/* --repo "$GITHUB_REPOSITORY" --draft \
+            --target "$GITHUB_SHA" --title "PolymerVCS $VERSION" --notes ''

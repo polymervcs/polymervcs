@@ -5,8 +5,8 @@
 # Usage: vm.sh server client (or just one of them), vm.sh test, or vm.sh clean to delete VMs that earlier runs left
 # behind.
 # Once the VM is ready, the signing secrets, APPLE_APPLICATION_P12, APPLE_INSTALLER_P12, their _PASSWORD secrets and
-# APPLE_NOTARY_API_KEY, are written into it as files for sign.sh and notarize.sh. REVISION and REQUIRE_SIGNING are
-# passed on to ci.sh, along with the name of the cache disk's volume.
+# APPLE_NOTARY_API_KEY, are written into it as files for sign.sh and notarize.sh. REVISION, REQUIRE_SIGNING and
+# RELEASE_TESTS are passed on to ci.sh, along with the name of the cache disk's volume.
 # The host has room for only one VM, so any VM an earlier run left behind is deleted before a new one is made.
 set -euo pipefail
 prefix=polymervcs-ci-
@@ -111,4 +111,5 @@ if [ -n "${APPLE_NOTARY_API_KEY:-}" ]; then
 fi
 
 tart exec "$vm" /usr/bin/env CACHE_VOLUME="$cache_volume" APPLE_SIGNING_DIR="$signing" REVISION="${REVISION:-1}" \
-    REQUIRE_SIGNING="${REQUIRE_SIGNING:-0}" /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh" "$@"
+    REQUIRE_SIGNING="${REQUIRE_SIGNING:-0}" RELEASE_TESTS="${RELEASE_TESTS:-}" \
+    /bin/bash "/Volumes/My Shared Files/src/packaging/macos/ci.sh" "$@"

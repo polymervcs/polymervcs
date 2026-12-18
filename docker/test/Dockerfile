@@ -19,6 +19,7 @@ RUN cargo binstall --no-confirm --locked --disable-telemetry cargo-nextest
 WORKDIR /app
 COPY . .
 
+ARG RELEASE_TESTS
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/app/target \

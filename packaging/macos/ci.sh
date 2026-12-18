@@ -4,7 +4,8 @@
 # every test in the workspace (packaging/test.sh) instead. The Rust toolchain, the cargo registry and the target folder
 # are kept on the cache disk that vm.sh attaches, so later VMs reuse them.
 # vm.sh passes CACHE_VOLUME, the name of the cache disk's volume, and APPLE_SIGNING_DIR, the folder of signing files
-# that sign.sh and notarize.sh read, along with REVISION and REQUIRE_SIGNING.
+# that sign.sh and notarize.sh read, along with REVISION, REQUIRE_SIGNING and RELEASE_TESTS, which packaging/test.sh
+# reads.
 # Usage: ci.sh server|client|test...
 set -euo pipefail
 : "${1:?usage: ci.sh server|client|test...}"
