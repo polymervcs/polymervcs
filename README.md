@@ -1,10 +1,10 @@
 # PolymerVCS
 
-PolymerVCS is a version control system for game development, and other projects with text and binary files.
+PolymerVCS is a version control system for game development, and other projects with text and binary files. It includes a self-hostable server, command line client, and desktop GUI client, all of which work on Linux, MacOS, and Windows.
 
-It includes the self-hostable server, command line client, and desktop GUI client, all of which work on Linux, MacOS, and Windows.
+[Website](https://polymervcs.com) · [Documentation](https://polymervcs.com/docs/) · [Downloads](https://polymervcs.com/downloads)
 
-[Website](https://polymervcs.com) · [Documentation](https://polymervcs.com/docs/) · [Downloads](https://polymervcs.com/downloads) · [Source code](https://github.com/polymervcs/polymervcs) · [Issues](https://github.com/polymervcs/polymervcs/issues)
+[Source code](https://github.com/polymervcs/polymervcs) · [AI Disclosure](https://polymervcs.com/docs/misc/ai-disclosure.html) · [Issues](https://github.com/polymervcs/polymervcs/issues)
 
 > [!WARNING]
 > PolymerVCS is in alpha. Expect bugs, feature changes, and irrecoverable data loss.
@@ -33,5 +33,3 @@ The compiled CSS is checked in, so you only need Node.js to change the styling. 
 ### Tests
 
 `packaging/test.sh` runs Clippy and every test, as CI does. It needs [cargo-nextest](https://nexte.st): `cargo binstall cargo-nextest`. [test/README.md](https://github.com/polymervcs/polymervcs/blob/master/test/README.md) explains how the tests are organised, and how to run the fuzz targets, coverage and mutation testing.
-
-## [AI Disclosure](https://polymervcs.com/docs/misc/ai-disclosure.html)
