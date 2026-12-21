@@ -19,7 +19,7 @@ impl<'a> Signin<SigninUserExists<'a>> {
         let Self { state: SigninUserExists { auth } } = self;
         let mut auth_db = auth.auth_db.clone();
 
-        let Ok(user) = User::get_by_email(&mut auth_db, email).await else {
+        let Ok(user) = User::filter_by_email(email).get(&mut auth_db).await else {
             // Check against a dummy hash to prevent timing / enumeration attacks
             #[expect(clippy::let_underscore_must_use, reason = "it's only run for the time it takes")]
             let _ = bcrypt::verify("dummy", &auth.dummy_hash);

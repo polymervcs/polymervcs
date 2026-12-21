@@ -7,7 +7,7 @@ use std::{
     sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError},
 };
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use tokio::sync::watch;
 use tracing::{
     Event, Level, Subscriber,
@@ -26,7 +26,7 @@ const BUFFER_DIRECTIVES: [&str; 3] = ["pvcsgui=trace", "common=trace", "commonui
 pub struct LogLine {
     /// Counts up from 0 over the whole run, so it stays unique after the buffer is cleared.
     pub id: u64,
-    pub time: Zoned,
+    pub time: ZonedDateTime,
     pub level: Level,
     pub target: String,
     /// The message, then any other fields as ` name=value`.
@@ -102,7 +102,7 @@ impl<S: Subscriber> Layer<S> for BufferLayer {
         message.push_str(&visitor.fields);
 
         // Made before the lock is taken, to hold it as briefly as can be
-        let time = Zoned::now();
+        let time = ZonedDateTime::now();
         let target = metadata.target().to_owned();
         let level = *metadata.level();
         {

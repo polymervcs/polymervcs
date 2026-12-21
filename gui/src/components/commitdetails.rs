@@ -20,7 +20,7 @@ pub fn CommitDetails(
         Some(email) => email.clone(),
         None => user_id.to_string(),
     };
-    let creation_time = (&*commit.read()).creation_time.to_zoned(TimeZone::system()).strftime("%Y-%m-%d %-I:%M:%S%P").to_string();
+    let creation_time = (&*commit.read()).creation_time.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d %-I:%M:%S%P").to_string();
     let parent_commit_id = (&*commit.read()).parent_commit_id;
 
     let commit_id = use_memo(move || commit.read().commit_id);

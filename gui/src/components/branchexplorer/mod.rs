@@ -187,7 +187,7 @@ pub fn BranchExplorer(
                     grid_template_rows: format!("2rem repeat({height}, auto) 1fr"),
                     for date in &all_unique_sorted_dates {
                         datecolumntitle::datecolumntitle {
-                            date: date.to_zoned(TimeZone::UTC).date().to_string(),
+                            date: date.to_zoned_datetime(TimeZone::UTC).date().to_string(),
                             grid_column_start: *date_col_starts.get(date).unwrap(),
                             col_span: *date_widths.get(date).unwrap_or(&1usize),
                             bg_class: bg_class_lookup.get(date).unwrap(),
@@ -595,5 +595,5 @@ fn get_bg_class_lookup(all_unique_sorted_dates: &Vec<Timestamp>) -> HashMap<Time
 
 #[expect(clippy::expect_used, reason = "only the first day jiff can hold has no start in range, and no commit is made then")]
 fn get_date(ts: &Timestamp) -> Timestamp {
-    ts.to_zoned(TimeZone::UTC).start_of_day().expect("Could not create date").timestamp()
+    ts.to_zoned_datetime(TimeZone::UTC).start_of_day().expect("Could not create date").timestamp()
 }
