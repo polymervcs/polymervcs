@@ -1,0 +1,835 @@
+version = 1
+
+[schema]
+
+[[schema.tables]]
+id = 0
+name = "ancestries"
+primary_key = { columns = [{ table = 0, index = 2 }, { table = 0, index = 3 }], index = { table = 0, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 0, index = 0 }
+name = "creation_time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 0, index = 1 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 0, index = 2 }
+name = "parent_file_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 0, index = 3 }
+name = "child_file_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.indices]]
+id = { table = 0, index = 0 }
+name = "index_ancestries_by_parent_file_id_and_child_file_id"
+on = 0
+columns = [{ column = { table = 0, index = 2 }, op = "Eq", scope = "Partition" }, { column = { table = 0, index = 3 }, op = "Eq", scope = "Local" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 0, index = 1 }
+name = "index_ancestries_by_creation_time"
+on = 0
+columns = [{ column = { table = 0, index = 0 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 0, index = 2 }
+name = "index_ancestries_by_revision"
+on = 0
+columns = [{ column = { table = 0, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 1
+name = "committed_files"
+primary_key = { columns = [{ table = 1, index = 0 }], index = { table = 1, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 1, index = 0 }
+name = "file_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 1, index = 1 }
+name = "creation_time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 1, index = 2 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 1, index = 3 }
+name = "path"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 1, index = 4 }
+name = "entry"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.indices]]
+id = { table = 1, index = 0 }
+name = "index_committed_files_by_file_id"
+on = 1
+columns = [{ column = { table = 1, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 1, index = 1 }
+name = "index_committed_files_by_creation_time"
+on = 1
+columns = [{ column = { table = 1, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 1, index = 2 }
+name = "index_committed_files_by_revision"
+on = 1
+columns = [{ column = { table = 1, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 2
+name = "branches"
+primary_key = { columns = [{ table = 2, index = 0 }], index = { table = 2, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 2, index = 0 }
+name = "branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 2, index = 1 }
+name = "name"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 2, index = 2 }
+name = "creation_time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 2, index = 3 }
+name = "user_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 2, index = 4 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 2, index = 0 }
+name = "index_branches_by_branch_id"
+on = 2
+columns = [{ column = { table = 2, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 2, index = 1 }
+name = "index_branches_by_name"
+on = 2
+columns = [{ column = { table = 2, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 2, index = 2 }
+name = "index_branches_by_creation_time"
+on = 2
+columns = [{ column = { table = 2, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 2, index = 3 }
+name = "index_branches_by_user_id"
+on = 2
+columns = [{ column = { table = 2, index = 3 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 2, index = 4 }
+name = "index_branches_by_revision"
+on = 2
+columns = [{ column = { table = 2, index = 4 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 3
+name = "branch_commits"
+primary_key = { columns = [{ table = 3, index = 0 }, { table = 3, index = 1 }], index = { table = 3, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 3, index = 0 }
+name = "branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 3, index = 1 }
+name = "commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 3, index = 2 }
+name = "creation_time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 3, index = 3 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 3, index = 0 }
+name = "index_branch_commits_by_branch_id_and_commit_id"
+on = 3
+columns = [{ column = { table = 3, index = 0 }, op = "Eq", scope = "Partition" }, { column = { table = 3, index = 1 }, op = "Eq", scope = "Local" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 3, index = 1 }
+name = "index_branch_commits_by_branch_id"
+on = 3
+columns = [{ column = { table = 3, index = 0 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 3, index = 2 }
+name = "index_branch_commits_by_commit_id"
+on = 3
+columns = [{ column = { table = 3, index = 1 }, op = "Eq", scope = "Partition" }]
+unique = true
+
+[[schema.tables.indices]]
+id = { table = 3, index = 3 }
+name = "index_branch_commits_by_creation_time"
+on = 3
+columns = [{ column = { table = 3, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 3, index = 4 }
+name = "index_branch_commits_by_revision"
+on = 3
+columns = [{ column = { table = 3, index = 3 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 4
+name = "commits"
+primary_key = { columns = [{ table = 4, index = 0 }], index = { table = 4, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 4, index = 0 }
+name = "commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 4, index = 1 }
+name = "root_file_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 4, index = 2 }
+name = "message"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 4, index = 3 }
+name = "creation_time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 4, index = 4 }
+name = "user_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 4, index = 5 }
+name = "parent_commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+nullable = true
+
+[[schema.tables.columns]]
+id = { table = 4, index = 6 }
+name = "merge_from_commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+nullable = true
+
+[[schema.tables.columns]]
+id = { table = 4, index = 7 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 4, index = 0 }
+name = "index_commits_by_commit_id"
+on = 4
+columns = [{ column = { table = 4, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 4, index = 1 }
+name = "index_commits_by_root_file_id"
+on = 4
+columns = [{ column = { table = 4, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 4, index = 2 }
+name = "index_commits_by_creation_time"
+on = 4
+columns = [{ column = { table = 4, index = 3 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 4, index = 3 }
+name = "index_commits_by_user_id"
+on = 4
+columns = [{ column = { table = 4, index = 4 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 4, index = 4 }
+name = "index_commits_by_parent_commit_id"
+on = 4
+columns = [{ column = { table = 4, index = 5 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 4, index = 5 }
+name = "index_commits_by_merge_from_commit_id"
+on = 4
+columns = [{ column = { table = 4, index = 6 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 4, index = 6 }
+name = "index_commits_by_revision"
+on = 4
+columns = [{ column = { table = 4, index = 7 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 5
+name = "branch_parents"
+primary_key = { columns = [{ table = 5, index = 0 }], index = { table = 5, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 5, index = 0 }
+name = "branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 5, index = 1 }
+name = "creation_time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 5, index = 2 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 5, index = 3 }
+name = "parent"
+ty = "String"
+storage_ty = { Enum = { name = "parent", variants = [{ name = "branch" }, { name = "commit" }] } }
+
+[[schema.tables.columns]]
+id = { table = 5, index = 4 }
+name = "parent_branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+nullable = true
+
+[[schema.tables.columns]]
+id = { table = 5, index = 5 }
+name = "parent_commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+nullable = true
+
+[[schema.tables.indices]]
+id = { table = 5, index = 0 }
+name = "index_branch_parents_by_branch_id"
+on = 5
+columns = [{ column = { table = 5, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 5, index = 1 }
+name = "index_branch_parents_by_creation_time"
+on = 5
+columns = [{ column = { table = 5, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 5, index = 2 }
+name = "index_branch_parents_by_revision"
+on = 5
+columns = [{ column = { table = 5, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 6
+name = "commit_changes"
+primary_key = { columns = [{ table = 6, index = 0 }, { table = 6, index = 1 }], index = { table = 6, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 6, index = 0 }
+name = "commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 6, index = 1 }
+name = "path"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 6, index = 2 }
+name = "change_type"
+ty = "String"
+storage_ty = { Enum = { name = "commit_change_type", variants = [{ name = "added" }, { name = "changed" }, { name = "deleted" }, { name = "renamed" }, { name = "renamed_and_changed" }] } }
+
+[[schema.tables.columns]]
+id = { table = 6, index = 3 }
+name = "change_type_renamed_from"
+ty = "String"
+storage_ty = "Text"
+nullable = true
+
+[[schema.tables.columns]]
+id = { table = 6, index = 4 }
+name = "change_type_renamed_and_changed_from"
+ty = "String"
+storage_ty = "Text"
+nullable = true
+
+[[schema.tables.columns]]
+id = { table = 6, index = 5 }
+name = "is_dir"
+ty = "Bool"
+storage_ty = "Boolean"
+
+[[schema.tables.columns]]
+id = { table = 6, index = 6 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 6, index = 0 }
+name = "index_commit_changes_by_commit_id_and_path"
+on = 6
+columns = [{ column = { table = 6, index = 0 }, op = "Eq", scope = "Partition" }, { column = { table = 6, index = 1 }, op = "Eq", scope = "Local" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 6, index = 1 }
+name = "index_commit_changes_by_path"
+on = 6
+columns = [{ column = { table = 6, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 6, index = 2 }
+name = "index_commit_changes_by_revision"
+on = 6
+columns = [{ column = { table = 6, index = 6 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 7
+name = "deleted_branches"
+primary_key = { columns = [{ table = 7, index = 0 }], index = { table = 7, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 7, index = 0 }
+name = "branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 7, index = 1 }
+name = "time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 7, index = 2 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 7, index = 0 }
+name = "index_deleted_branches_by_branch_id"
+on = 7
+columns = [{ column = { table = 7, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 7, index = 1 }
+name = "index_deleted_branches_by_time"
+on = 7
+columns = [{ column = { table = 7, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 7, index = 2 }
+name = "index_deleted_branches_by_revision"
+on = 7
+columns = [{ column = { table = 7, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 8
+name = "deleted_commits"
+primary_key = { columns = [{ table = 8, index = 0 }], index = { table = 8, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 8, index = 0 }
+name = "commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 8, index = 1 }
+name = "time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 8, index = 2 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 8, index = 0 }
+name = "index_deleted_commits_by_commit_id"
+on = 8
+columns = [{ column = { table = 8, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 8, index = 1 }
+name = "index_deleted_commits_by_time"
+on = 8
+columns = [{ column = { table = 8, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 8, index = 2 }
+name = "index_deleted_commits_by_revision"
+on = 8
+columns = [{ column = { table = 8, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 9
+name = "deleted_locks"
+primary_key = { columns = [{ table = 9, index = 0 }], index = { table = 9, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 9, index = 0 }
+name = "lock_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 9, index = 1 }
+name = "time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 9, index = 2 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 9, index = 0 }
+name = "index_deleted_locks_by_lock_id"
+on = 9
+columns = [{ column = { table = 9, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 9, index = 1 }
+name = "index_deleted_locks_by_time"
+on = 9
+columns = [{ column = { table = 9, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 9, index = 2 }
+name = "index_deleted_locks_by_revision"
+on = 9
+columns = [{ column = { table = 9, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 10
+name = "locks"
+primary_key = { columns = [{ table = 10, index = 0 }], index = { table = 10, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 10, index = 0 }
+name = "lock_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 10, index = 1 }
+name = "file_path"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 10, index = 2 }
+name = "destination_branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 10, index = 3 }
+name = "holder_branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 10, index = 4 }
+name = "holder_commit_id"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+nullable = true
+
+[[schema.tables.columns]]
+id = { table = 10, index = 5 }
+name = "lock_type"
+ty = "String"
+storage_ty = { Enum = { name = "lock_type", variants = [{ name = "locked" }, { name = "retained" }] } }
+
+[[schema.tables.columns]]
+id = { table = 10, index = 6 }
+name = "user_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 10, index = 7 }
+name = "workspace_name"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 10, index = 8 }
+name = "creation_time"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 10, index = 9 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 10, index = 0 }
+name = "index_locks_by_lock_id"
+on = 10
+columns = [{ column = { table = 10, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 10, index = 1 }
+name = "index_locks_by_file_path"
+on = 10
+columns = [{ column = { table = 10, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 10, index = 2 }
+name = "index_locks_by_destination_branch_id"
+on = 10
+columns = [{ column = { table = 10, index = 2 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 10, index = 3 }
+name = "index_locks_by_holder_branch_id"
+on = 10
+columns = [{ column = { table = 10, index = 3 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 10, index = 4 }
+name = "index_locks_by_holder_commit_id"
+on = 10
+columns = [{ column = { table = 10, index = 4 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 10, index = 5 }
+name = "index_locks_by_user_id"
+on = 10
+columns = [{ column = { table = 10, index = 6 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 10, index = 6 }
+name = "index_locks_by_revision"
+on = 10
+columns = [{ column = { table = 10, index = 9 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 11
+name = "lock_rules"
+primary_key = { columns = [{ table = 11, index = 0 }], index = { table = 11, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 11, index = 0 }
+name = "lock_rule_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 11, index = 1 }
+name = "excluded_branches"
+ty = { List = "String" }
+storage_ty = { List = "Text" }
+
+[[schema.tables.columns]]
+id = { table = 11, index = 2 }
+name = "pattern"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.indices]]
+id = { table = 11, index = 0 }
+name = "index_lock_rules_by_lock_rule_id"
+on = 11
+columns = [{ column = { table = 11, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true
+
+[[schema.tables]]
+id = 12
+name = "lock_rule_destinations"
+primary_key = { columns = [{ table = 12, index = 0 }, { table = 12, index = 1 }], index = { table = 12, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 12, index = 0 }
+name = "lock_rule_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 12, index = 1 }
+name = "branch_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.indices]]
+id = { table = 12, index = 0 }
+name = "index_lock_rule_destinations_by_lock_rule_id_and_branch_id"
+on = 12
+columns = [{ column = { table = 12, index = 0 }, op = "Eq", scope = "Partition" }, { column = { table = 12, index = 1 }, op = "Eq", scope = "Local" }]
+unique = true
+primary_key = true
+
+[[schema.tables.indices]]
+id = { table = 12, index = 1 }
+name = "index_lock_rule_destinations_by_lock_rule_id"
+on = 12
+columns = [{ column = { table = 12, index = 0 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables.indices]]
+id = { table = 12, index = 2 }
+name = "index_lock_rule_destinations_by_branch_id"
+on = 12
+columns = [{ column = { table = 12, index = 1 }, op = "Eq", scope = "Partition" }]
+
+[[schema.tables]]
+id = 13
+name = "repositories"
+primary_key = { columns = [{ table = 13, index = 0 }], index = { table = 13, index = 0 } }
+
+[[schema.tables.columns]]
+id = { table = 13, index = 0 }
+name = "repository_id"
+ty = "Bytes"
+storage_ty = "Blob"
+
+[[schema.tables.columns]]
+id = { table = 13, index = 1 }
+name = "name"
+ty = "String"
+storage_ty = "Text"
+
+[[schema.tables.columns]]
+id = { table = 13, index = 2 }
+name = "commit_count"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 13, index = 3 }
+name = "blob_size_min"
+ty = "U32"
+storage_ty = { UnsignedInteger = 4 }
+
+[[schema.tables.columns]]
+id = { table = 13, index = 4 }
+name = "blob_size_average"
+ty = "U32"
+storage_ty = { UnsignedInteger = 4 }
+
+[[schema.tables.columns]]
+id = { table = 13, index = 5 }
+name = "blob_size_max"
+ty = "U32"
+storage_ty = { UnsignedInteger = 4 }
+
+[[schema.tables.columns]]
+id = { table = 13, index = 6 }
+name = "revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.columns]]
+id = { table = 13, index = 7 }
+name = "pruned_revision"
+ty = "U64"
+storage_ty = { UnsignedInteger = 8 }
+
+[[schema.tables.indices]]
+id = { table = 13, index = 0 }
+name = "index_repositories_by_repository_id"
+on = 13
+columns = [{ column = { table = 13, index = 0 }, op = "Eq", scope = "Partition" }]
+unique = true
+primary_key = true

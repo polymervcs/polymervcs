@@ -17,6 +17,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use proptest::prelude::*;
+use toasty_driver_turso::Turso;
 
 use super::*;
 use crate::{
@@ -28,13 +29,15 @@ use crate::{
         lockrule::LockRuleId,
         onetomany::branchparents::Parent,
     },
+    db_models,
+    migrations::{DB_MIGRATIONS, migrate},
     testing::{TestRepo, Tree, rp, sync::server_sync},
 };
 
 /// An empty client database, as `open_or_create_db` makes one.
 async fn client_db() -> Result<Db, anyhow::Error> {
     let db = Db::builder().models(db_models()).build(Turso::in_memory()).await?;
-    db.push_schema().await?;
+    migrate(&db, &DB_MIGRATIONS).await?;
     Ok(db)
 }
 
@@ -1859,7 +1862,7 @@ mod sync_db {
     async fn the_first_sync_makes_the_database_and_fetches_every_blob() -> Result<(), anyhow::Error> {
         let Server { mut repo, .. } = server().await?;
         let client = Client::new()?;
-        assert!(!db_path(&client.dir).try_exists()?);
+        assert!(!crate::paths::db_path(&client.dir).try_exists()?);
 
         let server = sync_from(&client, &mut repo, 0).await?;
         check_in_sync(&mut client.db().await?, &mut repo).await?;

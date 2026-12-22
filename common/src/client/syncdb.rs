@@ -5,9 +5,8 @@ use dioxus::{fullstack::{decode_stream_frame, CborEncoding}, prelude::*};
 use futures_util::StreamExt;
 use serde::Serialize;
 use toasty::Db;
-use toasty_driver_turso::Turso;
 
-use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, db_models, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, check_path, db_dir, db_path, workspace_db_path}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{pending::rebuild_pending, refreshignored::remove_ignored_pending}, workspace::{Workspace, WorkspaceId}}};
+use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::transport::{SendToServer, client}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, check_path, db_dir, workspace_db_path}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{pending::rebuild_pending, refreshignored::remove_ignored_pending}, workspace::{Workspace, WorkspaceId}}};
 
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut db = open_or_create_db(workspace_dir).await?;
@@ -204,18 +203,8 @@ async fn download_blob_batch(client: &reqwest::Client, server_url: &ServerUrl, b
 }
 
 async fn open_or_create_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
-    let path = db_path(workspace_dir);
-    if path.try_exists()? {
-        return open_db(workspace_dir).await;
-    }
-
     tokio::fs::create_dir_all(db_dir(workspace_dir)).await?;
-    let db = toasty::Db::builder()
-        .models(db_models())
-        .build(Turso::file(&path))
-        .await?;
-    db.push_schema().await?;
-    Ok(db)
+    open_db(workspace_dir).await
 }
 
 async fn request_sync(server_url: &ServerUrl, bearer_token: &str, since_revision: u64) -> Result<SyncResponse, anyhow::Error> {

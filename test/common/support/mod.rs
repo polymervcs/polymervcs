@@ -24,6 +24,8 @@ pub mod faketool;
 #[cfg(feature = "keyring")]
 pub mod home;
 #[cfg(feature = "non-wasm")]
+pub mod migrations;
+#[cfg(feature = "non-wasm")]
 pub mod oracle;
 #[cfg(feature = "non-wasm")]
 pub mod repo;

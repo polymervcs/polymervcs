@@ -121,6 +121,7 @@ non-wasm = [
     "dep:shlex",
     "dioxus/signals",
     "dep:tempfile",
+    "toasty/migration",
     "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",

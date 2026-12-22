@@ -10,6 +10,8 @@ pub mod clientargs;
 pub mod db;
 #[cfg(feature = "non-wasm")]
 pub mod localconfig;
+#[cfg(feature = "non-wasm")]
+pub mod migrations;
 pub mod paths;
 #[cfg(any(test, feature = "test-util"))]
 #[path = "../../test/common/support/mod.rs"]
@@ -33,7 +35,7 @@ use toasty_driver_turso::Turso;
 use workspace::workspace::{Workspace, WorkspaceId};
 
 #[cfg(feature = "non-wasm")]
-use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, commitchange::CommitChange, committedfile::CommittedFile, lock::{DeletedLock, Lock}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::Repository}, paths::{create_workspace_db, db_path, hide_root_dir, workspace_db_path}, workspace::manytomany::pendingfile::PendingFile};
+use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, commitchange::CommitChange, committedfile::CommittedFile, lock::{DeletedLock, Lock}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::Repository}, migrations::{DB_MIGRATIONS, WORKSPACE_MIGRATIONS, migrate}, paths::{create_workspace_db, db_path, hide_root_dir, workspace_db_path}, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const PVCS_SERVER_DIR: &str = ".pvcs-server";
@@ -119,10 +121,12 @@ pub async fn new_workspace(workspace_dir: &Path, user_id: &UserId, server_url: &
 
 #[cfg(feature = "non-wasm")]
 pub async fn open_db(workspace_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
-    Ok(toasty::Db::builder()
+    let db = toasty::Db::builder()
         .models(db_models())
         .build(Turso::file(db_path(workspace_dir)))
-        .await?)
+        .await?;
+    migrate(&db, &DB_MIGRATIONS).await?;
+    Ok(db)
 }
 
 #[cfg(feature = "non-wasm")]
@@ -131,6 +135,7 @@ pub async fn open_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, anyho
         .models(workspace_models())
         .build(Turso::file(workspace_db_path(workspace_dir)))
         .await?;
+    migrate(&workspace_db, &WORKSPACE_MIGRATIONS).await?;
     // Also hides workspaces made before it was hidden, or copied without its hidden attribute
     hide_root_dir(workspace_dir);
     Ok(workspace_db)

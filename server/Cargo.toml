@@ -127,6 +127,7 @@ server = [
     "dep:quinn",
     "dep:reqwest",
     "dep:rustls-acme",
+    "toasty/migration",
     "toasty/turso",
     "dep:toasty-driver-turso",
     "dep:tokio",

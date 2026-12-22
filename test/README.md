@@ -55,6 +55,32 @@ Every package's tests live here, in a folder named after the package, rather tha
 
   `corpus/` and `artifacts/` (inputs that failed) are left out of git.
 
+## Database migrations
+
+The client and server apply a database's new migrations when they open it. Each database has its own, built into the
+programs: the repository's (`common/toasty/db/`, the same on the client and the server), the workspace's
+(`common/toasty/workspace/`) and the server's auth database's (`server/toasty/auth/`).
+
+After changing a model or an enum stored in columns, the `migrations_match_the_models` tests fail until there's a
+migration with the change. The same tests write it:
+
+```sh
+NEW_MIGRATION=add_branch_colour cargo nextest run -p common -p server --no-default-features \
+  --features common/desktop,common/server,server/server --no-capture -E 'test(migrations_match_the_models)'
+```
+
+This adds a file to the database's `migrations/` and `snapshots/` folders, and to its `history.toml`. Read the SQL before
+keeping it, and edit it if needed:
+
+- A renamed table or column is written as a drop and an add, which loses its data. Change it to a rename.
+- A new column that isn't optional has no value for the rows already there. Give it a default, or fill it in.
+
+Never change a migration that's been released, as databases that have it won't apply it again. The `toasty` command-line
+tool can't be used here: it puts every model in a program into one database. The first migrations have `IF NOT EXISTS`
+added by hand, so that databases made by version 0.1.0, which had no migrations, can apply them.
+
+## Coverage, mutation testing
+
 To measure coverage, install cargo-llvm-cov (`cargo binstall cargo-llvm-cov`, then
 `rustup component add llvm-tools-preview`) and run the tests through it from the repository root. Leave this folder
 out of the report: the unit test files are compiled into their packages through `#[path]`, so they'd count as

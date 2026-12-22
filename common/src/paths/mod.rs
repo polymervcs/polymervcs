@@ -38,7 +38,7 @@ use tokio::{fs::create_dir_all, io::AsyncWriteExt};
 use toasty_driver_turso::Turso;
 
 #[cfg(feature = "non-wasm")]
-use crate::{BLOBS_DIR, DB_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH, db::{blob::{Blob, BlobId}, file::FileEntry}, workspace::ignore::Ignore, workspace_models};
+use crate::{BLOBS_DIR, DB_DIR, DB_PATH, PVCS_ROOT_DIR, WORKSPACE_DB_PATH, db::{blob::{Blob, BlobId}, file::FileEntry}, migrations::{WORKSPACE_MIGRATIONS, migrate}, workspace::ignore::Ignore, workspace_models};
 #[cfg(feature = "server")]
 use crate::{AUTH_DB_PATH, AUTH_DIR, AUTH_SECRET_PATH, PVCS_SERVER_DIR};
 
@@ -102,7 +102,7 @@ pub async fn create_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, any
         .models(workspace_models())
         .build(Turso::file(&workspace_db_path))
         .await?;
-    workspace_db.push_schema().await?;
+    migrate(&workspace_db, &WORKSPACE_MIGRATIONS).await?;
     Ok(workspace_db)
 }
 

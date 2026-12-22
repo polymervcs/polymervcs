@@ -2,11 +2,11 @@
 //! `PendingFileType`, `CommitChangeType` and `LockType`. Unlike the merge in progress, which `workspace.db` keeps as JSON
 //! text, toasty saves these as columns of their own: a `TEXT` column holding the variant's name in snake case, which a
 //! `CHECK` constraint limits to the names there were when the table was made, and a nullable column for each field of
-//! each variant, named after the enum's column and the field. A database's tables are made once, when it's created, and
-//! the client and server open existing ones as they are:
+//! each variant, named after the enum's column and the field. So changes to them need a migration (see "Database
+//! migrations" in test/README.md):
 //!
 //! - Renaming a variant or a field (or its `#[column(...)]` name) changes what's saved, and saved rows stop loading.
-//! - Adding a variant or a field changes the table, and an existing database refuses to save it.
+//! - Adding a variant or a field changes the table, and a database without a migration for it refuses to save it.
 //! - Reordering variants changes nothing saved, since only names are stored. It does change the order of the names in a
 //!   new table's `CHECK`, so the table's snapshot below fails, and can be accepted.
 //!

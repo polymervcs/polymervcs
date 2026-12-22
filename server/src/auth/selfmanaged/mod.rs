@@ -22,11 +22,11 @@ pub(crate) mod users;
 
 use std::{path::Path, sync::Arc, time::Duration};
 
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, migrations::migrate, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
-use toasty::{Db, Executor};
+use toasty::{Db, Executor, migration::MigrationSet};
 use toasty_driver_turso::Turso;
 use tokio::spawn;
 use url::{Host, Url};
@@ -46,6 +46,8 @@ pub fn auth_models() -> toasty::ModelSet {
         UserRole,
     )
 }
+
+static AUTH_MIGRATIONS: MigrationSet = toasty::embed_migrations!("toasty/auth");
 
 const AAL1: &str = "aal1";
 const TOKEN_ISSUER: &str = "PolymerVCS Server";
@@ -278,15 +280,11 @@ impl SelfManaged {
         info!("Opening auth db");
         tokio::fs::create_dir_all(server_auth_dir(server_dir)).await?;
         let auth_db_path = server_auth_db_path(server_dir);
-        let is_new = !tokio::fs::try_exists(&auth_db_path).await?;
         let auth_db= toasty::Db::builder()
             .models(auth_models())
             .build(Turso::file(auth_db_path).concurrent_writes())
             .await?;
-        // Pushing the schema again would fail on the tables already there
-        if is_new {
-            auth_db.push_schema().await?;
-        }
+        migrate(&auth_db, &AUTH_MIGRATIONS).await?;
         Ok(auth_db)
     }
 

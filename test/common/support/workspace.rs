@@ -36,6 +36,7 @@ use crate::{
     auth::validation::serverurl::ServerUrl,
     db::{commit::CommitId, committedfile::CommittedFile, file::FileId, onetomany::branchparents::Parent, op::merge::merge},
     get_workspace,
+    migrations::{WORKSPACE_MIGRATIONS, migrate},
     open_workspace_db,
     paths::{RepoPath, blobs_dir, create_workspace_db},
     workspace_models,
@@ -345,7 +346,7 @@ impl TestWorkspace {
 /// with `repo.db` to functions that take a workspace database and a repository database.
 pub async fn in_memory_workspace_db(repo: &TestRepo) -> Result<toasty::Db, anyhow::Error> {
     let mut workspace_db = toasty::Db::builder().models(workspace_models()).build(Turso::in_memory()).await?;
-    workspace_db.push_schema().await?;
+    migrate(&workspace_db, &WORKSPACE_MIGRATIONS).await?;
     toasty::create!(Workspace {
         workspace_id: WorkspaceId::ONLY,
         name: repo.workspace_name.clone(),

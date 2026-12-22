@@ -2,7 +2,7 @@ pub(crate) mod op;
 
 use std::{path::Path, time::Duration};
 
-use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch}, commit::DeletedCommit, lock::DeletedLock, repository::{Repository, RepositoryId}, user::UserId}, db_models, paths::{server_db_dir, server_db_path}};
+use common::{db::{blobsize::BlobSize, branch::{Branch, BranchId, DeletedBranch}, commit::DeletedCommit, lock::DeletedLock, repository::{Repository, RepositoryId}, user::UserId}, db_models, migrations::{DB_MIGRATIONS, migrate}, paths::{server_db_dir, server_db_path}};
 use dioxus::prelude::*;
 use toasty_driver_turso::Turso;
 
@@ -13,10 +13,12 @@ const DELETED_RETENTION: Duration = Duration::from_secs(60 * 60 * 24 * 30); //30
 pub(crate) async fn open_server_db(server_dir: &Path) -> Result<toasty::Db, anyhow::Error> {
     let db_path = server_db_path(server_dir);
     let db = if db_path.try_exists()? {
-        toasty::Db::builder()
+        let db = toasty::Db::builder()
             .models(db_models())
             .build(Turso::file(&db_path))
-            .await?
+            .await?;
+        migrate(&db, &DB_MIGRATIONS).await?;
+        db
     } else {
         info!("Initializing new database");
         tokio::fs::create_dir_all(server_db_dir(server_dir)).await?;
@@ -24,7 +26,7 @@ pub(crate) async fn open_server_db(server_dir: &Path) -> Result<toasty::Db, anyh
             .models(db_models())
             .build(Turso::file(&db_path))
             .await?;
-        db.push_schema().await?;
+        migrate(&db, &DB_MIGRATIONS).await?;
         let now = jiff::Timestamp::now();
 
         toasty::create!(Repository {

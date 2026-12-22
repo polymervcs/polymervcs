@@ -1,5 +1,9 @@
 //! Opening the auth database when the server starts: a new server makes it, and one started again opens it as it was.
 
+use std::path::Path;
+
+use common::testing::migrations::{check_migrates_unmigrated_db, check_migrations};
+
 use super::*;
 
 async fn roles(auth: &SelfManaged) -> Result<Vec<RoleId>, anyhow::Error> {
@@ -8,9 +12,18 @@ async fn roles(auth: &SelfManaged) -> Result<Vec<RoleId>, anyhow::Error> {
     Ok(roles)
 }
 
-/// A server started again in the same folder opens the auth database it made, with what was put in it. Its schema is
-/// pushed only when the database is new, as pushing it again fails on the tables already there. (The second start used
-/// to push it anyway and ignore the error, which also hid any failure to push it to a new database.)
+#[tokio::test]
+async fn the_auth_migrations_match_the_models() -> Result<(), anyhow::Error> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("toasty/auth");
+    check_migrations(auth_models(), &dir, &AUTH_MIGRATIONS).await
+}
+
+#[tokio::test]
+async fn an_auth_database_from_before_migrations_is_migrated() -> Result<(), anyhow::Error> {
+    check_migrates_unmigrated_db(auth_models(), &AUTH_MIGRATIONS).await
+}
+
+/// A server started again in the same folder opens the auth database it made, with what was put in it.
 #[tokio::test]
 async fn a_server_started_again_opens_its_auth_database() -> Result<(), anyhow::Error> {
     let server_dir = tempfile::tempdir()?;

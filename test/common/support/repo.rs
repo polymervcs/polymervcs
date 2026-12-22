@@ -33,6 +33,7 @@ use crate::{
         user::UserId,
     },
     db_models,
+    migrations::{DB_MIGRATIONS, migrate},
     paths::{RepoPath, blobs_dir, db_dir, db_path},
 };
 
@@ -193,7 +194,7 @@ impl TestRepo {
 
     async fn open(driver: Turso, blobs_dir: Option<PathBuf>) -> Result<Self, anyhow::Error> {
         let db = toasty::Db::builder().models(db_models()).build(driver).await?;
-        db.push_schema().await?;
+        migrate(&db, &DB_MIGRATIONS).await?;
 
         let mut repo = TestRepo {
             db,
