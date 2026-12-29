@@ -69,6 +69,7 @@ futures-util = { workspace = true, optional = true }
 getrandom02 = { workspace = true }
 getrandom03 = { workspace = true }
 getrandom04 = { workspace = true }
+globset = { workspace = true, optional = true }
 gloo-storage = { workspace = true }
 h3 = { workspace = true, optional = true }
 h3-axum = { workspace = true, optional = true }
@@ -117,6 +118,7 @@ server = [
     "dep:dirs",
     "dep:figment",
     "dep:futures-util",
+    "dep:globset",
     "dep:h3",
     "dep:h3-axum",
     "dep:h3-quinn",

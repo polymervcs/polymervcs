@@ -15,6 +15,7 @@ pub struct Webhook {
     pub url: WebhookUrl,
     pub event_types: Vec<EventType>,
     /// Full branch names or wildcards, as in a lock rule's excluded branches. Empty for every branch.
+    /// Events that aren't about a branch are sent whatever these are.
     pub branch_patterns: Vec<String>,
     pub enabled: bool,
 }

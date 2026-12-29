@@ -1,0 +1,132 @@
+//! Which events a webhook is sent: the types it chose, on the branches its patterns match.
+
+use common::{auth::{validation::webhookurl::WebhookUrl, webhook::WebhookId}, db::commit::CommitId};
+use jiff::Timestamp;
+
+use super::*;
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited}, eventbranch::EventBranch};
+
+fn filter(event_types: &[EventType], branch_patterns: &[&str]) -> Result<WebhookFilter, globset::Error> {
+    WebhookFilter::new(&Webhook {
+        id: WebhookId::new(&Timestamp::now()),
+        name: "Build".to_owned(),
+        url: WebhookUrl::try_new("https://ci.example.com/").unwrap(),
+        event_types: event_types.to_vec(),
+        branch_patterns: branch_patterns.iter().map(|&pattern| pattern.to_owned()).collect(),
+        enabled: true,
+    })
+}
+
+/// A filter for every type of event.
+fn on_branches(branch_patterns: &[&str]) -> WebhookFilter {
+    filter(&enum_iterator::all::<EventType>().collect::<Vec<_>>(), branch_patterns).unwrap()
+}
+
+fn branch(full_name: &str) -> EventBranch {
+    let name = full_name.rsplit('/').next().unwrap().to_owned();
+    EventBranch { id: Default::default(), name, full_name: full_name.to_owned() }
+}
+
+/// One of each type of event, all on the branch `full_name`. The new branch was made from one named `parent`.
+fn events_on(full_name: &str) -> Vec<EventDetails> {
+    let branch = branch(full_name);
+    let commit_id = CommitId::new(7);
+    vec![
+        EventDetails::CommitCreated(CommitCreated {
+            commit_id,
+            branch: branch.clone(),
+            parent_commit_id: None,
+            message: String::new(),
+            workspace_id: "01900000-0000-7000-8000-000000000001".parse().unwrap(),
+            merge_from: None,
+        }),
+        EventDetails::CommitMessageEdited(CommitMessageEdited { commit_id, branch: branch.clone(), old_message: String::new(), new_message: String::new() }),
+        EventDetails::CommitDeleted(CommitDeleted { commit_id, branch: branch.clone(), message: String::new(), author_id: Default::default() }),
+        EventDetails::BranchCreated(BranchCreated { branch: branch.clone(), parent_branch: self::branch("parent"), parent_commit_id: None }),
+        EventDetails::BranchRenamed(BranchRenamed { branch: branch.clone(), old_full_name: full_name.to_owned() }),
+        EventDetails::BranchDeleted(BranchDeleted { branch, creator_id: Default::default() }),
+    ]
+}
+
+fn renamed(old: &str, new: &str) -> EventDetails {
+    EventDetails::BranchRenamed(BranchRenamed { branch: branch(new), old_full_name: old.to_owned() })
+}
+
+#[test]
+fn only_the_chosen_types_are_sent() {
+    let events = events_on("main");
+    let types = events.iter().map(EventDetails::event_type).collect::<Vec<_>>();
+    assert_eq!(types, enum_iterator::all::<EventType>().collect::<Vec<_>>(), "one of each type");
+
+    for chosen in &types {
+        let filter = filter(&[*chosen], &[]).unwrap();
+        for event in &events {
+            assert_eq!(filter.matches(event), event.event_type() == *chosen, "{chosen}: {event:?}");
+        }
+    }
+
+    let filter = filter(&[EventType::CommitCreated, EventType::BranchDeleted], &[]).unwrap();
+    let sent = events.iter().filter(|event| filter.matches(event)).map(EventDetails::event_type).collect::<Vec<_>>();
+    assert_eq!(sent, [EventType::CommitCreated, EventType::BranchDeleted]);
+}
+
+/// Patterns match the full name, as a lock rule's excluded branches do.
+#[test]
+fn branch_patterns_choose_the_branches() {
+    for (patterns, name, expected) in [
+        (&[][..], "main/feature", true),
+        (&["main"], "main", true),
+        (&["main"], "main/feature", false),
+        (&["feature"], "main/feature", false),
+        (&["main"], "Main", false),
+        (&["main/*"], "main", false),
+        (&["main/*"], "main/feature", true),
+        (&["main/*"], "main/feature/fix", false),
+        (&["main/**"], "main/feature/fix", true),
+        (&["main", "main/releases/*"], "main", true),
+        (&["main", "main/releases/*"], "main/releases/1.0", true),
+        (&["main", "main/releases/*"], "main/feature", false),
+    ] {
+        let filter = on_branches(patterns);
+        for event in events_on(name) {
+            assert_eq!(filter.matches(&event), expected, "{patterns:?}: {event:?}");
+        }
+    }
+}
+
+#[test]
+fn both_the_type_and_the_branch_have_to_match() {
+    let filter = filter(&[EventType::CommitCreated], &["main"]).unwrap();
+    let sent = |name| events_on(name).iter().filter(|event| filter.matches(event)).map(EventDetails::event_type).collect::<Vec<_>>();
+    assert_eq!(sent("main"), [EventType::CommitCreated]);
+    assert_eq!(sent("main/feature"), []);
+}
+
+/// So a webhook hears of a branch that stops matching its patterns, as well as one that starts to.
+#[test]
+fn a_renamed_branch_matches_by_either_name() {
+    let filter = on_branches(&["main/releases/*"]);
+    assert!(filter.matches(&renamed("main/releases/1.0", "main/releases/old")));
+    assert!(filter.matches(&renamed("main/releases/1.0", "main/old")));
+    assert!(filter.matches(&renamed("main/next", "main/releases/1.0")));
+    assert!(!filter.matches(&renamed("main/next", "main/old")));
+}
+
+/// It's the new branch that has to match, not the one it was made from.
+#[test]
+fn a_new_branchs_parent_is_not_matched() {
+    let filter = on_branches(&["parent"]);
+    assert!(events_on("parent/feature").iter().all(|event| !filter.matches(event)));
+}
+
+#[test]
+fn branch_patterns_do_not_hold_back_events_without_a_branch() {
+    assert!(on_branches(&["main"]).matches_branch(&[]));
+    assert!(on_branches(&[]).matches_branch(&[]));
+}
+
+/// The server checks patterns before saving them, so one like this was written to the database some other way.
+#[test]
+fn a_pattern_that_does_not_compile_is_an_error() {
+    assert!(filter(&[EventType::CommitCreated], &["main", "main/["]).is_err());
+}
