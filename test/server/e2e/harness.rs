@@ -29,7 +29,7 @@ use tempfile::TempDir;
 use tokio::{net::TcpListener, task::JoinHandle};
 use url::Url;
 
-use crate::{db::open_server_db, serve::{Services, ip_hosts_only}, serverconfig::serverconfig::ServerConfig};
+use crate::{db::open_server_db, events::events::Events, serve::{Services, ip_hosts_only}, serverconfig::serverconfig::ServerConfig};
 
 /// The server's first admin, whom the client signs in as.
 pub(crate) const ADMIN_EMAIL: &str = "admin@example.com";
@@ -56,6 +56,9 @@ pub(crate) struct TestServer {
     /// The server's data folder, as `server_dir()` would be.
     #[expect(dead_code, reason = "for tests of what the server stores")]
     pub server_dir: PathBuf,
+    /// Where the server's operations publish their events: `events.subscribe()` before an operation listens for its own.
+    #[expect(dead_code, reason = "for tests of the events operations publish")]
+    pub events: Events,
     /// The client's home folder and session store, to set the merge tool in its config.
     pub home: TestHome,
     port: u16,
@@ -88,12 +91,13 @@ impl TestServer {
         let db = open_server_db(&server_dir).await?;
         let services = Services::new(&config, &server_dir, &db).await?;
         let router = services.router().layer(middleware::from_fn(ip_hosts_only));
+        let events = services.events.clone();
         let serving = tokio::spawn(async move {
             axum::serve(listener, router).await.expect("the test server stopped serving");
         });
 
         let url = ServerUrl::try_new(format!("127.0.0.1:{port}"))?;
-        let server = Self { url, db, server_dir, home, port, workspaces_dir, serving, _temp_dir: temp_dir };
+        let server = Self { url, db, server_dir, events, home, port, workspaces_dir, serving, _temp_dir: temp_dir };
         server.init_admin().await?;
         let session = signin(&server.url, &Email::new(ADMIN_EMAIL)?, &Password::new(ADMIN_PASSWORD)?).await?;
         save_session(&server.url, &session).await?;

@@ -1,0 +1,6 @@
+pub(crate) mod details;
+pub(crate) mod event;
+pub(crate) mod eventbranch;
+pub(crate) mod eventdetails;
+#[allow(clippy::module_inception)]
+pub(crate) mod events;

@@ -4,6 +4,9 @@ mod auth;
 #[cfg(feature = "server")]
 mod db;
 #[cfg(feature = "server")]
+#[cfg_attr(not(test), expect(dead_code, reason = "no operation publishes events yet, and nothing listens for them"))]
+mod events;
+#[cfg(feature = "server")]
 mod serverconfig;
 mod uicomponents;
 

@@ -5,7 +5,7 @@ use dioxus::{prelude::*, server::axum::{Extension, Router, extract::Request, htt
 use tower_http::compression::CompressionLayer;
 use url::Url;
 
-use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
+use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, events::events::Events, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
 
 pub(crate) fn launch() {
     #[expect(clippy::expect_used, reason = "the server can't run without its async runtime")]
@@ -64,6 +64,7 @@ pub(crate) struct Services {
     db: toasty::Db,
     blob_storage: ServerBlobStorage,
     server_dir: PathBuf,
+    pub(crate) events: Events,
     // With a certificate, HTTPS is served instead of HTTP.
     tls: Option<Tls>,
 }
@@ -79,6 +80,7 @@ impl Services {
             db: db.clone(),
             blob_storage: build_blob_storage(server_dir, &config.s3).await?,
             server_dir: server_dir.to_path_buf(),
+            events: Events::new(),
             tls,
         })
     }
@@ -89,6 +91,7 @@ impl Services {
             .layer(Extension(self.db.clone()))
             .layer(Extension(self.blob_storage.clone()))
             .layer(Extension(self.server_dir.clone()))
+            .layer(Extension(self.events.clone()))
             .layer(CompressionLayer::new())
     }
 }
