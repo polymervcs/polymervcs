@@ -1,10 +1,11 @@
 //! Branch names the server refuses: `create_branch` and `rename_branch` refuse a name that's empty or holds a `/`
-//! (`Branch::validate_name`), with a 400 and the reason, before changing anything.
+//! (`Branch::validate_name`), with a 400 and the reason, before changing anything or publishing an event.
 
 use common::{
     db::repository::{Repository, RepositoryId},
     testing::TestRepo,
 };
+use tokio::sync::broadcast::error::TryRecvError;
 
 use super::*;
 
@@ -43,13 +44,16 @@ async fn create_refuses_an_empty_name_or_one_with_a_slash() -> Result<(), anyhow
     let mut repo = TestRepo::new().await?;
     let main = repo.main;
     let user = user(&repo);
+    let events = Events::new();
+    let mut listener = events.subscribe();
     let revision_before = revision(&mut repo).await?;
 
     for (name, reason) in REFUSED {
-        let err = create_branch(&mut repo.db, user.clone(), name.to_owned(), Parent::Branch(main)).await.unwrap_err();
+        let err = create_branch(&mut repo.db, &events, user.clone(), name.to_owned(), Parent::Branch(main)).await.unwrap_err();
         assert_bad_request(&err, reason);
     }
 
+    assert_eq!(listener.try_recv().unwrap_err(), TryRecvError::Empty, "an event was published");
     assert_eq!(names(&mut repo).await?, ["main"]);
     assert_eq!(revision(&mut repo).await?, revision_before);
     Ok(())
@@ -62,7 +66,7 @@ async fn create_takes_any_other_name() -> Result<(), anyhow::Error> {
     let user = user(&repo);
 
     for name in TAKEN {
-        create_branch(&mut repo.db, user.clone(), name.to_owned(), Parent::Branch(main)).await?;
+        create_branch(&mut repo.db, &Events::new(), user.clone(), name.to_owned(), Parent::Branch(main)).await?;
     }
 
     let mut expected = TAKEN.iter().chain(&["main"]).map(|name| name.to_string()).collect::<Vec<_>>();
@@ -76,15 +80,19 @@ async fn rename_refuses_an_empty_name_or_one_with_a_slash() -> Result<(), anyhow
     let mut repo = TestRepo::new().await?;
     let main = repo.main;
     let feature = repo.branch("feature", Parent::Branch(main)).await?;
+    let user_id = repo.user_id;
+    let events = Events::new();
+    let mut listener = events.subscribe();
     let revision_before = revision(&mut repo).await?;
 
     for branch_id in [main, feature] {
         for (name, reason) in REFUSED {
-            let err = rename_branch(&mut repo.db, branch_id, name.to_owned()).await.unwrap_err();
+            let err = rename_branch(&mut repo.db, &events, user_id, branch_id, name.to_owned()).await.unwrap_err();
             assert_bad_request(&err, reason);
         }
     }
 
+    assert_eq!(listener.try_recv().unwrap_err(), TryRecvError::Empty, "an event was published");
     assert_eq!(names(&mut repo).await?, ["feature", "main"]);
     assert_eq!(revision(&mut repo).await?, revision_before);
     Ok(())
@@ -94,9 +102,10 @@ async fn rename_refuses_an_empty_name_or_one_with_a_slash() -> Result<(), anyhow
 async fn rename_takes_any_other_name() -> Result<(), anyhow::Error> {
     let mut repo = TestRepo::new().await?;
     let feature = repo.branch("feature", Parent::Branch(repo.main)).await?;
+    let user_id = repo.user_id;
 
     for name in TAKEN {
-        rename_branch(&mut repo.db, feature, name.to_owned()).await?;
+        rename_branch(&mut repo.db, &Events::new(), user_id, feature, name.to_owned()).await?;
         let mut expected = [name, "main"];
         expected.sort();
         assert_eq!(names(&mut repo).await?, expected);

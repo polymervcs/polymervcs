@@ -1,17 +1,17 @@
-//! What the server tells whoever's listening about commits made, edited and deleted through it: one event for each, with
-//! who did it and what changed, and none for one it refuses.
+//! What the server tells whoever's listening about commits and branches made, changed and deleted through it: one event for
+//! each, with who did it and what changed, and none for one it refuses.
 
 use std::{path::Path, sync::Arc};
 
 use common::{
     client::{
-        branch::branch,
+        branch::{branch, delete_branch, rename_branch},
         commit::{delete_commit, edit_commit_message},
         merge::{apply_merge, merge_from_branch},
         sessionstore::load_session,
         switch::{switch, switch_to_branch_name},
     },
-    db::{branch::BranchId, commit::{CommitId, DeletedCommit}, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId},
+    db::{branch::{Branch, BranchId, DeletedBranch}, commit::{CommitId, DeletedCommit}, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId},
     get_workspace,
     open_workspace_db,
     testing::Tree,
@@ -20,7 +20,14 @@ use reqwest::{Method, StatusCode};
 
 use super::harness::{TestServer, commit_all, main_branch, write_tree};
 use crate::events::{
-    details::{commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited},
+    details::{
+        branchcreated::BranchCreated,
+        branchdeleted::BranchDeleted,
+        branchrenamed::BranchRenamed,
+        commitcreated::CommitCreated,
+        commitdeleted::CommitDeleted,
+        commitmessageedited::CommitMessageEdited,
+    },
     event::Event,
     eventbranch::EventBranch,
     eventdetails::EventDetails,
@@ -66,6 +73,24 @@ async fn workspace_id(dir: &Path) -> Result<WorkspaceId, anyhow::Error> {
 
 fn main_event_branch(id: BranchId) -> EventBranch {
     EventBranch { id, name: "main".to_owned(), full_name: "main".to_owned() }
+}
+
+/// The branch `id`, whose own name is the last in `full_name`.
+fn event_branch(id: BranchId, full_name: &str) -> EventBranch {
+    let name = full_name.rsplit('/').next().unwrap_or(full_name);
+    EventBranch { id, name: name.to_owned(), full_name: full_name.to_owned() }
+}
+
+/// The revision the server last changed `branch_id` at.
+async fn branch_revision(server: &TestServer, branch_id: BranchId) -> Result<u64, anyhow::Error> {
+    let mut db = server.db.clone();
+    Ok(Branch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.expect("the server has the branch").revision)
+}
+
+/// The revision the server deleted `branch_id` at.
+async fn branch_deleted_at(server: &TestServer, branch_id: BranchId) -> Result<u64, anyhow::Error> {
+    let mut db = server.db.clone();
+    Ok(DeletedBranch::filter_by_branch_id(branch_id).first().exec(&mut db).await?.expect("the branch was deleted").revision)
 }
 
 /// The revision the server deleted `commit_id` at.
@@ -214,6 +239,132 @@ async fn a_refused_edit_or_delete_publishes_nothing() -> Result<(), anyhow::Erro
     assert_none(&events);
     let (response, events) = listening(&server, server.send(Method::DELETE, &["commit", "99"])).await;
     assert!(!response?.0.is_success(), "Deleted a commit the server doesn't have");
+    assert_none(&events);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_new_branch_publishes_what_it_was_made_from() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admin = admin_id(&server).await?;
+    let ws = server.workspace("ws").await?;
+    let main = main_branch(&ws).await?;
+    write_tree(&ws, &base_tree())?;
+    let base = commit_all(&ws, "Base").await?;
+    std::fs::write(ws.join("later.txt"), "Later")?;
+    commit_all(&ws, "Later").await?;
+
+    // From a commit, which isn't its branch's latest
+    let (feature, events) = listening(&server, branch(&Parent::Commit(base), "feature", &ws)).await;
+    let feature = feature?;
+    assert_only(&events, admin, branch_revision(&server, feature).await?, EventDetails::BranchCreated(BranchCreated {
+        branch: event_branch(feature, "main/feature"),
+        parent_branch: main_event_branch(main),
+        parent_commit_id: Some(base),
+    }));
+
+    // From a branch with no commits, by someone else
+    let dev = server.add_developer("dev@example.com").await?;
+    let theirs = server.workspace_at(&dev.url, "theirs").await?;
+    let (nested, events) = listening(&server, branch(&Parent::Branch(feature), "nested", &theirs)).await;
+    let nested = nested?;
+    assert_only(&events, dev.user_id, branch_revision(&server, nested).await?, EventDetails::BranchCreated(BranchCreated {
+        branch: event_branch(nested, "main/feature/nested"),
+        parent_branch: event_branch(feature, "main/feature"),
+        parent_commit_id: None,
+    }));
+    Ok(())
+}
+
+/// The admin renames and deletes a developer's branch, so who did it isn't who made it.
+#[tokio::test]
+async fn a_renamed_and_deleted_branch_publishes_who_did_it_and_what_it_was() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admin = admin_id(&server).await?;
+    let admins = server.workspace("admins").await?;
+    let main = main_branch(&admins).await?;
+    write_tree(&admins, &base_tree())?;
+    let base = commit_all(&admins, "Base").await?;
+    let dev = server.add_developer("dev@example.com").await?;
+    let theirs = server.workspace_at(&dev.url, "theirs").await?;
+    let feature = branch(&Parent::Commit(base), "feature", &theirs).await?;
+    let nested = branch(&Parent::Branch(feature), "nested", &theirs).await?;
+
+    let (renamed, events) = listening(&server, rename_branch(&nested, "deep", &admins)).await;
+    renamed?;
+    assert_only(&events, admin, branch_revision(&server, nested).await?, EventDetails::BranchRenamed(BranchRenamed {
+        branch: event_branch(nested, "main/feature/deep"),
+        old_full_name: "main/feature/nested".to_owned(),
+    }));
+
+    // Its child's full name changes too, with no event of its own
+    let (renamed, events) = listening(&server, rename_branch(&feature, "topic", &admins)).await;
+    renamed?;
+    assert_only(&events, admin, branch_revision(&server, feature).await?, EventDetails::BranchRenamed(BranchRenamed {
+        branch: event_branch(feature, "main/topic"),
+        old_full_name: "main/feature".to_owned(),
+    }));
+
+    // The root has no parent
+    let (renamed, events) = listening(&server, rename_branch(&main, "trunk", &admins)).await;
+    renamed?;
+    assert_only(&events, admin, branch_revision(&server, main).await?, EventDetails::BranchRenamed(BranchRenamed {
+        branch: event_branch(main, "trunk"),
+        old_full_name: "main".to_owned(),
+    }));
+
+    let (deleted, events) = listening(&server, delete_branch(&nested, &admins)).await;
+    deleted?;
+    assert_only(&events, admin, branch_deleted_at(&server, nested).await?, EventDetails::BranchDeleted(BranchDeleted {
+        branch: event_branch(nested, "trunk/topic/deep"),
+        creator_id: dev.user_id,
+    }));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_branch_change_publishes_nothing() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admins = server.workspace("admins").await?;
+    let main = main_branch(&admins).await?;
+    write_tree(&admins, &base_tree())?;
+    let base = commit_all(&admins, "Base").await?;
+    let feature = branch(&Parent::Commit(base), "feature", &admins).await?;
+    let other = branch(&Parent::Commit(base), "other", &admins).await?;
+    let dev = server.add_developer("dev@example.com").await?;
+    let theirs = server.workspace_at(&dev.url, "theirs").await?;
+
+    // Someone else's branch
+    let (renamed, events) = listening(&server, rename_branch(&feature, "dev's", &theirs)).await;
+    renamed.expect_err("Renamed the admin's branch");
+    assert_none(&events);
+    let (deleted, events) = listening(&server, delete_branch(&feature, &theirs)).await;
+    deleted.expect_err("Deleted the admin's branch");
+    assert_none(&events);
+
+    // A name that's taken
+    let (created, events) = listening(&server, branch(&Parent::Commit(base), "feature", &admins)).await;
+    created.expect_err("Made a second branch with the same name");
+    assert_none(&events);
+    let (renamed, events) = listening(&server, rename_branch(&other, "feature", &admins)).await;
+    renamed.expect_err("Renamed to another branch's name");
+    assert_none(&events);
+
+    // One the server has to keep, which this client wouldn't ask it to delete
+    let (response, events) = listening(&server, server.send(Method::DELETE, &["branch", &main.to_string()])).await;
+    assert_eq!(response?.0, StatusCode::CONFLICT);
+    assert_none(&events);
+
+    // One it no longer has
+    delete_branch(&other, &admins).await?;
+    let (created, events) = listening(&server, branch(&Parent::Branch(other), "child", &admins)).await;
+    created.expect_err("Made a branch from a deleted one");
+    assert_none(&events);
+    let (renamed, events) = listening(&server, rename_branch(&other, "renamed", &admins)).await;
+    renamed.expect_err("Renamed a deleted branch");
+    assert_none(&events);
+    let (response, events) = listening(&server, server.send(Method::DELETE, &["branch", &other.to_string()])).await;
+    assert!(!response?.0.is_success(), "Deleted a deleted branch");
     assert_none(&events);
     Ok(())
 }
