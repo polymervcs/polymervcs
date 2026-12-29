@@ -157,7 +157,7 @@ async fn check_destinations_exist(db: &mut dyn toasty::Executor, destinations: &
     Ok(())
 }
 
-fn trim_lines(lines: Vec<String>) -> Vec<String> {
+pub(crate) fn trim_lines(lines: Vec<String>) -> Vec<String> {
     lines.into_iter()
         .map(|line| line.trim().to_owned())
         .filter(|line| !line.is_empty())

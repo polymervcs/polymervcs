@@ -4,3 +4,8 @@ version = 1
 id = 2332588656881123585
 name = "0000_initial.sql"
 snapshot_name = "0000_snapshot.toml"
+
+[[migrations]]
+id = 3870491191599576692
+name = "0001_webhooks.sql"
+snapshot_name = "0001_snapshot.toml"

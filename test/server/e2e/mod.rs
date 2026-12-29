@@ -26,3 +26,4 @@ mod locks;
 mod merges;
 mod permissions;
 mod sync;
+mod webhooks;

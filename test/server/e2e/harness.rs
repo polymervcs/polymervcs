@@ -70,6 +70,11 @@ impl TestServer {
     /// Starts a server with no data, sets up its first admin and signs the client in as them, keeping the session
     /// where the client keeps sessions. Installs a [`TestHome`] for that, so it's the first thing a test does.
     pub(crate) async fn start() -> Result<Self, anyhow::Error> {
+        Self::start_with(|_| ()).await
+    }
+
+    /// Starts a server as [`start`](Self::start) does, with the settings `configure` changes.
+    pub(crate) async fn start_with(configure: impl FnOnce(&mut ServerConfig)) -> Result<Self, anyhow::Error> {
         let home = TestHome::install()?;
         common::install_crypto_provider();
 
@@ -82,7 +87,8 @@ impl TestServer {
         // Bound before the server's built, so its port is known and no other test can take it.
         let listener = TcpListener::bind(SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 0)).await?;
         let port = listener.local_addr()?.port();
-        let config = ServerConfig { port, base_url: Url::parse("http://127.0.0.1")?, ..ServerConfig::default() };
+        let mut config = ServerConfig { port, base_url: Url::parse("http://127.0.0.1")?, ..ServerConfig::default() };
+        configure(&mut config);
 
         // As `serve::run` builds it, without reading a config from the home folder, and serving HTTP as it does
         // without a certificate.
@@ -186,7 +192,7 @@ impl TestServer {
     }
 
     /// Calls the server's `/api/v1/<path>?<query>` as whoever's session is kept for `url`.
-    async fn call<T: DeserializeOwned>(&self, url: &ServerUrl, method: Method, path: &[&str], query: &str, body: Option<serde_json::Value>) -> Result<T, anyhow::Error> {
+    pub(crate) async fn call<T: DeserializeOwned>(&self, url: &ServerUrl, method: Method, path: &[&str], query: &str, body: Option<serde_json::Value>) -> Result<T, anyhow::Error> {
         let session = load_session(url).await?.with_context(|| format!("No one is signed in at {url:?}"))?;
         call(url, Some(&session.access_token), method, path, query, body).await
     }
@@ -196,6 +202,13 @@ impl TestServer {
     pub(crate) async fn send(&self, method: Method, path: &[&str]) -> Result<(StatusCode, String), anyhow::Error> {
         let session = load_session(&self.url).await?.context("The admin isn't signed in")?;
         send(&self.url, Some(&session.access_token), method, path, "", None).await
+    }
+
+    /// Sends `method` to `/api/v1/<path>` with the JSON `body` if there is one, as whoever's session is kept for `url`,
+    /// and gives back the status and what the server answered.
+    pub(crate) async fn send_json(&self, url: &ServerUrl, method: Method, path: &[&str], body: Option<serde_json::Value>) -> Result<(StatusCode, String), anyhow::Error> {
+        let session = load_session(url).await?.with_context(|| format!("No one is signed in at {url:?}"))?;
+        send(url, Some(&session.access_token), method, path, "", body).await
     }
 
     /// The server's latest commit on `branch`, from its own database.

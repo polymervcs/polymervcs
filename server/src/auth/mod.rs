@@ -3,7 +3,7 @@ pub(crate) mod selfmanaged;
 
 use std::{collections::{HashMap, HashSet}, path::Path, sync::Arc};
 
-use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile, }, db::user::UserId,};
+use common::{auth::{ IAuth, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings, }, db::user::UserId,};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use semver::Version;
@@ -21,12 +21,13 @@ pub(crate) enum Auth {
         auth_db : toasty::Db,
         mailer: Option<Arc<Mailer>>,
         base_url: Url,
+        webhook_private_addresses: bool,
     },
     //PolymerVCS(PolymerVCSAuth)
 }
 
 impl Auth {
-    pub(crate) async fn new(server_dir: &Path, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url) -> Result<ServerAuth, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &Path, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url, webhook_private_addresses: bool) -> Result<ServerAuth, anyhow::Error> {
         Ok(match login_type {
             // LoginType::PolymerVCS => {
             //     info!("PolymerVCS Auth initialized");  
@@ -34,7 +35,7 @@ impl Auth {
             //         client: reqwest::Client::new()
             //     } 
             // },
-            LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(server_dir, smtp, base_url).await?)),
+            LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(server_dir, smtp, base_url, webhook_private_addresses).await?)),
         })
     }
 
@@ -94,4 +95,8 @@ impl IAuth for Auth {
     async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<Invite, anyhow::Error>;
     async fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error>;
     async fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> Result<Role, anyhow::Error>;
+    async fn get_all_webhooks(&self, bearer: &Authorization<Bearer>) -> Result<Vec<Webhook>, anyhow::Error>;
+    async fn create_webhook(&self, bearer: &Authorization<Bearer>, settings: WebhookSettings) -> Result<Webhook, anyhow::Error>;
+    async fn update_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId, settings: WebhookSettings) -> Result<Webhook, anyhow::Error>;
+    async fn delete_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> Result<(), anyhow::Error>;
 }

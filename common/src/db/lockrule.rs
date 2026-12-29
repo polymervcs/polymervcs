@@ -33,17 +33,24 @@ impl LockRule {
     }
 
     pub fn validate_excluded_branch(excluded_branch: &str) -> Result<(), &'static str> {
-        if excluded_branch.is_empty() {
-            return Err("Enter a branch name or pattern");
-        }
         if excluded_branch.starts_with('!') {
             return Err("Excluded branches can't start with !");
         }
-        if excluded_branch.starts_with('/') || excluded_branch.ends_with('/') {
-            return Err("Full branch names don't start or end with /, like main/experiment");
-        }
-        validate_glob(excluded_branch)
+        validate_branch_pattern(excluded_branch)
     }
+}
+
+pub(crate) fn validate_branch_pattern(pattern: &str) -> Result<(), &'static str> {
+    if pattern.is_empty() {
+        return Err("Enter a branch name or pattern");
+    }
+    if pattern.starts_with('!') {
+        return Err("Branch patterns can't start with !");
+    }
+    if pattern.starts_with('/') || pattern.ends_with('/') {
+        return Err("Full branch names don't start or end with /, like main/experiment");
+    }
+    validate_glob(pattern)
 }
 
 fn validate_glob(pattern: &str) -> Result<(), &'static str> {

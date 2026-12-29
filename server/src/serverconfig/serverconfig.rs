@@ -23,6 +23,7 @@ pub(crate) struct ServerConfig {
     pub base_url: Url,
     pub smtp: Option<SMTP>,
     pub s3: Option<S3>,
+    pub webhook_private_addresses: bool,
 }
 
 impl Default for ServerConfig {
@@ -38,6 +39,7 @@ impl Default for ServerConfig {
             base_url: Url::parse("http://localhost").unwrap(),
             smtp: None,
             s3: None,
+            webhook_private_addresses: false,
         }
     }
 }
@@ -166,6 +168,7 @@ impl TryFrom<Cli> for ServerConfig {
             base_url,
             smtp: SMTP::new(cli.smtp_server_url, cli.smtp_username, cli.smtp_password),
             s3: S3::new(cli.s3_endpoint, cli.s3_bucket_name, cli.s3_access_key_id, cli.s3_secret_access_key, cli.s3_region, cli.s3_prefix),
+            webhook_private_addresses: cli.webhook_private_addresses.unwrap_or(defaults.webhook_private_addresses),
         };
         config.validate()?;
         Ok(config)
@@ -203,6 +206,11 @@ impl From<ServerConfig> for Cli {
             s3_secret_access_key,
             s3_region,
             s3_prefix,
+            webhook_private_addresses: Some(config.webhook_private_addresses),
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../test/server/unit/serverconfig/serverconfig.rs"]
+mod tests;

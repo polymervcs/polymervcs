@@ -1,7 +1,7 @@
 //! The JSON receivers get for each event. Receivers are other people's programs, so a change here that isn't only a new
 //! field or event type breaks them.
 
-use common::db::commit::CommitId;
+use common::{auth::eventtype::EventType, db::commit::CommitId};
 use serde_json::{Value, json};
 
 use super::*;
@@ -41,7 +41,8 @@ fn event(details: EventDetails) -> Event {
     }
 }
 
-/// Checks receivers get `event_type` and `data` for `details`, and nothing beyond what every event has.
+/// Checks receivers get `event_type` and `data` for `details`, and nothing beyond what every event has, and that webhooks
+/// can choose it.
 #[track_caller]
 fn assert_json(details: EventDetails, event_type: &str, data: Value) {
     assert_eq!(serde_json::to_value(event(details)).unwrap(), json!({
@@ -52,6 +53,7 @@ fn assert_json(details: EventDetails, event_type: &str, data: Value) {
         "user_id": USER,
         "data": data,
     }));
+    assert!(serde_json::from_value::<EventType>(json!(event_type)).is_ok(), "EventType has no {event_type}");
 }
 
 fn commit_created() -> EventDetails {

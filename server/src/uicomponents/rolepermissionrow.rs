@@ -84,5 +84,7 @@ pub fn get_permission_name(permission_type: &PermissionType) -> &'static str {
         PermissionType::LockReleaseOwn => "Release and remove own file locks",
         PermissionType::LockRuleList => "List lock rules",
         PermissionType::LockRuleEdit => "Edit lock rules",
+        PermissionType::WebhookList => "List webhooks",
+        PermissionType::WebhookEdit => "Edit webhooks",
     }
 }

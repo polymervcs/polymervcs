@@ -143,6 +143,7 @@ mod testing;
 #[cfg(feature = "non-wasm")]
 mod toolcommands;
 mod validation;
+mod webhook;
 #[cfg(feature = "non-wasm")]
 mod wireformats;
 #[cfg(feature = "non-wasm")]

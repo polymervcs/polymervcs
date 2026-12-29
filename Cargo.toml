@@ -46,6 +46,7 @@ h3-axum = { version = "0.3.1" }
 h3-quinn = { version = "0.0.10" }
 hf = { version = "0.6.0", default-features = false }
 hotswap-config = { version = "0.2.2", default-features = false, features = ["json", "file-watch"] }
+ipnet = { version = "2.12.3" }
 insta = { version = "1.49.0", features = ["json"] }
 itertools = { version = "0.15.0" }
 jiff = { version = "1.1.1", features = ["serde"] }

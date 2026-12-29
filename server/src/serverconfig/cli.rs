@@ -70,4 +70,8 @@ pub(crate) struct Cli {
     #[arg(long)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub s3_prefix: Option<String>,
+
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub webhook_private_addresses: Option<bool>,
 }

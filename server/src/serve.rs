@@ -76,7 +76,7 @@ impl Services {
             None => None,
         };
         Ok(Self {
-            auth: Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url()).await?,
+            auth: Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), config.webhook_private_addresses).await?,
             db: db.clone(),
             blob_storage: build_blob_storage(server_dir, &config.s3).await?,
             server_dir: server_dir.to_path_buf(),

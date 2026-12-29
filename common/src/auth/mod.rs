@@ -1,5 +1,6 @@
 pub mod validation;
 
+pub mod eventtype;
 pub mod invite;
 pub mod invitetoken;
 pub mod linkdelivery;
@@ -15,6 +16,8 @@ pub mod session;
 pub mod user;
 pub mod userprofile;
 pub mod userrole;
+pub mod webhook;
+pub mod webhooksettings;
 
 use std::{collections::{HashMap, HashSet}, future::Future, time::Duration};
 
@@ -23,7 +26,7 @@ use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
 
-use crate::{auth::{invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile}, db::user::UserId};
+use crate::{auth::{invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
@@ -92,4 +95,8 @@ pub trait IAuth {
     fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
     fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
+    fn get_all_webhooks(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<Webhook>, anyhow::Error>> + Send;
+    fn create_webhook(&self, bearer: &Authorization<Bearer>, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;
+    fn update_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;
+    fn delete_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
 }

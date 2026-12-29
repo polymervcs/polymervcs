@@ -23,6 +23,8 @@ mod serverstate;
 mod serve;
 #[cfg(feature = "server")]
 mod updatecheck;
+#[cfg(feature = "server")]
+mod webhooks;
 
 #[cfg(all(test, feature = "server"))]
 #[path = "../../test/server/e2e/mod.rs"]

@@ -73,6 +73,7 @@ gloo-storage = { workspace = true }
 h3 = { workspace = true, optional = true }
 h3-axum = { workspace = true, optional = true }
 h3-quinn = { workspace = true, optional = true }
+ipnet = { workspace = true, optional = true }
 itertools = { workspace = true }
 jiff = { workspace = true, features = ["js"] }
 jsonwebtoken = { workspace = true, optional = true }
@@ -119,6 +120,7 @@ server = [
     "dep:h3",
     "dep:h3-axum",
     "dep:h3-quinn",
+    "dep:ipnet",
     "dep:jsonwebtoken",
     "dep:lettre",
     "dep:mimalloc",

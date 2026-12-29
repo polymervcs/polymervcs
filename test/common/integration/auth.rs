@@ -80,7 +80,7 @@ fn the_developer_role_gets_no_permission_twice() {
 #[test]
 fn the_developer_role_gets_every_permission_but_these() {
     let all: HashSet<_> = enum_iterator::all::<PermissionType>().collect();
-    assert_eq!(all.len(), 29, "a permission was added or removed: does the developer role get it by default?");
+    assert_eq!(all.len(), 31, "a permission was added or removed: does the developer role get it by default?");
 
     let developer: HashSet<_> = ROLE_DEVELOPER_DEFAULT_PERMISSIONS.iter().cloned().collect();
     let withheld: HashSet<_> = all.difference(&developer).cloned().collect();
@@ -96,6 +96,8 @@ fn the_developer_role_gets_every_permission_but_these() {
         PermissionType::UserResetPassword,
         PermissionType::UserEditRole,
         PermissionType::RoleEdit,
+        PermissionType::WebhookList,
+        PermissionType::WebhookEdit,
     ]);
     assert_eq!(withheld, expected);
 }

@@ -8943,6 +8943,7 @@ dependencies = [
  "h3",
  "h3-axum",
  "h3-quinn",
+ "ipnet",
  "itertools 0.15.0",
  "jiff",
  "jsonwebtoken",

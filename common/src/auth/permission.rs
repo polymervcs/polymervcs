@@ -35,6 +35,8 @@ pub enum PermissionType {
     PermissionList,
     RoleList,
     RoleEdit,
+    WebhookList,
+    WebhookEdit,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]

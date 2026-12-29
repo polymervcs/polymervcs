@@ -19,10 +19,11 @@ pub(crate) mod signout;
 pub(crate) mod sync;
 pub(crate) mod updatenotice;
 pub(crate) mod users;
+pub(crate) mod webhook;
 
 use std::{path::Path, sync::Arc, time::Duration};
 
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole}, db::user::UserId, migrations::migrate, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole, webhook::Webhook}, db::user::UserId, migrations::migrate, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
@@ -44,6 +45,7 @@ pub fn auth_models() -> toasty::ModelSet {
         Session,
         User,
         UserRole,
+        Webhook,
     )
 }
 
@@ -56,7 +58,7 @@ const REFRESH_TOKEN_LENGTH: usize = 128;
 const LINK_TOKEN_LENGTH: usize = 32;
 
 impl SelfManaged {
-    pub(crate) async fn new(server_dir: &Path, smtp: &Option<SMTP>, base_url: &Url) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &Path, smtp: &Option<SMTP>, base_url: &Url, webhook_private_addresses: bool) -> Result<Self, anyhow::Error> {
         info!("SelfManaged Auth initializing");
         let mut auth_db = Self::open_auth_db(server_dir).await?;
         Self::init_default_roles_and_permissions(&mut auth_db).await?;
@@ -86,6 +88,7 @@ impl SelfManaged {
             dummy_hash,
             mailer,
             base_url: base_url.clone(),
+            webhook_private_addresses,
         })
     }
     fn has_domain(base_url: &Url) -> bool {

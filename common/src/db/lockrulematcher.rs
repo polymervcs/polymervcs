@@ -104,7 +104,7 @@ fn compile_pattern(pattern: &str) -> Result<(GlobMatcher, bool, bool), globset::
     Ok((matcher, is_negative, folders_only))
 }
 
-fn compile_branch_pattern(pattern: &str) -> Result<GlobMatcher, globset::Error> {
+pub fn compile_branch_pattern(pattern: &str) -> Result<GlobMatcher, globset::Error> {
     Ok(GlobBuilder::new(pattern)
         .literal_separator(true)
         .backslash_escape(false)
