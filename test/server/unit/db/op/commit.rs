@@ -224,6 +224,7 @@ mod name_collisions {
         db::{file::FileEntry, repository::{Repository, RepositoryId}},
         testing::{TestRepo, Tree},
     };
+    use tokio::sync::broadcast::error::TryRecvError;
 
     use super::*;
 
@@ -263,18 +264,21 @@ mod name_collisions {
         Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?.revision)
     }
 
-    /// Checks `create_commit` refused `args` with `message` and wrote nothing: no commit, no rows for `args`' root, and
-    /// the repository's revision where it was.
+    /// Checks `create_commit` refused `args` with `message` and wrote nothing: no commit, no rows for `args`' root, the
+    /// repository's revision where it was, and no event published.
     async fn assert_refused(repo: &mut TestRepo, args: CommitArgs, message: &str) -> Result<(), anyhow::Error> {
         let revision_before = revision(repo).await?;
         let commits_before = Commit::all().exec(&mut repo.db).await?.len();
         let root_file_id = args.root_file_id;
 
         let user = user(repo);
-        let err = create_commit(&mut repo.db, user, args).await.expect_err("refused");
+        let events = Events::new();
+        let mut listener = events.subscribe();
+        let err = create_commit(&mut repo.db, &events, user, args).await.expect_err("refused");
 
         let err = err.downcast_ref::<HttpError>().unwrap_or_else(|| panic!("not an HttpError: {err:#}"));
         assert_eq!((err.status, err.message.clone().unwrap_or_default()), (StatusCode::BAD_REQUEST, message.to_owned()));
+        assert_eq!(listener.try_recv().unwrap_err(), TryRecvError::Empty, "an event was published");
         assert_eq!(revision(repo).await?, revision_before, "the revision moved");
         assert_eq!(Commit::all().exec(&mut repo.db).await?.len(), commits_before, "a commit was written");
         assert!(Ancestry::filter_by_parent_file_id(root_file_id).exec(&mut repo.db).await?.is_empty(), "the new root's rows were written");
@@ -290,7 +294,7 @@ mod name_collisions {
         let args = adding(&mut repo, c1, None, &["Other.md"]).await?;
 
         let user = user(&repo);
-        let commit_id = create_commit(&mut repo.db, user, args).await?;
+        let commit_id = create_commit(&mut repo.db, &Events::new(), user, args).await?;
 
         assert_eq!(repo.tree(commit_id).await?, Tree::new().file("Readme.md", "readme").file("Other.md", ""));
         Ok(())

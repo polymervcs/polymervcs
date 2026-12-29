@@ -57,7 +57,6 @@ pub(crate) struct TestServer {
     #[expect(dead_code, reason = "for tests of what the server stores")]
     pub server_dir: PathBuf,
     /// Where the server's operations publish their events: `events.subscribe()` before an operation listens for its own.
-    #[expect(dead_code, reason = "for tests of the events operations publish")]
     pub events: Events,
     /// The client's home folder and session store, to set the merge tool in its config.
     pub home: TestHome,

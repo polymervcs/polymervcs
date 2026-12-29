@@ -20,38 +20,61 @@ use common::{
     },
     paths,
 };
-use crate::db::op::{lock::apply_commit_locks, revision::bump_revision};
+use crate::{
+    db::op::{lock::apply_commit_locks, revision::bump_revision},
+    events::{
+        details::{commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited},
+        event::Event,
+        eventbranch::EventBranch,
+        eventdetails::EventDetails,
+        events::Events,
+    },
+};
 
 pub async fn get_commit_creator(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<UserId>, anyhow::Error> {
     Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?.map(|commit| commit.user_id))
 }
 
-pub async fn edit_commit_message(db: &mut dyn toasty::Executor, commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
+pub async fn edit_commit_message(db: &mut dyn toasty::Executor, events: &Events, user_id: UserId, commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {
     let mut tx = db.transaction().await?;
-    {
+    let event = {
         let revision = bump_revision(&mut tx).await?.revision;
 
-        if Commit::filter_by_commit_id(&commit_id).first().exec(&mut tx).await?.is_none() {
+        let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut tx).await? else {
             return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
-        }
+        };
+        let Some(branch) = CommitId::get_branch(&mut tx, &commit_id).await? else {
+            return Err(anyhow::anyhow!("Commit {:?} has no branch", commit_id));
+        };
 
-        Commit::update_by_commit_id(commit_id).message(message).revision(revision).exec(&mut tx).await?;
-    }
+        Commit::update_by_commit_id(commit_id).message(&message).revision(revision).exec(&mut tx).await?;
+
+        Event::new(Some(revision), Some(user_id), EventDetails::CommitMessageEdited(CommitMessageEdited {
+            commit_id,
+            branch: EventBranch::load(&mut tx, branch).await?,
+            old_message: commit.message,
+            new_message: message,
+        }))
+    };
     tx.commit().await?;
+    events.publish(event);
     Ok(())
 }
 
 // The DeletedCommit entry is how a client's delta sync learns the commit is gone (see op::sync::sync).
 // The commit's files and blobs stay, since blobs are shared by content with other commits and sync has
 // no way to remove rows from clients.
-pub async fn delete_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -> Result<(), anyhow::Error> {
+pub async fn delete_commit(db: &mut dyn toasty::Executor, events: &Events, user_id: UserId, commit_id: CommitId) -> Result<(), anyhow::Error> {
     let mut tx = db.transaction().await?;
-    {
+    let event = {
         let revision = bump_revision(&mut tx).await?.revision;
 
-        if Commit::filter_by_commit_id(&commit_id).first().exec(&mut tx).await?.is_none() {
+        let Some(commit) = Commit::filter_by_commit_id(&commit_id).first().exec(&mut tx).await? else {
             return Err(anyhow::anyhow!("Commit {:?} does not exist", commit_id));
-        }
+        };
+        let Some(branch) = CommitId::get_branch(&mut tx, &commit_id).await? else {
+            return Err(anyhow::anyhow!("Commit {:?} has no branch", commit_id));
+        };
 
         if let Err(blocker) = commit_id.get_delete_blocker(&mut tx).await? {
             return Err(HttpError::new(StatusCode::CONFLICT, blocker.to_string()).into());
@@ -65,8 +88,16 @@ pub async fn delete_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -
             time: jiff::Timestamp::now(),
             revision,
         }).exec(&mut tx).await?;
-    }
+
+        Event::new(Some(revision), Some(user_id), EventDetails::CommitDeleted(CommitDeleted {
+            commit_id,
+            branch: EventBranch::load(&mut tx, branch).await?,
+            message: commit.message,
+            author_id: commit.user_id,
+        }))
+    };
     tx.commit().await?;
+    events.publish(event);
     Ok(())
 }
 
@@ -143,9 +174,9 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
 // BranchCommits, Ancestry and CommittedFile rows for a new commit and bumps the
 // repository's commit_count. Callers must write commit_args.new_blobs to blob storage
 // beforehand (see api::protected::commit::post_commit) - this function never reads that field.
-pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
+pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
     let mut tx = db.transaction().await?;
-    let commit_id = {
+    let (commit_id, event) = {
         let mut repo = bump_revision(&mut tx).await?;
         let revision = repo.revision;
         let commit_id = CommitId::new(repo.commit_count);
@@ -238,9 +269,19 @@ pub async fn create_commit(db: &mut toasty::Db, user: User, commit_args: CommitA
             commit_count: repo.commit_count + 1,
         }).exec(&mut tx).await?;
 
-        commit_id
+        let event = Event::new(Some(revision), Some(user.id), EventDetails::CommitCreated(CommitCreated {
+            commit_id,
+            branch: EventBranch::load(&mut tx, parent_branch).await?,
+            parent_commit_id,
+            message: commit.message,
+            workspace_name: commit_args.workspace_name,
+            merge_from: commit.merge_from_commit_id,
+        }));
+
+        (commit_id, event)
     };
     tx.commit().await?;
+    events.publish(event);
 
     Ok(commit_id)
 }

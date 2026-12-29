@@ -18,6 +18,7 @@ impl Events {
         let _ = self.0.send(Arc::new(event));
     }
     
+    #[cfg_attr(not(test), expect(dead_code, reason = "nothing listens for events yet"))]
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<Arc<Event>> {
         self.0.subscribe()
     }

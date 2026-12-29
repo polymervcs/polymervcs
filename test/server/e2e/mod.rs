@@ -20,6 +20,7 @@
 
 mod branches;
 mod edits;
+mod events;
 mod harness;
 mod locks;
 mod merges;
