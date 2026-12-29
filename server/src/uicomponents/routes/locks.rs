@@ -29,7 +29,6 @@ struct LockRow {
     holder: String,
     // Who has it Locked, or for a Retained lock, who last had it
     user: String,
-    workspace_name: String,
     since_date: String,
     since: String,
     can_release: bool,
@@ -86,7 +85,6 @@ pub fn Locks() -> Element {
                 destination: details.destination_full_branch_name.clone(),
                 holder: details.holder_full_branch_name.clone(),
                 user: user_emails.read().get(&lock.user_id).cloned().unwrap_or_else(|| lock.user_id.to_string()),
-                workspace_name: lock.workspace_name.clone(),
                 since_date: lock.creation_time.strftime("%Y-%m-%d").to_string(),
                 since: lock.creation_time.strftime("%Y-%m-%d %H:%M UTC").to_string(),
                 can_release: can_release_any || (can_release_own && lock.user_id == user_id),
@@ -211,8 +209,7 @@ pub fn Locks() -> Element {
                                     td {
                                         class: if row.is_locked { "align-top" } else { "align-top opacity-50" },
                                         title: if !row.is_locked { "Last held by" },
-                                        div { "{row.user}" }
-                                        div { class: "text-xs opacity-70", "in {row.workspace_name}" }
+                                        "{row.user}"
                                     }
                                     td {
                                         class: "align-top whitespace-nowrap",

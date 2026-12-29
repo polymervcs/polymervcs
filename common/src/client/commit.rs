@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, full_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}, workspaceid::WorkspaceId}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, full_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
 
 pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -81,7 +81,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
         login_session: &LoginSession,
         server_url: &ServerUrl,
         message: &str,
-        workspace_name: &str,
+        workspace_id: WorkspaceId,
         working_parent: &Parent,
         active_merge: &Option<ActiveMerge>,
         new_root_file_id: &FileId,
@@ -96,7 +96,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
 
         let meta_frame = CommitFrame::Meta(CommitMeta {
             message: message.to_owned(),
-            workspace_name: workspace_name.to_owned(),
+            workspace_id,
             parent: working_parent.clone(),
             merge: active_merge.as_ref().map(|active_merge| *active_merge.from_commit_id()),
             root_file_id: *new_root_file_id,
@@ -170,7 +170,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
     if workspace.active_merge.is_some() && all_pending_files.iter().any(|pending_file| !pending_file.to_be_committed) {
         return Err(anyhow::anyhow!("A merge can only be committed when all pending changes are marked to be committed"));
     }
-    let pending_files = PendingFile::select_for_commit(&PendingFile::flatten(workspace.merged_files(), &all_pending_files));
+    let pending_files = PendingFile::select_for_commit(&PendingFile::flatten(workspace.workspace_id, workspace.merged_files(), &all_pending_files));
     if pending_files.is_empty() && !all_pending_files.is_empty() {
         return Err(anyhow::anyhow!("None of the pending changes are marked to be committed"));
     }
@@ -271,7 +271,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
             &login_session,
             &workspace.server_url,
             message,
-            &workspace.name,
+            workspace.workspace_id,
             &workspace.working_parent,
             &workspace.active_merge,
             &new_root_file_id,
@@ -314,7 +314,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
             pending_file.update().pending_file_type(pending_file_type).exec(&mut tx).await?;
         }
     }
-    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+    Workspace::update_by_workspace_id(workspace.workspace_id)
         .active_merge(Option::None)
         .working_parent(Parent::Commit(commit_id))
         .files_matched_at(creation_time)
@@ -523,7 +523,7 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &Path) -> Result
             return Err(anyhow::anyhow!("The workspace is on this commit, so its pending changes must be committed or undone before it can be deleted"));
         }
         let previous_parent = workspace.working_parent.get_surviving(&mut db, &HashSet::from([*commit_id]), &HashSet::new()).await?;
-        let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &workspace.working_parent, previous_parent.clone(), workspace_dir).await?;
+        let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, workspace.workspace_id, &workspace.working_parent, previous_parent.clone(), workspace_dir).await?;
         (Some(previous_parent), ignore_rules_folders)
     } else {
         (None, vec![])
@@ -542,7 +542,7 @@ pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &Path) -> Result
     if let Err(err) = result {
         // The commit's still there, so put the workspace back on it
         if let Some(moved_to) = moved_to
-            && let Err(restore_err) = move_working_parent(&mut db, &mut workspace_db, &moved_to, workspace.working_parent.clone(), workspace_dir).await
+            && let Err(restore_err) = move_working_parent(&mut db, &mut workspace_db, workspace.workspace_id, &moved_to, workspace.working_parent.clone(), workspace_dir).await
         {
             error!("Failed to move the workspace back to commit {:?} after failing to delete it: {restore_err}", commit_id);
         }

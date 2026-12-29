@@ -10,8 +10,8 @@ use rstest::rstest;
 use super::*;
 use crate::{
     db::file::FileId,
-    testing::{TestWorkspace, Tree, rp},
-    workspace::{op::pending::refresh_pending, workspace::WorkspaceId},
+    testing::{TEST_WORKSPACE_ID, TestWorkspace, Tree, rp},
+    workspace::{op::pending::refresh_pending},
 };
 
 mod refresh_ignored_folders {
@@ -58,7 +58,7 @@ mod remove_ignored_pending {
             .pending_file_type(pending_file_type)
             .is_dir(is_dir)
             .to_be_committed(true)
-            .workspace_id(WorkspaceId::ONLY)
+            .workspace_id(TEST_WORKSPACE_ID)
             .exec(&mut open_workspace_db(&ws.dir).await?)
             .await?;
         Ok(())

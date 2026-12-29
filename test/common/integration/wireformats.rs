@@ -24,6 +24,7 @@ use common::{
         },
         repository::{Repository, RepositoryId},
         user::UserId,
+        workspaceid::WorkspaceId,
     },
 };
 use ciborium::Value;
@@ -59,7 +60,7 @@ fn commit_frames() -> Vec<CommitFrame> {
     vec![
         CommitFrame::Meta(CommitMeta {
             message: "A commit".to_owned(),
-            workspace_name: "workspace".to_owned(),
+            workspace_id: WorkspaceId(uuid(15)),
             parent: Parent::Branch(BranchId(uuid(1))),
             merge: Some(CommitId(5)),
             root_file_id: FileId(uuid(2)),
@@ -151,7 +152,7 @@ fn sync_response() -> SyncResponse {
             holder_commit_id: None,
             lock_type: LockType::Locked,
             user_id,
-            workspace_name: "workspace".to_owned(),
+            workspace_id: WorkspaceId(uuid(15)),
             creation_time: time(4),
             revision: 5,
         }],
@@ -255,7 +256,7 @@ fn commit_frames_are_sent_as_pinned() {
     {
       "Meta": {
         "message": "A commit",
-        "workspace_name": "workspace",
+        "workspace_id": h'0000000000000000000000000000000f',
         "parent": {
           "Branch": h'00000000000000000000000000000001',
         },
@@ -399,7 +400,7 @@ fn the_sync_response_is_sent_as_pinned() {
           "holder_commit_id": null,
           "lock_type": "Locked",
           "user_id": h'0000000000000000000000000000000b',
-          "workspace_name": "workspace",
+          "workspace_id": h'0000000000000000000000000000000f',
           "creation_time": "2026-01-01T00:00:04Z",
           "revision": 5,
         },

@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::Path};
 
 use tokio::task::JoinSet;
 
-use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::{decendent_paths, find_diffs}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::{decendent_paths, find_diffs}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, workspaceid::WorkspaceId}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]
@@ -17,7 +17,7 @@ impl std::fmt::Display for SwitchHasPendingChangesError {
 impl std::error::Error for SwitchHasPendingChangesError {}
 
 pub async fn switch(to: &Parent, workspace_dir: &Path) -> Result<(), anyhow::Error> {
-    let (mut workspace_db, mut db, from) = open_for_switch(workspace_dir).await?;
+    let (mut workspace_db, mut db, workspace) = open_for_switch(workspace_dir).await?;
 
     let to = match to {
         Parent::Branch(branch_id) => {
@@ -29,23 +29,23 @@ pub async fn switch(to: &Parent, workspace_dir: &Path) -> Result<(), anyhow::Err
         Parent::Commit(commit_id) => Parent::Commit(*commit_id),
     };
 
-    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &from, to, workspace_dir).await?;
+    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, workspace.workspace_id, &workspace.working_parent, to, workspace_dir).await?;
     refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
 }
 
 pub async fn switch_to_branch_name(full_branch_name: &str, workspace_dir: &Path) -> Result<(), anyhow::Error> {
-    let (mut workspace_db, mut db, from) = open_for_switch(workspace_dir).await?;
+    let (mut workspace_db, mut db, workspace) = open_for_switch(workspace_dir).await?;
 
     let Some(branch) = Branch::get_from_full_branch_name(&mut db, full_branch_name).await? else {
         return Err(anyhow::anyhow!("Branch {} not found", full_branch_name));
     };
     let to = Branch::get_latest_working_parent(&mut db, &branch.branch_id).await?;
 
-    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, &from, to, workspace_dir).await?;
+    let ignore_rules_folders = move_working_parent(&mut db, &mut workspace_db, workspace.workspace_id, &workspace.working_parent, to, workspace_dir).await?;
     refresh_ignored_folders(workspace_dir, ignore_rules_folders).await
 }
 
-async fn open_for_switch(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db, Parent), anyhow::Error> {
+async fn open_for_switch(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db, Workspace), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
 
@@ -59,13 +59,13 @@ async fn open_for_switch(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db
     let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
     let db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
-    Ok((workspace_db, db, workspace.working_parent))
+    Ok((workspace_db, db, workspace))
 }
 
 // Rewrites the workspace's files from `from`'s commit to `to`'s and makes `to` the working parent. Unlike
 // switch, a branch isn't moved on to its latest commit, and pending changes aren't checked for. Gives back the folders
 // whose ignore rules may have changed, for refresh_ignored_folders.
-pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, from: &Parent, to: Parent, workspace_dir: &Path) -> Result<Vec<RepoPath>, anyhow::Error> {
+pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, workspace_id: WorkspaceId, from: &Parent, to: Parent, workspace_dir: &Path) -> Result<Vec<RepoPath>, anyhow::Error> {
     let files_matched_at = jiff::Timestamp::now();
     let from_commit = get_working_commit(db, from).await?;
     let to_commit = get_working_commit(db, &to).await?;
@@ -127,7 +127,7 @@ pub(crate) async fn move_working_parent(db: &mut dyn toasty::Executor, workspace
         join_set.join_all().await.into_iter().collect::<Result<(), _>>()?;
     }
 
-    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+    Workspace::update_by_workspace_id(workspace_id)
         .working_parent(to)
         .files_matched_at(files_matched_at)
         .exec(workspace_db)

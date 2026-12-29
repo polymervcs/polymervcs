@@ -10,8 +10,8 @@ use common::{
     new_workspace,
     open_db,
     open_workspace_db,
-    testing::{TestRepo, TestWorkspace, Tree, rp},
-    workspace::{op::pending::{MTIME_MARGIN, refresh_pending}, workspace::{Workspace, WorkspaceId}},
+    testing::{TEST_WORKSPACE_ID, TestRepo, TestWorkspace, Tree, rp},
+    workspace::{op::pending::{MTIME_MARGIN, refresh_pending}, workspace::Workspace},
 };
 
 fn tree() -> Tree {
@@ -239,7 +239,7 @@ mod modification_time {
         let commit_id = ws.working_commit().await?.ok_or_else(|| anyhow::anyhow!("No working commit"))?;
         let now = jiff::Timestamp::now();
         Commit::update_by_commit_id(commit_id).creation_time(now + commit).exec(&mut open_db(&ws.dir).await?).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+        Workspace::update_by_workspace_id(TEST_WORKSPACE_ID)
             .files_matched_at(now + files_matched)
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())
@@ -313,7 +313,7 @@ mod modification_time {
         let dir = tempfile::tempdir()?;
         let repo = TestRepo::in_workspace(dir.path()).await?;
         let before = jiff::Timestamp::now();
-        let mut workspace_db = new_workspace(dir.path(), &repo.user_id, &ServerUrl::try_new("127.0.0.1:1")?).await?;
+        let mut workspace_db = new_workspace(dir.path(), "Workspace", &repo.user_id, &ServerUrl::try_new("127.0.0.1:1")?).await?;
         let after = jiff::Timestamp::now();
         let files_matched_at = get_workspace(&mut workspace_db).await?.files_matched_at;
         assert!(before <= files_matched_at && files_matched_at <= after, "{before} <= {files_matched_at} <= {after}");

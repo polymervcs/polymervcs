@@ -17,11 +17,11 @@ use common::{
         onetomany::branchparents::Parent,
     },
     paths::RepoPath,
-    testing::{TestRepo, Tree, TreeEntry, in_memory_workspace_db, sorted, rp},
+    testing::{TEST_WORKSPACE_ID, TestRepo, Tree, TreeEntry, in_memory_workspace_db, sorted, rp},
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
         mergedfile::{MergedFile, MergedFileType},
-        workspace::{Workspace, WorkspaceId},
+        workspace::Workspace,
     },
 };
 use rstest::rstest;
@@ -76,7 +76,7 @@ impl Fixture {
             pending_file_type,
             is_dir,
             to_be_committed: true,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: TEST_WORKSPACE_ID,
         }).exec(&mut self.workspace_db).await?;
         Ok(())
     }
@@ -160,7 +160,7 @@ mod get_descendants {
             pending_file_type: PendingFileType::Renamed { renamed_file_id },
             is_dir: false,
             to_be_committed: false,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: TEST_WORKSPACE_ID,
         }).exec(&mut fx.workspace_db).await?;
 
         let descendants = PendingFile::get_descendants(&mut fx.workspace_db, &rp("a")).await?;
@@ -224,7 +224,7 @@ mod has_any {
             pending_file_type,
             is_dir: false,
             to_be_committed,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: TEST_WORKSPACE_ID,
         }).exec(&mut fx.workspace_db).await?;
         assert!(PendingFile::has_any(&mut fx.workspace_db).await?);
         Ok(())

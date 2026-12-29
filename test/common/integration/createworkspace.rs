@@ -259,6 +259,7 @@ async fn starts_on_the_root_branch_when_it_has_been_renamed(#[values(false, true
     assert_eq!(disk_tree(&workspace_dir)?, tree());
     let workspace = get_workspace(&mut open_workspace_db(&workspace_dir).await?).await?;
     assert_eq!(workspace.working_parent, Parent::Commit(latest));
+    assert_eq!(workspace.name, NAME, "it's named after its folder");
     assert!(pending_after_refresh(&workspace_dir).await?.is_empty());
     Ok(())
 }

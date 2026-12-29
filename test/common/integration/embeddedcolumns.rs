@@ -24,10 +24,10 @@ use common::{
         onetomany::branchparents::{BranchParents, Parent},
     },
     open_workspace_db,
-    testing::{TestRepo, TestWorkspace, Tree, rp},
+    testing::{TEST_WORKSPACE_ID, TestRepo, TestWorkspace, Tree, rp},
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
-        workspace::{Workspace, WorkspaceId},
+        workspace::Workspace,
     },
 };
 use insta::assert_snapshot;
@@ -174,18 +174,17 @@ mod tables {
     async fn locks() -> Result<(), anyhow::Error> {
         let mut repo = TestRepo::new().await?;
         assert_snapshot!(table_sql(&mut repo.db, "locks").await?, @r#"
-        CREATE TABLE "locks" (
-            "lock_id" BLOB NOT NULL,
-            "file_path" TEXT NOT NULL,
-            "destination_branch_id" BLOB NOT NULL,
-            "holder_branch_id" BLOB NOT NULL,
-            "holder_commit_id" INTEGER,
-            "lock_type" TEXT NOT NULL CHECK ("lock_type" IN ('locked', 'retained')),
-            "user_id" BLOB NOT NULL,
-            "workspace_name" TEXT NOT NULL,
-            "creation_time" TEXT NOT NULL,
-            "revision" INTEGER NOT NULL,
-            PRIMARY KEY ("lock_id")
+        CREATE TABLE locks (
+            lock_id BLOB NOT NULL PRIMARY KEY,
+            file_path TEXT NOT NULL,
+            destination_branch_id BLOB NOT NULL,
+            holder_branch_id BLOB NOT NULL,
+            holder_commit_id INTEGER,
+            lock_type TEXT NOT NULL CHECK("lock_type" IN ('locked', 'retained')),
+            user_id BLOB NOT NULL,
+            creation_time TEXT NOT NULL,
+            revision INTEGER NOT NULL,
+            workspace_id BLOB NOT NULL DEFAULT x'00000000000000000000000000000000'
         )
         "#);
         Ok(())
@@ -244,7 +243,7 @@ mod parent {
     async fn a_workspace_saves_its_parent_like_this(#[case] parent: Parent, #[case] columns: Vec<Value>) -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::new().await?;
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::ONLY).working_parent(parent).exec(&mut workspace_db).await?;
+        Workspace::update_by_workspace_id(TEST_WORKSPACE_ID).working_parent(parent).exec(&mut workspace_db).await?;
 
         assert_eq!(saved(&mut workspace_db, "workspaces", &WORKSPACE_COLUMNS).await?, columns);
         Ok(())
@@ -257,7 +256,7 @@ mod parent {
     async fn a_workspace_loads_its_parent_from_these_columns(#[case] parent: Parent, #[case] columns: Vec<Value>) -> Result<(), anyhow::Error> {
         let ws = TestWorkspace::new().await?;
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
-        Workspace::update_by_workspace_id(WorkspaceId::ONLY).working_parent(another(&parent)).exec(&mut workspace_db).await?;
+        Workspace::update_by_workspace_id(TEST_WORKSPACE_ID).working_parent(another(&parent)).exec(&mut workspace_db).await?;
         hand_write(&mut workspace_db, "workspaces", &WORKSPACE_COLUMNS, columns).await?;
 
         assert_eq!(ws.workspace().await?.working_parent, parent);
@@ -308,7 +307,7 @@ mod pending_file_type {
             pending_file_type,
             is_dir: false,
             to_be_committed: true,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: TEST_WORKSPACE_ID,
         }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())
     }
@@ -472,7 +471,7 @@ mod unexpected_rows {
             pending_file_type: PendingFileType::Add,
             is_dir: false,
             to_be_committed: true,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: TEST_WORKSPACE_ID,
         }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(ws)
     }

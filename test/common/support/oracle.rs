@@ -123,7 +123,7 @@ impl TestWorkspace {
             .filter(|merged_file| matches!(merged_file.merged_file_type, MergedFileType::Changed { .. }))
             .map(|merged_file| merged_file.path.to_slash())
             .collect::<HashSet<_>>();
-        for pending_file in PendingFile::flatten(workspace.merged_files(), &self.pending_files().await?) {
+        for pending_file in PendingFile::flatten(workspace.workspace_id, workspace.merged_files(), &self.pending_files().await?) {
             let (kind, file_id) = match pending_file.pending_file_type {
                 PendingFileType::Add => {
                     added.push((pending_file.path.to_slash(), pending_file.is_dir));

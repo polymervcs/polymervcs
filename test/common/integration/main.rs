@@ -121,6 +121,7 @@ mod rebuildpending;
 mod refreshpending;
 #[cfg(feature = "non-wasm")]
 mod renamefile;
+mod renameworkspace;
 #[cfg(feature = "keyring")]
 mod requests;
 #[cfg(feature = "non-wasm")]

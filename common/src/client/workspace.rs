@@ -59,7 +59,9 @@ async fn make_workspace(server_url: &ServerUrl, login_session: &LoginSession, wo
     info!("Sync Db Complete");
 
     info!("Creating Workspace");
-    new_workspace(workspace_dir, &login_session.user.id, server_url).await?;
+    // Its folder's name, until it's renamed
+    let name = workspace_dir.file_name().map_or_else(|| workspace_dir.display().to_string(), |name| name.to_string_lossy().into_owned());
+    new_workspace(workspace_dir, &name, &login_session.user.id, server_url).await?;
     info!("Creating Workspace Complete");
 
     info!("Building Workspace");

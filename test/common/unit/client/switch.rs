@@ -8,7 +8,7 @@ use super::*;
 use crate::{
     db::commit::CommitId,
     open_db,
-    testing::{TestWorkspace, Tree, rp},
+    testing::{TEST_WORKSPACE_ID, TestWorkspace, Tree, rp},
     workspace::op::{pending::refresh_pending, undo::undo},
 };
 
@@ -21,7 +21,7 @@ async fn moving_sets_when_the_files_matched() -> Result<(), anyhow::Error> {
     let c2 = ws.repo.commit(ws.repo.main, &tree2).await?;
 
     let before = jiff::Timestamp::now();
-    move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, &from, Parent::Commit(c2), &ws.dir).await?;
+    move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, TEST_WORKSPACE_ID, &from, Parent::Commit(c2), &ws.dir).await?;
     let after = jiff::Timestamp::now();
 
     assert_eq!(ws.disk_tree()?, tree2);
@@ -53,7 +53,7 @@ async fn a_rename_only_by_case_gives_the_new_name(#[case] from: &str, #[case] to
     let from_parent = ws.workspace().await?.working_parent;
     let c2 = ws.repo.commit(ws.repo.main, &tree(to)).await?;
 
-    let folders = move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, &from_parent, Parent::Commit(c2), &ws.dir).await?;
+    let folders = move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, TEST_WORKSPACE_ID, &from_parent, Parent::Commit(c2), &ws.dir).await?;
     refresh_ignored_folders(&ws.dir, folders).await?;
 
     let expected = ignored.iter().fold(tree(to), |tree, (_, after)| tree.file(after, "log"));
@@ -67,7 +67,7 @@ async fn a_rename_only_by_case_gives_the_new_name(#[case] from: &str, #[case] to
 /// `switch` does. Gives those folders, sorted, each once.
 async fn move_to_parent(ws: &mut TestWorkspace, to: Parent) -> Result<Vec<RepoPath>, anyhow::Error> {
     let from = ws.workspace().await?.working_parent;
-    let mut folders = move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, &from, to.clone(), &ws.dir).await?;
+    let mut folders = move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, TEST_WORKSPACE_ID, &from, to.clone(), &ws.dir).await?;
     assert_eq!(ws.workspace().await?.working_parent, to);
     folders.sort();
     folders.dedup();
@@ -259,7 +259,7 @@ mod parents {
             false => (working_parent.clone(), missing),
         };
 
-        let result = move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, &from, to, &ws.dir).await;
+        let result = move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, TEST_WORKSPACE_ID, &from, to, &ws.dir).await;
 
         assert_eq!(result.unwrap_err().to_string(), "Commit CommitId(9999) not found");
         assert_eq!(ws.disk_tree()?, tree);

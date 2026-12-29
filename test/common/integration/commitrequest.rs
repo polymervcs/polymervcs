@@ -42,7 +42,7 @@ use common::{
         user::UserId,
     },
     paths::{blobs_dir, full_path},
-    testing::{TestHome, TestWorkspace, Tree, rp},
+    testing::{TEST_WORKSPACE_ID, TestHome, TestWorkspace, Tree, rp},
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
         op::{
@@ -51,7 +51,6 @@ use common::{
             renamefile::rename_file,
             undo::undo,
         },
-        workspace::WorkspaceId,
     },
 };
 use dioxus::fullstack::{CborEncoding, Encoding, decode_stream_frame};
@@ -370,7 +369,7 @@ async fn commit_checked_but_disk(ws: &mut TestWorkspace, expected: &Tree) -> Res
     assert_eq!(ws.repo.tree(commit_id).await?, *expected);
     let committed = check_posted(ws, &server, parent, commit_id).await?;
     let meta = &committed.posted.meta;
-    assert_eq!((meta.message.as_str(), &meta.workspace_name, &meta.parent), (MESSAGE, &workspace.name, &workspace.working_parent));
+    assert_eq!((meta.message.as_str(), meta.workspace_id, &meta.parent), (MESSAGE, workspace.workspace_id, &workspace.working_parent));
 
     // The workspace works from the commit, and its files matched it from before any was read
     let after = ws.workspace().await?;
@@ -1219,7 +1218,7 @@ mod deep {
     }
 
     async fn add_pending(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType, is_dir: bool) -> Result<(), anyhow::Error> {
-        toasty::create!(PendingFile { path: rp(path), pending_file_type, is_dir, to_be_committed: true, workspace_id: WorkspaceId::ONLY })
+        toasty::create!(PendingFile { path: rp(path), pending_file_type, is_dir, to_be_committed: true, workspace_id: TEST_WORKSPACE_ID })
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())
     }

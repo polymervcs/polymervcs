@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{WorkspaceBranchDeleteBlocker, branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{KeepSide, apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}}, workspace::Workspace}};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{WorkspaceBranchDeleteBlocker, branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{KeepSide, apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}, renameworkspace::rename_workspace}, workspace::Workspace}};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -15,7 +15,7 @@ use crate::{
                 OperationErrorModal,
                 OperationModal
             },
-        }, navbar::Navbar, navbarelement::NavbarElement, pendingchanges::{PendingChanges, PendingFilesResult, PendingFilesResultStoreExt}, renamebranch::RenameBranch
+        }, navbar::Navbar, navbarelement::NavbarElement, pendingchanges::{PendingChanges, PendingFilesResult, PendingFilesResultStoreExt}, renamebranch::RenameBranch, renameworkspace::RenameWorkspace
     }, localconfig::use_local_config
 };
 
@@ -46,7 +46,9 @@ pub(crate) enum ComponentState {
     Refresh,
     ReleaseLocks,
     RenameBranch { branch: ReadSignal<Branch> },
+    RenameWorkspace,
     RenamingBranch,
+    RenamingWorkspace,
     ResolveConflicts,
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
@@ -78,6 +80,7 @@ pub(crate) enum Message {
     Refresh,
     ReleaseLocks { paths: Vec<RepoPath> },
     RenameBranch { branch: ReadSignal<Branch> },
+    RenameWorkspace,
     ResolveConflicts { paths: Vec<RepoPath>, side: KeepSide },
     SwitchToBranch{ branch: ReadSignal<Branch> },
     SwitchToCommit{ commit: ReadSignal<Commit> },
@@ -562,7 +565,7 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
-    let send_workspace_msg = use_action(move |msg: Message| { async move {
+    let mut send_workspace_msg = use_action(move |msg: Message| { async move {
         if &ComponentState::None != &*component_state.read() { 
             return Ok::<(), CapturedError>(());
         };
@@ -630,6 +633,9 @@ pub fn workspace(
             },
             Message::RenameBranch { branch } => {
                 component_state.set(ComponentState::RenameBranch { branch });
+            },
+            Message::RenameWorkspace => {
+                component_state.set(ComponentState::RenameWorkspace);
             },
             Message::ResolveConflicts { paths, side } => {
                 component_state.set(ComponentState::ResolveConflicts);
@@ -755,6 +761,22 @@ pub fn workspace(
         Ok::<(), CapturedError>(())
     });
 
+    let rename_workspace_operation = use_signal(|| "Renaming Workspace".to_string());
+    let on_rename_workspace = use_action(move |new_name: String| async move {
+        component_state.set(ComponentState::RenamingWorkspace);
+        match rename_workspace(&*workspace_dir.read(), &new_name).await {
+            Ok(()) => {
+                component_state.set(ComponentState::None);
+                workspace_resource.restart();
+            },
+            Err(err) => {
+                debug!("Error Renaming Workspace {:?}", &err);
+                component_state.set(ComponentState::Error{ operation: rename_workspace_operation.into(), err: err.into() });
+            },
+        };
+        Ok::<(), CapturedError>(())
+    });
+
     let delete_branch_operation = use_signal(|| "Deleting Branch".to_string());
     let on_delete_branch = use_action(move |branch: ReadSignal<Branch>| async move {
         component_state.set(ComponentState::DeletingBranch);
@@ -781,12 +803,14 @@ pub fn workspace(
         component_state,
         has_pending_changes,
         working_parent_commit_id,
+        workspace_store.workspace().read().name.clone(),
         on_delete_branch,
         on_delete_commit,
         on_edit_commit_message,
         on_create_branch_from_branch,
         on_create_branch_from_commit,
         on_rename_branch,
+        on_rename_workspace,
     );
 
     let is_resolving_merge = matches!(&*workspace_store.workspace().read().active_merge, Some(ActiveMerge::ResolvingMerge { .. }));
@@ -819,6 +843,13 @@ pub fn workspace(
                     }
                     NavbarElement {
                         "{login_session.user.email}"
+                    }
+                    button {
+                        class: "btn btn-ghost bg-neutral",
+                        r#type: "button",
+                        title: "Rename workspace",
+                        onclick: move |_| send_workspace_msg.call(Message::RenameWorkspace),
+                        "{workspace_store.workspace().read().name}"
                     }
                     NavbarElement {
                         {format!("{} @ {}", (&*workspace_store.parent_branch().read()).name, server_url.read())}
@@ -1115,12 +1146,14 @@ fn get_modal(
     mut component_state: Store<ComponentState>,
     has_pending_changes: bool,
     working_parent_commit_id: Option<CommitId>,
+    workspace_name: String,
     on_delete_branch: Action<(ReadSignal<Branch>,), ()>,
     on_delete_commit: Action<(ReadSignal<Commit>,), ()>,
     on_edit_commit_message: Action<(ReadSignal<Commit>, String), ()>,
     on_create_branch_from_branch: Action<(ReadSignal<Branch>, String, bool), ()>,
     on_create_branch_from_commit: Action<(ReadSignal<Commit>, String, bool), ()>,
     on_rename_branch: Action<(ReadSignal<Branch>, String), ()>,
+    on_rename_workspace: Action<(String,), ()>,
 ) -> Element {
     match &*component_state.read() {
         ComponentState::None => rsx! {},
@@ -1259,9 +1292,26 @@ fn get_modal(
                 },
             }
         },
+        ComponentState::RenameWorkspace => rsx! {
+            Modal {
+                onclose: move || component_state.set(ComponentState::None),
+                header: rsx! { "Rename Workspace" },
+                body: rsx! {
+                    RenameWorkspace {
+                        name: workspace_name,
+                        on_confirm: on_rename_workspace,
+                    }
+                },
+            }
+        },
         ComponentState::RenamingBranch => rsx! {
             OperationModal {
                 operation: "Renaming Branch".to_string(),
+            },
+        },
+        ComponentState::RenamingWorkspace => rsx! {
+            OperationModal {
+                operation: "Renaming Workspace".to_string(),
             },
         },
         ComponentState::ResolveConflicts => rsx! {

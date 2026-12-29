@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, path::Path};
 
-use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_repo_path}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, workspace::WorkspaceId}};
+use crate::{db::{file::FileId, manytomany::ancestry::Ancestry, workspaceid::WorkspaceId}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_repo_path}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}};
 
 pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -39,7 +39,7 @@ pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
                     (ancestry.child_file_id, is_dir)
                 },
             };
-            create_delete(&mut tx, deleted_path, delete_file_id, is_dir, to_be_committed).await?;
+            create_delete(&mut tx, workspace.workspace_id, deleted_path, delete_file_id, is_dir, to_be_committed).await?;
         }
 
         for (deleted_path, committed_path, folder_file_id, to_be_committed) in deleted_folders {
@@ -54,7 +54,7 @@ pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
                 // Merged paths are left to the merge
                 if !matches!(MergedFile::get(workspace.merged_files(), &decendent_path), MergedPath::Unmerged) { continue; }
                 let is_dir = ancestry.committed_file().exec(&mut db).await?.entry.0.is_dir();
-                create_delete(&mut tx, decendent_path, ancestry.child_file_id, is_dir, to_be_committed).await?;
+                create_delete(&mut tx, workspace.workspace_id, decendent_path, ancestry.child_file_id, is_dir, to_be_committed).await?;
             }
         }
 
@@ -63,7 +63,7 @@ pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
         for merged_file in workspace.merged_files() {
             let Some(entry) = merged_file.entry() else { continue; };
             if !merged_file.path.is_under(&path) { continue; }
-            create_delete(&mut tx, merged_file.path.clone(), merged_file.merged_file_type.file_id(), entry.is_dir(), folder_to_be_committed).await?;
+            create_delete(&mut tx, workspace.workspace_id, merged_file.path.clone(), merged_file.merged_file_type.file_id(), entry.is_dir(), folder_to_be_committed).await?;
         }
     }
 
@@ -72,7 +72,7 @@ pub async fn delete_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
     Ok(())
 }
 
-async fn create_delete(tx: &mut dyn toasty::Executor, path: RepoPath, delete_file_id: FileId, is_dir: bool, to_be_committed: bool) -> Result<(), anyhow::Error> {
+async fn create_delete(tx: &mut dyn toasty::Executor, workspace_id: WorkspaceId, path: RepoPath, delete_file_id: FileId, is_dir: bool, to_be_committed: bool) -> Result<(), anyhow::Error> {
     if PendingFile::filter_by_path(&path).first().exec(tx).await?.is_some() { return Ok(()); }
 
     toasty::create!(PendingFile {
@@ -80,7 +80,7 @@ async fn create_delete(tx: &mut dyn toasty::Executor, path: RepoPath, delete_fil
         pending_file_type: PendingFileType::Delete { delete_file_id },
         is_dir,
         to_be_committed,
-        workspace_id: WorkspaceId::ONLY,
+        workspace_id,
     }).exec(tx).await?;
 
     Ok(())

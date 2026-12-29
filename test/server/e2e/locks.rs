@@ -7,7 +7,7 @@ use std::path::Path;
 use common::{
     client::{
         branch::branch_from_working_parent,
-        lock::{auto_lock, find_locks, find_locks_for_paths, lock_files, release_locks},
+        lock::{auto_lock, find_locks, find_locks_for_paths, lock_files, release_locks, undo_releasing_locks},
         merge::{apply_merge, merge_from_branch},
         switch::switch_to_branch_name,
     },
@@ -20,7 +20,7 @@ use common::{
     get_workspace,
     open_workspace_db,
     testing::{Tree, rp},
-    workspace::op::{pending::refresh_pending, undo::undo},
+    workspace::op::{pending::refresh_pending, renameworkspace::rename_workspace, undo::undo},
 };
 
 use super::harness::{TestServer, branch_named, commit_all, main_branch, pending_paths, write_tree};
@@ -61,7 +61,7 @@ async fn change(dir: &Path, path: &str, contents: &str) -> Result<(), anyhow::Er
     Ok(())
 }
 
-const LOCKED_BY_ADMIN: &str = "art/hero.png is locked by someone else, in their workspace Workspace";
+const LOCKED_BY_ADMIN: &str = "art/hero.png is locked by someone else";
 
 #[tokio::test]
 async fn a_lock_is_taken_seen_from_another_workspace_and_released() -> Result<(), anyhow::Error> {
@@ -98,6 +98,37 @@ async fn a_lock_is_taken_seen_from_another_workspace_and_released() -> Result<()
 
     let err = release_locks(&first, lock_ids, false).await.expect_err("Released a lock twice").to_string();
     assert_eq!(err, "One of the locks no longer exists");
+    Ok(())
+}
+
+#[tokio::test]
+async fn undoing_in_one_workspace_keeps_the_locks_of_the_users_other_workspace() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let first = server.workspace("first").await?;
+    let main = main_branch(&first).await?;
+    server.add_lock_rule("*.png", &[main]).await?;
+    write_tree(&first, &art_tree())?;
+    commit_all(&first, "Art").await?;
+    let second = server.workspace("second").await?;
+
+    change(&first, "art/hero.png", "hero v2").await?;
+    let lock_ids = lock_files(&first, vec![rp("art/hero.png")]).await?;
+
+    // Named alike, they're still two workspaces, and the first's lock is still its own under another name
+    rename_workspace(&first, "shared").await?;
+    rename_workspace(&second, "shared").await?;
+
+    // The second workspace has synced the lock, and changed the same file without taking it
+    assert_eq!(find_locks(&second).await?.len(), 1);
+    change(&second, "art/hero.png", "hero v3").await?;
+    undo_releasing_locks(second.clone()).await?;
+    assert_eq!(pending_paths(&second).await?, Vec::<String>::new());
+    assert_eq!(server.locks().await?.into_iter().map(|lock| lock.lock_id).collect::<Vec<_>>(), lock_ids, "Undoing in the second workspace released the first's lock");
+
+    // Undoing in the workspace that took it releases it, whatever it's called by then
+    rename_workspace(&first, "renamed").await?;
+    undo_releasing_locks(first.clone()).await?;
+    assert_eq!(locks(&server).await?, []);
     Ok(())
 }
 
@@ -202,7 +233,7 @@ async fn a_lock_someone_else_holds_refuses_their_lock_and_commit() -> Result<(),
     lock_files(&theirs, vec![rp("art/hero.png")]).await?;
     assert_eq!(locks(&server).await?, [("art/hero.png".to_owned(), LockType::Locked, main, main, None, dev.user_id)]);
     let err = lock_files(&first, vec![rp("art/hero.png")]).await.expect_err("Locked the developer's lock").to_string();
-    assert_eq!(err, "art/hero.png is locked by someone else, in their workspace Workspace");
+    assert_eq!(err, "art/hero.png is locked by someone else");
     std::fs::write(theirs.join("art/hero.png"), "hero v3")?;
     let third = commit_all(&theirs, "Hero v3").await?;
     assert_eq!(server.commit(third).await?.parent_commit_id, Some(second));
@@ -259,7 +290,7 @@ async fn a_lock_committed_on_another_branch_is_retained_until_merged() -> Result
     merge_from_branch(&"main/feature".to_owned(), &first).await?;
     apply_merge(&first).await?;
     let err = commit_all(&first, "Merge").await.expect_err("Merged a file another has locked").to_string();
-    assert_eq!(err, "art/logo.png is locked by someone else, in their workspace Workspace");
+    assert_eq!(err, "art/logo.png is locked by someone else");
     assert_eq!(server.latest_commit(main).await?, Some(base));
 
     // Released, the merge goes through and ends the retained lock

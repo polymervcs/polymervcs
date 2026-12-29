@@ -13,6 +13,7 @@ pub mod lockrulematcher;
 pub mod repository;
 pub mod user;
 pub(crate) mod uuidid;
+pub mod workspaceid;
 
 pub mod manytomany;
 pub mod onetomany;

@@ -22,6 +22,7 @@ pub mod pendingitem;
 pub mod pendingitemgroup;
 pub mod recentworkspaces;
 pub mod renamebranch;
+pub mod renameworkspace;
 pub mod resizablecolumn;
 pub mod select;
 pub mod settingsbutton;

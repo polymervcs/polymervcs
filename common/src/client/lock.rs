@@ -2,7 +2,7 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::loginsession::LoginSession, client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchId}, commit::CommitId, committedfile::CommittedFile, lock::{Lock, LockDisplayData, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, paths::RepoPath, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
+use crate::{auth::loginsession::LoginSession, client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchId}, commit::CommitId, committedfile::CommittedFile, lock::{Lock, LockDisplayData, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent, workspaceid::WorkspaceId}, get_workspace, open_db, open_workspace_db, paths::RepoPath, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileLock {
@@ -144,7 +144,7 @@ pub async fn undo_releasing_locks(workspace_dir: PathBuf) -> Result<(), anyhow::
     let mut db = open_db(&workspace_dir).await?;
     let lock_ids = Lock::filter(Lock::fields().user_id().eq(workspace.user_id)).exec(&mut db).await?
         .into_iter()
-        .filter(|lock| lock.lock_type == LockType::Locked && lock.workspace_name == workspace.name && undone.contains(&lock.file_path))
+        .filter(|lock| lock.lock_type == LockType::Locked && lock.workspace_id == workspace.workspace_id && undone.contains(&lock.file_path))
         .map(|lock| lock.lock_id)
         .collect::<Vec<_>>();
 
@@ -178,7 +178,7 @@ async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: V
         paths: Vec<RepoPath>,
         working_parent: Parent,
         merge_from: Option<CommitId>,
-        workspace_name: String,
+        workspace_id: WorkspaceId,
     }
 
     Ok(client()
@@ -189,7 +189,7 @@ async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: V
             paths,
             working_parent: workspace.working_parent.clone(),
             merge_from: (*workspace.active_merge).as_ref().map(|active_merge| *active_merge.from_commit_id()),
-            workspace_name: workspace.name.clone(),
+            workspace_id: workspace.workspace_id,
         })
         .send_to_server().await?
         .error_for_status_with_message().await?

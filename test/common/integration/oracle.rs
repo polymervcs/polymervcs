@@ -9,7 +9,7 @@ use common::{
     client::merge::{KeepSide, apply_merge, resolve_conflicts},
     db::file::FileId,
     open_workspace_db,
-    testing::{TestWorkspace, Tree, rp},
+    testing::{TEST_WORKSPACE_ID, TestWorkspace, Tree, rp},
     workspace::{
         activemerge::ActiveMerge,
         manytomany::pendingfile::{PendingFile, PendingFileType},
@@ -22,7 +22,7 @@ use common::{
             renamefile::rename_file,
             undo::undo,
         },
-        workspace::{Workspace, WorkspaceId},
+        workspace::Workspace,
     },
 };
 use rstest::rstest;
@@ -59,7 +59,7 @@ async fn row(ws: &TestWorkspace, path: &str, pending_file_type: PendingFileType,
         pending_file_type,
         is_dir,
         to_be_committed: true,
-        workspace_id: WorkspaceId::ONLY,
+        workspace_id: TEST_WORKSPACE_ID,
     }).exec(&mut open_workspace_db(&ws.dir).await?).await?;
     Ok(())
 }
@@ -140,7 +140,7 @@ mod a_merge {
     /// The merged files, as the merge is ready to commit with them.
     async fn set_merged(ws: &TestWorkspace, merged_files: Vec<MergedFile>) -> Result<(), anyhow::Error> {
         let Some(ActiveMerge::MergeReady { from_commit_id, .. }) = ws.active_merge().await? else { panic!("The merge isn't ready") };
-        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+        Workspace::update_by_workspace_id(TEST_WORKSPACE_ID)
             .active_merge(toasty::Json(Some(ActiveMerge::MergeReady { from_commit_id, merged_files: toasty::Json(merged_files) })))
             .exec(&mut open_workspace_db(&ws.dir).await?).await?;
         Ok(())

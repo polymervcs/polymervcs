@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, op::merge::ConflictResolution}, paths::RepoPath, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::WorkspaceId}};
+use crate::{db::{committedfile::CommittedFile, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, op::merge::ConflictResolution, workspaceid::WorkspaceId}, paths::RepoPath, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}}};
 
 #[derive(Debug, Serialize, Deserialize, PartialEq, Clone)]
 pub struct MergedFile {
@@ -134,7 +134,7 @@ impl PendingFile {
     }
 
     #[must_use]
-    pub fn flatten(merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Vec<PendingFile> {
+    pub fn flatten(workspace_id: WorkspaceId, merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Vec<PendingFile> {
         let pending_by_path = pending_files.iter().map(|pending_file| (pending_file.path.names(), pending_file)).collect::<HashMap<_, _>>();
         let pending_deleted = pending_files.iter()
             .filter(|pending_file| matches!(pending_file.pending_file_type, PendingFileType::Delete { .. }))
@@ -174,7 +174,7 @@ impl PendingFile {
                 pending_file_type,
                 is_dir: merged_file.is_dir(),
                 to_be_committed: true,
-                workspace_id: WorkspaceId::ONLY,
+                workspace_id,
                 workspace: Default::default(),
             });
         }

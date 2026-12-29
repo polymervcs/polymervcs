@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, check_path, workspace_absolute_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}, workspace::WorkspaceId}};
+use crate::{db::{file::FileId, manytomany::ancestry::Ancestry}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, check_path, workspace_absolute_path}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::{addfile::add_file, deletefile::delete_file, refreshignored::refresh_ignored}}};
 
 pub async fn rename_file(workspace_dir: &Path, from_path: &RepoPath, to_path: RepoPath) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -90,7 +90,7 @@ pub async fn rename_file(workspace_dir: &Path, from_path: &RepoPath, to_path: Re
             pending_file_type: PendingFileType::Renamed { renamed_file_id },
             is_dir: to_is_dir,
             to_be_committed: true,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: workspace.workspace_id,
         }).exec(&mut tx).await?;
     }
 

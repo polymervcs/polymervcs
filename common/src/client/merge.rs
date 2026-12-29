@@ -2,10 +2,10 @@ use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, create_parent_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::{Workspace, WorkspaceId}}};
+use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}, workspaceid::WorkspaceId}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, create_parent_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
 
 pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &Path) -> Result<(), anyhow::Error> {
-    let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
+    let (mut workspace_db, mut db, workspace_id, to_commit_id) = open_for_merge(workspace_dir).await?;
 
     let Some(from_branch) = Branch::get_from_full_branch_name(&mut db, from_branch_name).await? else {
         return Err(anyhow::anyhow!("Branch named {} not found", from_branch_name));
@@ -15,16 +15,16 @@ pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &Path) 
         return Err(anyhow::anyhow!("Branch named {} has no commits", from_branch_name));
     };
 
-    start_merge(&mut workspace_db, &mut db, &to_commit_id, &from_branch_latest_commit.commit_id).await
+    start_merge(&mut workspace_db, &mut db, workspace_id, &to_commit_id, &from_branch_latest_commit.commit_id).await
 }
 
 pub async fn merge_from_commit(from_commit_id: &CommitId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
-    let (mut workspace_db, mut db, to_commit_id) = open_for_merge(workspace_dir).await?;
+    let (mut workspace_db, mut db, workspace_id, to_commit_id) = open_for_merge(workspace_dir).await?;
 
-    start_merge(&mut workspace_db, &mut db, &to_commit_id, from_commit_id).await
+    start_merge(&mut workspace_db, &mut db, workspace_id, &to_commit_id, from_commit_id).await
 }
 
-async fn open_for_merge(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db, CommitId), anyhow::Error> {
+async fn open_for_merge(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db, WorkspaceId, CommitId), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
     if workspace.active_merge.is_some() {
@@ -41,7 +41,7 @@ async fn open_for_merge(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db,
         return Err(anyhow::anyhow!("Branch does not exist"));
     };
 
-    Ok((workspace_db, db, *latest_workspace_commit_id))
+    Ok((workspace_db, db, workspace.workspace_id, *latest_workspace_commit_id))
 }
 
 async fn authorize_start_merge(server_url: &ServerUrl, bearer_token: &str) -> Result<(), anyhow::Error> {
@@ -54,10 +54,10 @@ async fn authorize_start_merge(server_url: &ServerUrl, bearer_token: &str) -> Re
     Ok(())
 }
 
-async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, to_commit_id: &CommitId, from_commit_id: &CommitId) -> Result<(), anyhow::Error> {
+async fn start_merge(workspace_db: &mut toasty::Db, db: &mut toasty::Db, workspace_id: WorkspaceId, to_commit_id: &CommitId, from_commit_id: &CommitId) -> Result<(), anyhow::Error> {
     let (conflicts, clean_files) = db::op::merge::merge(db, to_commit_id, from_commit_id).await?;
 
-    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+    Workspace::update_by_workspace_id(workspace_id)
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id: *from_commit_id,
             conflicts: toasty::Json(conflicts),
@@ -178,7 +178,7 @@ pub async fn apply_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
         write_file_entry(absolute_path, blobs_dir.clone(), entry).await?;
     }
 
-    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+    Workspace::update_by_workspace_id(workspace.workspace_id)
         .active_merge(toasty::Json(Some(ActiveMerge::MergeReady {
             from_commit_id: *from_commit_id,
             merged_files: toasty::Json(merged_files.iter().cloned().chain(new_merged_files).collect()),
@@ -429,7 +429,7 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Res
         let workspace_path = workspace_path.clone();
         let incoming_file_id = conflict.to;
         merged_files.extend(write_same_name_resolution(&mut db, workspace_dir, &workspace.server_url, &pending_files, path, &workspace_path, workspace_file_id, incoming_file_id, resolution).await?);
-        Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+        Workspace::update_by_workspace_id(workspace.workspace_id)
             .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge { from_commit_id, conflicts, clean_files, merged_files })))
             .exec(&mut workspace_db)
             .await?;
@@ -492,7 +492,7 @@ async fn write_resolution(workspace_dir: &Path, path: &RepoPath, resolution: Res
         pending_file.delete().exec(&mut tx).await?;
     }
 
-    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+    Workspace::update_by_workspace_id(workspace.workspace_id)
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id,
             conflicts,
@@ -611,11 +611,11 @@ pub async fn unresolve_conflict(workspace_dir: &Path, path: &RepoPath) -> Result
         },
     };
 
-    let restored_pending_files = revert_merged_files(workspace_dir, &workspace.server_url, &reverted, &pending_files).await?;
+    let restored_pending_files = revert_merged_files(workspace_dir, &workspace.server_url, workspace.workspace_id, &reverted, &pending_files).await?;
 
     let mut tx = workspace_db.transaction().await?;
     replace_pending_files(&mut tx, &reverted, pending_files, restored_pending_files).await?;
-    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+    Workspace::update_by_workspace_id(workspace.workspace_id)
         .active_merge(toasty::Json(Some(ActiveMerge::ResolvingMerge {
             from_commit_id,
             conflicts,
@@ -638,11 +638,11 @@ pub async fn cancel_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let pending_files = workspace.pending_files().exec(&mut workspace_db).await?;
     let merged_files = workspace.merged_files();
 
-    let restored_pending_files = revert_merged_files(workspace_dir, &workspace.server_url, merged_files, &pending_files).await?;
+    let restored_pending_files = revert_merged_files(workspace_dir, &workspace.server_url, workspace.workspace_id, merged_files, &pending_files).await?;
 
     let mut tx = workspace_db.transaction().await?;
     replace_pending_files(&mut tx, merged_files, pending_files, restored_pending_files).await?;
-    Workspace::update_by_workspace_id(WorkspaceId::ONLY)
+    Workspace::update_by_workspace_id(workspace.workspace_id)
         .active_merge(Option::None)
         .exec(&mut tx)
         .await?;
@@ -651,7 +651,7 @@ pub async fn cancel_merge(workspace_dir: &Path) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
-async fn revert_merged_files(workspace_dir: &Path, server_url: &ServerUrl, merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Result<Vec<PendingFile>, anyhow::Error> {
+async fn revert_merged_files(workspace_dir: &Path, server_url: &ServerUrl, workspace_id: WorkspaceId, merged_files: &[MergedFile], pending_files: &[PendingFile]) -> Result<Vec<PendingFile>, anyhow::Error> {
     if let Some(pending_file) = MergedFile::find_changed_since(merged_files, pending_files) {
         return Err(anyhow::anyhow!("{} has been changed since the merge, so undo that first", pending_file.path));
     }
@@ -669,7 +669,7 @@ async fn revert_merged_files(workspace_dir: &Path, server_url: &ServerUrl, merge
                     pending_file_type: pre_merge.pending_file_type.clone(),
                     is_dir: pre_merge.is_dir,
                     to_be_committed: pre_merge.to_be_committed,
-                    workspace_id: WorkspaceId::ONLY,
+                    workspace_id,
                     workspace: Default::default(),
                 });
             },
@@ -723,7 +723,7 @@ async fn replace_pending_files(tx: &mut dyn toasty::Executor, merged_files: &[Me
             pending_file_type: pending_file.pending_file_type,
             is_dir: pending_file.is_dir,
             to_be_committed: pending_file.to_be_committed,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: pending_file.workspace_id,
         }).exec(tx).await?;
     }
     Ok(())

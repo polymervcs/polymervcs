@@ -133,7 +133,7 @@ pub fn signin() -> Element {
                                     class: "h-[1em] shrink-0 opacity-50",
                                 }
                                 span { class: "shrink-0",
-                                    "{recent_workspace.name()}"
+                                    "{recent_workspace.name}"
                                 }
                                 span { class: "text-xs opacity-60 truncate",
                                     "{recent_workspace.workspace_dir.display()}"

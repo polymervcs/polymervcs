@@ -66,6 +66,14 @@ pub enum Command {
         /// New name for the branch
         new_name: String,
     },
+    /// Rename the workspace
+    ///
+    /// Only changes what the workspace is called. Its folder keeps its name, and
+    /// its file locks stay locked.
+    RenameWorkspace {
+        /// New name for the workspace
+        new_name: String,
+    },
     /// Sign in to a PolymerVCS server
     ///
     /// Asks for the server URL, email and password, except any already set in

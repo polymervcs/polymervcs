@@ -5,6 +5,7 @@ pub mod downloaddb;
 pub mod pending;
 pub mod refreshignored;
 pub mod renamefile;
+pub mod renameworkspace;
 pub mod status;
 pub mod shouldupdatedb;
 pub mod undo;

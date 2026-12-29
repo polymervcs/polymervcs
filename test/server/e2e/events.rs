@@ -1,7 +1,7 @@
 //! What the server tells whoever's listening about commits made, edited and deleted through it: one event for each, with
 //! who did it and what changed, and none for one it refuses.
 
-use std::sync::Arc;
+use std::{path::Path, sync::Arc};
 
 use common::{
     client::{
@@ -11,7 +11,7 @@ use common::{
         sessionstore::load_session,
         switch::{switch, switch_to_branch_name},
     },
-    db::{branch::BranchId, commit::{CommitId, DeletedCommit}, onetomany::branchparents::Parent, user::UserId},
+    db::{branch::BranchId, commit::{CommitId, DeletedCommit}, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId},
     get_workspace,
     open_workspace_db,
     testing::Tree,
@@ -60,6 +60,10 @@ async fn admin_id(server: &TestServer) -> Result<UserId, anyhow::Error> {
     Ok(load_session(&server.url).await?.expect("the admin is signed in").user.id)
 }
 
+async fn workspace_id(dir: &Path) -> Result<WorkspaceId, anyhow::Error> {
+    Ok(get_workspace(&mut open_workspace_db(dir).await?).await?.workspace_id)
+}
+
 fn main_event_branch(id: BranchId) -> EventBranch {
     EventBranch { id, name: "main".to_owned(), full_name: "main".to_owned() }
 }
@@ -86,7 +90,7 @@ async fn a_commit_publishes_its_branch_parent_and_workspace() -> Result<(), anyh
         branch: main_event_branch(main),
         parent_commit_id: None,
         message: "Base\n\nWith \"quotes\"".to_owned(),
-        workspace_name: "Workspace".to_owned(),
+        workspace_id: workspace_id(&ws).await?,
         merge_from: None,
     }));
 
@@ -96,11 +100,6 @@ async fn a_commit_publishes_its_branch_parent_and_workspace() -> Result<(), anyh
     let theirs = server.workspace_at(&dev.url, "theirs").await?;
     switch_to_branch_name("main/feature", &theirs).await?;
     std::fs::write(theirs.join("feature.txt"), "On feature")?;
-    // Every workspace is made with the same name, so this one gets its own, to check it's the one sent
-    let mut workspace_db = open_workspace_db(&theirs).await?;
-    let mut workspace = get_workspace(&mut workspace_db).await?;
-    toasty::update!(workspace { name: "theirs" }).exec(&mut workspace_db).await?;
-    drop(workspace_db);
     let (on_feature, events) = listening(&server, commit_all(&theirs, "On feature")).await;
     let on_feature = on_feature?;
     assert_only(&events, dev.user_id, server.commit(on_feature).await?.revision, EventDetails::CommitCreated(CommitCreated {
@@ -108,7 +107,7 @@ async fn a_commit_publishes_its_branch_parent_and_workspace() -> Result<(), anyh
         branch: EventBranch { id: feature, name: "feature".to_owned(), full_name: "main/feature".to_owned() },
         parent_commit_id: Some(base),
         message: "On feature".to_owned(),
-        workspace_name: "theirs".to_owned(),
+        workspace_id: workspace_id(&theirs).await?,
         merge_from: None,
     }));
     Ok(())
@@ -145,7 +144,7 @@ async fn a_merge_publishes_one_commit_naming_what_it_merged() -> Result<(), anyh
         branch: main_event_branch(main),
         parent_commit_id: Some(on_main),
         message: "Merge".to_owned(),
-        workspace_name: "Workspace".to_owned(),
+        workspace_id: workspace_id(&ws).await?,
         merge_from: Some(on_feature),
     }));
     Ok(())

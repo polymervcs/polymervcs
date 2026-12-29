@@ -14,10 +14,11 @@ use common::{
         lockrule::{LockRuleDestination, LockRuleDetails},
         onetomany::branchparents::Parent,
         user::UserId,
+        workspaceid::WorkspaceId,
     },
     paths::RepoPath,
     testing::{TestRepo, Tree, rp},
-    workspace::workspace::{Workspace, WorkspaceId},
+    workspace::workspace::Workspace,
 };
 use rstest::rstest;
 use uuid::Uuid;
@@ -469,10 +470,12 @@ mod is_locked_by {
 
     const ME: UserId = UserId(Uuid::from_u128(1));
     const SOMEONE_ELSE: UserId = UserId(Uuid::from_u128(2));
+    const HERE: WorkspaceId = WorkspaceId(Uuid::from_u128(5));
+    const ELSEWHERE: WorkspaceId = WorkspaceId(Uuid::from_u128(6));
 
     fn workspace() -> Result<Workspace, anyhow::Error> {
         Ok(Workspace {
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: HERE,
             name: "laptop".to_string(),
             user_id: ME,
             server_url: ServerUrl::try_new("127.0.0.1:1")?,
@@ -483,11 +486,11 @@ mod is_locked_by {
         })
     }
 
-    fn file_lock(lock: Option<(LockType, UserId, &str)>) -> FileLock {
+    fn file_lock(lock: Option<(LockType, UserId, WorkspaceId)>) -> FileLock {
         let branch_id = BranchId(Uuid::from_u128(3));
         FileLock {
             destination: LockRuleDestination { branch_id, full_branch_name: "main".to_string() },
-            lock: lock.map(|(lock_type, user_id, workspace_name)| Lock {
+            lock: lock.map(|(lock_type, user_id, workspace_id)| Lock {
                 lock_id: LockId(Uuid::from_u128(4)),
                 file_path: rp("a.png"),
                 destination_branch_id: branch_id,
@@ -495,7 +498,7 @@ mod is_locked_by {
                 holder_commit_id: None,
                 lock_type,
                 user_id,
-                workspace_name: workspace_name.to_string(),
+                workspace_id,
                 creation_time: jiff::Timestamp::UNIX_EPOCH,
                 revision: 1,
             }),
@@ -507,12 +510,12 @@ mod is_locked_by {
     /// workspace, so the file still needs locking.
     #[rstest]
     #[case::no_lock(None, false)]
-    #[case::locked_here(Some((LockType::Locked, ME, "laptop")), true)]
-    #[case::locked_by_me_in_another_workspace(Some((LockType::Locked, ME, "desktop")), true)]
-    #[case::locked_by_someone_else(Some((LockType::Locked, SOMEONE_ELSE, "laptop")), false)]
-    #[case::retained_by_me(Some((LockType::Retained, ME, "laptop")), false)]
-    #[case::retained_by_someone_else(Some((LockType::Retained, SOMEONE_ELSE, "desktop")), false)]
-    fn only_my_own_locked_lock(#[case] lock: Option<(LockType, UserId, &str)>, #[case] expected: bool) -> Result<(), anyhow::Error> {
+    #[case::locked_here(Some((LockType::Locked, ME, HERE)), true)]
+    #[case::locked_by_me_in_another_workspace(Some((LockType::Locked, ME, ELSEWHERE)), true)]
+    #[case::locked_by_someone_else(Some((LockType::Locked, SOMEONE_ELSE, HERE)), false)]
+    #[case::retained_by_me(Some((LockType::Retained, ME, HERE)), false)]
+    #[case::retained_by_someone_else(Some((LockType::Retained, SOMEONE_ELSE, ELSEWHERE)), false)]
+    fn only_my_own_locked_lock(#[case] lock: Option<(LockType, UserId, WorkspaceId)>, #[case] expected: bool) -> Result<(), anyhow::Error> {
         assert_eq!(file_lock(lock).is_locked_by(&workspace()?), expected);
         Ok(())
     }

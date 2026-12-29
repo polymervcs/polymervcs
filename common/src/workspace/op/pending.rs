@@ -1,7 +1,7 @@
 use std::{collections::{HashMap, HashSet}, fs, path::Path};
 
 use fastcdc::v2020::StreamCDC;
-use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, parent_paths, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}, workspace::WorkspaceId}};
+use crate::{db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::Commit, committedfile::CommittedFile, diff::find_diffs, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, parent_paths, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{MergedFile, MergedFileType, MergedPath}}};
 
 use super::{addfile::add_file, changefile::change_file, deletefile::delete_file, refreshignored::remove_ignored_pending};
 
@@ -166,7 +166,7 @@ pub async fn refresh_pending(workspace_dir: &Path) -> Result<(), anyhow::Error> 
                     .pending_file_type(pending_file_type)
                     .is_dir(is_dir)
                     .to_be_committed(to_be_committed)
-                    .workspace_id(WorkspaceId::ONLY)
+                    .workspace_id(workspace.workspace_id)
                     .exec(&mut workspace_db)
                     .await?;
             },

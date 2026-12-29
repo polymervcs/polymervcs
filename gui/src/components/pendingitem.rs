@@ -153,7 +153,10 @@ impl LockBadge {
             Some(lock) if lock.user_id == workspace.user_id => Self {
                 class: "badge-success",
                 label: "Locked".to_string(),
-                title: format!("Locked by you toward {destination}, in {}", lock.workspace_name),
+                title: match lock.workspace_id == workspace.workspace_id {
+                    true => format!("Locked by you toward {destination}, in this workspace"),
+                    false => format!("Locked by you toward {destination}, in another of your workspaces"),
+                },
                 is_locked: true,
             },
             Some(lock) => {
@@ -161,7 +164,7 @@ impl LockBadge {
                 Self {
                     class: "badge-error",
                     label: format!("Locked by {user}"),
-                    title: format!("Locked by {user} toward {destination}, in their workspace {}", lock.workspace_name),
+                    title: format!("Locked by {user} toward {destination}"),
                     is_locked: true,
                 }
             },

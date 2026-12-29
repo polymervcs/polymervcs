@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_repo_path}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, workspace::WorkspaceId}};
+use crate::{db::{commit::Commit, file::FileId, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_repo_path}, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, workspace::Workspace}};
 
 pub async fn change_file(workspace_dir: &Path, file_path: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -15,7 +15,7 @@ pub async fn change_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
                 let Some(prev_root_from_branch) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, parent_commit.root_file_id).first().exec(&mut db).await? else {
                     return Err(anyhow::anyhow!("Ancestry {:?} does not exist", parent_commit.root_file_id));
                 };
-                create_pending_file(&mut db, &mut workspace_db, workspace.merged_files(), file_path, &prev_root_from_branch, path).await?;
+                create_pending_file(&mut db, &mut workspace_db, &workspace, file_path, &prev_root_from_branch, path).await?;
             }
         },
         Parent::Commit(commit_id) => {
@@ -23,7 +23,7 @@ pub async fn change_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
                 let Some(prev_root_from_commit) = Ancestry::filter_by_parent_file_id_and_child_file_id(FileId::ROOT_PARENT, commit.root_file_id).first().exec(&mut db).await? else {
                     return Err(anyhow::anyhow!("Ancestry {:?} does not exist", commit.root_file_id));
                 };
-                create_pending_file(&mut db, &mut workspace_db, workspace.merged_files(), file_path, &prev_root_from_commit, path).await?;
+                create_pending_file(&mut db, &mut workspace_db, &workspace, file_path, &prev_root_from_commit, path).await?;
             }
         },
     }
@@ -32,7 +32,8 @@ pub async fn change_file(workspace_dir: &Path, file_path: &Path) -> Result<(), a
     Ok(())
 }
 
-async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, merged_files: &[MergedFile], file_path: &Path, root: &Ancestry, path: RepoPath) -> Result<(), anyhow::Error> {
+async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut dyn toasty::Executor, workspace: &Workspace, file_path: &Path, root: &Ancestry, path: RepoPath) -> Result<(), anyhow::Error> {
+    let merged_files = workspace.merged_files();
     if let Some(mut pending_file) = PendingFile::filter_by_path(&path).first().exec(workspace_db).await? {
         if let PendingFileType::Renamed { renamed_file_id } = pending_file.pending_file_type && !pending_file.is_dir {
             pending_file.update()
@@ -50,7 +51,7 @@ async fn create_pending_file(db: &mut dyn toasty::Executor, workspace_db: &mut d
         pending_file_type: PendingFileType::Changed { changed_file_id },
         is_dir: file_path.is_dir(),
         to_be_committed: true,
-        workspace_id: WorkspaceId::ONLY,
+        workspace_id: workspace.workspace_id,
     }).exec(workspace_db).await?;
 
     Ok(())

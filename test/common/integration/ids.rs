@@ -8,7 +8,7 @@ use common::{
     db::{branch::BranchId, file::FileId, lock::LockId, lockrule::LockRuleId, repository::RepositoryId, user::UserId},
 };
 #[cfg(feature = "non-wasm")]
-use common::workspace::workspace::WorkspaceId;
+use common::db::workspaceid::WorkspaceId;
 use proptest::prelude::*;
 use serde::{Serialize, de::DeserializeOwned};
 use uuid::{Uuid, Version};
@@ -92,7 +92,6 @@ id_types!(
     RoleId,
     SessionId,
     UserId,
-    #[cfg(feature = "non-wasm")]
     WorkspaceId,
 );
 
@@ -273,8 +272,6 @@ mod nil_ids {
     #[test]
     fn the_single_rows_and_the_root_folders_parent_have_the_nil_id() {
         assert_eq!(RepositoryId::ONLY.0, Uuid::nil());
-        #[cfg(feature = "non-wasm")]
-        assert_eq!(WorkspaceId::ONLY.0, Uuid::nil());
         assert_eq!(FileId::ROOT_PARENT.0, Uuid::nil());
         assert_eq!(UserId::NONE.0, Uuid::nil());
     }

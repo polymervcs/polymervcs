@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Deserialize};
 
-use crate::db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitId}, commitchange::CommitChange, committedfile::CommittedFile, diff::Rename, file::FileId, lock::{Lock, LockId}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository};
+use crate::db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitId}, commitchange::CommitChange, committedfile::CommittedFile, diff::Rename, file::FileId, lock::{Lock, LockId}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository, workspaceid::WorkspaceId};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SyncResponse {
@@ -26,7 +26,7 @@ pub struct SyncResponse {
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
 pub struct CommitArgs {
     pub message: String,
-    pub workspace_name: String,
+    pub workspace_id: WorkspaceId,
     pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,
@@ -40,7 +40,7 @@ pub struct CommitArgs {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct CommitMeta {
     pub message: String,
-    pub workspace_name: String,
+    pub workspace_id: WorkspaceId,
     pub parent: Parent,
     pub merge: Option<CommitId>,
     pub root_file_id: FileId,

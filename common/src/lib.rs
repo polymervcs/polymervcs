@@ -32,10 +32,10 @@ use semver::Version;
 #[cfg(feature = "non-wasm")]
 use toasty_driver_turso::Turso;
 #[cfg(feature = "non-wasm")]
-use workspace::workspace::{Workspace, WorkspaceId};
+use workspace::workspace::Workspace;
 
 #[cfg(feature = "non-wasm")]
-use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, commitchange::CommitChange, committedfile::CommittedFile, lock::{DeletedLock, Lock}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::Repository}, migrations::{DB_MIGRATIONS, WORKSPACE_MIGRATIONS, migrate}, paths::{create_workspace_db, db_path, hide_root_dir, workspace_db_path}, workspace::manytomany::pendingfile::PendingFile};
+use crate::{auth::validation::serverurl::ServerUrl, db::{commit::CommitId, commitchange::CommitChange, committedfile::CommittedFile, lock::{DeletedLock, Lock}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::Repository, workspaceid::WorkspaceId}, migrations::{DB_MIGRATIONS, WORKSPACE_MIGRATIONS, migrate}, paths::{create_workspace_db, db_path, hide_root_dir, workspace_db_path}, workspace::manytomany::pendingfile::PendingFile};
 
 pub const PVCS_ROOT_DIR: &str = ".pvcs";
 pub const PVCS_SERVER_DIR: &str = ".pvcs-server";
@@ -89,7 +89,7 @@ fn workspace_models() -> toasty::ModelSet {
 }
 
 #[cfg(feature = "non-wasm")]
-pub async fn new_workspace(workspace_dir: &Path, user_id: &UserId, server_url: &ServerUrl) -> Result<toasty::Db, anyhow::Error> {
+pub async fn new_workspace(workspace_dir: &Path, name: &str, user_id: &UserId, server_url: &ServerUrl) -> Result<toasty::Db, anyhow::Error> {
     let mut db = open_db(workspace_dir).await?;
     let mut workspace_db = create_workspace_db(workspace_dir).await?;
 
@@ -106,14 +106,15 @@ pub async fn new_workspace(workspace_dir: &Path, user_id: &UserId, server_url: &
         .get_latest_commit(&mut db).await?.map(|c| Parent::Commit(c.commit_id))
         .unwrap_or(Parent::Branch(root_branch.branch_id));
 
+    let now = jiff::Timestamp::now();
     toasty::create!(Workspace {
-        workspace_id: WorkspaceId::ONLY,
+        workspace_id: WorkspaceId::new(&now),
         active_merge: None,
         user_id: *user_id,
-        name: "Workspace",
+        name,
         server_url: server_url.clone(),
         working_parent,
-        files_matched_at: jiff::Timestamp::now(),
+        files_matched_at: now,
     }).exec(&mut workspace_db).await?;
 
     Ok(workspace_db)
@@ -143,13 +144,8 @@ pub async fn open_workspace_db(workspace_dir: &Path) -> Result<toasty::Db, anyho
 
 #[cfg(feature = "non-wasm")]
 pub async fn get_workspace(workspace_db: &mut dyn toasty::Executor) -> Result<Workspace, anyhow::Error> {
-    Ok(Workspace::get_by_workspace_id(workspace_db, &WorkspaceId::ONLY).await?)
-}
-
-#[cfg(feature = "non-wasm")]
-pub async fn workspace_server_url(workspace_dir: &Path) -> Result<ServerUrl, anyhow::Error> {
-    let mut workspace_db = open_workspace_db(workspace_dir).await?;
-    Ok(get_workspace(&mut workspace_db).await?.server_url)
+    // The workspace database only has its own row
+    Workspace::all().first().exec(workspace_db).await?.ok_or_else(|| anyhow::anyhow!("The workspace's database has no workspace"))
 }
 
 #[cfg(feature = "non-wasm")]

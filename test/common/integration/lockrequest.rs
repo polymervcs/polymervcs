@@ -39,9 +39,10 @@ use common::{
         onetomany::{branchcommits::BranchCommits, branchparents::Parent},
         repository::{Repository, RepositoryId},
         user::UserId,
+        workspaceid::WorkspaceId,
     },
     paths::RepoPath,
-    testing::{TestHome, TestWorkspace, Tree, rp, sync::sync_frame},
+    testing::{TEST_WORKSPACE_ID, TestHome, TestWorkspace, Tree, rp, sync::sync_frame},
     workspace::op::{
         pending::{refresh_pending, update_pending_file_to_be_committed},
         renamefile::rename_file,
@@ -58,7 +59,9 @@ const TOKEN: &str = "access";
 
 /// Someone else, and the workspace they lock from.
 const OTHER_USER: UserId = UserId(Uuid::from_u128(99));
-const THEIRS: &str = "Theirs";
+const THEIRS: WorkspaceId = WorkspaceId(Uuid::from_u128(98));
+/// Another workspace of the user's.
+const LAPTOP: WorkspaceId = WorkspaceId(Uuid::from_u128(97));
 
 /// The server's refusals, as `server/src/db/op/lock.rs` gives them.
 const GONE: &str = "One of the locks no longer exists";
@@ -139,9 +142,9 @@ impl State {
         self.repository.revision
     }
 
-    /// Locks `path` toward `destination` for `user_id`'s workspace `workspace_name`, as another request to the server
+    /// Locks `path` toward `destination` for `user_id`'s workspace `workspace_id`, as another request to the server
     /// would, for a test to put the server ahead.
-    fn lock(&mut self, path: &str, destination: BranchId, user_id: UserId, workspace_name: &str) -> LockId {
+    fn lock(&mut self, path: &str, destination: BranchId, user_id: UserId, workspace_id: WorkspaceId) -> LockId {
         let revision = self.bump();
         let creation_time = Timestamp::now();
         let lock_id = LockId::new(&creation_time);
@@ -153,7 +156,7 @@ impl State {
             holder_commit_id: None,
             lock_type: LockType::Locked,
             user_id,
-            workspace_name: workspace_name.to_owned(),
+            workspace_id,
             creation_time,
             revision,
         });
@@ -181,7 +184,7 @@ impl State {
     fn lock_request(&mut self, body: Value) -> ResponseTemplate {
         let sent = serde_json::from_value::<Vec<RepoPath>>(body["paths"].clone()).expect("Paths are sent");
         let working_parent = serde_json::from_value::<Parent>(body["working_parent"].clone()).expect("A parent is sent");
-        let workspace_name = body["workspace_name"].as_str().expect("A workspace name is sent").to_owned();
+        let workspace_id = serde_json::from_value::<WorkspaceId>(body["workspace_id"].clone()).expect("A workspace ID is sent");
         let mut paths = vec![];
         for path in sent {
             if !paths.contains(&path) { paths.push(path); }
@@ -203,7 +206,7 @@ impl State {
             };
             let lock = self.locks.values().find(|lock| lock.file_path == path && lock.destination_branch_id == destination.branch_id).cloned();
             if let Some(lock) = &lock && lock.lock_type == LockType::Locked && lock.user_id != self.user_id {
-                return refused(409, &format!("{path} is locked by someone else, in their workspace {}", lock.workspace_name));
+                return refused(409, &format!("{path} is locked by someone else"));
             }
             targets.push((path, destination.branch_id, lock));
         }
@@ -213,8 +216,8 @@ impl State {
         let mut lock_ids = vec![];
         for (path, destination, lock) in targets {
             let lock = match lock {
-                Some(lock) if lock.lock_type == LockType::Locked => Lock { holder_branch_id: branch_id, workspace_name: workspace_name.clone(), revision, ..lock },
-                Some(lock) => Lock { lock_type: LockType::Locked, holder_branch_id: branch_id, user_id: self.user_id, workspace_name: workspace_name.clone(), creation_time: now, revision, ..lock },
+                Some(lock) if lock.lock_type == LockType::Locked => Lock { holder_branch_id: branch_id, workspace_id, revision, ..lock },
+                Some(lock) => Lock { lock_type: LockType::Locked, holder_branch_id: branch_id, user_id: self.user_id, workspace_id, creation_time: now, revision, ..lock },
                 None => Lock {
                     lock_id: LockId::new(&now),
                     file_path: path,
@@ -223,7 +226,7 @@ impl State {
                     holder_commit_id: None,
                     lock_type: LockType::Locked,
                     user_id: self.user_id,
-                    workspace_name: workspace_name.clone(),
+                    workspace_id,
                     creation_time: now,
                     revision,
                 },
@@ -418,15 +421,15 @@ async fn workspace() -> Result<TestWorkspace, anyhow::Error> {
     Ok(ws)
 }
 
-/// Locks `path` toward `main`, in the workspace's repository, for `user_id`'s workspace `workspace_name`.
-async fn lock_as(ws: &mut TestWorkspace, path: &str, user_id: UserId, workspace_name: &str) -> Result<LockId, anyhow::Error> {
-    let (own_user, own_name) = (ws.repo.user_id, ws.repo.workspace_name.clone());
+/// Locks `path` toward `main`, in the workspace's repository, for `user_id`'s workspace `workspace_id`.
+async fn lock_as(ws: &mut TestWorkspace, path: &str, user_id: UserId, workspace_id: WorkspaceId) -> Result<LockId, anyhow::Error> {
+    let (own_user, own_workspace) = (ws.repo.user_id, ws.repo.workspace_id);
     ws.repo.user_id = user_id;
-    ws.repo.workspace_name = workspace_name.to_owned();
+    ws.repo.workspace_id = workspace_id;
     let main = ws.repo.main;
     let lock_id = ws.repo.lock(path, main, main).await;
     ws.repo.user_id = own_user;
-    ws.repo.workspace_name = own_name;
+    ws.repo.workspace_id = own_workspace;
     lock_id
 }
 
@@ -434,6 +437,16 @@ async fn lock_as(ws: &mut TestWorkspace, path: &str, user_id: UserId, workspace_
 async fn lock_mine(ws: &mut TestWorkspace, path: &str) -> Result<LockId, anyhow::Error> {
     let main = ws.repo.main;
     ws.repo.lock(path, main, main).await
+}
+
+/// What the tests call each workspace.
+fn workspace_label(workspace_id: WorkspaceId) -> &'static str {
+    match workspace_id {
+        TEST_WORKSPACE_ID => "Workspace",
+        LAPTOP => "Laptop",
+        THEIRS => "Theirs",
+        _ => "an unknown workspace",
+    }
 }
 
 /// Each lock in the workspace's repository, sorted, as `<path>: <type> toward <branch> on <branch>, by <who> in
@@ -444,7 +457,7 @@ async fn locks(ws: &mut TestWorkspace) -> Result<Vec<String>, anyhow::Error> {
         let destination = lock.destination_branch_id.get_full_branch_name(&mut ws.repo.db).await?;
         let holder = lock.holder_branch_id.get_full_branch_name(&mut ws.repo.db).await?;
         let who = if lock.user_id == ws.repo.user_id { "me" } else { "them" };
-        lines.push(format!("{}: {:?} toward {destination} on {holder}, by {who} in {}", lock.file_path, lock.lock_type, lock.workspace_name));
+        lines.push(format!("{}: {:?} toward {destination} on {holder}, by {who} in {}", lock.file_path, lock.lock_type, workspace_label(lock.workspace_id)));
     }
     lines.sort();
     Ok(lines)
@@ -484,7 +497,7 @@ fn mine(path: &str) -> String {
 }
 
 fn theirs(path: &str) -> String {
-    format!("{path}: Locked toward main on main, by them in {THEIRS}")
+    format!("{path}: Locked toward main on main, by them in Theirs")
 }
 
 mod lock_files {
@@ -527,7 +540,7 @@ mod lock_files {
         assert_eq!(body["paths"], sent_paths(&["a.png", "b.png"]));
         assert_eq!(serde_json::from_value::<Parent>(body["working_parent"].clone())?, working_parent);
         assert_eq!(body["merge_from"], Value::Null);
-        assert_eq!(body["workspace_name"], "Workspace");
+        assert_eq!(body["workspace_id"], json!(TEST_WORKSPACE_ID));
         assert_eq!(lock_ids, [lock_id(&mut ws, "a.png").await?, lock_id(&mut ws, "b.png").await?]);
         let on = |path: &str| format!("{path}: Locked toward main on {holder}, by me in Workspace");
         assert_eq!(locks(&mut ws).await?, [on("a.png"), on("b.png")]);
@@ -575,7 +588,7 @@ mod lock_files {
 
     /// The server's reason for refusing is the error, and nothing is synced.
     #[rstest]
-    #[case::locked_by_someone_else("b.png", None, "b.png is locked by someone else, in their workspace Theirs")]
+    #[case::locked_by_someone_else("b.png", None, "b.png is locked by someone else")]
     #[case::no_rule_covers_it("notes.txt", None, "No lock rule covers notes.txt on main")]
     #[case::not_allowed("a.png", Some(403), "You aren't allowed to lock files")]
     #[tokio::test]
@@ -986,7 +999,7 @@ mod auto_lock {
             },
             NoLockNeeded::LockedByMeInAnotherWorkspace => {
                 change(&ws, &["a.png"]).await?;
-                lock_as(&mut ws, "a.png", user_id, "Laptop").await?;
+                lock_as(&mut ws, "a.png", user_id, LAPTOP).await?;
                 vec!["a.png"]
             },
         };
@@ -1012,7 +1025,7 @@ mod auto_lock {
         change(&ws, &["a.png"]).await?;
         let server = LockServer::start(&mut ws).await?;
         let revision = server.revision();
-        server.state().lock("a.png", main, user_id, "Laptop");
+        server.state().lock("a.png", main, user_id, LAPTOP);
 
         let failed = auto_lock(&ws.dir, paths(&["a.png"])).await?;
 
@@ -1075,7 +1088,7 @@ mod auto_lock {
 
         let failed = auto_lock(&ws.dir, paths(&["a.png", "b.png", "c.png"])).await?;
 
-        assert_eq!(failed, [(rp("b.png"), "b.png is locked by someone else, in their workspace Theirs".to_owned())]);
+        assert_eq!(failed, [(rp("b.png"), "b.png is locked by someone else".to_owned())]);
         assert_eq!(server.requests().await, [REVISION, POST_LOCKS, POST_LOCKS, POST_LOCKS, &sync_from(revision)]);
         assert_eq!(server.locked_paths().await, [sent_paths(&["a.png"]), sent_paths(&["b.png"]), sent_paths(&["c.png"])]);
         assert_eq!(locks(&mut ws).await?, [mine("a.png"), theirs("b.png"), mine("c.png")]);
@@ -1095,7 +1108,7 @@ mod auto_lock {
 
         let failed = auto_lock(&ws.dir, paths(&["a.png"])).await?;
 
-        assert_eq!(failed, [(rp("a.png"), "a.png is locked by someone else, in their workspace Theirs".to_owned())]);
+        assert_eq!(failed, [(rp("a.png"), "a.png is locked by someone else".to_owned())]);
         assert_eq!(server.requests().await, [REVISION, &sync_from(revision), POST_LOCKS, &sync_from(revision + 1)]);
         assert_eq!(locks(&mut ws).await?, [theirs("a.png")]);
         Ok(())
@@ -1160,7 +1173,7 @@ mod undo_releasing_locks {
         let user_id = ws.repo.user_id;
         change(&ws, &["a.png", "b.png", "c.png", "notes.txt"]).await?;
         let a = lock_mine(&mut ws, "a.png").await?;
-        lock_as(&mut ws, "b.png", user_id, "Laptop").await?;
+        lock_as(&mut ws, "b.png", user_id, LAPTOP).await?;
         lock_as(&mut ws, "c.png", OTHER_USER, THEIRS).await?;
         lock_mine(&mut ws, "d.png").await?;
         let server = LockServer::start(&mut ws).await?;

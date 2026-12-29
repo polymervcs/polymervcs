@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{db::{committedfile::CommittedFile, file::FileId}, get_workspace, paths::RepoPath, workspace::workspace::{Workspace, WorkspaceId}};
+use crate::{db::{committedfile::CommittedFile, file::FileId, workspaceid::WorkspaceId}, get_workspace, paths::RepoPath, workspace::workspace::Workspace};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, toasty::Model)]
 pub struct PendingFile {

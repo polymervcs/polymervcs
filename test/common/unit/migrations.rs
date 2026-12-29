@@ -9,8 +9,8 @@ use toasty_driver_turso::Turso;
 
 use super::*;
 use crate::{
-    db::{blobsize::BlobSize, repository::{Repository, RepositoryId}},
-    db_models, open_db,
+    db::{blobsize::BlobSize, lock::Lock, repository::{Repository, RepositoryId}, workspaceid::WorkspaceId},
+    db_models, get_workspace, open_db,
     paths::db_dir,
     testing::migrations::{check_migrates_unmigrated_db, check_migrations, unmigrated_db},
     workspace_models,
@@ -50,6 +50,42 @@ async fn migrating_a_database_from_before_migrations_keeps_its_rows() -> Result<
 
     let rows = toasty::sql::query("SELECT revision FROM deleted_branches").exec(&mut db).await?;
     assert_eq!(rows, [Value::record_from_vec(vec![Value::I64(7)])]);
+    Ok(())
+}
+
+/// Locks from when they had their workspace's name are kept, as no workspace's
+#[tokio::test]
+async fn locks_with_a_workspace_name_get_the_nil_workspace_id() -> Result<(), anyhow::Error> {
+    let mut db = unmigrated_db(db_models(), &DB_MIGRATIONS).await?;
+    toasty::sql::statement("INSERT INTO locks (lock_id, file_path, destination_branch_id, holder_branch_id, lock_type, user_id, workspace_name, creation_time, revision) \
+        VALUES (randomblob(16), 'a.png', randomblob(16), randomblob(16), 'locked', randomblob(16), 'Workspace', '2026-01-01T00:00:00Z', 3)").exec(&mut db).await?;
+
+    migrate(&db, &DB_MIGRATIONS).await?;
+
+    let locks = Lock::all().exec(&mut db).await?;
+    assert_eq!(locks.iter().map(|lock| (lock.file_path.to_string(), lock.workspace_id)).collect::<Vec<_>>(), [("a.png".to_owned(), WorkspaceId::default())]);
+    Ok(())
+}
+
+/// Workspaces from when they all had the nil ID each get their own, and keep their pending files
+#[tokio::test]
+async fn workspaces_with_the_nil_id_get_their_own() -> Result<(), anyhow::Error> {
+    let mut workspace_ids = vec![];
+    for _ in 0..2 {
+        let mut db = unmigrated_db(workspace_models(), &WORKSPACE_MIGRATIONS).await?;
+        toasty::sql::statement("INSERT INTO workspaces (workspace_id, name, user_id, server_url, working_parent, working_parent_commit_id, files_matched_at, active_merge) \
+            VALUES (zeroblob(16), 'Workspace', randomblob(16), '127.0.0.1:1', 'commit', 1, '2026-01-01T00:00:00Z', 'null')").exec(&mut db).await?;
+        toasty::sql::statement("INSERT INTO pending_files (path, pending_file_type, is_dir, to_be_committed, workspace_id) \
+            VALUES ('a.txt', 'add', 0, 1, zeroblob(16))").exec(&mut db).await?;
+
+        migrate(&db, &WORKSPACE_MIGRATIONS).await?;
+
+        let workspace = get_workspace(&mut db).await?;
+        assert_eq!(workspace.pending_files().exec(&mut db).await?.len(), 1, "the workspace lost its pending file");
+        workspace_ids.push(workspace.workspace_id);
+    }
+    assert!(!workspace_ids.contains(&WorkspaceId::default()));
+    assert_ne!(workspace_ids[0], workspace_ids[1]);
     Ok(())
 }
 

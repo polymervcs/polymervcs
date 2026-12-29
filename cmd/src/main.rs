@@ -8,7 +8,7 @@ use std::{collections::HashMap, path::{Component, Path, PathBuf}};
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, paths::{RepoPath, current_dir}, workspace::op::{pending::refresh_pending, status::status}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, paths::{RepoPath, current_dir}, workspace::op::{pending::refresh_pending, renameworkspace::rename_workspace, status::status}};
 use find::FindCommands;
 
 #[tokio::main]
@@ -85,7 +85,13 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
                     LockType::Retained => "Retained",
                 };
                 let user = user_emails.get(&lock.user_id).cloned().unwrap_or_else(|| lock.user_id.0.to_string());
-                println!("\t{status}\t{}\ttoward {destination_full_branch_name}\ton {holder_full_branch_name}\t{user} ({})\t{:.0}", lock.file_path, lock.workspace_name, lock.creation_time);
+                // Which of your own workspaces has it. Other people's mean nothing here
+                let workspace_note = match (lock.workspace_id == workspace.workspace_id, lock.user_id == workspace.user_id) {
+                    (true, _) => " (this workspace)",
+                    (false, true) => " (another workspace)",
+                    (false, false) => "",
+                };
+                println!("\t{status}\t{}\ttoward {destination_full_branch_name}\ton {holder_full_branch_name}\t{user}{workspace_note}\t{:.0}", lock.file_path, lock.creation_time);
                 shown += 1;
             }
             if shown == 0 {
@@ -105,6 +111,9 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
         },
         Command::RenameBranch { branch_name, new_name } => {
             rename_branch_name(&branch_name, &new_name, &current_dir).await
+        },
+        Command::RenameWorkspace { new_name } => {
+            rename_workspace(&current_dir, &new_name).await
         },
         Command::Signin => {
             // Each is checked before the next is asked for, so a typo doesn't cost a password

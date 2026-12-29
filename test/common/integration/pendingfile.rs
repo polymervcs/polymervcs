@@ -10,7 +10,6 @@ use common::{
     paths::RepoPath,
     workspace::{
         manytomany::pendingfile::{PendingFile, PendingFileType},
-        workspace::WorkspaceId,
     },
 };
 use proptest::prelude::*;
@@ -28,7 +27,7 @@ enum Kind {
     Delete,
 }
 use Kind::*;
-use common::testing::rp;
+use common::testing::{TEST_WORKSPACE_ID, rp};
 
 const MARKED: bool = true;
 const UNMARKED: bool = false;
@@ -57,7 +56,7 @@ fn pending(entries: &[(&str, Kind, bool)]) -> Vec<PendingFile> {
         pending_file_type: pending_file_type(path, kind),
         is_dir: !matches!(kind, ChangedToAFile) && entries.iter().any(|(other, ..)| other.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))),
         to_be_committed,
-        workspace_id: WorkspaceId::ONLY,
+        workspace_id: TEST_WORKSPACE_ID,
         workspace: Default::default(),
     }).collect()
 }

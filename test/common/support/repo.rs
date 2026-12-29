@@ -31,11 +31,15 @@ use crate::{
         onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}},
         repository::{Repository, RepositoryId},
         user::UserId,
+        workspaceid::WorkspaceId,
     },
     db_models,
     migrations::{DB_MIGRATIONS, migrate},
     paths::{RepoPath, blobs_dir, db_dir, db_path},
 };
+
+/// The ID of the fixtures' workspaces, which each have a database of their own.
+pub const TEST_WORKSPACE_ID: WorkspaceId = WorkspaceId(uuid::Uuid::from_u128(0x7e57));
 
 /// The repository's blob size: the smallest `fastcdc` allows, so a file of a few KB is split into several blobs.
 pub const TEST_BLOB_SIZE: BlobSize = BlobSize { min: 64, average: 256, max: 1024 };
@@ -167,7 +171,7 @@ pub struct TestRepo {
     /// Who makes the commits, branches and locks the helpers create. Change it between calls to act as someone else.
     pub user_id: UserId,
     /// The workspace that holds the locks the helpers create.
-    pub workspace_name: String,
+    pub workspace_id: WorkspaceId,
     /// The contents of every blob the helpers have written, so trees can be read back without a blobs folder.
     blobs: HashMap<BlobId, Vec<u8>>,
     /// Where blobs are also written as files, for a repository in a workspace.
@@ -200,7 +204,7 @@ impl TestRepo {
             db,
             main: BranchId::default(),
             user_id: UserId::default(),
-            workspace_name: "Workspace".to_string(),
+            workspace_id: TEST_WORKSPACE_ID,
             blobs: HashMap::new(),
             blobs_dir,
             clock: jiff::Timestamp::now() - CLOCK_START,
@@ -504,7 +508,7 @@ impl TestRepo {
             holder_commit_id: holder_commit,
             lock_type,
             user_id: self.user_id,
-            workspace_name: self.workspace_name.clone(),
+            workspace_id: self.workspace_id,
             creation_time,
             revision,
         }).exec(&mut self.db).await?;
@@ -987,7 +991,7 @@ mod tests {
             (locked.file_path.to_slash().as_str(), locked.destination_branch_id, locked.holder_branch_id, locked.holder_commit_id, locked.lock_type),
             ("a.png", main, feature, None, LockType::Locked),
         );
-        assert_eq!((locked.user_id, locked.workspace_name.as_str()), (repo.user_id, "Workspace"));
+        assert_eq!((locked.user_id, locked.workspace_id), (repo.user_id, TEST_WORKSPACE_ID));
 
         let retained_id = repo.retained_lock("b.png", main, f1).await?;
         let retained = Lock::get_by_lock_id(&mut repo.db, retained_id).await?;

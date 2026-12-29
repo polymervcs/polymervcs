@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, diff::{find_changes, find_entries}, file::{FileEntry, FileId}, lock::{DeletedLock, Lock, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent, user::UserId}, paths::{RepoPath, check_path}};
+use common::{db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, diff::{find_changes, find_entries}, file::{FileEntry, FileId}, lock::{DeletedLock, Lock, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId}, paths::{RepoPath, check_path}};
 use dioxus::prelude::*;
 
 use crate::db::op::revision::bump_revision;
@@ -27,7 +27,7 @@ pub async fn get_lock_owners(db: &mut dyn toasty::Executor, lock_ids: &[LockId])
     Ok(owners)
 }
 
-pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspace_name: String, working_parent: Parent, merge_from: Option<CommitId>, paths: Vec<RepoPath>) -> Result<Vec<LockId>, anyhow::Error> {
+pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspace_id: WorkspaceId, working_parent: Parent, merge_from: Option<CommitId>, paths: Vec<RepoPath>) -> Result<Vec<LockId>, anyhow::Error> {
     let paths = paths.into_iter().collect::<HashSet<_>>();
     if paths.is_empty() {
         return Err(HttpError::new(StatusCode::BAD_REQUEST, "Choose at least one file to lock").into());
@@ -68,10 +68,10 @@ pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspac
         for LockTarget { path, destination, lock } in targets {
             match lock {
                 Some(lock) if lock.lock_type == LockType::Locked => {
-                    if lock.holder_branch_id != branch.branch_id || lock.workspace_name != workspace_name {
+                    if lock.holder_branch_id != branch.branch_id || lock.workspace_id != workspace_id {
                         Lock::update_by_lock_id(&lock.lock_id)
                             .holder_branch_id(branch.branch_id)
-                            .workspace_name(workspace_name.clone())
+                            .workspace_id(workspace_id)
                             .revision(revision)
                             .exec(&mut tx).await?;
                     }
@@ -82,7 +82,7 @@ pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspac
                         .lock_type(LockType::Locked)
                         .holder_branch_id(branch.branch_id)
                         .user_id(user_id)
-                        .workspace_name(workspace_name.clone())
+                        .workspace_id(workspace_id)
                         .creation_time(now)
                         .revision(revision)
                         .exec(&mut tx).await?;
@@ -98,7 +98,7 @@ pub async fn lock_files(db: &mut dyn toasty::Executor, user_id: UserId, workspac
                         holder_commit_id: None,
                         lock_type: LockType::Locked,
                         user_id,
-                        workspace_name: workspace_name.clone(),
+                        workspace_id,
                         creation_time: now,
                         revision,
                     }).exec(&mut tx).await?;
@@ -146,7 +146,7 @@ pub async fn release_locks(db: &mut dyn toasty::Executor, owners: HashMap<LockId
     Ok(())
 }
 
-pub async fn apply_commit_locks(tx: &mut toasty::Transaction<'_>, user_id: &UserId, workspace_name: &str, branch: &Branch, commit: &Commit, parent_root_file_id: Option<FileId>, revision: u64) -> Result<(), anyhow::Error> {
+pub async fn apply_commit_locks(tx: &mut toasty::Transaction<'_>, user_id: &UserId, workspace_id: WorkspaceId, branch: &Branch, commit: &Commit, parent_root_file_id: Option<FileId>, revision: u64) -> Result<(), anyhow::Error> {
     let lock_rules = LockRuleDetails::get_all(tx).await?;
     if lock_rules.is_empty() { return Ok(()); }
 
@@ -181,7 +181,7 @@ pub async fn apply_commit_locks(tx: &mut toasty::Transaction<'_>, user_id: &User
                     .holder_branch_id(branch.branch_id)
                     .holder_commit_id(Some(commit.commit_id))
                     .user_id(*user_id)
-                    .workspace_name(workspace_name.to_string())
+                    .workspace_id(workspace_id)
                     .revision(revision)
                     .exec(&mut *tx).await?;
             },
@@ -194,7 +194,7 @@ pub async fn apply_commit_locks(tx: &mut toasty::Transaction<'_>, user_id: &User
                     holder_commit_id: Some(commit.commit_id),
                     lock_type: LockType::Retained,
                     user_id: *user_id,
-                    workspace_name: workspace_name.to_string(),
+                    workspace_id,
                     creation_time: commit.creation_time,
                     revision,
                 }).exec(&mut *tx).await?;
@@ -208,7 +208,7 @@ pub async fn apply_commit_locks(tx: &mut toasty::Transaction<'_>, user_id: &User
 async fn check_can_lock(tx: &mut toasty::Transaction<'_>, user_id: &UserId, targets: &[LockTarget], base_commit_ids: &[Option<CommitId>], new_commit: Option<&Commit>) -> Result<(), anyhow::Error> {
     for LockTarget { path, lock, .. } in targets {
         if let Some(lock) = lock && lock.lock_type == LockType::Locked && lock.user_id != *user_id {
-            return Err(HttpError::new(StatusCode::CONFLICT, format!("{path} is locked by someone else, in their workspace {}", lock.workspace_name)).into());
+            return Err(HttpError::new(StatusCode::CONFLICT, format!("{path} is locked by someone else")).into());
         }
     }
 

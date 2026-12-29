@@ -12,6 +12,7 @@ const AUTHOR: &str = "01900000-0000-7000-8000-000000000002";
 const MAIN: &str = "01900000-0000-7000-8000-000000000003";
 const FEATURE: &str = "01900000-0000-7000-8000-000000000004";
 const EVENT: &str = "01900000-0000-7000-8000-000000000005";
+const WORKSPACE: &str = "01900000-0000-7000-8000-000000000006";
 const TIME: &str = "2026-12-28T12:00:00Z";
 
 fn main_branch() -> EventBranch {
@@ -59,7 +60,7 @@ fn commit_created() -> EventDetails {
         branch: feature_branch(),
         parent_commit_id: Some(CommitId::new(6)),
         message: "Fix \"it\"\nproperly".to_owned(),
-        workspace_name: "laptop".to_owned(),
+        workspace_id: WORKSPACE.parse().unwrap(),
         merge_from: Some(CommitId::new(5)),
     })
 }
@@ -71,7 +72,7 @@ fn commit_created_json() {
         "branch": feature_json(),
         "parent_commit_id": 6,
         "message": "Fix \"it\"\nproperly",
-        "workspace_name": "laptop",
+        "workspace_id": WORKSPACE,
         "merge_from": 5,
     }));
 }
@@ -83,7 +84,7 @@ fn commit_created_json_for_a_first_commit() {
         branch: main_branch(),
         parent_commit_id: None,
         message: String::new(),
-        workspace_name: "laptop".to_owned(),
+        workspace_id: WORKSPACE.parse().unwrap(),
         merge_from: None,
     });
     assert_json(details, "CommitCreated", json!({
@@ -91,7 +92,7 @@ fn commit_created_json_for_a_first_commit() {
         "branch": main_json(),
         "parent_commit_id": null,
         "message": "",
-        "workspace_name": "laptop",
+        "workspace_id": WORKSPACE,
         "merge_from": null,
     }));
 }

@@ -1,23 +1,14 @@
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
-use crate::{auth::validation::serverurl::ServerUrl, db::{onetomany::branchparents::Parent, user::UserId, uuidid::uuid_id}};
+use crate::{auth::validation::serverurl::ServerUrl, db::{onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId}};
 
 use super::{activemerge::ActiveMerge, manytomany::pendingfile::PendingFile, mergedfile::MergedFile};
-
-uuid_id! {
-    pub struct WorkspaceId(pub Uuid);
-}
-
-impl WorkspaceId {
-    /// The ID of the workspace database's only `Workspace` row.
-    pub const ONLY: WorkspaceId = WorkspaceId(Uuid::nil());
-}
 
 #[derive(Debug, PartialEq, Serialize, Deserialize, Clone, toasty::Model)]
 pub struct Workspace {
     #[key]
     pub workspace_id: WorkspaceId,
+    /// What people call it, which they can change: `workspace_id` is what tells workspaces apart.
     pub name: String,
     pub user_id: UserId,
     

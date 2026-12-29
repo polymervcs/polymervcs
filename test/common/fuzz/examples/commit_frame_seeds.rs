@@ -16,6 +16,7 @@ use common::{
         file::{FileEntry, FileId},
         manytomany::ancestry::Ancestry,
         onetomany::branchparents::Parent,
+        workspaceid::WorkspaceId,
     },
     paths::RepoPath,
 };
@@ -39,7 +40,7 @@ fn committed_file(n: u128, path: &str, entry: FileEntry) -> CommittedFile {
 fn frames() -> Vec<(&'static str, CommitFrame)> {
     let meta = |parent, merge, renames| CommitFrame::Meta(CommitMeta {
         message: "A commit".to_owned(),
-        workspace_name: "workspace".to_owned(),
+        workspace_id: WorkspaceId(Uuid::from_u128(15)),
         parent,
         merge,
         root_file_id: FileId(Uuid::from_u128(2)),

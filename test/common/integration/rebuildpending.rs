@@ -8,7 +8,7 @@ use common::{
     db::{manytomany::ancestry::Ancestry, onetomany::branchparents::Parent},
     get_workspace,
     open_workspace_db,
-    testing::{TestWorkspace, Tree, rp},
+    testing::{TEST_WORKSPACE_ID, TestWorkspace, Tree, rp},
     workspace::{
         manytomany::pendingfile::PendingFile,
         op::{
@@ -17,7 +17,7 @@ use common::{
             pending::{rebuild_pending, refresh_pending, update_pending_file_to_be_committed},
             renamefile::rename_file,
         },
-        workspace::{Workspace, WorkspaceId},
+        workspace::Workspace,
     },
 };
 use rstest::rstest;
@@ -67,7 +67,7 @@ async fn move_to(ws: &TestWorkspace, to: Parent) -> Result<Vec<String>, anyhow::
         let mut workspace_db = open_workspace_db(&ws.dir).await?;
         let from = get_workspace(&mut workspace_db).await?.working_parent;
         let old_root = Ancestry::get_working_root(&mut ws.repo.db.clone(), &from).await?.map(|root| root.child_file_id);
-        Workspace::update_by_workspace_id(WorkspaceId::ONLY).working_parent(to).exec(&mut workspace_db).await?;
+        Workspace::update_by_workspace_id(TEST_WORKSPACE_ID).working_parent(to).exec(&mut workspace_db).await?;
         old_root
     };
     rebuild_pending(&ws.dir, old_root).await?;

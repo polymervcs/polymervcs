@@ -39,7 +39,7 @@ pub use faketool::FakeTool;
 #[cfg(feature = "keyring")]
 pub use home::TestHome;
 #[cfg(feature = "non-wasm")]
-pub use repo::{TestRepo, Tree, TreeEntry};
+pub use repo::{TEST_WORKSPACE_ID, TestRepo, Tree, TreeEntry};
 #[cfg(feature = "non-wasm")]
 pub use workspace::{TestWorkspace, in_memory_workspace_db};
 

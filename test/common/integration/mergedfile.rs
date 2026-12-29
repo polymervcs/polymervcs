@@ -19,7 +19,7 @@ use common::{
         activemerge::ActiveMerge,
         manytomany::pendingfile::{PendingFile, PendingFileType},
         mergedfile::{is_folder_change, MergedFile, MergedFileType, MergedPath, PreMergeFile},
-        workspace::{Workspace, WorkspaceId},
+        workspace::Workspace,
     },
 };
 use proptest::prelude::*;
@@ -44,7 +44,7 @@ enum Pending {
     Delete,
 }
 use Pending::*;
-use common::testing::rp;
+use common::testing::{TEST_WORKSPACE_ID, rp};
 
 const DIR: bool = true;
 const FILE: bool = false;
@@ -108,7 +108,7 @@ fn pending_file(path: &str, kind: Pending, is_dir: bool, to_be_committed: bool) 
         pending_file_type: pending_file_type(path, kind),
         is_dir,
         to_be_committed,
-        workspace_id: WorkspaceId::ONLY,
+        workspace_id: TEST_WORKSPACE_ID,
         workspace: Default::default(),
     }
 }
@@ -360,7 +360,7 @@ mod flatten {
         // The merged file differs from the pending one in every field the result could take from it
         let merged_files = vec![merged_file("p", merged_kind, DIR)];
         let before = pending_file("p", pending_kind, FILE, false);
-        let flattened = PendingFile::flatten(&merged_files, std::slice::from_ref(&before));
+        let flattened = PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, std::slice::from_ref(&before));
 
         let expected_type = match becomes {
             Kept => before.pending_file_type.clone(),
@@ -378,8 +378,8 @@ mod flatten {
     #[test]
     fn no_merge_leaves_the_pending_files() {
         let pending_files = vec![pending_file("a.txt", Changed, FILE, true), pending_file("n", Add, DIR, false), pending_file("d", Delete, DIR, true)];
-        assert_eq!(PendingFile::flatten(&[], &pending_files), pending_files);
-        assert_eq!(PendingFile::flatten(&[], &[]), []);
+        assert_eq!(PendingFile::flatten(TEST_WORKSPACE_ID, &[], &pending_files), pending_files);
+        assert_eq!(PendingFile::flatten(TEST_WORKSPACE_ID, &[], &[]), []);
     }
 
     #[rstest]
@@ -391,12 +391,12 @@ mod flatten {
     #[case::a_deleted_folder(Merged::Delete, DIR)]
     fn a_merged_file_with_nothing_pending_becomes_a_marked_pending_change(#[case] kind: Merged, #[case] is_dir: bool) {
         let merged_files = vec![merged_file("p", kind, is_dir)];
-        assert_eq!(PendingFile::flatten(&merged_files, &[]), [PendingFile {
+        assert_eq!(PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &[]), [PendingFile {
             path: rp("p"),
             pending_file_type: merged_files[0].pending_file_type(),
             is_dir,
             to_be_committed: true,
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: TEST_WORKSPACE_ID,
             workspace: Default::default(),
         }]);
     }
@@ -410,7 +410,7 @@ mod flatten {
             pending_file("e", Renamed, DIR, false),
             pending_file("d2", Delete, DIR, true),
         ];
-        let flattened = PendingFile::flatten(&merged_files, &unmerged);
+        let flattened = PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &unmerged);
         for pending_file in &unmerged {
             assert!(flattened.contains(pending_file), "{} is kept as it was", pending_file.path);
         }
@@ -423,7 +423,7 @@ mod flatten {
     fn a_folder_the_merge_deleted_made_again() {
         let merged_files = merged(&[("d", Merged::Delete, DIR), ("d/x", Merged::Delete, FILE)]);
         let pending_files = vec![pending_file("d", Add, DIR, true), pending_file("d/y", Add, FILE, true)];
-        assert_eq!(sorted_by_path(PendingFile::flatten(&merged_files, &pending_files)), [
+        assert_eq!(sorted_by_path(PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &pending_files)), [
             PendingFile { pending_file_type: PendingFileType::Delete { delete_file_id: merged_id("d/x") }, ..pending_file("d/x", Delete, FILE, true) },
             pending_files[1].clone(),
         ]);
@@ -438,7 +438,7 @@ mod flatten {
     fn a_deleted_path_made_again_as_something_else(#[case] deleted_is_dir: bool, #[case] is_dir: bool) {
         let merged_files = merged(&[("d", Merged::Delete, deleted_is_dir)]);
         let pending_files = vec![pending_file("d", Add, is_dir, true)];
-        assert_eq!(PendingFile::flatten(&merged_files, &pending_files), [
+        assert_eq!(PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &pending_files), [
             PendingFile { pending_file_type: PendingFileType::Changed { changed_file_id: merged_id("d") }, ..pending_files[0].clone() },
         ]);
     }
@@ -447,7 +447,7 @@ mod flatten {
     fn merged_files_in_a_pending_deleted_folder_are_deleted_with_it() {
         let merged_files = merged(&[("a/x", Merged::Changed, FILE), ("a/m/y", Merged::Add, FILE), ("a/m/z", Merged::Delete, FILE), ("a2/x", Merged::Changed, FILE), ("b/x", Merged::Changed, FILE)]);
         let pending_files = vec![pending_file("a", Delete, DIR, true), pending_file("b", Renamed, DIR, true)];
-        let flattened = sorted_by_path(PendingFile::flatten(&merged_files, &pending_files));
+        let flattened = sorted_by_path(PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &pending_files));
         let lines = flattened.iter().map(|pending_file| format!("{}: {:?}", pending_file.path, pending_file.pending_file_type)).collect::<Vec<_>>();
         // What the merge added goes; what the workspace had is deleted. A pending rename of the folder doesn't change
         // them, nor does a delete of a folder whose name starts the same.
@@ -465,7 +465,7 @@ mod flatten {
     fn a_merged_file_in_a_pending_deleted_folder_that_is_pending_itself_is_kept() {
         let merged_files = merged(&[("a/x", Merged::Changed, FILE)]);
         let pending_files = vec![pending_file("a", Delete, DIR, true), pending_file("a/x", Delete, FILE, true)];
-        assert_eq!(sorted_by_path(PendingFile::flatten(&merged_files, &pending_files)), [
+        assert_eq!(sorted_by_path(PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &pending_files)), [
             pending_files[0].clone(),
             PendingFile { pending_file_type: PendingFileType::Delete { delete_file_id: merged_id("a/x") }, ..pending_files[1].clone() },
         ]);
@@ -476,14 +476,14 @@ mod flatten {
     fn a_folder_the_merge_added_and_deleted_since_is_gone() {
         let merged_files = merged(&[("n", Merged::Add, DIR), ("n/x", Merged::Add, FILE), ("n/m", Merged::Add, DIR), ("n/m/y", Merged::Add, FILE)]);
         let pending_files = vec![pending_file("n", Delete, DIR, true), pending_file("n/x", Delete, FILE, true)];
-        assert_eq!(PendingFile::flatten(&merged_files, &pending_files), []);
+        assert_eq!(PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &pending_files), []);
     }
 
     #[test]
     fn a_merged_file_and_a_pending_one_at_different_paths() {
         let merged_files = merged(&[("a.txt", Merged::Changed, FILE)]);
         let pending_files = vec![pending_file("b.txt", Changed, FILE, false)];
-        assert_eq!(sorted_by_path(PendingFile::flatten(&merged_files, &pending_files)), [
+        assert_eq!(sorted_by_path(PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &pending_files)), [
             PendingFile { pending_file_type: PendingFileType::Changed { changed_file_id: merged_id("a.txt") }, ..pending_file("a.txt", Changed, FILE, true) },
             pending_files[0].clone(),
         ]);
@@ -518,7 +518,7 @@ mod flatten {
         // The result is written back as pending files, keyed by path, so each path must come once
         #[test]
         fn each_path_comes_once_and_only_merged_ones_change(merged_files in any_merged(), pending_files in any_pending()) {
-            let flattened = PendingFile::flatten(&merged_files, &pending_files);
+            let flattened = PendingFile::flatten(TEST_WORKSPACE_ID, &merged_files, &pending_files);
 
             let paths = flattened.iter().map(|pending_file| &pending_file.path).collect::<Vec<_>>();
             let unique = paths.iter().copied().collect::<HashSet<_>>();
@@ -601,7 +601,7 @@ mod active_merge {
 
     fn workspace(active_merge: Option<ActiveMerge>) -> Result<Workspace, anyhow::Error> {
         Ok(Workspace {
-            workspace_id: WorkspaceId::ONLY,
+            workspace_id: TEST_WORKSPACE_ID,
             name: "workspace".to_string(),
             user_id: UserId(Uuid::nil()),
             server_url: ServerUrl::try_new("127.0.0.1:1")?,

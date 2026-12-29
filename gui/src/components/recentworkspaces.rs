@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use common::{auth::validation::serverurl::ServerUrl, localconfig::localconfig::*, paths::workspace_exists, workspace_server_url};
+use common::{auth::validation::serverurl::ServerUrl, get_workspace, localconfig::localconfig::*, open_workspace_db, paths::workspace_exists, workspace::workspace::Workspace};
 use commonui::components::icons::link::Link;
 use dioxus::prelude::*;
 
@@ -9,14 +9,13 @@ use crate::localconfig::use_local_config;
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecentWorkspace {
     pub workspace_dir: PathBuf,
-    // Read from the workspace's db, which records the server it belongs to.
+    // Both read from the workspace's db, which records what it's called and the server it belongs to.
+    pub name: String,
     pub server_url: ServerUrl,
 }
 
-impl RecentWorkspace {
-    pub fn name(&self) -> String {
-        self.workspace_dir.file_name().map_or_else(|| self.workspace_dir.display().to_string(), |name| name.to_string_lossy().into_owned())
-    }
+async fn read_workspace(workspace_dir: &Path) -> Result<Workspace, anyhow::Error> {
+    get_workspace(&mut open_workspace_db(workspace_dir).await?).await
 }
 
 pub fn use_recent_workspaces() -> Resource<Vec<RecentWorkspace>> {
@@ -31,9 +30,9 @@ pub fn use_recent_workspaces() -> Resource<Vec<RecentWorkspace>> {
 
         let mut recent_workspaces = vec![];
         for workspace_dir in workspaces {
-            match workspace_server_url(&workspace_dir).await {
-                Ok(server_url) => recent_workspaces.push(RecentWorkspace { workspace_dir, server_url }),
-                Err(err) => error!("Failed to read the server of workspace {}: {err:#}", workspace_dir.display()),
+            match read_workspace(&workspace_dir).await {
+                Ok(Workspace { name, server_url, .. }) => recent_workspaces.push(RecentWorkspace { workspace_dir, name, server_url }),
+                Err(err) => error!("Failed to read workspace {}: {err:#}", workspace_dir.display()),
             }
         }
         recent_workspaces
@@ -71,7 +70,7 @@ pub fn RecentWorkspaces(
                             div { class: "flex flex-col items-start min-w-0",
                                 div { class: "flex items-center gap-2 min-w-0 max-w-full",
                                     span { class: "font-semibold shrink-0",
-                                        "{recent_workspace.name()}"
+                                        "{recent_workspace.name}"
                                     }
                                     if show_server_url {
                                         span { class: "flex items-center gap-1 text-xs min-w-0",

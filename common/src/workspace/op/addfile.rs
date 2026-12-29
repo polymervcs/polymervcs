@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use dioxus::prelude::*;
 
-use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::MergedFile, op::deletefile::delete_file, workspace::WorkspaceId}};
+use crate::{db::manytomany::ancestry::Ancestry, get_workspace, open_db, open_workspace_db, paths::{RepoPath, workspace_absolute_path, workspace_relative_pending_path, workspace_repo_path_lossy}, workspace::{ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, op::deletefile::delete_file, workspace::Workspace}};
 
 pub async fn add_file(workspace_dir: &Path, file_path: &Path, relative_path: RepoPath) -> Result<(), anyhow::Error> {
     info!("add_file() {:?}", file_path);
@@ -48,7 +48,7 @@ async fn add_file_at(workspace_dir: &Path, file_path: &Path, relative_path: Repo
     let in_ignored_folder = ignore.in_ignored_folder(&relative_path);
 
     let mut tx = workspace_db.transaction().await?;
-    add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), workspace.merged_files(), &mut ignore, file_path.to_path_buf(), relative_path, true, in_ignored_folder).await?;
+    add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), &workspace, &mut ignore, file_path.to_path_buf(), relative_path, true, in_ignored_folder).await?;
     tx.commit().await?;
 
     Ok(())
@@ -59,7 +59,7 @@ pub(crate) async fn add_file_inner(
     db: &mut dyn toasty::Executor,
     workspace_dir: &Path,
     working_root: Option<&Ancestry>,
-    merged_files: &[MergedFile],
+    workspace: &Workspace,
     ignore: &mut Ignore,
     file_path: PathBuf,
     relative_path: RepoPath,
@@ -67,6 +67,7 @@ pub(crate) async fn add_file_inner(
     may_have_base: bool,
     in_ignored_folder: bool,
 ) -> Result<(), anyhow::Error> {
+    let merged_files = workspace.merged_files();
     // A list rather than recursion, so a deep folder can't run out of stack
     let mut to_add = vec![(file_path, relative_path, may_have_base, in_ignored_folder)];
     while let Some((file_path, relative_path, may_have_base, in_ignored_folder)) = to_add.pop() {
@@ -108,7 +109,7 @@ pub(crate) async fn add_file_inner(
                 .pending_file_type(pending_file_type)
                 .is_dir(is_dir)
                 .to_be_committed(to_be_committed)
-                .workspace_id(WorkspaceId::ONLY)
+                .workspace_id(workspace.workspace_id)
                 .exec(workspace_db)
                 .await?;
         }

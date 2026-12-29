@@ -29,7 +29,7 @@ pub async fn refresh_ignored(workspace_dir: &Path, folder: &[String]) -> Result<
         && PendingFile::filter_by_path(&folder_path).first().exec(&mut tx).await?.is_none()
         && PendingFile::base_file_id(&mut tx, &mut db, working_root.as_ref(), workspace.merged_files(), &folder_path).await?.is_none()
     {
-        add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), workspace.merged_files(), &mut ignore, absolute_folder, folder_path, false, false).await?;
+        add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), &workspace, &mut ignore, absolute_folder, folder_path, false, false).await?;
         tx.commit().await?;
         return Ok(());
     }
@@ -56,7 +56,7 @@ pub async fn refresh_ignored(workspace_dir: &Path, folder: &[String]) -> Result<
             // Nothing under an ignored folder can be re-included, and what's tracked there doesn't need adding
             if ignore.matches(&relative_path, is_dir) { continue; }
             match PendingFile::base_file_id(&mut tx, &mut db, working_root.as_ref(), workspace.merged_files(), &relative_path).await? {
-                None => add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), workspace.merged_files(), &mut ignore, path, relative_path, false, false).await?,
+                None => add_file_inner(&mut tx, &mut db, workspace_dir, working_root.as_ref(), &workspace, &mut ignore, path, relative_path, false, false).await?,
                 Some(_) if is_dir => folders.push(path),
                 Some(_) => {},
             }

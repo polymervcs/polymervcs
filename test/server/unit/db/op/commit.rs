@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use common::{db::{blob::Blob, branch::BranchId, diff::Rename, file::FileId, onetomany::branchparents::Parent}, paths::RepoPath, testing::rp};
+use common::{db::{blob::Blob, branch::BranchId, diff::Rename, file::FileId, onetomany::branchparents::Parent, workspaceid::WorkspaceId}, paths::RepoPath, testing::rp};
 use dioxus::fullstack::{
     MAX_REQUEST_FRAME_LEN, StreamingError,
     axum::{body::Body, extract::{FromRequest, Request}},
@@ -41,7 +41,7 @@ fn encode(frames: Vec<CommitFrame>) -> Vec<u8> {
 fn meta() -> CommitMeta {
     CommitMeta {
         message: "A commit".to_owned(),
-        workspace_name: "workspace".to_owned(),
+        workspace_id: WorkspaceId::default(),
         parent: Parent::Branch(BranchId::default()),
         merge: None,
         root_file_id: FileId::default(),
@@ -236,7 +236,7 @@ mod name_collisions {
         let ancestry = |parent_file_id, child_file_id| Ancestry { creation_time, parent_file_id, child_file_id, ..Ancestry::default() };
         let mut args = CommitArgs {
             message: "Adding".to_owned(),
-            workspace_name: repo.workspace_name.clone(),
+            workspace_id: repo.workspace_id,
             parent: Parent::Commit(parent),
             merge,
             root_file_id,

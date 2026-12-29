@@ -130,14 +130,14 @@ pub async fn read_meta(stream: &mut ChunkedByteStream) -> Result<CommitMeta, any
 }
 
 pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Result<CommitArgs, anyhow::Error> {
-    let CommitMeta { message, workspace_name, parent, merge, root_file_id, renames } = meta;
+    let CommitMeta { message, workspace_id, parent, merge, root_file_id, renames } = meta;
     // Every client that syncs the commit writes its paths under its workspace folder
     let check_path = |path: &[String]| paths::check_path(path).map_err(|err| anyhow::Error::from(HttpError::new(StatusCode::BAD_REQUEST, err.to_string())));
     for rename in &renames {
         check_path(&rename.new_path)?;
         check_path(&rename.old_path)?;
     }
-    let mut commit_args = CommitArgs { message, workspace_name, parent, merge, root_file_id, renames, ..CommitArgs::default() };
+    let mut commit_args = CommitArgs { message, workspace_id, parent, merge, root_file_id, renames, ..CommitArgs::default() };
 
     while let Some(frame) = next_frame(stream).await? {
         match frame {
@@ -263,7 +263,7 @@ pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, com
             }).exec(&mut tx).await?;
         }
 
-        apply_commit_locks(&mut tx, &user.id, &commit_args.workspace_name, &parent_branch, &commit, parent_root_file_id, revision).await?;
+        apply_commit_locks(&mut tx, &user.id, commit_args.workspace_id, &parent_branch, &commit, parent_root_file_id, revision).await?;
 
         toasty::update!(repo {
             commit_count: repo.commit_count + 1,
@@ -274,7 +274,7 @@ pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, com
             branch: EventBranch::load(&mut tx, parent_branch).await?,
             parent_commit_id,
             message: commit.message,
-            workspace_name: commit_args.workspace_name,
+            workspace_id: commit_args.workspace_id,
             merge_from: commit.merge_from_commit_id,
         }));
 
