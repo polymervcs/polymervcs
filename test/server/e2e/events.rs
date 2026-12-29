@@ -1,5 +1,5 @@
-//! What the server tells whoever's listening about commits and branches made, changed and deleted through it: one event for
-//! each, with who did it and what changed, and none for one it refuses.
+//! What the server tells whoever's listening about commits and branches made, changed and deleted through it, and locks
+//! taken, retained and released: one event for each, with who did it and what changed, and none for one it refuses.
 
 use std::{path::Path, sync::Arc};
 
@@ -7,18 +7,20 @@ use common::{
     client::{
         branch::{branch, delete_branch, rename_branch},
         commit::{delete_commit, edit_commit_message},
+        lock::{lock_files, release_locks},
         merge::{apply_merge, merge_from_branch},
         sessionstore::load_session,
         switch::{switch, switch_to_branch_name},
     },
-    db::{branch::{Branch, BranchId, DeletedBranch}, commit::{CommitId, DeletedCommit}, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId},
+    db::{branch::{Branch, BranchId, DeletedBranch}, commit::{CommitId, DeletedCommit}, lock::LockId, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId},
     get_workspace,
     open_workspace_db,
-    testing::Tree,
+    testing::{Tree, rp},
 };
 use reqwest::{Method, StatusCode};
+use serde_json::json;
 
-use super::harness::{TestServer, commit_all, main_branch, write_tree};
+use super::harness::{TestServer, branch_named, commit_all, main_branch, write_tree};
 use crate::events::{
     details::{
         branchcreated::BranchCreated,
@@ -27,10 +29,15 @@ use crate::events::{
         commitcreated::CommitCreated,
         commitdeleted::CommitDeleted,
         commitmessageedited::CommitMessageEdited,
+        lockacquired::LockAcquired,
+        lockreleased::LockReleased,
+        lockretained::LockRetained,
     },
     event::Event,
     eventbranch::EventBranch,
     eventdetails::EventDetails,
+    lockreleasedcause::LockReleasedCause,
+    lockretainedcause::LockRetainedCause,
 };
 
 fn base_tree() -> Tree {
@@ -365,6 +372,274 @@ async fn a_refused_branch_change_publishes_nothing() -> Result<(), anyhow::Error
     assert_none(&events);
     let (response, events) = listening(&server, server.send(Method::DELETE, &["branch", &other.to_string()])).await;
     assert!(!response?.0.is_success(), "Deleted a deleted branch");
+    assert_none(&events);
+    Ok(())
+}
+
+/// `lock_ids` in an order that doesn't depend on the one the server changed them in, which isn't fixed.
+fn in_order(mut lock_ids: Vec<LockId>) -> Vec<LockId> {
+    lock_ids.sort_by_key(|lock_id| lock_id.0);
+    lock_ids
+}
+
+/// What `events` say, checking each is by `user_id` at the server's latest revision, with lock IDs [`in_order`].
+async fn details_by(server: &TestServer, user_id: UserId, events: &[Arc<Event>]) -> Result<Vec<EventDetails>, anyhow::Error> {
+    let revision = latest_revision(server).await?;
+    Ok(events.iter().map(|event| {
+        assert_eq!((event.user_id, event.revision), (Some(user_id), Some(revision)), "{event:?}");
+        let mut details = event.details.clone();
+        if let EventDetails::LockAcquired(LockAcquired { lock_ids, .. })
+            | EventDetails::LockRetained(LockRetained { lock_ids, .. })
+            | EventDetails::LockReleased(LockReleased { lock_ids, .. }) = &mut details {
+            *lock_ids = in_order(std::mem::take(lock_ids));
+        }
+        details
+    }).collect())
+}
+
+async fn latest_revision(server: &TestServer) -> Result<u64, anyhow::Error> {
+    server.call(&server.url, Method::GET, &["revision"], "", None).await
+}
+
+async fn lock_id(server: &TestServer, path: &str) -> Result<LockId, anyhow::Error> {
+    Ok(server.locks().await?.into_iter().find(|lock| lock.file_path == rp(path)).expect("the file is locked").lock_id)
+}
+
+fn art_tree() -> Tree {
+    base_tree().file("hero.png", "hero v1").file("logo.png", "logo v1").file("cover.psd", "cover v1")
+}
+
+#[tokio::test]
+async fn locking_files_publishes_the_locks_that_changed() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admin = admin_id(&server).await?;
+    let first = server.workspace("first").await?;
+    let main = main_branch(&first).await?;
+    server.add_lock_rule("*.png", &[main]).await?;
+    write_tree(&first, &art_tree())?;
+    commit_all(&first, "Art").await?;
+    let second = server.workspace("second").await?;
+    let acquired = |lock_ids: Vec<LockId>, workspace_id| EventDetails::LockAcquired(LockAcquired { lock_ids: in_order(lock_ids), holder_branch: main_event_branch(main), workspace_id });
+
+    let (hero, events) = listening(&server, lock_files(&first, vec![rp("hero.png")])).await;
+    let hero = hero?;
+    assert_eq!(details_by(&server, admin, &events).await?, [acquired(hero.clone(), workspace_id(&first).await?)]);
+
+    // Locked again, nothing changes
+    let (again, events) = listening(&server, lock_files(&first, vec![rp("hero.png")])).await;
+    assert_eq!(again?, hero);
+    assert_none(&events);
+
+    // With another file, only the other's lock is new
+    let (both, events) = listening(&server, lock_files(&first, vec![rp("hero.png"), rp("logo.png")])).await;
+    let both = both?;
+    assert_eq!(both.len(), 2);
+    let logo = lock_id(&server, "logo.png").await?;
+    assert_eq!(details_by(&server, admin, &events).await?, [acquired(vec![logo], workspace_id(&first).await?)]);
+
+    // From the user's other workspace, the locks move to it, in one event
+    let (moved, events) = listening(&server, lock_files(&second, vec![rp("hero.png"), rp("logo.png")])).await;
+    assert_eq!(in_order(moved?), in_order(both.clone()));
+    assert_eq!(details_by(&server, admin, &events).await?, [acquired(both, workspace_id(&second).await?)]);
+
+    // Refused, as no rule covers one of them
+    let (refused, events) = listening(&server, lock_files(&first, vec![rp("hero.png"), rp("readme.txt")])).await;
+    refused.expect_err("Locked a file no rule covers");
+    assert_none(&events);
+    Ok(())
+}
+
+/// The admin releases a developer's lock, so who did it isn't who held it.
+#[tokio::test]
+async fn releasing_locks_publishes_who_did_it_and_the_branches_that_held_them() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admin = admin_id(&server).await?;
+    let admins = server.workspace("admins").await?;
+    let main = main_branch(&admins).await?;
+    server.add_lock_rule("*.png", &[main]).await?;
+    write_tree(&admins, &art_tree())?;
+    let base = commit_all(&admins, "Art").await?;
+    let feature = branch(&Parent::Commit(base), "feature", &admins).await?;
+    let dev = server.add_developer("dev@example.com").await?;
+    let theirs = server.workspace_at(&dev.url, "theirs").await?;
+    switch_to_branch_name("main/feature", &theirs).await?;
+
+    let hero = lock_files(&admins, vec![rp("hero.png")]).await?;
+    let logo = lock_files(&theirs, vec![rp("logo.png")]).await?;
+
+    // A developer can't release the admin's, so neither lock is released
+    let both = [hero, logo].concat();
+    let (refused, events) = listening(&server, release_locks(&theirs, both.clone(), false)).await;
+    refused.expect_err("Released the admin's lock");
+    assert_none(&events);
+
+    let (released, events) = listening(&server, release_locks(&admins, both.clone(), false)).await;
+    released?;
+    assert_eq!(details_by(&server, admin, &events).await?, [EventDetails::LockReleased(LockReleased {
+        cause: LockReleasedCause::Released,
+        lock_ids: in_order(both.clone()),
+        holder_branches: vec![main_event_branch(main), event_branch(feature, "main/feature")],
+    })]);
+
+    // They're gone
+    let (released, events) = listening(&server, release_locks(&admins, both, false)).await;
+    released.expect_err("Released locks twice");
+    assert_none(&events);
+    Ok(())
+}
+
+#[tokio::test]
+async fn releasing_locks_a_commit_still_needs_publishes_that_they_are_retained() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admin = admin_id(&server).await?;
+    let ws = server.workspace("ws").await?;
+    let main = main_branch(&ws).await?;
+    server.add_lock_rule("*.png", &[main]).await?;
+    write_tree(&ws, &art_tree().file("icon.png", "icon v1"))?;
+    let base = commit_all(&ws, "Art").await?;
+    let feature = branch(&Parent::Commit(base), "feature", &ws).await?;
+    switch_to_branch_name("main/feature", &ws).await?;
+    std::fs::write(ws.join("hero.png"), "hero on feature")?;
+    let hero_commit = commit_all(&ws, "Hero").await?;
+    std::fs::write(ws.join("logo.png"), "logo on feature")?;
+    commit_all(&ws, "Logo").await?;
+    let hero = lock_id(&server, "hero.png").await?;
+    let logo = lock_id(&server, "logo.png").await?;
+    let on_feature = vec![event_branch(feature, "main/feature")];
+
+    // Retained already
+    let (released, events) = listening(&server, release_locks(&ws, vec![hero], false)).await;
+    released?;
+    assert_none(&events);
+
+    // Locked again and released with one no commit needs, each gets its own event
+    lock_files(&ws, vec![rp("hero.png")]).await?;
+    let icon = lock_files(&ws, vec![rp("icon.png")]).await?;
+    let (released, events) = listening(&server, release_locks(&ws, [vec![hero], icon.clone()].concat(), false)).await;
+    released?;
+    assert_eq!(details_by(&server, admin, &events).await?, [
+        EventDetails::LockRetained(LockRetained {
+            cause: LockRetainedCause::Released,
+            lock_ids: vec![hero],
+            holder_branches: on_feature.clone(),
+            holder_commit_id: Some(hero_commit),
+        }),
+        EventDetails::LockReleased(LockReleased { cause: LockReleasedCause::Released, lock_ids: icon, holder_branches: on_feature.clone() }),
+    ]);
+
+    // Needed by two commits, neither is named
+    let both = lock_files(&ws, vec![rp("hero.png"), rp("logo.png")]).await?;
+    let (released, events) = listening(&server, release_locks(&ws, both, false)).await;
+    released?;
+    assert_eq!(details_by(&server, admin, &events).await?, [EventDetails::LockRetained(LockRetained {
+        cause: LockRetainedCause::Released,
+        lock_ids: in_order(vec![hero, logo]),
+        holder_branches: on_feature.clone(),
+        holder_commit_id: None,
+    })]);
+
+    // Removed, they're gone whatever needs them
+    let (removed, events) = listening(&server, release_locks(&ws, vec![hero, logo], true)).await;
+    removed?;
+    assert_eq!(details_by(&server, admin, &events).await?, [EventDetails::LockReleased(LockReleased {
+        cause: LockReleasedCause::Removed,
+        lock_ids: in_order(vec![hero, logo]),
+        holder_branches: on_feature,
+    })]);
+    Ok(())
+}
+
+/// This client doesn't ask the server to release none.
+#[tokio::test]
+async fn releasing_no_locks_is_refused_and_changes_nothing() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let revision = latest_revision(&server).await?;
+    for action in ["release", "remove"] {
+        let (response, events) = listening(&server, server.send_json(&server.url, Method::POST, &["locks", action], Some(json!({ "lock_ids": [] })))).await;
+        let (status, text) = response?;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(text.contains("Choose at least one lock to release"), "{text}");
+        assert_none(&events);
+    }
+    assert_eq!(latest_revision(&server).await?, revision);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_commit_publishes_the_locks_it_retains_and_releases_after_itself() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admin = admin_id(&server).await?;
+    let ws = server.workspace("ws").await?;
+    let main = main_branch(&ws).await?;
+    write_tree(&ws, &art_tree())?;
+    let base = commit_all(&ws, "Art").await?;
+    branch(&Parent::Commit(base), "feature", &ws).await?;
+    let feature = branch_named(&ws, "feature").await?;
+    server.add_lock_rule("*.png", &[main]).await?;
+    server.add_lock_rule("*.psd", &[feature]).await?;
+    switch_to_branch_name("main/feature", &ws).await?;
+    let created = async |commit_id, branch, parent, message: &str, merge_from| Ok::<_, anyhow::Error>(EventDetails::CommitCreated(CommitCreated {
+        commit_id,
+        branch,
+        parent_commit_id: Some(parent),
+        message: message.to_owned(),
+        workspace_id: workspace_id(&ws).await?,
+        merge_from,
+    }));
+
+    // Toward main, so retained until it's merged there: one lock taken before and one the commit makes. Toward feature, so
+    // released.
+    let hero = lock_files(&ws, vec![rp("hero.png")]).await?;
+    let cover = lock_files(&ws, vec![rp("cover.psd")]).await?;
+    std::fs::write(ws.join("hero.png"), "hero on feature")?;
+    std::fs::write(ws.join("logo.png"), "logo on feature")?;
+    std::fs::write(ws.join("cover.psd"), "cover on feature")?;
+    let (on_feature, events) = listening(&server, commit_all(&ws, "On feature")).await;
+    let on_feature = on_feature?;
+    let retained = in_order(vec![hero[0], lock_id(&server, "logo.png").await?]);
+    assert_eq!(details_by(&server, admin, &events).await?, [
+        created(on_feature, event_branch(feature, "main/feature"), base, "On feature", None).await?,
+        EventDetails::LockRetained(LockRetained {
+            cause: LockRetainedCause::Committed,
+            lock_ids: retained.clone(),
+            holder_branches: vec![event_branch(feature, "main/feature")],
+            holder_commit_id: Some(on_feature),
+        }),
+        EventDetails::LockReleased(LockReleased {
+            cause: LockReleasedCause::Committed,
+            lock_ids: cover,
+            holder_branches: vec![event_branch(feature, "main/feature")],
+        }),
+    ]);
+
+    // Merged, main has the files, and the branch that held the locks is the one named
+    switch(&Parent::Branch(main), &ws).await?;
+    merge_from_branch(&"main/feature".to_owned(), &ws).await?;
+    apply_merge(&ws).await?;
+    let (merge, events) = listening(&server, commit_all(&ws, "Merge")).await;
+    let merge = merge?;
+    assert_eq!(details_by(&server, admin, &events).await?, [
+        created(merge, main_event_branch(main), base, "Merge", Some(on_feature)).await?,
+        EventDetails::LockReleased(LockReleased {
+            cause: LockReleasedCause::Committed,
+            lock_ids: retained,
+            holder_branches: vec![event_branch(feature, "main/feature")],
+        }),
+    ]);
+
+    // Changing a file that has a rule but no lock, on its destination, there's none to release
+    std::fs::write(ws.join("hero.png"), "hero on main")?;
+    let (on_main, events) = listening(&server, commit_all(&ws, "On main")).await;
+    let on_main = on_main?;
+    assert_eq!(details_by(&server, admin, &events).await?, [created(on_main, main_event_branch(main), merge, "On main", None).await?]);
+
+    // Refused, as someone else has it locked
+    let dev = server.add_developer("dev@example.com").await?;
+    let theirs = server.workspace_at(&dev.url, "theirs").await?;
+    lock_files(&theirs, vec![rp("hero.png")]).await?;
+    std::fs::write(ws.join("hero.png"), "hero again")?;
+    let (refused, events) = listening(&server, commit_all(&ws, "Again")).await;
+    refused.expect_err("Committed a file someone else has locked");
     assert_none(&events);
     Ok(())
 }

@@ -176,7 +176,7 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
 // beforehand (see api::protected::commit::post_commit) - this function never reads that field.
 pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
     let mut tx = db.transaction().await?;
-    let (commit_id, event) = {
+    let (commit_id, new_events) = {
         let mut repo = bump_revision(&mut tx).await?;
         let revision = repo.revision;
         let commit_id = CommitId::new(repo.commit_count);
@@ -263,13 +263,13 @@ pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, com
             }).exec(&mut tx).await?;
         }
 
-        apply_commit_locks(&mut tx, &user.id, commit_args.workspace_id, &parent_branch, &commit, parent_root_file_id, revision).await?;
+        let lock_events = apply_commit_locks(&mut tx, &user.id, commit_args.workspace_id, &parent_branch, &commit, parent_root_file_id, revision).await?;
 
         toasty::update!(repo {
             commit_count: repo.commit_count + 1,
         }).exec(&mut tx).await?;
 
-        let event = Event::new(Some(revision), Some(user.id), EventDetails::CommitCreated(CommitCreated {
+        let commit_event = Event::new(Some(revision), Some(user.id), EventDetails::CommitCreated(CommitCreated {
             commit_id,
             branch: EventBranch::load(&mut tx, parent_branch).await?,
             parent_commit_id,
@@ -278,10 +278,12 @@ pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, com
             merge_from: commit.merge_from_commit_id,
         }));
 
-        (commit_id, event)
+        (commit_id, std::iter::once(commit_event).chain(lock_events))
     };
     tx.commit().await?;
-    events.publish(event);
+    for event in new_events {
+        events.publish(event);
+    }
 
     Ok(commit_id)
 }

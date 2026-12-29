@@ -9,3 +9,8 @@ snapshot_name = "0000_snapshot.toml"
 id = 3870491191599576692
 name = "0001_webhooks.sql"
 snapshot_name = "0001_snapshot.toml"
+
+[[migrations]]
+id = 3105339711726477579
+name = "0002_lock_event_types.sql"
+snapshot_name = "0002_snapshot.toml"

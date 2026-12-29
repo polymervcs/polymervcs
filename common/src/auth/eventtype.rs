@@ -10,4 +10,7 @@ pub enum EventType {
     BranchCreated,
     BranchRenamed,
     BranchDeleted,
+    LockAcquired,
+    LockRetained,
+    LockReleased,
 }

@@ -23,6 +23,9 @@ pub fn event_type_name(event_type: EventType) -> &'static str {
         EventType::BranchCreated => "Branch created",
         EventType::BranchRenamed => "Branch renamed",
         EventType::BranchDeleted => "Branch deleted",
+        EventType::LockAcquired => "Files locked",
+        EventType::LockRetained => "Locks retained",
+        EventType::LockReleased => "Locks released",
     }
 }
 

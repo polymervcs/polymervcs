@@ -4,7 +4,7 @@ use common::{auth::{validation::webhookurl::WebhookUrl, webhook::WebhookId}, db:
 use jiff::Timestamp;
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited}, eventbranch::EventBranch};
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause};
 
 fn filter(event_types: &[EventType], branch_patterns: &[&str]) -> Result<WebhookFilter, globset::Error> {
     WebhookFilter::new(&Webhook {
@@ -44,7 +44,10 @@ fn events_on(full_name: &str) -> Vec<EventDetails> {
         EventDetails::CommitDeleted(CommitDeleted { commit_id, branch: branch.clone(), message: String::new(), author_id: Default::default() }),
         EventDetails::BranchCreated(BranchCreated { branch: branch.clone(), parent_branch: self::branch("parent"), parent_commit_id: None }),
         EventDetails::BranchRenamed(BranchRenamed { branch: branch.clone(), old_full_name: full_name.to_owned() }),
-        EventDetails::BranchDeleted(BranchDeleted { branch, creator_id: Default::default() }),
+        EventDetails::BranchDeleted(BranchDeleted { branch: branch.clone(), creator_id: Default::default() }),
+        EventDetails::LockAcquired(LockAcquired { lock_ids: vec![], holder_branch: branch.clone(), workspace_id: "01900000-0000-7000-8000-000000000001".parse().unwrap() }),
+        EventDetails::LockRetained(LockRetained { cause: LockRetainedCause::Committed, lock_ids: vec![], holder_branches: vec![branch.clone()], holder_commit_id: Some(commit_id) }),
+        EventDetails::LockReleased(LockReleased { cause: LockReleasedCause::Released, lock_ids: vec![], holder_branches: vec![branch] }),
     ]
 }
 
@@ -110,6 +113,15 @@ fn a_renamed_branch_matches_by_either_name() {
     assert!(filter.matches(&renamed("main/releases/1.0", "main/old")));
     assert!(filter.matches(&renamed("main/next", "main/releases/1.0")));
     assert!(!filter.matches(&renamed("main/next", "main/old")));
+}
+
+/// One request can release locks held on several branches.
+#[test]
+fn released_locks_match_by_any_of_their_branches() {
+    let released = EventDetails::LockReleased(LockReleased { cause: LockReleasedCause::Released, lock_ids: vec![], holder_branches: vec![branch("main"), branch("main/feature")] });
+    assert!(on_branches(&["main"]).matches(&released));
+    assert!(on_branches(&["main/feature"]).matches(&released));
+    assert!(!on_branches(&["main/other"]).matches(&released));
 }
 
 /// It's the new branch that has to match, not the one it was made from.

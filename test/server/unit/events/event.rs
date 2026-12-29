@@ -1,11 +1,11 @@
 //! The JSON receivers get for each event. Receivers are other people's programs, so a change here that isn't only a new
 //! field or event type breaks them.
 
-use common::db::commit::CommitId;
+use common::db::{commit::CommitId, lock::LockId};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited}, eventbranch::EventBranch, testdetails::TestDetails};
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, testdetails::TestDetails};
 
 const USER: &str = "01900000-0000-7000-8000-000000000001";
 const AUTHOR: &str = "01900000-0000-7000-8000-000000000002";
@@ -13,6 +13,7 @@ const MAIN: &str = "01900000-0000-7000-8000-000000000003";
 const FEATURE: &str = "01900000-0000-7000-8000-000000000004";
 const EVENT: &str = "01900000-0000-7000-8000-000000000005";
 const WORKSPACE: &str = "01900000-0000-7000-8000-000000000006";
+const LOCKS: [&str; 2] = ["01900000-0000-7000-8000-000000000007", "01900000-0000-7000-8000-000000000008"];
 const TIME: &str = "2026-12-28T12:00:00Z";
 
 fn main_branch() -> EventBranch {
@@ -172,6 +173,44 @@ fn branch_renamed_json() {
 fn branch_deleted_json() {
     let details = EventDetails::BranchDeleted(BranchDeleted { branch: feature_branch(), creator_id: AUTHOR.parse().unwrap() });
     assert_json(details, "BranchDeleted", json!({ "branch": feature_json(), "creator_id": AUTHOR }));
+}
+
+fn lock_ids() -> Vec<LockId> {
+    LOCKS.iter().map(|lock_id| lock_id.parse().unwrap()).collect()
+}
+
+#[test]
+fn lock_acquired_json() {
+    let details = EventDetails::LockAcquired(LockAcquired { lock_ids: lock_ids(), holder_branch: feature_branch(), workspace_id: WORKSPACE.parse().unwrap() });
+    assert_json(details, "LockAcquired", json!({ "lock_ids": LOCKS, "holder_branch": feature_json(), "workspace_id": WORKSPACE }));
+}
+
+#[test]
+fn lock_retained_json() {
+    for (cause, cause_json, holder_commit_id, commit_json) in [
+        (LockRetainedCause::Released, "Released", None, Value::Null),
+        (LockRetainedCause::Committed, "Committed", Some(CommitId::new(7)), json!(7)),
+    ] {
+        let details = EventDetails::LockRetained(LockRetained { cause, lock_ids: lock_ids(), holder_branches: vec![feature_branch()], holder_commit_id });
+        assert_json(details, "LockRetained", json!({
+            "cause": cause_json,
+            "lock_ids": LOCKS,
+            "holder_branches": [feature_json()],
+            "holder_commit_id": commit_json,
+        }));
+    }
+}
+
+#[test]
+fn lock_released_json() {
+    for (cause, cause_json) in [
+        (LockReleasedCause::Released, "Released"),
+        (LockReleasedCause::Removed, "Removed"),
+        (LockReleasedCause::Committed, "Committed"),
+    ] {
+        let details = EventDetails::LockReleased(LockReleased { cause, lock_ids: lock_ids(), holder_branches: vec![main_branch(), feature_branch()] });
+        assert_json(details, "LockReleased", json!({ "cause": cause_json, "lock_ids": LOCKS, "holder_branches": [main_json(), feature_json()] }));
+    }
 }
 
 /// An event outside the repository, done by no one known, keeps the fields, as null.

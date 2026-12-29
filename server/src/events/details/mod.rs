@@ -4,3 +4,6 @@ pub(crate) mod branchrenamed;
 pub(crate) mod commitcreated;
 pub(crate) mod commitdeleted;
 pub(crate) mod commitmessageedited;
+pub(crate) mod lockacquired;
+pub(crate) mod lockreleased;
+pub(crate) mod lockretained;

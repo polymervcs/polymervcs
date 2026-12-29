@@ -4,4 +4,6 @@ pub(crate) mod eventbranch;
 pub(crate) mod eventdetails;
 #[allow(clippy::module_inception)]
 pub(crate) mod events;
+pub(crate) mod lockreleasedcause;
+pub(crate) mod lockretainedcause;
 pub(crate) mod testdetails;

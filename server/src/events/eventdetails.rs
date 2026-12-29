@@ -1,7 +1,7 @@
 use common::auth::eventtype::EventType;
 use serde::Serialize;
 
-use crate::events::details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited};
+use crate::events::details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", content = "data")]
@@ -12,6 +12,9 @@ pub(crate) enum EventDetails {
     BranchCreated(BranchCreated),
     BranchRenamed(BranchRenamed),
     BranchDeleted(BranchDeleted),
+    LockAcquired(LockAcquired),
+    LockRetained(LockRetained),
+    LockReleased(LockReleased),
 }
 
 impl EventDetails {
@@ -23,10 +26,14 @@ impl EventDetails {
             Self::BranchCreated(_) => EventType::BranchCreated,
             Self::BranchRenamed(_) => EventType::BranchRenamed,
             Self::BranchDeleted(_) => EventType::BranchDeleted,
+            Self::LockAcquired(_) => EventType::LockAcquired,
+            Self::LockRetained(_) => EventType::LockRetained,
+            Self::LockReleased(_) => EventType::LockReleased,
         }
     }
 
-    /// The full names of the branch it happened to: both of them if it was renamed, and none if it isn't about a branch.
+    /// The full names of the branch it happened to: both of them if it was renamed, and none if it isn't about a branch. For
+    /// locks, it's the branches that hold them, or held them if they're released.
     pub(crate) fn full_branch_names(&self) -> Vec<&str> {
         match self {
             Self::CommitCreated(CommitCreated { branch, .. })
@@ -35,6 +42,9 @@ impl EventDetails {
             | Self::BranchCreated(BranchCreated { branch, .. })
             | Self::BranchDeleted(BranchDeleted { branch, .. }) => vec![&branch.full_name],
             Self::BranchRenamed(BranchRenamed { branch, old_full_name }) => vec![old_full_name, &branch.full_name],
+            Self::LockAcquired(LockAcquired { holder_branch, .. }) => vec![&holder_branch.full_name],
+            Self::LockRetained(LockRetained { holder_branches, .. })
+            | Self::LockReleased(LockReleased { holder_branches, .. }) => holder_branches.iter().map(|branch| branch.full_name.as_str()).collect(),
         }
     }
 }

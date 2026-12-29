@@ -9,7 +9,7 @@ use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorizatio
 use dioxus::prelude::*;
 
 #[cfg(feature = "server")]
-use crate::{db::op::lock::{get_lock_owners, get_locks, lock_files, release_locks}, serverstate::ServerAuth};
+use crate::{db::op::lock::{get_lock_owners, get_locks, lock_files, release_locks}, events::events::Events, serverstate::ServerAuth};
 
 #[get("/api/v1/locks",
     Extension(auth): Extension<ServerAuth>,
@@ -34,36 +34,44 @@ pub(crate) async fn get_all_lock_details() -> Result<Vec<LockDisplayData>, anyho
 #[post("/api/v1/locks",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
+    Extension(events): Extension<Events>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_locks(paths: Vec<RepoPath>, working_parent: Parent, merge_from: Option<CommitId>, workspace_id: WorkspaceId) -> Result<Vec<LockId>, anyhow::Error> {
     let user = auth.authorize_create_lock(&bearer).await?;
-    lock_files(&mut db, user.id, workspace_id, working_parent, merge_from, paths).await
+    lock_files(&mut db, &events, user.id, workspace_id, working_parent, merge_from, paths).await
 }
 
 #[post("/api/v1/locks/release",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
+    Extension(events): Extension<Events>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_release_locks(lock_ids: Vec<LockId>) -> Result<(), anyhow::Error> {
-    release(&auth, &mut db, &bearer, lock_ids, false).await
+    release(&auth, &mut db, &events, &bearer, lock_ids, false).await
 }
 
 #[post("/api/v1/locks/remove",
     Extension(auth): Extension<ServerAuth>,
     Extension(mut db): Extension<toasty::Db>,
+    Extension(events): Extension<Events>,
     TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
 )]
 pub(crate) async fn post_remove_locks(lock_ids: Vec<LockId>) -> Result<(), anyhow::Error> {
-    release(&auth, &mut db, &bearer, lock_ids, true).await
+    release(&auth, &mut db, &events, &bearer, lock_ids, true).await
 }
 
 #[cfg(feature = "server")]
-async fn release(auth: &ServerAuth, db: &mut toasty::Db, bearer: &Authorization<Bearer>, lock_ids: Vec<LockId>, remove: bool) -> Result<(), anyhow::Error> {
+async fn release(auth: &ServerAuth, db: &mut toasty::Db, events: &Events, bearer: &Authorization<Bearer>, lock_ids: Vec<LockId>, remove: bool) -> Result<(), anyhow::Error> {
     let owners = get_lock_owners(db, &lock_ids).await?;
+    // Authorized once for each owner, always as the same user
+    let mut user = None;
     for owner in owners.values().collect::<HashSet<_>>() {
-        auth.authorize_release_lock(bearer, Some(*owner)).await?;
+        user = Some(auth.authorize_release_lock(bearer, Some(*owner)).await?);
     }
-    release_locks(db, owners, remove).await
+    let Some(user) = user else {
+        return Err(HttpError::new(StatusCode::BAD_REQUEST, "Choose at least one lock to release").into());
+    };
+    release_locks(db, events, user.id, owners, remove).await
 }
