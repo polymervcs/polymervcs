@@ -42,10 +42,10 @@ impl<'a> EditLockRules<EditLockRulesIsAuthenticated<'a>> {
 }
 
 impl<'a> EditLockRules<EditLockRulesHasPermissionTo<'a>> {
-    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: EditLockRulesHasPermissionTo { auth, user } } = self;
         auth.check_permission_to(&user.id, &[PermissionType::LockRuleEdit].into()).await?;
-        Ok(())
+        Ok(user)
     }
 }
 
@@ -56,7 +56,7 @@ impl SelfManaged {
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
+    pub async fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> Result<User, anyhow::Error> {
         EditLockRules::new(&self)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await

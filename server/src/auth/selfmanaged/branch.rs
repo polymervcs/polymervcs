@@ -42,10 +42,10 @@ impl<'a> RenameBranch<RenameBranchIsAuthenticated<'a>> {
 }
 
 impl<'a> RenameBranch<RenameBranchHasPermissionTo<'a>> {
-    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: RenameBranchHasPermissionTo { auth, user, created_by } } = self;
         auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::BranchEdit, PermissionType::BranchEditOwn).await?;
-        Ok(())
+        Ok(user)
     }
 }
 
@@ -65,10 +65,10 @@ impl<'a> DeleteBranch<DeleteBranchIsAuthenticated<'a>> {
 }
 
 impl<'a> DeleteBranch<DeleteBranchHasPermissionTo<'a>> {
-    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: DeleteBranchHasPermissionTo { auth, user, created_by } } = self;
         auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::BranchDelete, PermissionType::BranchDeleteOwn).await?;
-        Ok(())
+        Ok(user)
     }
 }
 
@@ -79,13 +79,13 @@ impl SelfManaged {
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error> {
+    pub async fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error> {
         RenameBranch::new(&self, created_by)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error> {
+    pub async fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error> {
         DeleteBranch::new(&self, created_by)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await

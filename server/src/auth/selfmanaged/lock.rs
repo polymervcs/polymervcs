@@ -65,10 +65,10 @@ impl<'a> ReleaseLock<ReleaseLockIsAuthenticated<'a>> {
 }
 
 impl<'a> ReleaseLock<ReleaseLockHasPermissionTo<'a>> {
-    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+    pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: ReleaseLockHasPermissionTo { auth, user, created_by } } = self;
         auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::LockRelease, PermissionType::LockReleaseOwn).await?;
-        Ok(())
+        Ok(user)
     }
 }
 
@@ -85,7 +85,7 @@ impl SelfManaged {
             .check_has_permission_to().await
     }
 
-    pub async fn authorize_release_lock(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<(), anyhow::Error> {
+    pub async fn authorize_release_lock(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> Result<User, anyhow::Error> {
         ReleaseLock::new(&self, created_by)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await
