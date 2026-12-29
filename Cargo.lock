@@ -823,6 +823,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "backon"
+version = "1.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bb749c29d5eec277b9d87fa91883d43b3c11057adf8c4c6e1a257943ecbcdf9b"
+dependencies = [
+ "fastrand",
+ "tokio",
+]
+
+[[package]]
 name = "base16"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8923,6 +8933,7 @@ dependencies = [
  "axum",
  "axum-server",
  "axum_typed_multipart",
+ "backon",
  "bcrypt",
  "blake3",
  "bytes",
@@ -8960,12 +8971,14 @@ dependencies = [
  "serde_json",
  "spire_enum",
  "tempfile",
+ "thiserror 2.0.21",
  "toasty",
  "toasty-driver-turso",
  "tokio",
  "tower-http 0.7.1",
  "url",
  "uuid",
+ "wiremock",
 ]
 
 [[package]]

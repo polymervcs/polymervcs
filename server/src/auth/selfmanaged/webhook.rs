@@ -32,8 +32,7 @@ impl<'a> GetAllWebhooks<GetAllWebhooksHasPermission<'a>> {
 impl<'a> GetAllWebhooks<GetAllWebhooksReady<'a>> {
     pub async fn get_all_webhooks(self) -> Result<Vec<Webhook>, anyhow::Error> {
         let Self { state: GetAllWebhooksReady { auth } } = self;
-        let mut auth_db = auth.auth_db.clone();
-        let mut webhooks = Webhook::all().exec(&mut auth_db).await?;
+        let mut webhooks = auth.webhooks().await?;
         webhooks.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(webhooks)
     }
@@ -236,9 +235,18 @@ fn bad_request(message: impl Into<String>) -> anyhow::Error {
 }
 
 impl SelfManaged {
-    async fn find_webhook(&self, webhook_id: WebhookId) -> Result<Webhook, anyhow::Error> {
+    pub(crate) async fn webhooks(&self) -> Result<Vec<Webhook>, anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
-        match Webhook::filter_by_id(webhook_id).first().exec(&mut auth_db).await? {
+        Ok(Webhook::all().exec(&mut auth_db).await?)
+    }
+
+    pub(crate) async fn webhook(&self, webhook_id: WebhookId) -> Result<Option<Webhook>, anyhow::Error> {
+        let mut auth_db = self.auth_db.clone();
+        Ok(Webhook::filter_by_id(webhook_id).first().exec(&mut auth_db).await?)
+    }
+
+    async fn find_webhook(&self, webhook_id: WebhookId) -> Result<Webhook, anyhow::Error> {
+        match self.webhook(webhook_id).await? {
             Some(webhook) => Ok(webhook),
             None => Err(HttpError::new(StatusCode::NOT_FOUND, "That webhook no longer exists").into()),
         }

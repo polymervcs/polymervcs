@@ -1,10 +1,15 @@
 //! Adding, changing and deleting webhooks through the server's routes: what it saves, what it refuses, and who may.
+//! Also that a webhook is sent what happens on the server.
 
-use common::auth::{eventtype::EventType, permission::PermissionType, webhook::Webhook};
+use std::time::Duration;
+
+use common::{auth::{eventtype::EventType, permission::PermissionType, webhook::Webhook}, testing::Tree};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
+use tokio::time::{sleep, timeout};
+use wiremock::{Mock, MockServer, ResponseTemplate, matchers::any};
 
-use super::harness::TestServer;
+use super::harness::{TestServer, commit_all, write_tree};
 
 fn settings(name: &str, url: &str) -> Value {
     json!({ "name": name, "url": url, "event_types": ["CommitCreated"], "branch_patterns": [], "enabled": true })
@@ -145,5 +150,34 @@ async fn developers_cannot_see_webhooks() -> Result<(), anyhow::Error> {
     let developer = server.add_developer("dev@example.com").await?;
     let (status, _) = server.send_json(&developer.url, Method::GET, &["webhooks"], None).await?;
     assert_eq!(status, StatusCode::FORBIDDEN);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_commit_is_sent_to_the_webhooks_that_chose_it() -> Result<(), anyhow::Error> {
+    let server = TestServer::start_with(|config| config.webhook_private_addresses = true).await?;
+    let endpoint = MockServer::start().await;
+    Mock::given(any()).respond_with(ResponseTemplate::new(204)).mount(&endpoint).await;
+    add(&server, settings("Build", &format!("{}/build", endpoint.uri()))).await?;
+    add(&server, with(settings("Releases", &format!("{}/releases", endpoint.uri())), "branch_patterns", json!(["main/releases/*"]))).await?;
+
+    let mut listener = server.events.subscribe();
+    let ws = server.workspace("ws").await?;
+    write_tree(&ws, &Tree::new().file("readme.txt", "Read me"))?;
+    commit_all(&ws, "Base").await?;
+    let event = listener.try_recv()?;
+
+    let requests = timeout(Duration::from_secs(10), async {
+        loop {
+            let requests = endpoint.received_requests().await.unwrap();
+            if !requests.is_empty() {
+                return requests;
+            }
+            sleep(Duration::from_millis(10)).await;
+        }
+    }).await?;
+    let [request] = requests.as_slice() else { panic!("Expected one request, got {requests:?}") };
+    assert_eq!(request.url.path(), "/build");
+    assert_eq!(request.body_json::<Value>()?, serde_json::to_value(&*event)?);
     Ok(())
 }

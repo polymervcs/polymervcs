@@ -15,6 +15,7 @@ apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 axum = { version = "0.8.9", features = ["macros"] }
 axum_typed_multipart = { version = "0.16.8" }
 axum-server = { version = "0.8.0", default-features = false, features = ["tls-rustls-no-provider"] }
+backon = { version = "1.7.1", default-features = false, features = ["std", "tokio-sleep"] }
 base64 = { version = "0.23.1" }
 bcrypt = { version = "0.19.3" }
 blake3 = { version = "1.8.7", features = ["serde"] }

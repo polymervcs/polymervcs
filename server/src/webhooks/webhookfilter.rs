@@ -10,7 +10,6 @@ pub(crate) struct WebhookFilter {
     branch_patterns: Vec<GlobMatcher>,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "nothing sends events to webhooks yet"))]
 impl WebhookFilter {
     pub(crate) fn new(webhook: &Webhook) -> Result<Self, globset::Error> {
         let branch_patterns = webhook.branch_patterns.iter()

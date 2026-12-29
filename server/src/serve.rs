@@ -5,7 +5,7 @@ use dioxus::{prelude::*, server::axum::{Extension, Router, extract::Request, htt
 use tower_http::compression::CompressionLayer;
 use url::Url;
 
-use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, events::events::Events, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check};
+use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, events::events::Events, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check, webhooks::{webhookdispatcher::spawn_webhook_dispatcher, webhooksender::WebhookSender}};
 
 pub(crate) fn launch() {
     #[expect(clippy::expect_used, reason = "the server can't run without its async runtime")]
@@ -75,12 +75,19 @@ impl Services {
             Some(domain) => Some(manage_cert(server_dir, domain, config.tls_port, config.tls_type, config.cert_warden.as_ref()).await?),
             None => None,
         };
+        let auth = Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), config.webhook_private_addresses).await?;
+        let events = Events::new();
+        // It fails if the system has no CA certificates, which a server without webhooks can do without
+        match WebhookSender::new(config.webhook_private_addresses) {
+            Ok(sender) => spawn_webhook_dispatcher(auth.clone(), &events, sender),
+            Err(err) => error!("Events won't be sent to webhooks, as the HTTP client for it can't be built: {:#}", anyhow::Error::from(err)),
+        }
         Ok(Self {
-            auth: Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), config.webhook_private_addresses).await?,
+            auth,
             db: db.clone(),
             blob_storage: build_blob_storage(server_dir, &config.s3).await?,
             server_dir: server_dir.to_path_buf(),
-            events: Events::new(),
+            events,
             tls,
         })
     }

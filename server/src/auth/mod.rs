@@ -44,6 +44,18 @@ impl Auth {
             Auth::SelfManaged(auth) => auth.notify_admins_of_update(latest).await,
         }
     }
+
+    pub(crate) async fn webhooks(&self) -> Result<Vec<Webhook>, anyhow::Error> {
+        match self {
+            Auth::SelfManaged(auth) => auth.webhooks().await,
+        }
+    }
+
+    pub(crate) async fn webhook(&self, webhook_id: WebhookId) -> Result<Option<Webhook>, anyhow::Error> {
+        match self {
+            Auth::SelfManaged(auth) => auth.webhook(webhook_id).await,
+        }
+    }
 }
 
 #[delegate_impl]
