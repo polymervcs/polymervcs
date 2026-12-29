@@ -18,14 +18,14 @@ struct WebhookDispatcher {
 }
 
 /// Starts sending what's published to `events` from now on to the webhooks it's for.
-pub(crate) fn spawn_webhook_dispatcher(auth: ServerAuth, events: &Events, sender: WebhookSender) {
+pub(crate) fn spawn_webhook_dispatcher(auth: ServerAuth, events: &Events, sender: Arc<WebhookSender>) {
     let listener = events.subscribe();
     tokio::spawn(WebhookDispatcher::new(auth, sender).run(listener));
 }
 
 impl WebhookDispatcher {
-    fn new(auth: ServerAuth, sender: WebhookSender) -> Self {
-        Self { auth, sender: Arc::new(sender), queues: HashMap::new() }
+    fn new(auth: ServerAuth, sender: Arc<WebhookSender>) -> Self {
+        Self { auth, sender, queues: HashMap::new() }
     }
 
     async fn run(mut self, mut listener: broadcast::Receiver<Arc<Event>>) {

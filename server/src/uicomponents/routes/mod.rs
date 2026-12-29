@@ -9,3 +9,4 @@ pub mod rolepermissions;
 pub mod signin;
 pub mod user;
 pub mod users;
+pub mod webhooks;

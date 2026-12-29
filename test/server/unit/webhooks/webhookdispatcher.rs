@@ -14,7 +14,7 @@ use crate::{auth::Auth, events::{details::commitmessageedited::CommitMessageEdit
 async fn dispatcher(server_dir: &Path) -> Result<WebhookDispatcher, anyhow::Error> {
     common::install_crypto_provider();
     let auth = Auth::new(server_dir, &LoginType::SelfManaged, &None, &Url::parse("http://127.0.0.1")?, true).await?;
-    Ok(WebhookDispatcher::new(auth, WebhookSender::new(true)?))
+    Ok(WebhookDispatcher::new(auth, Arc::new(WebhookSender::new(true)?)))
 }
 
 /// Saves a webhook for `event_types` on every branch.

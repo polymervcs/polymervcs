@@ -9,7 +9,7 @@ use tokio::net::TcpListener;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers::{any, path}};
 
 use super::*;
-use crate::events::{details::commitdeleted::CommitDeleted, eventbranch::EventBranch, eventdetails::EventDetails};
+use crate::events::{details::commitdeleted::CommitDeleted, eventbranch::EventBranch, eventdetails::EventDetails, testdetails::TestDetails};
 
 const TOKEN: &str = "s3cret";
 
@@ -172,6 +172,26 @@ async fn private_addresses_are_refused_unless_enabled() -> Result<(), anyhow::Er
 
     sender(true).send(&webhook(&format!("http://127.0.0.1:{port}/")), &event()).await?;
     assert_eq!(tries(&server).await, 1);
+    Ok(())
+}
+
+/// Someone's waiting for the answer.
+#[tokio::test]
+async fn sending_once_gives_the_answer_and_never_tries_again() -> Result<(), anyhow::Error> {
+    let test = Event::new(None, Some(UserId::default()), TestDetails::Test {});
+    let accepting = endpoint(ResponseTemplate::new(202)).await;
+    assert_eq!(sender(true).send_once(&webhook(&accepting.uri()), &test).await?, StatusCode::ACCEPTED);
+    let requests = accepting.received_requests().await.unwrap();
+    assert_eq!(requests[0].body_json::<serde_json::Value>()?, serde_json::to_value(&test)?);
+
+    let failing = endpoint(ResponseTemplate::new(503)).await;
+    let err = sender(true).send_once(&webhook(&failing.uri()), &test).await.unwrap_err();
+    assert!(matches!(err, SendError::Status(StatusCode::SERVICE_UNAVAILABLE)), "{err}");
+    assert_eq!(tries(&failing).await, 1);
+
+    let err = sender(false).send_once(&webhook(&failing.uri()), &test).await.unwrap_err();
+    assert!(matches!(err, SendError::PrivateAddress), "{err}");
+    assert_eq!(tries(&failing).await, 1);
     Ok(())
 }
 

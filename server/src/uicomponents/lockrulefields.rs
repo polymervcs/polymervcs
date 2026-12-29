@@ -3,7 +3,9 @@ use std::collections::HashSet;
 use common::db::{branch::BranchId, lockrule::{LockRule, LockRuleDestination, LockRuleDetails}};
 use dioxus::prelude::*;
 
-use commonui::components::icons::{pencil::Pencil, plus::Plus, trash::Trash};
+use commonui::components::icons::plus::Plus;
+
+use crate::uicomponents::patternlist::{PatternKind, PatternList};
 
 // Every engine imports the formats in these category presets, so they're kept out of the engine presets
 
@@ -94,12 +96,6 @@ pub struct LockRuleDraft {
     pub excluded_branches: Vec<String>,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum PatternList {
-    Patterns,
-    ExcludedBranches,
-}
-
 impl LockRuleDraft {
     pub fn destination_ids(&self) -> Vec<BranchId> {
         self.destinations.iter().copied().collect()
@@ -109,32 +105,6 @@ impl LockRuleDraft {
         !self.destinations.is_empty()
             && !self.patterns.is_empty()
             && self.patterns.iter().all(|pattern| LockRule::validate_pattern(pattern.trim()).is_ok())
-    }
-
-    pub fn patterns(&self, list: PatternList) -> &Vec<String> {
-        match list {
-            PatternList::Patterns => &self.patterns,
-            PatternList::ExcludedBranches => &self.excluded_branches,
-        }
-    }
-
-    pub fn patterns_mut(&mut self, list: PatternList) -> &mut Vec<String> {
-        match list {
-            PatternList::Patterns => &mut self.patterns,
-            PatternList::ExcludedBranches => &mut self.excluded_branches,
-        }
-    }
-
-    pub fn check_pattern(&self, list: PatternList, pattern: &str, replacing: Option<usize>) -> Result<String, &'static str> {
-        let pattern = pattern.trim();
-        match list {
-            PatternList::Patterns => LockRule::validate_pattern(pattern)?,
-            PatternList::ExcludedBranches => LockRule::validate_excluded_branch(pattern)?,
-        }
-        if self.patterns(list).iter().enumerate().any(|(index, existing)| Some(index) != replacing && existing == pattern) {
-            return Err("That's already in the list");
-        }
-        Ok(pattern.to_owned())
     }
 
     pub fn add_patterns(&mut self, patterns: &[&str]) {
@@ -194,9 +164,10 @@ pub fn LockRuleFields(draft: Signal<LockRuleDraft>, branches: Vec<LockRuleDestin
                         "Sort"
                     }
                 }
-                PatternField {
-                    draft,
-                    list: PatternList::Patterns,
+                PatternList {
+                    kind: PatternKind::LockRule,
+                    patterns: draft.read().patterns.clone(),
+                    onchange: move |patterns| draft.write().patterns = patterns,
                     placeholder: "*.png",
                     label: "New file or folder pattern",
                     disabled,
@@ -261,9 +232,10 @@ pub fn LockRuleFields(draft: Signal<LockRuleDraft>, branches: Vec<LockRuleDestin
                 class: "fieldset-legend",
                 "Excluded branches"
             }
-            PatternField {
-                draft,
-                list: PatternList::ExcludedBranches,
+            PatternList {
+                kind: PatternKind::ExcludedBranch,
+                patterns: draft.read().excluded_branches.clone(),
+                onchange: move |excluded_branches| draft.write().excluded_branches = excluded_branches,
                 placeholder: "main/experiments/*",
                 label: "New excluded branch",
                 disabled,
@@ -295,167 +267,6 @@ fn PatternInput(draft: Signal<LockRuleDraft>, disabled: bool) -> Element {
             p {
                 class: "label text-error whitespace-normal",
                 "{reason}"
-            }
-        }
-    }
-}
-
-#[component]
-fn PatternField(draft: Signal<LockRuleDraft>, list: PatternList, placeholder: &'static str, label: &'static str, disabled: bool) -> Element {
-    let mut new_pattern = use_signal(String::new);
-    let new_pattern_error = use_memo(move || match new_pattern.read().trim().is_empty() {
-        true => None,
-        false => draft.read().check_pattern(list, &new_pattern.read(), None).err(),
-    });
-
-    let mut add_pattern = move || {
-        let checked = draft.read().check_pattern(list, &new_pattern.read(), None);
-        let Ok(pattern) = checked else { return; };
-        draft.write().patterns_mut(list).push(pattern);
-        new_pattern.set(String::new());
-    };
-
-    rsx! {
-        if !draft.read().patterns(list).is_empty() {
-            ol {
-                class: "flex flex-col gap-1 max-h-60 overflow-y-auto",
-                for (index, pattern) in draft.read().patterns(list).iter().enumerate() {
-                    PatternRow {
-                        key: "{pattern}",
-                        draft,
-                        list,
-                        index,
-                        pattern: pattern.clone(),
-                        disabled,
-                    }
-                }
-            }
-        }
-        div {
-            class: "flex gap-2",
-            input {
-                class: if new_pattern_error.read().is_some() { "input input-error w-full font-mono" } else { "input w-full font-mono" },
-                r#type: "text",
-                placeholder: placeholder,
-                "aria-label": label,
-                disabled: disabled,
-                value: "{new_pattern}",
-                oninput: move |e| new_pattern.set(e.value()),
-                // Enter adds the pattern instead of submitting the lock rule's form
-                onkeydown: move |e| {
-                    if e.key() == Key::Enter {
-                        e.prevent_default();
-                        add_pattern();
-                    }
-                },
-            }
-            button {
-                class: "btn",
-                r#type: "button",
-                disabled: disabled || new_pattern.read().trim().is_empty() || new_pattern_error.read().is_some(),
-                onclick: move |_| add_pattern(),
-                Plus {
-                    class: "h-[1em]",
-                }
-                "Add"
-            }
-        }
-        if let Some(reason) = &*new_pattern_error.read() {
-            p {
-                class: "label text-error whitespace-normal",
-                "{reason}"
-            }
-        }
-    }
-}
-
-#[component]
-fn PatternRow(draft: Signal<LockRuleDraft>, list: PatternList, index: usize, pattern: String, disabled: bool) -> Element {
-    let mut editing = use_signal(|| Option::<String>::None);
-    let edit_error = editing.read().as_ref().and_then(|edited| draft.read().check_pattern(list, edited, Some(index)).err());
-
-    let mut save = move || {
-        let Some(edited) = editing.cloned() else { return; };
-        let checked = draft.read().check_pattern(list, &edited, Some(index));
-        let Ok(pattern) = checked else { return; };
-        if let Some(slot) = draft.write().patterns_mut(list).get_mut(index) {
-            *slot = pattern;
-        }
-        editing.set(None);
-    };
-
-    rsx! {
-        li {
-            class: "flex items-start gap-1",
-            if let Some(edited) = &*editing.read() {
-                div {
-                    class: "flex-1 flex flex-col gap-1",
-                    input {
-                        class: if edit_error.is_some() { "input input-sm input-error w-full font-mono" } else { "input input-sm w-full font-mono" },
-                        r#type: "text",
-                        "aria-label": "Edit {pattern}",
-                        autofocus: true,
-                        value: "{edited}",
-                        oninput: move |e| editing.set(Some(e.value())),
-                        onkeydown: move |e| {
-                            match e.key() {
-                                Key::Enter => {
-                                    e.prevent_default();
-                                    save();
-                                },
-                                Key::Escape => editing.set(None),
-                                _ => {},
-                            }
-                        },
-                    }
-                    if let Some(reason) = edit_error {
-                        span {
-                            class: "text-error text-xs",
-                            "{reason}"
-                        }
-                    }
-                }
-                button {
-                    class: "btn btn-sm",
-                    r#type: "button",
-                    disabled: edit_error.is_some(),
-                    onclick: move |_| save(),
-                    "Save"
-                }
-                button {
-                    class: "btn btn-ghost btn-sm",
-                    r#type: "button",
-                    onclick: move |_| editing.set(None),
-                    "Cancel"
-                }
-            } else {
-                code {
-                    class: "flex-1 font-mono break-all py-1",
-                    "{pattern}"
-                }
-                button {
-                    class: "btn btn-ghost btn-xs",
-                    r#type: "button",
-                    title: "Edit",
-                    "aria-label": "Edit {pattern}",
-                    disabled: disabled,
-                    onclick: {
-                        let pattern = pattern.clone();
-                        move |_| editing.set(Some(pattern.clone()))
-                    },
-                    Pencil { class: "h-[1.25em]" }
-                }
-                button {
-                    class: "btn btn-ghost btn-xs text-error",
-                    r#type: "button",
-                    title: "Delete",
-                    "aria-label": "Delete {pattern}",
-                    disabled: disabled,
-                    onclick: move |_| {
-                        draft.write().patterns_mut(list).remove(index);
-                    },
-                    Trash { class: "h-[1.25em]" }
-                }
             }
         }
     }

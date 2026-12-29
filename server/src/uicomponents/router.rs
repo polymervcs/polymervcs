@@ -3,7 +3,7 @@ use dioxus::prelude::*;
 use crate::api::init::get_needs_init;
 use crate::uicomponents::hooks::uselocalstorageloginsession::set_bearer_headers;
 use crate::uicomponents::hooks::{uselocalstorageloginsession::{use_local_storage_login_session}, useloginsessionrefresher::{refresh_if_expiring, use_login_session_refresher}};
-use crate::uicomponents::{routes::{forgotpassword::ForgotPassword, home::Home, init::Init, invite::Invite, lockrules::LockRules, locks::Locks, resetpassword::ResetPassword, rolepermissions::RolePermissions, signin::Signin, user::User, users::Users}, navbar::Navbar};
+use crate::uicomponents::{routes::{forgotpassword::ForgotPassword, home::Home, init::Init, invite::Invite, lockrules::LockRules, locks::Locks, resetpassword::ResetPassword, rolepermissions::RolePermissions, signin::Signin, user::User, users::Users, webhooks::Webhooks}, navbar::Navbar};
 
 pub use route::Router;
 
@@ -39,6 +39,8 @@ mod route {
         LockRules,
         #[route("/locks")]
         Locks,
+        #[route("/webhooks")]
+        Webhooks,
         #[route("/user")]
         User,
     }

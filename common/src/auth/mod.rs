@@ -18,6 +18,7 @@ pub mod userprofile;
 pub mod userrole;
 pub mod webhook;
 pub mod webhooksettings;
+pub mod webhooktestresult;
 
 use std::{collections::{HashMap, HashSet}, future::Future, time::Duration};
 
@@ -99,4 +100,5 @@ pub trait IAuth {
     fn create_webhook(&self, bearer: &Authorization<Bearer>, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;
     fn update_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;
     fn delete_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn authorize_test_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> impl Future<Output = Result<(User, Webhook), anyhow::Error>> + Send;
 }

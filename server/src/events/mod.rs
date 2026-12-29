@@ -4,3 +4,4 @@ pub(crate) mod eventbranch;
 pub(crate) mod eventdetails;
 #[allow(clippy::module_inception)]
 pub(crate) mod events;
+pub(crate) mod testdetails;

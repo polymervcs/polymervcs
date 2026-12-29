@@ -5,7 +5,7 @@ use common::db::commit::CommitId;
 use serde_json::{Value, json};
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited}, eventbranch::EventBranch};
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited}, eventbranch::EventBranch, testdetails::TestDetails};
 
 const USER: &str = "01900000-0000-7000-8000-000000000001";
 const AUTHOR: &str = "01900000-0000-7000-8000-000000000002";
@@ -53,6 +53,25 @@ fn assert_json(details: EventDetails, event_type: &str, data: Value) {
         "revision": 42,
         "user_id": USER,
         "data": data,
+    }));
+}
+
+#[test]
+fn test_event_json() {
+    let event = Event {
+        id: EVENT.parse().unwrap(),
+        timestamp: TIME.parse().unwrap(),
+        revision: None,
+        user_id: Some(USER.parse().unwrap()),
+        details: TestDetails::Test {},
+    };
+    assert_eq!(serde_json::to_value(event).unwrap(), json!({
+        "id": EVENT,
+        "type": "Test",
+        "timestamp": TIME,
+        "revision": null,
+        "user_id": USER,
+        "data": {},
     }));
 }
 

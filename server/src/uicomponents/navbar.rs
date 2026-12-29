@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
 use crate::api::protected::update::get_update;
-use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, lockclosed::LockClosed, users::Users as UsersIcon};
+use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, link::Link as LinkIcon, lockclosed::LockClosed, users::Users as UsersIcon};
 
 use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
 
@@ -45,6 +45,11 @@ pub fn Navbar() -> Element {
         _ => false,
     });
 
+    let can_view_webhooks = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::WebhookList),
+        _ => false,
+    });
+
     let signed_in_as =use_memo(move || login_session.get().map(|login_session| login_session.user.email));
 
     // Only a newer version is ever shown; failed checks are treated as nothing to show
@@ -70,7 +75,7 @@ pub fn Navbar() -> Element {
             class: "min-h-screen flex flex-col",
             div {
                 id: "navbar",
-                class: "navbar bg-base-200 gap-2",
+                class: "navbar bg-base-200 gap-2 flex-wrap",
                 Link {
                     class: "btn btn-ghost",
                     to: Router::Home {},
@@ -114,6 +119,16 @@ pub fn Navbar() -> Element {
                             class: "h-[1.25em]",
                         }
                         "File Locks"
+                    }
+                }
+                if *can_view_webhooks.read() {
+                    Link {
+                        class: "btn btn-ghost",
+                        to: Router::Webhooks {},
+                        LinkIcon {
+                            class: "h-[1.25em]",
+                        }
+                        "Webhooks"
                     }
                 }
                 if let Some(email) = &*signed_in_as.read() {

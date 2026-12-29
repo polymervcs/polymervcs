@@ -230,6 +230,38 @@ impl<'a> DeleteWebhook<DeleteWebhookReady<'a>> {
     }
 }
 
+struct TestWebhook<S> { state: S }
+struct TestWebhookIsAuthenticated<'a> { auth: &'a SelfManaged, webhook_id: WebhookId }
+struct TestWebhookHasPermission<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, tested_by: User }
+struct TestWebhookWebhookExists<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, tested_by: User }
+
+impl<'a> TestWebhook<TestWebhookIsAuthenticated<'a>> {
+    pub fn new(auth: &'a SelfManaged, webhook_id: WebhookId) -> Self {
+        Self { state: TestWebhookIsAuthenticated { auth, webhook_id } }
+    }
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<TestWebhook<TestWebhookHasPermission<'a>>, anyhow::Error> {
+        let Self { state: TestWebhookIsAuthenticated { auth, webhook_id } } = self;
+        let (tested_by, _) = auth.authenticate(bearer).await?;
+        Ok(TestWebhook { state: TestWebhookHasPermission { auth, webhook_id, tested_by } })
+    }
+}
+
+impl<'a> TestWebhook<TestWebhookHasPermission<'a>> {
+    pub async fn check_has_permission_to(self) -> Result<TestWebhook<TestWebhookWebhookExists<'a>>, anyhow::Error> {
+        let Self { state: TestWebhookHasPermission { auth, webhook_id, tested_by } } = self;
+        auth.check_permission_to(&tested_by.id, &[PermissionType::WebhookEdit].into()).await?;
+        Ok(TestWebhook { state: TestWebhookWebhookExists { auth, webhook_id, tested_by } })
+    }
+}
+
+impl<'a> TestWebhook<TestWebhookWebhookExists<'a>> {
+    pub async fn check_webhook_exists(self) -> Result<(User, Webhook), anyhow::Error> {
+        let Self { state: TestWebhookWebhookExists { auth, webhook_id, tested_by } } = self;
+        let webhook = auth.find_webhook(webhook_id).await?;
+        Ok((tested_by, webhook))
+    }
+}
+
 fn bad_request(message: impl Into<String>) -> anyhow::Error {
     HttpError::new(StatusCode::BAD_REQUEST, message.into()).into()
 }
@@ -316,5 +348,12 @@ impl SelfManaged {
             .check_has_permission_to().await?
             .check_webhook_exists().await?
             .delete_webhook().await
+    }
+
+    pub(crate) async fn authorize_test_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> Result<(User, Webhook), anyhow::Error> {
+        TestWebhook::new(self, webhook_id)
+            .check_is_authenticated(bearer).await?
+            .check_has_permission_to().await?
+            .check_webhook_exists().await
     }
 }

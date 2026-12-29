@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::eventtype::EventType, db::lockrule::validate_branch_pattern};
+use crate::{auth::{eventtype::EventType, webhook::Webhook}, db::lockrule::validate_branch_pattern};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WebhookSettings {
@@ -32,5 +32,17 @@ impl WebhookSettings {
 
     pub fn validate_branch_pattern(pattern: &str) -> Result<(), &'static str> {
         validate_branch_pattern(pattern)
+    }
+}
+
+impl From<&Webhook> for WebhookSettings {
+    fn from(webhook: &Webhook) -> Self {
+        Self {
+            name: webhook.name.clone(),
+            url: webhook.url.to_string(),
+            event_types: webhook.event_types.clone(),
+            branch_patterns: webhook.branch_patterns.clone(),
+            enabled: webhook.enabled,
+        }
     }
 }

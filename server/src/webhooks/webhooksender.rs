@@ -3,7 +3,8 @@ use std::time::Duration;
 use backon::{ExponentialBuilder, Retryable};
 use common::auth::webhook::Webhook;
 use dioxus::prelude::*;
-use reqwest::{Client, redirect::Policy};
+use reqwest::{Client, StatusCode, redirect::Policy};
+use serde::Serialize;
 use url::Url;
 
 use crate::{events::event::Event, webhooks::{privateaddress::has_private_host, publicresolver::PublicResolver, senderror::SendError}};
@@ -38,21 +39,33 @@ impl WebhookSender {
 
     /// Sends `event` to `webhook`, trying again if it fails in a way that could be temporary.
     pub(crate) async fn send(&self, webhook: &Webhook, event: &Event) -> Result<(), SendError> {
+        let url = self.check_url(webhook)?;
+        (|| self.post(&url, event))
+            .retry(self.retries)
+            .when(SendError::is_temporary)
+            .notify(|err, delay| info!("Sending the {} event {} to the {} webhook again in {delay:?}: {err}", event.details.event_type(), event.id, webhook.name))
+            .await?;
+        Ok(())
+    }
+
+    /// Sends `event` to `webhook` with only one try, for someone who's waiting to see how it answers.
+    pub(crate) async fn send_once<D: Serialize>(&self, webhook: &Webhook, event: &Event<D>) -> Result<StatusCode, SendError> {
+        self.post(&self.check_url(webhook)?, event).await
+    }
+
+    // Where to send `webhook`'s events, if that's allowed
+    fn check_url(&self, webhook: &Webhook) -> Result<Url, SendError> {
         let url = webhook.url.to_url().map_err(SendError::InvalidUrl)?;
         // IP addresses aren't looked up, so the resolver never sees them
         if !self.private_addresses && has_private_host(&url) {
             return Err(SendError::PrivateAddress);
         }
-        (|| self.post(&url, event))
-            .retry(self.retries)
-            .when(SendError::is_temporary)
-            .notify(|err, delay| info!("Sending the {} event {} to the {} webhook again in {delay:?}: {err}", event.details.event_type(), event.id, webhook.name))
-            .await
+        Ok(url)
     }
 
-    async fn post(&self, url: &Url, event: &Event) -> Result<(), SendError> {
+    async fn post<D: Serialize>(&self, url: &Url, event: &Event<D>) -> Result<StatusCode, SendError> {
         let status = self.client.post(url.clone()).timeout(self.timeout).json(event).send().await?.status();
-        if status.is_success() { Ok(()) } else { Err(SendError::Status(status)) }
+        if status.is_success() { Ok(status) } else { Err(SendError::Status(status)) }
     }
 }
 

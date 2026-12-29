@@ -1,9 +1,9 @@
 //! Adding, changing and deleting webhooks through the server's routes: what it saves, what it refuses, and who may.
-//! Also that a webhook is sent what happens on the server.
+//! Also that a webhook is sent what happens on the server, and test events when someone asks.
 
 use std::time::Duration;
 
-use common::{auth::{eventtype::EventType, permission::PermissionType, webhook::Webhook}, testing::Tree};
+use common::{auth::{eventtype::EventType, permission::PermissionType, webhook::Webhook, webhooktestresult::WebhookTestResult}, testing::Tree};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use tokio::time::{sleep, timeout};
@@ -136,9 +136,10 @@ async fn webhooks_need_their_permissions() -> Result<(), anyhow::Error> {
         (Method::POST, vec!["webhooks"], Some(json!({ "settings": changes }))),
         (Method::PATCH, vec!["webhooks"], Some(json!({ "webhook_id": build.id, "settings": changes }))),
         (Method::DELETE, vec!["webhooks", &id], None),
+        (Method::POST, vec!["webhooks", "test"], Some(json!({ "webhook_id": build.id }))),
     ] {
         let (status, _) = server.send_json(&auditor.url, method.clone(), &path, body).await?;
-        assert_eq!(status, StatusCode::FORBIDDEN, "{method}");
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path:?}");
     }
     assert_eq!(webhooks(&server).await?, [build]);
     Ok(())
@@ -180,4 +181,42 @@ async fn a_commit_is_sent_to_the_webhooks_that_chose_it() -> Result<(), anyhow::
     assert_eq!(request.url.path(), "/build");
     assert_eq!(request.body_json::<Value>()?, serde_json::to_value(&*event)?);
     Ok(())
+}
+
+async fn test(server: &TestServer, webhook: &Webhook) -> Result<WebhookTestResult, anyhow::Error> {
+    server.call(&server.url, Method::POST, &["webhooks", "test"], "", Some(json!({ "webhook_id": webhook.id }))).await
+}
+
+#[tokio::test]
+async fn a_test_event_is_sent_to_only_its_webhook_even_if_disabled() -> Result<(), anyhow::Error> {
+    let server = TestServer::start_with(|config| config.webhook_private_addresses = true).await?;
+    let endpoint = MockServer::start().await;
+    Mock::given(any()).respond_with(ResponseTemplate::new(204)).mount(&endpoint).await;
+    add(&server, settings("Log", &format!("{}/log", endpoint.uri()))).await?;
+    let build = add(&server, with(settings("Build", &format!("{}/build", endpoint.uri())), "enabled", json!(false))).await?;
+
+    let mut listener = server.events.subscribe();
+    assert_eq!(test(&server, &build).await?, WebhookTestResult::Received { answer: "204 No Content".to_owned() });
+    assert!(listener.try_recv().is_err(), "A test event was published");
+
+    let requests = endpoint.received_requests().await.unwrap();
+    let [request] = requests.as_slice() else { panic!("Expected one request, got {requests:?}") };
+    assert_eq!(request.url.path(), "/build");
+    let event = request.body_json::<Value>()?;
+    assert_eq!(event["type"], "Test");
+    assert_eq!(event["data"], json!({}));
+    assert!(event["user_id"].is_string(), "{event}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_failed_test_says_why() -> Result<(), anyhow::Error> {
+    let server = TestServer::start_with(|config| config.webhook_private_addresses = true).await?;
+    let endpoint = MockServer::start().await; // It answers 404 to everything
+    let build = add(&server, settings("Build", &endpoint.uri())).await?;
+    assert_eq!(test(&server, &build).await?, WebhookTestResult::Failed { reason: "it answered 404 Not Found".to_owned() });
+
+    server.call::<Value>(&server.url, Method::DELETE, &["webhooks", &build.id.to_string()], "", None).await?;
+    let body = json!({ "webhook_id": build.id });
+    assert_refused(&server, Method::POST, &["webhooks", "test"], Some(body), StatusCode::NOT_FOUND, "That webhook no longer exists").await
 }

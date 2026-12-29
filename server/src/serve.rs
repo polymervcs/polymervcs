@@ -1,11 +1,11 @@
-use std::{net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}};
+use std::{net::{Ipv4Addr, SocketAddr}, path::{Path, PathBuf}, sync::Arc};
 
 use common::{auth::validation::serverurl::needs_tls, paths::server_dir};
 use dioxus::{prelude::*, server::axum::{Extension, Router, extract::Request, http::header::HOST, middleware::{self, Next}, response::{IntoResponse, Response}}};
 use tower_http::compression::CompressionLayer;
 use url::Url;
 
-use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, events::events::Events, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage}, uicomponents::app::App, updatecheck::spawn_update_check, webhooks::{webhookdispatcher::spawn_webhook_dispatcher, webhooksender::WebhookSender}};
+use crate::{auth::Auth, blobstorage::build_blob_storage, certs::{Tls, manage_cert, redirect_to_https, serve_https}, db::open_server_db, events::events::Events, serverconfig::serverconfig::ServerConfig, serverstate::{ServerAuth, ServerBlobStorage, ServerWebhookSender}, uicomponents::app::App, updatecheck::spawn_update_check, webhooks::{webhookdispatcher::spawn_webhook_dispatcher, webhooksender::WebhookSender}};
 
 pub(crate) fn launch() {
     #[expect(clippy::expect_used, reason = "the server can't run without its async runtime")]
@@ -65,6 +65,7 @@ pub(crate) struct Services {
     blob_storage: ServerBlobStorage,
     server_dir: PathBuf,
     pub(crate) events: Events,
+    webhook_sender: ServerWebhookSender,
     // With a certificate, HTTPS is served instead of HTTP.
     tls: Option<Tls>,
 }
@@ -78,9 +79,15 @@ impl Services {
         let auth = Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), config.webhook_private_addresses).await?;
         let events = Events::new();
         // It fails if the system has no CA certificates, which a server without webhooks can do without
-        match WebhookSender::new(config.webhook_private_addresses) {
-            Ok(sender) => spawn_webhook_dispatcher(auth.clone(), &events, sender),
-            Err(err) => error!("Events won't be sent to webhooks, as the HTTP client for it can't be built: {:#}", anyhow::Error::from(err)),
+        let webhook_sender = match WebhookSender::new(config.webhook_private_addresses) {
+            Ok(sender) => Some(Arc::new(sender)),
+            Err(err) => {
+                error!("Events won't be sent to webhooks, as the HTTP client for it can't be built: {:#}", anyhow::Error::from(err));
+                None
+            },
+        };
+        if let Some(sender) = &webhook_sender {
+            spawn_webhook_dispatcher(auth.clone(), &events, sender.clone());
         }
         Ok(Self {
             auth,
@@ -88,6 +95,7 @@ impl Services {
             blob_storage: build_blob_storage(server_dir, &config.s3).await?,
             server_dir: server_dir.to_path_buf(),
             events,
+            webhook_sender,
             tls,
         })
     }
@@ -99,6 +107,7 @@ impl Services {
             .layer(Extension(self.blob_storage.clone()))
             .layer(Extension(self.server_dir.clone()))
             .layer(Extension(self.events.clone()))
+            .layer(Extension(self.webhook_sender.clone()))
             .layer(CompressionLayer::new())
     }
 }

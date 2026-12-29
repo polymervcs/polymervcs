@@ -111,4 +111,5 @@ impl IAuth for Auth {
     async fn create_webhook(&self, bearer: &Authorization<Bearer>, settings: WebhookSettings) -> Result<Webhook, anyhow::Error>;
     async fn update_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId, settings: WebhookSettings) -> Result<Webhook, anyhow::Error>;
     async fn delete_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> Result<(), anyhow::Error>;
+    async fn authorize_test_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> Result<(User, Webhook), anyhow::Error>;
 }
