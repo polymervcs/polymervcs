@@ -3,7 +3,7 @@ use common::clientargs::{CommitArgs, CommitEntry, CommitFrame, CommitMeta};
 use dioxus::{fullstack::{CborEncoding, ChunkedByteStream, Encoding}, prelude::*};
 
 use common::{
-    auth::user::User, db::{
+    db::{
         blob::{BlobId, MAX_BLOB_LEN},
         branch::Branch,
         commit::{
@@ -200,7 +200,7 @@ pub async fn from_stream(stream: &mut ChunkedByteStream, meta: CommitMeta) -> Re
 // BranchCommits, Ancestry and CommittedFile rows for a new commit and bumps the
 // repository's commit_count. Callers must write commit_args.new_blobs to blob storage
 // beforehand (see api::protected::commit::post_commit) - this function never reads that field.
-pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
+pub async fn create_commit(db: &mut toasty::Db, events: &Events, user_id: UserId, commit_args: CommitArgs) -> Result<CommitId, anyhow::Error> {
     let mut tx = db.transaction().await?;
     let (commit_id, new_events) = {
         let mut repo = bump_revision(&mut tx).await?;
@@ -233,7 +233,7 @@ pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, com
             revision,
             message: commit_args.message,
             root_file_id: commit_args.root_file_id,
-            user_id: user.id,
+            user_id,
             parent_commit_id,
             merge_from_commit_id: commit_args.merge,
         }).exec(&mut tx).await?;
@@ -289,13 +289,13 @@ pub async fn create_commit(db: &mut toasty::Db, events: &Events, user: User, com
             }).exec(&mut tx).await?;
         }
 
-        let lock_events = apply_commit_locks(&mut tx, &user.id, commit_args.workspace_id, &parent_branch, &commit, parent_root_file_id, revision).await?;
+        let lock_events = apply_commit_locks(&mut tx, &user_id, commit_args.workspace_id, &parent_branch, &commit, parent_root_file_id, revision).await?;
 
         toasty::update!(repo {
             commit_count: repo.commit_count + 1,
         }).exec(&mut tx).await?;
 
-        let commit_event = Event::new(Some(revision), Some(user.id), EventDetails::CommitCreated(CommitCreated {
+        let commit_event = Event::new(Some(revision), Some(user_id), EventDetails::CommitCreated(CommitCreated {
             commit_id,
             branch: EventBranch::load(&mut tx, parent_branch).await?,
             parent_commit_id,

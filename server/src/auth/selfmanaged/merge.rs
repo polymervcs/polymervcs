@@ -1,11 +1,11 @@
-use common::auth::{permission::PermissionType, user::User};
+use common::auth::{caller::Caller, permission::PermissionType};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
 use crate::{auth::SelfManaged, events::operation::Operation};
 
 struct StartMerge<S> { state: S }
 struct StartMergeIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct StartMergeHasPermissionTo<'a> { auth: &'a SelfManaged, user: User, }
+struct StartMergeHasPermissionTo<'a> { auth: &'a SelfManaged, user: Caller, }
 
 impl<'a> StartMerge<StartMergeIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -13,7 +13,7 @@ impl<'a> StartMerge<StartMergeIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<StartMerge<StartMergeHasPermissionTo<'a>>, anyhow::Error> {
         let Self { state: StartMergeIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(StartMerge { state: StartMergeHasPermissionTo { auth, user } })
     }
 }
@@ -28,7 +28,7 @@ impl<'a> StartMerge<StartMergeHasPermissionTo<'a>> {
 
 struct CommitMerge<S> { state: S }
 struct CommitMergeIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct CommitMergeHasPermissionTo<'a> { auth: &'a SelfManaged, user: User, }
+struct CommitMergeHasPermissionTo<'a> { auth: &'a SelfManaged, user: Caller, }
 
 impl<'a> CommitMerge<CommitMergeIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -36,7 +36,7 @@ impl<'a> CommitMerge<CommitMergeIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<CommitMerge<CommitMergeHasPermissionTo<'a>>, anyhow::Error> {
         let Self { state: CommitMergeIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(CommitMerge { state: CommitMergeHasPermissionTo { auth, user } })
     }
 }

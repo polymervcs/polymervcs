@@ -28,5 +28,6 @@ mod harness;
 mod locks;
 mod merges;
 mod permissions;
+mod servicetokens;
 mod sync;
 mod webhooks;

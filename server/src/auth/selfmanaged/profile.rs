@@ -5,7 +5,7 @@ use crate::auth::SelfManaged;
 
 impl SelfManaged {
     pub(crate) async fn get_own_profile(&self, bearer: &Authorization<Bearer>) -> Result<UserProfile, anyhow::Error> {
-        let (user, _) = self.authenticate(bearer).await?;
+        let user = self.authenticate_user(bearer).await?;
         let mut auth_db = self.auth_db.clone();
 
         let role = User::filter_by_id(user.id).role().first().exec(&mut auth_db).await?;

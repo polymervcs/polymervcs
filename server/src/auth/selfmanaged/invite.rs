@@ -1,4 +1,4 @@
-use common::{auth::{validate_password, INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId};
+use common::{auth::{caller::Caller, validate_password, INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, permission::PermissionType, user::User, validation::password::Password}, db::user::UserId};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 
@@ -106,10 +106,10 @@ impl AcceptInvite<AcceptInviteUpdateUser> {
 
 struct ResendInvite<S> { state: S }
 struct ResendInviteIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct ResendInviteHasPermission<'a> { auth: &'a SelfManaged, resender: User }
-struct ResendInviteUserExists<'a> { auth: &'a SelfManaged, resender: User }
-struct ResendInviteIsNotAccepted<'a> { auth: &'a SelfManaged, resender: User, user: User }
-struct ResendInviteReady<'a> { auth: &'a SelfManaged, resender: User, user: User }
+struct ResendInviteHasPermission<'a> { auth: &'a SelfManaged, resender: Caller }
+struct ResendInviteUserExists<'a> { auth: &'a SelfManaged, resender: Caller }
+struct ResendInviteIsNotAccepted<'a> { auth: &'a SelfManaged, resender: Caller, user: User }
+struct ResendInviteReady<'a> { auth: &'a SelfManaged, resender: Caller, user: User }
 
 impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -117,7 +117,7 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<ResendInvite<ResendInviteHasPermission<'a>>, anyhow::Error> {
         let Self { state: ResendInviteIsAuthenticated { auth } } = self;
-        let (resender, _) = auth.authenticate(bearer).await?;
+        let resender = auth.authenticate(bearer).await?;
         Ok(ResendInvite { state: ResendInviteHasPermission { auth, resender } })
     }
 }
@@ -178,7 +178,7 @@ impl<'a> ResendInvite<ResendInviteReady<'a>> {
             .delete()
             .exec(&mut auth_db).await?;
 
-        info!("{} resent the invite for {}", resender.email, user.email);
+        info!("{} resent the invite for {}", resender.name, user.email);
 
         Ok(Invite { user, delivery })
     }

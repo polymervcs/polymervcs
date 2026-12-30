@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, validate_password, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, passwordreset::PasswordReset, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, session::Session, user::User}, db::user::UserId, random_alphanumeric};
+use common::{auth::{caller::Caller, INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, validate_password, invite::Invite, invitetoken::InviteToken, loginsession::LoginSession, passwordreset::PasswordReset, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, session::Session, user::User}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 
@@ -88,11 +88,11 @@ impl ResetPassword<ResetPasswordUpdateUser> {
 
 struct SendPasswordReset<S> { state: S }
 struct SendPasswordResetIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct SendPasswordResetHasPermission<'a> { auth: &'a SelfManaged, resetter: User }
-struct SendPasswordResetUserExists<'a> { auth: &'a SelfManaged, resetter: User }
-struct SendPasswordResetIsConfirmed<'a> { auth: &'a SelfManaged, resetter: User, user: User }
-struct SendPasswordResetOutranksUser<'a> { auth: &'a SelfManaged, resetter: User, user: User }
-struct SendPasswordResetReady<'a> { auth: &'a SelfManaged, resetter: User, user: User }
+struct SendPasswordResetHasPermission<'a> { auth: &'a SelfManaged, resetter: Caller }
+struct SendPasswordResetUserExists<'a> { auth: &'a SelfManaged, resetter: Caller }
+struct SendPasswordResetIsConfirmed<'a> { auth: &'a SelfManaged, resetter: Caller, user: User }
+struct SendPasswordResetOutranksUser<'a> { auth: &'a SelfManaged, resetter: Caller, user: User }
+struct SendPasswordResetReady<'a> { auth: &'a SelfManaged, resetter: Caller, user: User }
 
 impl<'a> SendPasswordReset<SendPasswordResetIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -100,7 +100,7 @@ impl<'a> SendPasswordReset<SendPasswordResetIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<SendPasswordReset<SendPasswordResetHasPermission<'a>>, anyhow::Error> {
         let Self { state: SendPasswordResetIsAuthenticated { auth } } = self;
-        let (resetter, _) = auth.authenticate(bearer).await?;
+        let resetter = auth.authenticate(bearer).await?;
         Ok(SendPasswordReset { state: SendPasswordResetHasPermission { auth, resetter } })
     }
 }
@@ -169,7 +169,7 @@ impl<'a> SendPasswordReset<SendPasswordResetReady<'a>> {
             .delete()
             .exec(&mut auth_db).await?;
 
-        info!("{} started a password reset for {}", resetter.email, user.email);
+        info!("{} started a password reset for {}", resetter.name, user.email);
 
         Ok(PasswordReset { user, delivery })
     }
@@ -177,12 +177,12 @@ impl<'a> SendPasswordReset<SendPasswordResetReady<'a>> {
 
 struct ForcePasswordReset<S> { state: S }
 struct ForcePasswordResetIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct ForcePasswordResetHasPermission<'a> { auth: &'a SelfManaged, resetter: User }
-struct ForcePasswordResetIsNotSelf<'a> { auth: &'a SelfManaged, resetter: User }
-struct ForcePasswordResetUserExists<'a> { auth: &'a SelfManaged, resetter: User, user_id: UserId }
-struct ForcePasswordResetIsConfirmed<'a> { auth: &'a SelfManaged, resetter: User, user: User }
-struct ForcePasswordResetOutranksUser<'a> { auth: &'a SelfManaged, resetter: User, user: User }
-struct ForcePasswordResetReady<'a> { auth: &'a SelfManaged, resetter: User, user: User }
+struct ForcePasswordResetHasPermission<'a> { auth: &'a SelfManaged, resetter: Caller }
+struct ForcePasswordResetIsNotSelf<'a> { auth: &'a SelfManaged, resetter: Caller }
+struct ForcePasswordResetUserExists<'a> { auth: &'a SelfManaged, resetter: Caller, user_id: UserId }
+struct ForcePasswordResetIsConfirmed<'a> { auth: &'a SelfManaged, resetter: Caller, user: User }
+struct ForcePasswordResetOutranksUser<'a> { auth: &'a SelfManaged, resetter: Caller, user: User }
+struct ForcePasswordResetReady<'a> { auth: &'a SelfManaged, resetter: Caller, user: User }
 
 impl<'a> ForcePasswordReset<ForcePasswordResetIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -190,7 +190,7 @@ impl<'a> ForcePasswordReset<ForcePasswordResetIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<ForcePasswordReset<ForcePasswordResetHasPermission<'a>>, anyhow::Error> {
         let Self { state: ForcePasswordResetIsAuthenticated { auth } } = self;
-        let (resetter, _) = auth.authenticate(bearer).await?;
+        let resetter = auth.authenticate(bearer).await?;
         Ok(ForcePasswordReset { state: ForcePasswordResetHasPermission { auth, resetter } })
     }
 }
@@ -297,7 +297,7 @@ impl<'a> ForcePasswordReset<ForcePasswordResetReady<'a>> {
 
         let delivery = auth.deliver_forced_password_reset(&user, &token).await?;
 
-        info!("{} forced a password reset for {}", resetter.email, user.email);
+        info!("{} forced a password reset for {}", resetter.name, user.email);
 
         Ok(Invite { user, delivery })
     }
@@ -306,7 +306,7 @@ impl<'a> ForcePasswordReset<ForcePasswordResetReady<'a>> {
 impl SelfManaged {
     // Whoever resets a password may be handed the link, so they could take over the account.
     // Only allow it for users who can't do anything the resetter can't already do.
-    async fn check_resetter_outranks(&self, resetter: &User, operation: Operation, user: &User) -> Result<(), anyhow::Error> {
+    async fn check_resetter_outranks(&self, resetter: &Caller, operation: Operation, user: &User) -> Result<(), anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
 
         let user_permission_types: HashSet<PermissionType> = User::filter_by_id(user.id).role().permissions()

@@ -24,6 +24,7 @@ pub(crate) enum Operation {
     SetUserRole,
     SendPasswordReset,
     ForcePasswordReset,
+    CreateServiceToken,
     GetPermissions,
     GetAllPermissions,
     GetPermissionsForUser,

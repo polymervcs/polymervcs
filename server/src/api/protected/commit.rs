@@ -75,7 +75,7 @@ pub(crate) async fn post_commit(mut commit_stream: ChunkedByteStream) -> Result<
         }
     }
 
-    match create_commit(&mut db, &events, user, commit_args).await {
+    match create_commit(&mut db, &events, user.id, commit_args).await {
         Ok(commit_id) => Ok(commit_id),
         Err(err) => {
             error!("{err}");

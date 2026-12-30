@@ -14,6 +14,8 @@ pub(crate) mod permissions;
 pub(crate) mod profile;
 pub(crate) mod refresh;
 pub(crate) mod role;
+pub(crate) mod servicetoken;
+pub(crate) mod serviceuser;
 pub(crate) mod signin;
 pub(crate) mod signout;
 pub(crate) mod sync;
@@ -23,7 +25,7 @@ pub(crate) mod webhook;
 
 use std::{path::Path, sync::Arc, time::Duration};
 
-use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, session::Session, user::User, userrole::UserRole, webhook::Webhook}, db::user::UserId, migrations::migrate, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
+use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, REFRESH_TOKEN_TTL, invitetoken::InviteToken, linkdelivery::LinkDelivery, passwordresettoken::PasswordResetToken, permission::{Permission, PermissionType}, refreshtoken::RefreshToken, role::{ROLE_ADMIN_NAME, ROLE_DEVELOPER_DEFAULT_PERMISSIONS, ROLE_DEVELOPER_NAME, Role, RoleId}, rolepermission::RolePermission, servicetoken::ServiceToken, serviceuser::ServiceUser, session::Session, user::User, userrole::UserRole, webhook::Webhook}, db::user::UserId, migrations::migrate, paths::{server_auth_db_path, server_auth_dir, server_auth_secret_path}, random_alphanumeric};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use enum_iterator::all;
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Validation};
@@ -47,6 +49,8 @@ pub fn auth_models() -> toasty::ModelSet {
         RefreshToken,
         Role,
         RolePermission,
+        ServiceToken,
+        ServiceUser,
         Session,
         User,
         UserRole,
@@ -174,7 +178,7 @@ impl SelfManaged {
         random_alphanumeric(LINK_TOKEN_LENGTH)
     }
 
-    // Link tokens are looked up by their hash, so it has to be unsalted; bcrypt's random salt would never match.
+    // Link and service tokens are looked up by their hash, so it has to be unsalted; bcrypt's random salt would never match.
     // A fast hash is fine since the tokens are long and random rather than guessable passwords.
     fn hash_link_token(token: &str) -> String {
         blake3::hash(token.as_bytes()).to_hex().to_string()

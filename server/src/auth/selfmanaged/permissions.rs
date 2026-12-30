@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::{auth::{permission::{Permission, PermissionType}, role::{Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
+use common::{auth::{caller::Caller, permission::{Permission, PermissionType}, role::{Role, RoleId}, rolepermission::RolePermission, serviceuser::ServiceUser, userrole::UserRole}, db::user::UserId};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use itertools::Itertools;
 
@@ -10,7 +10,7 @@ const FORBIDDEN_MESSAGE: &str = "You do not have permission to do that";
 
 struct GetPermissions<S> { state: S }
 struct GetPermissionsIsAuthenticated<'a> { auth: &'a SelfManaged, permission_types: Vec<PermissionType> }
-struct GetPermissionsHasPermission<'a> { auth: &'a SelfManaged, permission_types: Vec<PermissionType>, user: User }
+struct GetPermissionsHasPermission<'a> { auth: &'a SelfManaged, permission_types: Vec<PermissionType>, user: Caller }
 struct GetPermissionsReady<'a> { auth: &'a SelfManaged, permission_types: Vec<PermissionType> }
 
 impl<'a> GetPermissions<GetPermissionsIsAuthenticated<'a>> {
@@ -19,7 +19,7 @@ impl<'a> GetPermissions<GetPermissionsIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissions<GetPermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsIsAuthenticated { auth, permission_types } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(GetPermissions { state: GetPermissionsHasPermission { auth, permission_types, user } })
     }
 }
@@ -46,7 +46,7 @@ impl<'a> GetPermissions<GetPermissionsReady<'a>> {
 
 struct GetAllPermissions<S> { state: S }
 struct GetAllPermissionsIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct GetAllPermissionsHasPermission<'a> { auth: &'a SelfManaged, user: User }
+struct GetAllPermissionsHasPermission<'a> { auth: &'a SelfManaged, user: Caller }
 struct GetAllPermissionsReady<'a> { auth: &'a SelfManaged }
 
 impl<'a> GetAllPermissions<GetAllPermissionsIsAuthenticated<'a>> {
@@ -55,7 +55,7 @@ impl<'a> GetAllPermissions<GetAllPermissionsIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetAllPermissions<GetAllPermissionsHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllPermissionsIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(GetAllPermissions { state: GetAllPermissionsHasPermission { auth, user } })
     }
 }
@@ -78,7 +78,7 @@ impl<'a> GetAllPermissions<GetAllPermissionsReady<'a>> {
 
 struct GetPermissionsForUser<S> { state: S }
 struct GetPermissionsForUserIsAuthenticated<'a> { auth: &'a SelfManaged, user_id: UserId }
-struct GetPermissionsForUserHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, checking_user: User }
+struct GetPermissionsForUserHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, checking_user: Caller }
 struct GetPermissionsForUserReady<'a> { auth: &'a SelfManaged, user_id: UserId }
 
 impl<'a> GetPermissionsForUser<GetPermissionsForUserIsAuthenticated<'a>> {
@@ -87,7 +87,7 @@ impl<'a> GetPermissionsForUser<GetPermissionsForUserIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissionsForUser<GetPermissionsForUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForUserIsAuthenticated { auth, user_id } } = self;
-        let (checking_user, _) = auth.authenticate(bearer).await?;
+        let checking_user = auth.authenticate(bearer).await?;
         Ok(GetPermissionsForUser { state: GetPermissionsForUserHasPermission { auth, user_id, checking_user } })
     }
 }
@@ -103,17 +103,13 @@ impl<'a> GetPermissionsForUser<GetPermissionsForUserHasPermission<'a>> {
 impl<'a> GetPermissionsForUser<GetPermissionsForUserReady<'a>> {
     pub async fn get_permissions_for_user(self) -> Result<HashSet<PermissionType>, anyhow::Error> {
         let Self { state: GetPermissionsForUserReady { auth, user_id } } = self;
-        let mut auth_db = auth.auth_db.clone();
-        Ok(User::filter_by_id(user_id).role().permissions()
-            .select(Permission::fields().permission_type())
-            .exec(&mut auth_db).await?
-            .into_iter().collect())
+        auth.permission_types_of(&user_id).await
     }
 }
 
 struct GetPermissionsForAllUsers<S> { state: S }
 struct GetPermissionsForAllUsersIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct GetPermissionsForAllUsersHasPermission<'a> { auth: &'a SelfManaged, user: User }
+struct GetPermissionsForAllUsersHasPermission<'a> { auth: &'a SelfManaged, user: Caller }
 struct GetPermissionsForAllUsersReady<'a> { auth: &'a SelfManaged }
 
 impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersIsAuthenticated<'a>> {
@@ -122,7 +118,7 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersIsAuthenticated<'a>>
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissionsForAllUsers<GetPermissionsForAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(GetPermissionsForAllUsers { state: GetPermissionsForAllUsersHasPermission { auth, user } })
     }
 }
@@ -155,7 +151,7 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersReady<'a>> {
 
 struct GetPermissionsForAllRoles<S> { state: S }
 struct GetPermissionsForAllRolesIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct GetPermissionsForAllRolesHasPermission<'a> { auth: &'a SelfManaged, user: User }
+struct GetPermissionsForAllRolesHasPermission<'a> { auth: &'a SelfManaged, user: Caller }
 struct GetPermissionsForAllRolesReady<'a> { auth: &'a SelfManaged }
 
 impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesIsAuthenticated<'a>> {
@@ -164,7 +160,7 @@ impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesIsAuthenticated<'a>>
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetPermissionsForAllRoles<GetPermissionsForAllRolesHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllRolesIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(GetPermissionsForAllRoles { state: GetPermissionsForAllRolesHasPermission { auth, user } })
     }
 }
@@ -205,15 +201,9 @@ impl SelfManaged {
     }
 
     /// As [`check_permission_to`](Self::check_permission_to), for every permission of the role `role_id`, refusing with `message`.
-    pub(crate) async fn check_has_permissions_of_role(&self, user: &User, operation: Operation, role_id: &RoleId, message: &str) -> Result<(), anyhow::Error> {
-        let mut auth_db = self.auth_db.clone();
-
-        let role_permission_types: HashSet<PermissionType> = Role::filter_by_id(role_id).permissions()
-            .select(Permission::fields().permission_type())
-            .exec(&mut auth_db).await?
-            .into_iter().collect();
-
-        self.check_permission_with_message(&user.id, operation, &role_permission_types, message).await
+    pub(crate) async fn check_has_permissions_of_role(&self, user_id: &UserId, operation: Operation, role_id: &RoleId, message: &str) -> Result<(), anyhow::Error> {
+        let role_permission_types = self.permission_types_of_role(role_id).await?;
+        self.check_permission_with_message(user_id, operation, &role_permission_types, message).await
     }
 
     /// As [`check_permission_to`](Self::check_permission_to), refusing with `message`.
@@ -227,13 +217,7 @@ impl SelfManaged {
     /// Refuses `operation` unless the user has the permission `any`, or it's their own and they have `own`, and publishes the
     /// refusal.
     pub(crate) async fn check_permission_to_any_or_own(&self, user_id: &UserId, operation: Operation, created_by: Option<&UserId>, any: PermissionType, own: PermissionType) -> Result<(), anyhow::Error> {
-        let mut auth_db = self.auth_db.clone();
-
-        let user_permission_types: HashSet<PermissionType> = User::filter_by_id(user_id).role().permissions()
-            .filter(Permission::fields().permission_type().in_list(vec![any.clone(), own.clone()]))
-            .select(Permission::fields().permission_type())
-            .exec(&mut auth_db).await?
-            .into_iter().collect();
+        let user_permission_types = self.permission_types_of(user_id).await?;
 
         let is_own = created_by == Some(user_id);
         match user_permission_types.contains(&any) || (is_own && user_permission_types.contains(&own)) {
@@ -247,15 +231,28 @@ impl SelfManaged {
         if permissions.is_empty() {
             return Ok(true);
         }
+        Ok(self.permission_types_of(user_id).await?.is_superset(permissions))
+    }
+
+    /// What the role of a user or service user allows, which is nothing if they no longer exist.
+    async fn permission_types_of(&self, user_id: &UserId) -> Result<HashSet<PermissionType>, anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
 
-        let user_permission_types: HashSet<PermissionType> = User::filter_by_id(user_id).role().permissions()
-            .filter(Permission::fields().permission_type().in_list(Vec::from_iter(permissions)))
-            .select(Permission::fields().permission_type())
-            .exec(&mut auth_db).await?
-            .into_iter().collect();
+        let role_id = match UserRole::filter_by_user_id(user_id).first().exec(&mut auth_db).await? {
+            Some(user_role) => user_role.role_id,
+            None => match ServiceUser::filter_by_id(user_id).first().exec(&mut auth_db).await? {
+                Some(service_user) => service_user.role_id,
+                None => return Ok(HashSet::new()),
+            },
+        };
 
-        Ok(&user_permission_types == permissions)
+        self.permission_types_of_role(&role_id).await
+    }
+
+    async fn permission_types_of_role(&self, role_id: &RoleId) -> Result<HashSet<PermissionType>, anyhow::Error> {
+        let mut auth_db = self.auth_db.clone();
+        Ok(RolePermission::filter_by_role_id(role_id).exec(&mut auth_db).await?
+            .into_iter().map(|role_permission| role_permission.permission_type).collect())
     }
 
     fn refuse(&self, user_id: &UserId, operation: Operation, permissions: &HashSet<PermissionType>, message: &str) -> anyhow::Error {

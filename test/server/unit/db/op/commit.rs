@@ -220,7 +220,6 @@ async fn a_frame_of_the_maximum_waits_for_its_bytes_then_decodes() -> Result<(),
 /// only write one of them.
 mod name_collisions {
     use common::{
-        auth::user::User,
         db::{file::FileEntry, repository::{Repository, RepositoryId}},
         testing::{TestRepo, Tree},
     };
@@ -256,10 +255,6 @@ mod name_collisions {
         Ok(args)
     }
 
-    fn user(repo: &TestRepo) -> User {
-        User { id: repo.user_id, ..User::default() }
-    }
-
     async fn revision(repo: &mut TestRepo) -> Result<u64, anyhow::Error> {
         Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?.revision)
     }
@@ -271,10 +266,9 @@ mod name_collisions {
         let commits_before = Commit::all().exec(&mut repo.db).await?.len();
         let root_file_id = args.root_file_id;
 
-        let user = user(repo);
         let events = Events::new();
         let mut listener = events.subscribe();
-        let err = create_commit(&mut repo.db, &events, user, args).await.expect_err("refused");
+        let err = create_commit(&mut repo.db, &events, repo.user_id, args).await.expect_err("refused");
 
         let err = err.downcast_ref::<HttpError>().unwrap_or_else(|| panic!("not an HttpError: {err:#}"));
         assert_eq!((err.status, err.message.clone().unwrap_or_default()), (StatusCode::BAD_REQUEST, message.to_owned()));
@@ -293,8 +287,7 @@ mod name_collisions {
         let c1 = repo.commit(repo.main, &Tree::new().file("Readme.md", "readme")).await?;
         let args = adding(&mut repo, c1, None, &["Other.md"]).await?;
 
-        let user = user(&repo);
-        let commit_id = create_commit(&mut repo.db, &Events::new(), user, args).await?;
+        let commit_id = create_commit(&mut repo.db, &Events::new(), repo.user_id, args).await?;
 
         assert_eq!(repo.tree(commit_id).await?, Tree::new().file("Readme.md", "readme").file("Other.md", ""));
         Ok(())

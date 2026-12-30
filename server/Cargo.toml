@@ -86,6 +86,7 @@ path-slash = { workspace = true, optional = true }
 quinn = { workspace = true, optional = true }
 reqwest = { workspace = true, features = ["multipart"], optional = true }
 rustls-acme = { workspace = true, optional = true }
+secrecy = { workspace = true, optional = true }
 semver = { workspace = true, features = ["serde"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -136,6 +137,7 @@ server = [
     "dep:quinn",
     "dep:reqwest",
     "dep:rustls-acme",
+    "dep:secrecy",
     "dep:thiserror",
     "toasty/migration",
     "toasty/turso",

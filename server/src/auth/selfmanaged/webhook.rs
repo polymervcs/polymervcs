@@ -1,4 +1,4 @@
-use common::{auth::{eventtype::EventType, permission::PermissionType, user::User, validation::webhookurl::WebhookUrl, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings}, db::lockrulematcher::compile_branch_pattern};
+use common::{auth::{caller::Caller, eventtype::EventType, permission::PermissionType, validation::webhookurl::WebhookUrl, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings}, db::lockrulematcher::compile_branch_pattern};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use itertools::Itertools;
 use jiff::Timestamp;
@@ -7,7 +7,7 @@ use crate::{auth::SelfManaged, db::op::lockrule::trim_lines, events::operation::
 
 struct GetAllWebhooks<S> { state: S }
 struct GetAllWebhooksIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct GetAllWebhooksHasPermission<'a> { auth: &'a SelfManaged, user: User }
+struct GetAllWebhooksHasPermission<'a> { auth: &'a SelfManaged, user: Caller }
 struct GetAllWebhooksReady<'a> { auth: &'a SelfManaged }
 
 impl<'a> GetAllWebhooks<GetAllWebhooksIsAuthenticated<'a>> {
@@ -16,7 +16,7 @@ impl<'a> GetAllWebhooks<GetAllWebhooksIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetAllWebhooks<GetAllWebhooksHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllWebhooksIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(GetAllWebhooks { state: GetAllWebhooksHasPermission { auth, user } })
     }
 }
@@ -49,10 +49,10 @@ struct CheckedSettings {
 
 struct CreateWebhook<S> { state: S }
 struct CreateWebhookIsAuthenticated<'a> { auth: &'a SelfManaged, settings: WebhookSettings }
-struct CreateWebhookHasPermission<'a> { auth: &'a SelfManaged, settings: WebhookSettings, created_by: User }
-struct CreateWebhookSettingsAreValid<'a> { auth: &'a SelfManaged, settings: WebhookSettings, created_by: User }
-struct CreateWebhookNameIsAvailable<'a> { auth: &'a SelfManaged, settings: CheckedSettings, created_by: User }
-struct CreateWebhookReady<'a> { auth: &'a SelfManaged, settings: CheckedSettings, created_by: User }
+struct CreateWebhookHasPermission<'a> { auth: &'a SelfManaged, settings: WebhookSettings, created_by: Caller }
+struct CreateWebhookSettingsAreValid<'a> { auth: &'a SelfManaged, settings: WebhookSettings, created_by: Caller }
+struct CreateWebhookNameIsAvailable<'a> { auth: &'a SelfManaged, settings: CheckedSettings, created_by: Caller }
+struct CreateWebhookReady<'a> { auth: &'a SelfManaged, settings: CheckedSettings, created_by: Caller }
 
 impl<'a> CreateWebhook<CreateWebhookIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, settings: WebhookSettings) -> Self {
@@ -60,7 +60,7 @@ impl<'a> CreateWebhook<CreateWebhookIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<CreateWebhook<CreateWebhookHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateWebhookIsAuthenticated { auth, settings } } = self;
-        let (created_by, _) = auth.authenticate(bearer).await?;
+        let created_by = auth.authenticate(bearer).await?;
         Ok(CreateWebhook { state: CreateWebhookHasPermission { auth, settings, created_by } })
     }
 }
@@ -103,7 +103,7 @@ impl<'a> CreateWebhook<CreateWebhookReady<'a>> {
             enabled: settings.enabled,
         }).exec(&mut auth_db).await?;
 
-        info!("{} created the {} webhook", created_by.email, webhook.name);
+        info!("{} created the {} webhook", created_by.name, webhook.name);
 
         Ok(webhook)
     }
@@ -111,11 +111,11 @@ impl<'a> CreateWebhook<CreateWebhookReady<'a>> {
 
 struct UpdateWebhook<S> { state: S }
 struct UpdateWebhookIsAuthenticated<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, settings: WebhookSettings }
-struct UpdateWebhookHasPermission<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, settings: WebhookSettings, updated_by: User }
-struct UpdateWebhookWebhookExists<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, settings: WebhookSettings, updated_by: User }
-struct UpdateWebhookSettingsAreValid<'a> { auth: &'a SelfManaged, webhook: Webhook, settings: WebhookSettings, updated_by: User }
-struct UpdateWebhookNameIsAvailable<'a> { auth: &'a SelfManaged, webhook: Webhook, settings: CheckedSettings, updated_by: User }
-struct UpdateWebhookReady<'a> { auth: &'a SelfManaged, webhook: Webhook, settings: CheckedSettings, updated_by: User }
+struct UpdateWebhookHasPermission<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, settings: WebhookSettings, updated_by: Caller }
+struct UpdateWebhookWebhookExists<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, settings: WebhookSettings, updated_by: Caller }
+struct UpdateWebhookSettingsAreValid<'a> { auth: &'a SelfManaged, webhook: Webhook, settings: WebhookSettings, updated_by: Caller }
+struct UpdateWebhookNameIsAvailable<'a> { auth: &'a SelfManaged, webhook: Webhook, settings: CheckedSettings, updated_by: Caller }
+struct UpdateWebhookReady<'a> { auth: &'a SelfManaged, webhook: Webhook, settings: CheckedSettings, updated_by: Caller }
 
 impl<'a> UpdateWebhook<UpdateWebhookIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, webhook_id: WebhookId, settings: WebhookSettings) -> Self {
@@ -123,7 +123,7 @@ impl<'a> UpdateWebhook<UpdateWebhookIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<UpdateWebhook<UpdateWebhookHasPermission<'a>>, anyhow::Error> {
         let Self { state: UpdateWebhookIsAuthenticated { auth, webhook_id, settings } } = self;
-        let (updated_by, _) = auth.authenticate(bearer).await?;
+        let updated_by = auth.authenticate(bearer).await?;
         Ok(UpdateWebhook { state: UpdateWebhookHasPermission { auth, webhook_id, settings, updated_by } })
     }
 }
@@ -175,9 +175,9 @@ impl<'a> UpdateWebhook<UpdateWebhookReady<'a>> {
         }).exec(&mut auth_db).await?;
 
         if webhook.name == old_name {
-            info!("{} changed the {} webhook", updated_by.email, webhook.name);
+            info!("{} changed the {} webhook", updated_by.name, webhook.name);
         } else {
-            info!("{} changed the {} webhook, now named {}", updated_by.email, old_name, webhook.name);
+            info!("{} changed the {} webhook, now named {}", updated_by.name, old_name, webhook.name);
         }
 
         Ok(webhook)
@@ -186,9 +186,9 @@ impl<'a> UpdateWebhook<UpdateWebhookReady<'a>> {
 
 struct DeleteWebhook<S> { state: S }
 struct DeleteWebhookIsAuthenticated<'a> { auth: &'a SelfManaged, webhook_id: WebhookId }
-struct DeleteWebhookHasPermission<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, deleted_by: User }
-struct DeleteWebhookWebhookExists<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, deleted_by: User }
-struct DeleteWebhookReady<'a> { auth: &'a SelfManaged, webhook: Webhook, deleted_by: User }
+struct DeleteWebhookHasPermission<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, deleted_by: Caller }
+struct DeleteWebhookWebhookExists<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, deleted_by: Caller }
+struct DeleteWebhookReady<'a> { auth: &'a SelfManaged, webhook: Webhook, deleted_by: Caller }
 
 impl<'a> DeleteWebhook<DeleteWebhookIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, webhook_id: WebhookId) -> Self {
@@ -196,7 +196,7 @@ impl<'a> DeleteWebhook<DeleteWebhookIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<DeleteWebhook<DeleteWebhookHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteWebhookIsAuthenticated { auth, webhook_id } } = self;
-        let (deleted_by, _) = auth.authenticate(bearer).await?;
+        let deleted_by = auth.authenticate(bearer).await?;
         Ok(DeleteWebhook { state: DeleteWebhookHasPermission { auth, webhook_id, deleted_by } })
     }
 }
@@ -224,7 +224,7 @@ impl<'a> DeleteWebhook<DeleteWebhookReady<'a>> {
 
         Webhook::filter_by_id(webhook.id).delete().exec(&mut auth_db).await?;
 
-        info!("{} deleted the {} webhook", deleted_by.email, webhook.name);
+        info!("{} deleted the {} webhook", deleted_by.name, webhook.name);
 
         Ok(())
     }
@@ -232,8 +232,8 @@ impl<'a> DeleteWebhook<DeleteWebhookReady<'a>> {
 
 struct TestWebhook<S> { state: S }
 struct TestWebhookIsAuthenticated<'a> { auth: &'a SelfManaged, webhook_id: WebhookId }
-struct TestWebhookHasPermission<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, tested_by: User }
-struct TestWebhookWebhookExists<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, tested_by: User }
+struct TestWebhookHasPermission<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, tested_by: Caller }
+struct TestWebhookWebhookExists<'a> { auth: &'a SelfManaged, webhook_id: WebhookId, tested_by: Caller }
 
 impl<'a> TestWebhook<TestWebhookIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, webhook_id: WebhookId) -> Self {
@@ -241,7 +241,7 @@ impl<'a> TestWebhook<TestWebhookIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<TestWebhook<TestWebhookHasPermission<'a>>, anyhow::Error> {
         let Self { state: TestWebhookIsAuthenticated { auth, webhook_id } } = self;
-        let (tested_by, _) = auth.authenticate(bearer).await?;
+        let tested_by = auth.authenticate(bearer).await?;
         Ok(TestWebhook { state: TestWebhookHasPermission { auth, webhook_id, tested_by } })
     }
 }
@@ -255,7 +255,7 @@ impl<'a> TestWebhook<TestWebhookHasPermission<'a>> {
 }
 
 impl<'a> TestWebhook<TestWebhookWebhookExists<'a>> {
-    pub async fn check_webhook_exists(self) -> Result<(User, Webhook), anyhow::Error> {
+    pub async fn check_webhook_exists(self) -> Result<(Caller, Webhook), anyhow::Error> {
         let Self { state: TestWebhookWebhookExists { auth, webhook_id, tested_by } } = self;
         let webhook = auth.find_webhook(webhook_id).await?;
         Ok((tested_by, webhook))
@@ -350,7 +350,7 @@ impl SelfManaged {
             .delete_webhook().await
     }
 
-    pub(crate) async fn authorize_test_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> Result<(User, Webhook), anyhow::Error> {
+    pub(crate) async fn authorize_test_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> Result<(Caller, Webhook), anyhow::Error> {
         TestWebhook::new(self, webhook_id)
             .check_is_authenticated(bearer).await?
             .check_has_permission_to().await?

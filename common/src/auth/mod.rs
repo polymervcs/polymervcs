@@ -1,5 +1,6 @@
 pub mod validation;
 
+pub mod caller;
 pub mod eventtype;
 pub mod invite;
 pub mod invitetoken;
@@ -12,6 +13,8 @@ pub mod refreshtoken;
 pub mod requiredclaims;
 pub mod role;
 pub mod rolepermission;
+pub mod servicetoken;
+pub mod serviceuser;
 pub mod session;
 pub mod user;
 pub mod userprofile;
@@ -27,7 +30,7 @@ use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
 
-use crate::{auth::{invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, session::Session, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings}, db::user::UserId};
+use crate::{auth::{caller::Caller, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
@@ -49,24 +52,24 @@ pub fn get_password_strength(password: &str) -> Score {
 }
 
 pub trait IAuth {
-    fn authenticate(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(User, Session), anyhow::Error>> + Send;
+    fn authenticate(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
     fn authorize_list_commits(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_create_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
+    fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
+    fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
+    fn authorize_create_branch(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
+    fn authorize_rename_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
+    fn authorize_delete_branch(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
     fn authorize_sync_db(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_last_updated(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_download_blobs(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_start_merge(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_commit_merge(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_list_locks(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn authorize_create_lock(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
-    fn authorize_release_lock(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn authorize_create_lock(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
+    fn authorize_release_lock(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
     fn authorize_list_lock_rules(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
+    fn authorize_edit_lock_rules(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Caller, anyhow::Error>> + Send;
     fn init(&self, email: String, password: String) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn needs_init(&self) -> impl Future<Output = Result<bool, anyhow::Error>> + Send;
     fn accept_invite(&self, token: String, password: String) -> impl Future<Output = Result<LoginSession, anyhow::Error>> + Send;
@@ -101,5 +104,5 @@ pub trait IAuth {
     fn create_webhook(&self, bearer: &Authorization<Bearer>, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;
     fn update_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;
     fn delete_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
-    fn authorize_test_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> impl Future<Output = Result<(User, Webhook), anyhow::Error>> + Send;
+    fn authorize_test_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId) -> impl Future<Output = Result<(Caller, Webhook), anyhow::Error>> + Send;
 }

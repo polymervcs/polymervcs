@@ -15,7 +15,7 @@ impl<'a> ChangePassword<ChangePasswordIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<ChangePassword<ChangePasswordCurrentIsCorrect<'a>>, anyhow::Error> {
         let Self { state: ChangePasswordIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate_user(bearer).await?;
         Ok(ChangePassword { state: ChangePasswordCurrentIsCorrect { auth, user } })
     }
 }

@@ -8966,6 +8966,7 @@ dependencies = [
  "quinn",
  "reqwest 0.13.5",
  "rustls-acme",
+ "secrecy",
  "semver",
  "serde",
  "serde_json",

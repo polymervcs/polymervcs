@@ -16,7 +16,7 @@ use crate::{db::op::branch::{create_branch, delete_branch, get_branch_creator, r
 )]
 pub(crate) async fn post_branch(name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
     let user = auth.authorize_create_branch(&bearer).await?;
-    create_branch(&mut db, &events, user, name, working_parent).await
+    create_branch(&mut db, &events, user.id, name, working_parent).await
 }
 
 #[patch("/api/v1/branch/name",

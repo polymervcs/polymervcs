@@ -60,7 +60,7 @@ pub(crate) async fn ip_hosts_only(request: Request, next: Next) -> Response {
 // What the routes share.
 #[derive(Clone)]
 pub(crate) struct Services {
-    auth: ServerAuth,
+    pub(crate) auth: ServerAuth,
     db: toasty::Db,
     blob_storage: ServerBlobStorage,
     server_dir: PathBuf,

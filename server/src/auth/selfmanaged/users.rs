@@ -1,4 +1,4 @@
-use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
+use common::{auth::{caller::Caller, INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, permission::PermissionType, role::{Role, RoleId}, user::User, userrole::UserRole, validation::email::Email}, db::user::UserId, random_alphanumeric};
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 
@@ -9,7 +9,7 @@ use crate::{
 
 struct GetAllUsers<S> { state: S }
 struct GetAllUsersIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct GetAllUsersHasPermission<'a> { auth: &'a SelfManaged, user: User }
+struct GetAllUsersHasPermission<'a> { auth: &'a SelfManaged, user: Caller }
 struct GetAllUsersReady<'a> { auth: &'a SelfManaged }
 
 impl<'a> GetAllUsers<GetAllUsersIsAuthenticated<'a>> {
@@ -18,7 +18,7 @@ impl<'a> GetAllUsers<GetAllUsersIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<GetAllUsers<GetAllUsersHasPermission<'a>>, anyhow::Error> {
         let Self { state: GetAllUsersIsAuthenticated { auth } } = self;
-        let (user, _) = auth.authenticate(bearer).await?;
+        let user = auth.authenticate(bearer).await?;
         Ok(GetAllUsers { state: GetAllUsersHasPermission { auth, user } })
     }
 }
@@ -41,11 +41,11 @@ impl<'a> GetAllUsers<GetAllUsersReady<'a>> {
 
 struct CreateUser<S> { state: S }
 struct CreateUserIsAuthenticated<'a> { auth: &'a SelfManaged }
-struct CreateUserHasPermission<'a> { auth: &'a SelfManaged, invited_by: User, }
-struct CreateUserEmailIsValid<'a> { auth: &'a SelfManaged, invited_by: User, }
-struct CreateUserEmailIsAvailable<'a> { auth: &'a SelfManaged, invited_by: User, email: Email }
-struct CreateUserRoleExists<'a> { auth: &'a SelfManaged, invited_by: User, email: Email }
-struct CreateUserReady<'a> { auth: &'a SelfManaged, invited_by: User, email: Email, role: Role }
+struct CreateUserHasPermission<'a> { auth: &'a SelfManaged, invited_by: Caller, }
+struct CreateUserEmailIsValid<'a> { auth: &'a SelfManaged, invited_by: Caller, }
+struct CreateUserEmailIsAvailable<'a> { auth: &'a SelfManaged, invited_by: Caller, email: Email }
+struct CreateUserRoleExists<'a> { auth: &'a SelfManaged, invited_by: Caller, email: Email }
+struct CreateUserReady<'a> { auth: &'a SelfManaged, invited_by: Caller, email: Email, role: Role }
 
 impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged) -> Self {
@@ -53,7 +53,7 @@ impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<CreateUser<CreateUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: CreateUserIsAuthenticated { auth  } } = self;
-        let (invited_by, _) = auth.authenticate(bearer).await?;
+        let invited_by = auth.authenticate(bearer).await?;
         Ok(CreateUser { state: CreateUserHasPermission { auth, invited_by } })
     }
 }
@@ -139,7 +139,7 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
 
         let delivery = auth.deliver_invite(&user, &token).await?;
 
-        info!("{} invited {}", invited_by.email, user.email);
+        info!("{} invited {}", invited_by.name, user.email);
 
         Ok(Invite { user, delivery })
     }
@@ -147,10 +147,10 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
 
 struct DeleteUser<S> { state: S }
 struct DeleteUserIsAuthenticated<'a> { auth: &'a SelfManaged, user_id: UserId }
-struct DeleteUserHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, deleted_by: User }
-struct DeleteUserIsNotSelf<'a> { auth: &'a SelfManaged, user_id: UserId, deleted_by: User }
-struct DeleteUserUserExists<'a> { auth: &'a SelfManaged, user_id: UserId, deleted_by: User }
-struct DeleteUserReady<'a> { auth: &'a SelfManaged, deleted_by: User, user: User }
+struct DeleteUserHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, deleted_by: Caller }
+struct DeleteUserIsNotSelf<'a> { auth: &'a SelfManaged, user_id: UserId, deleted_by: Caller }
+struct DeleteUserUserExists<'a> { auth: &'a SelfManaged, user_id: UserId, deleted_by: Caller }
+struct DeleteUserReady<'a> { auth: &'a SelfManaged, deleted_by: Caller, user: User }
 
 impl<'a> DeleteUser<DeleteUserIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, user_id: UserId) -> Self {
@@ -158,7 +158,7 @@ impl<'a> DeleteUser<DeleteUserIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<DeleteUser<DeleteUserHasPermission<'a>>, anyhow::Error> {
         let Self { state: DeleteUserIsAuthenticated { auth, user_id } } = self;
-        let (deleted_by, _) = auth.authenticate(bearer).await?;
+        let deleted_by = auth.authenticate(bearer).await?;
         Ok(DeleteUser { state: DeleteUserHasPermission { auth, user_id, deleted_by } })
     }
 }
@@ -202,7 +202,7 @@ impl<'a> DeleteUser<DeleteUserReady<'a>> {
 
         auth.purge_user(user.id, deleted_by.id).await?;
 
-        info!("{} removed user {}", deleted_by.email, user.email);
+        info!("{} removed user {}", deleted_by.name, user.email);
 
         Ok(())
     }
@@ -210,13 +210,13 @@ impl<'a> DeleteUser<DeleteUserReady<'a>> {
 
 struct SetUserRole<S> { state: S }
 struct SetUserRoleIsAuthenticated<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId }
-struct SetUserRoleHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
-struct SetUserRoleIsNotSelf<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
-struct SetUserRoleUserExists<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: User }
-struct SetUserRoleRoleExists<'a> { auth: &'a SelfManaged, role_id: RoleId, edited_by: User, user: User, old_role: Role }
-struct SetUserRoleOutranks<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
-struct SetUserRoleKeepsAnAdmin<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
-struct SetUserRoleReady<'a> { auth: &'a SelfManaged, edited_by: User, user: User, old_role: Role, new_role: Role }
+struct SetUserRoleHasPermission<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: Caller }
+struct SetUserRoleIsNotSelf<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: Caller }
+struct SetUserRoleUserExists<'a> { auth: &'a SelfManaged, user_id: UserId, role_id: RoleId, edited_by: Caller }
+struct SetUserRoleRoleExists<'a> { auth: &'a SelfManaged, role_id: RoleId, edited_by: Caller, user: User, old_role: Role }
+struct SetUserRoleOutranks<'a> { auth: &'a SelfManaged, edited_by: Caller, user: User, old_role: Role, new_role: Role }
+struct SetUserRoleKeepsAnAdmin<'a> { auth: &'a SelfManaged, edited_by: Caller, user: User, old_role: Role, new_role: Role }
+struct SetUserRoleReady<'a> { auth: &'a SelfManaged, edited_by: Caller, user: User, old_role: Role, new_role: Role }
 
 impl<'a> SetUserRole<SetUserRoleIsAuthenticated<'a>> {
     pub fn new(auth: &'a SelfManaged, user_id: UserId, role_id: RoleId) -> Self {
@@ -224,7 +224,7 @@ impl<'a> SetUserRole<SetUserRoleIsAuthenticated<'a>> {
     }
     pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<SetUserRole<SetUserRoleHasPermission<'a>>, anyhow::Error> {
         let Self { state: SetUserRoleIsAuthenticated { auth, user_id, role_id } } = self;
-        let (edited_by, _) = auth.authenticate(bearer).await?;
+        let edited_by = auth.authenticate(bearer).await?;
         Ok(SetUserRole { state: SetUserRoleHasPermission { auth, user_id, role_id, edited_by } })
     }
 }
@@ -283,8 +283,8 @@ impl<'a> SetUserRole<SetUserRoleOutranks<'a>> {
     pub async fn check_outranks_roles(self) -> Result<SetUserRole<SetUserRoleKeepsAnAdmin<'a>>, anyhow::Error> {
         let Self { state: SetUserRoleOutranks { auth, edited_by, user, old_role, new_role } } = self;
 
-        auth.check_has_permissions_of_role(&edited_by, Operation::SetUserRole, &old_role.id, "You cannot change the role of a user with permissions you do not have").await?;
-        auth.check_has_permissions_of_role(&edited_by, Operation::SetUserRole, &new_role.id, "You cannot give a user a role with permissions you do not have").await?;
+        auth.check_has_permissions_of_role(&edited_by.id, Operation::SetUserRole, &old_role.id, "You cannot change the role of a user with permissions you do not have").await?;
+        auth.check_has_permissions_of_role(&edited_by.id, Operation::SetUserRole, &new_role.id, "You cannot give a user a role with permissions you do not have").await?;
 
         Ok(SetUserRole { state: SetUserRoleKeepsAnAdmin { auth, edited_by, user, old_role, new_role } })
     }
@@ -331,7 +331,7 @@ impl<'a> SetUserRole<SetUserRoleReady<'a>> {
             old_role: old_role.clone().into(),
         })));
 
-        info!("{} moved {} from the {} role to {}", edited_by.email, user.email, old_role.name, new_role.name);
+        info!("{} moved {} from the {} role to {}", edited_by.name, user.email, old_role.name, new_role.name);
 
         Ok(new_role)
     }

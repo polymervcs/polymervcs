@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 
-use common::{auth::user::User, db::{branch::{Branch, BranchId, DeletedBranch}, user::UserId, onetomany::branchparents::{BranchParents, Parent}}};
+use common::{db::{branch::{Branch, BranchId, DeletedBranch}, user::UserId, onetomany::branchparents::{BranchParents, Parent}}};
 use crate::{
     db::op::revision::bump_revision,
     events::{
@@ -12,7 +12,7 @@ use crate::{
     },
 };
 
-pub async fn create_branch(db: &mut toasty::Db, events: &Events, user: User, name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
+pub async fn create_branch(db: &mut toasty::Db, events: &Events, user_id: UserId, name: String, working_parent: Parent) -> Result<BranchId, anyhow::Error> {
     if let Err(reason) = Branch::validate_name(&name) {
         return Err(HttpError::new(StatusCode::BAD_REQUEST, reason).into());
     }
@@ -35,7 +35,7 @@ pub async fn create_branch(db: &mut toasty::Db, events: &Events, user: User, nam
             branch_id,
             name,
             creation_time,
-            user_id: user.id,
+            user_id,
             revision,
         }).exec(&mut tx).await?;
 
@@ -50,7 +50,7 @@ pub async fn create_branch(db: &mut toasty::Db, events: &Events, user: User, nam
             revision,
         }).exec(&mut tx).await?;
 
-        Event::new(Some(revision), Some(user.id), EventDetails::BranchCreated(BranchCreated {
+        Event::new(Some(revision), Some(user_id), EventDetails::BranchCreated(BranchCreated {
             branch: EventBranch::load(&mut tx, branch).await?,
             parent_branch: EventBranch::load(&mut tx, parent_branch).await?,
             parent_commit_id,

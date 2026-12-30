@@ -18,10 +18,6 @@ const REFUSED: [(&str, &str); 6] = [("", EMPTY), ("/", SLASH), ("a/b", SLASH), (
 /// Names taken, a `/` being the only character refused.
 const TAKEN: [&str; 6] = ["feature", "with space", " ", "a.b", "a\\b", "ünïcode"];
 
-fn user(repo: &TestRepo) -> User {
-    User { id: repo.user_id, ..User::default() }
-}
-
 async fn revision(repo: &mut TestRepo) -> Result<u64, anyhow::Error> {
     Ok(Repository::get_by_repository_id(&mut repo.db, RepositoryId::ONLY).await?.revision)
 }
@@ -43,13 +39,12 @@ fn assert_bad_request(err: &anyhow::Error, reason: &str) {
 async fn create_refuses_an_empty_name_or_one_with_a_slash() -> Result<(), anyhow::Error> {
     let mut repo = TestRepo::new().await?;
     let main = repo.main;
-    let user = user(&repo);
     let events = Events::new();
     let mut listener = events.subscribe();
     let revision_before = revision(&mut repo).await?;
 
     for (name, reason) in REFUSED {
-        let err = create_branch(&mut repo.db, &events, user.clone(), name.to_owned(), Parent::Branch(main)).await.unwrap_err();
+        let err = create_branch(&mut repo.db, &events, repo.user_id, name.to_owned(), Parent::Branch(main)).await.unwrap_err();
         assert_bad_request(&err, reason);
     }
 
@@ -63,10 +58,9 @@ async fn create_refuses_an_empty_name_or_one_with_a_slash() -> Result<(), anyhow
 async fn create_takes_any_other_name() -> Result<(), anyhow::Error> {
     let mut repo = TestRepo::new().await?;
     let main = repo.main;
-    let user = user(&repo);
 
     for name in TAKEN {
-        create_branch(&mut repo.db, &Events::new(), user.clone(), name.to_owned(), Parent::Branch(main)).await?;
+        create_branch(&mut repo.db, &Events::new(), repo.user_id, name.to_owned(), Parent::Branch(main)).await?;
     }
 
     let mut expected = TAKEN.iter().chain(&["main"]).map(|name| name.to_string()).collect::<Vec<_>>();

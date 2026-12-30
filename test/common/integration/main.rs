@@ -139,6 +139,7 @@ mod scale;
 #[cfg(feature = "keyring")]
 mod startmerge;
 mod serverurl;
+mod servicename;
 #[cfg(feature = "non-wasm")]
 mod sync;
 mod testing;
