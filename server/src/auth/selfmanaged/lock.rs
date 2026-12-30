@@ -1,7 +1,7 @@
 use common::{auth::{permission::PermissionType, user::User}, db::user::UserId};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
-use crate::auth::SelfManaged;
+use crate::{auth::SelfManaged, events::operation::Operation};
 
 struct ListLocks<S> { state: S }
 struct ListLocksIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -21,7 +21,7 @@ impl<'a> ListLocks<ListLocksIsAuthenticated<'a>> {
 impl<'a> ListLocks<ListLocksHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
         let Self { state: ListLocksHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::LockList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::ListLocks, &[PermissionType::LockList].into()).await?;
         Ok(())
     }
 }
@@ -44,7 +44,7 @@ impl<'a> CreateLock<CreateLockIsAuthenticated<'a>> {
 impl<'a> CreateLock<CreateLockHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: CreateLockHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::LockCreate].into()).await?;
+        auth.check_permission_to(&user.id, Operation::CreateLock, &[PermissionType::LockCreate].into()).await?;
         Ok(user)
     }
 }
@@ -67,7 +67,7 @@ impl<'a> ReleaseLock<ReleaseLockIsAuthenticated<'a>> {
 impl<'a> ReleaseLock<ReleaseLockHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: ReleaseLockHasPermissionTo { auth, user, created_by } } = self;
-        auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::LockRelease, PermissionType::LockReleaseOwn).await?;
+        auth.check_permission_to_any_or_own(&user.id, Operation::ReleaseLock, created_by.as_ref(), PermissionType::LockRelease, PermissionType::LockReleaseOwn).await?;
         Ok(user)
     }
 }

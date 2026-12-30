@@ -1,7 +1,7 @@
 use common::auth::{permission::PermissionType, user::User};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
-use crate::auth::SelfManaged;
+use crate::{auth::SelfManaged, events::operation::Operation};
 
 struct StartMerge<S> { state: S }
 struct StartMergeIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -21,7 +21,7 @@ impl<'a> StartMerge<StartMergeIsAuthenticated<'a>> {
 impl<'a> StartMerge<StartMergeHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
         let Self { state: StartMergeHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::MergeStart].into()).await?;
+        auth.check_permission_to(&user.id, Operation::StartMerge, &[PermissionType::MergeStart].into()).await?;
         Ok(())
     }
 }
@@ -44,7 +44,7 @@ impl<'a> CommitMerge<CommitMergeIsAuthenticated<'a>> {
 impl<'a> CommitMerge<CommitMergeHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
         let Self { state: CommitMergeHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::Merge].into()).await?;
+        auth.check_permission_to(&user.id, Operation::CommitMerge, &[PermissionType::Merge].into()).await?;
         Ok(())
     }
 }

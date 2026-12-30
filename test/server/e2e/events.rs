@@ -1,6 +1,6 @@
 //! What the server tells whoever's listening about commits, branches and lock rules made, changed and deleted through it,
 //! and locks taken, retained and released: one event for each, with who did it and what changed, and none for one it
-//! refuses.
+//! refuses. Refusals for lack of a permission are in `accessdenied.rs`.
 
 use std::{path::Path, sync::Arc};
 
@@ -22,7 +22,7 @@ use common::{
 use reqwest::{Method, StatusCode};
 use serde_json::json;
 
-use super::harness::{TestServer, branch_named, commit_all, main_branch, write_tree};
+use super::{accessdenied::assert_denied, harness::{TestServer, branch_named, commit_all, main_branch, write_tree}};
 use crate::events::{
     details::{
         branchcreated::BranchCreated,
@@ -43,6 +43,7 @@ use crate::events::{
     eventdetails::EventDetails,
     lockreleasedcause::LockReleasedCause,
     lockretainedcause::LockRetainedCause,
+    operation::Operation,
 };
 
 fn base_tree() -> Tree {
@@ -228,17 +229,7 @@ async fn a_refused_edit_or_delete_publishes_nothing() -> Result<(), anyhow::Erro
     write_tree(&admins, &base_tree())?;
     let base = commit_all(&admins, "Base").await?;
     std::fs::write(admins.join("later.txt"), "Later")?;
-    let later = commit_all(&admins, "Later").await?;
-    let dev = server.add_developer("dev@example.com").await?;
-    let theirs = server.workspace_at(&dev.url, "theirs").await?;
-
-    // Someone else's commit
-    let (edited, events) = listening(&server, edit_commit_message(&later, "By dev", &theirs)).await;
-    edited.expect_err("Edited the admin's commit");
-    assert_none(&events);
-    let (deleted, events) = listening(&server, delete_commit(&later, &theirs)).await;
-    deleted.expect_err("Deleted the admin's commit");
-    assert_none(&events);
+    commit_all(&admins, "Later").await?;
 
     // One the server has to keep, which this client wouldn't ask it to delete
     let (response, events) = listening(&server, server.send(Method::DELETE, &["commit", &base.to_string()])).await;
@@ -341,18 +332,8 @@ async fn a_refused_branch_change_publishes_nothing() -> Result<(), anyhow::Error
     let main = main_branch(&admins).await?;
     write_tree(&admins, &base_tree())?;
     let base = commit_all(&admins, "Base").await?;
-    let feature = branch(&Parent::Commit(base), "feature", &admins).await?;
+    branch(&Parent::Commit(base), "feature", &admins).await?;
     let other = branch(&Parent::Commit(base), "other", &admins).await?;
-    let dev = server.add_developer("dev@example.com").await?;
-    let theirs = server.workspace_at(&dev.url, "theirs").await?;
-
-    // Someone else's branch
-    let (renamed, events) = listening(&server, rename_branch(&feature, "dev's", &theirs)).await;
-    renamed.expect_err("Renamed the admin's branch");
-    assert_none(&events);
-    let (deleted, events) = listening(&server, delete_branch(&feature, &theirs)).await;
-    deleted.expect_err("Deleted the admin's branch");
-    assert_none(&events);
 
     // A name that's taken
     let (created, events) = listening(&server, branch(&Parent::Commit(base), "feature", &admins)).await;
@@ -476,7 +457,7 @@ async fn releasing_locks_publishes_who_did_it_and_the_branches_that_held_them() 
     let both = [hero, logo].concat();
     let (refused, events) = listening(&server, release_locks(&theirs, both.clone(), false)).await;
     refused.expect_err("Released the admin's lock");
-    assert_none(&events);
+    assert_denied(&events, dev.user_id, Operation::ReleaseLock, &[PermissionType::LockRelease]);
 
     let (released, events) = listening(&server, release_locks(&admins, both.clone(), false)).await;
     released?;
@@ -721,7 +702,6 @@ async fn a_refused_lock_rule_change_publishes_nothing() -> Result<(), anyhow::Er
     let main = main_branch(&ws).await?;
     let gone = branch(&Parent::Branch(main), "gone", &ws).await?;
     delete_branch(&gone, &ws).await?;
-    let dev = server.add_developer("dev@example.com").await?;
     let kept = server.add_lock_rule("*.png", &[main]).await?;
     let deleted = server.add_lock_rule("*.psd", &[main]).await?;
     server.call::<serde_json::Value>(&server.url, Method::DELETE, &["lockrules", &deleted.to_string()], "", None).await?;
@@ -729,23 +709,18 @@ async fn a_refused_lock_rule_change_publishes_nothing() -> Result<(), anyhow::Er
 
     let new = |patterns: &[&str], destination| json!({ "patterns": patterns, "destinations": [destination], "excluded_branches": [] });
     let change = |lock_rule_id: LockRuleId, destination| json!({ "lock_rule_id": lock_rule_id, "pattern": "*.jpg", "destinations": [destination], "excluded_branches": [] });
-    let kept_path = kept.to_string();
     let deleted_path = deleted.to_string();
-    for (url, method, path, body, expected) in [
-        // By someone who can't edit lock rules
-        (&dev.url, Method::POST, vec!["lockrules"], Some(new(&["*.jpg"], main)), StatusCode::FORBIDDEN),
-        (&dev.url, Method::PATCH, vec!["lockrules"], Some(change(kept, main)), StatusCode::FORBIDDEN),
-        (&dev.url, Method::DELETE, vec!["lockrules", &kept_path], None, StatusCode::FORBIDDEN),
+    for (method, path, body, expected) in [
         // With one pattern that's fine and one that isn't
-        (&server.url, Method::POST, vec!["lockrules"], Some(new(&["*.jpg", "["], main)), StatusCode::BAD_REQUEST),
+        (Method::POST, vec!["lockrules"], Some(new(&["*.jpg", "["], main)), StatusCode::BAD_REQUEST),
         // Toward a branch that's been deleted
-        (&server.url, Method::POST, vec!["lockrules"], Some(new(&["*.jpg"], gone)), StatusCode::BAD_REQUEST),
-        (&server.url, Method::PATCH, vec!["lockrules"], Some(change(kept, gone)), StatusCode::BAD_REQUEST),
+        (Method::POST, vec!["lockrules"], Some(new(&["*.jpg"], gone)), StatusCode::BAD_REQUEST),
+        (Method::PATCH, vec!["lockrules"], Some(change(kept, gone)), StatusCode::BAD_REQUEST),
         // To a rule that's been deleted
-        (&server.url, Method::PATCH, vec!["lockrules"], Some(change(deleted, main)), StatusCode::NOT_FOUND),
-        (&server.url, Method::DELETE, vec!["lockrules", &deleted_path], None, StatusCode::NOT_FOUND),
+        (Method::PATCH, vec!["lockrules"], Some(change(deleted, main)), StatusCode::NOT_FOUND),
+        (Method::DELETE, vec!["lockrules", &deleted_path], None, StatusCode::NOT_FOUND),
     ] {
-        let (response, events) = listening(&server, server.send_json(url, method.clone(), &path, body.clone())).await;
+        let (response, events) = listening(&server, server.send_json(&server.url, method.clone(), &path, body.clone())).await;
         let (status, text) = response?;
         assert_eq!(status, expected, "{method} {body:?}: {text}");
         assert_none(&events);

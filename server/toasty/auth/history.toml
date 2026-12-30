@@ -24,3 +24,8 @@ snapshot_name = "0003_snapshot.toml"
 id = 1413733600188598204
 name = "0004_user_and_role_event_types.sql"
 snapshot_name = "0004_snapshot.toml"
+
+[[migrations]]
+id = 4396525660996442222
+name = "0005_access_denied_event_type.sql"
+snapshot_name = "0005_snapshot.toml"

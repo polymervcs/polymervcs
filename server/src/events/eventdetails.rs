@@ -1,7 +1,7 @@
 use common::auth::eventtype::EventType;
 use serde::Serialize;
 
-use crate::events::details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged};
+use crate::events::details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", content = "data")]
@@ -27,6 +27,7 @@ pub(crate) enum EventDetails {
     RoleRenamed(RoleRenamed),
     RolePermissionsChanged(RolePermissionsChanged),
     RoleDeleted(RoleDeleted),
+    AccessDenied(AccessDenied),
 }
 
 impl EventDetails {
@@ -53,6 +54,7 @@ impl EventDetails {
             Self::RoleRenamed(_) => EventType::RoleRenamed,
             Self::RolePermissionsChanged(_) => EventType::RolePermissionsChanged,
             Self::RoleDeleted(_) => EventType::RoleDeleted,
+            Self::AccessDenied(_) => EventType::AccessDenied,
         }
     }
 
@@ -72,7 +74,8 @@ impl EventDetails {
             | Self::LockReleased(LockReleased { holder_branches, .. }) => holder_branches.iter().map(|branch| branch.full_name.as_str()).collect(),
             Self::LockRuleCreated(_) | Self::LockRuleUpdated(_) | Self::LockRuleDeleted(_)
             | Self::UserInvited(_) | Self::UserJoined(_) | Self::UserDeleted(_) | Self::UserRoleChanged(_) | Self::UserPasswordReset(_)
-            | Self::RoleCreated(_) | Self::RoleRenamed(_) | Self::RolePermissionsChanged(_) | Self::RoleDeleted(_) => vec![],
+            | Self::RoleCreated(_) | Self::RoleRenamed(_) | Self::RolePermissionsChanged(_) | Self::RoleDeleted(_)
+            | Self::AccessDenied(_) => vec![],
         }
     }
 }

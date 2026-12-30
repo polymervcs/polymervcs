@@ -18,6 +18,7 @@
     reason = "test code, where a panic is a failed test"
 )]
 
+mod accessdenied;
 mod authevents;
 mod branches;
 mod edits;

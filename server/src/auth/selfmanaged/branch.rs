@@ -1,7 +1,7 @@
 use common::{auth::{permission::PermissionType, user::User}, db::user::UserId};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
-use crate::auth::SelfManaged;
+use crate::{auth::SelfManaged, events::operation::Operation};
 
 struct CreateBranch<S> { state: S }
 struct CreateBranchIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -21,7 +21,7 @@ impl<'a> CreateBranch<CreateBranchIsAuthenticated<'a>> {
 impl<'a> CreateBranch<CreateBranchHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: CreateBranchHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::BranchCreate].into()).await?;
+        auth.check_permission_to(&user.id, Operation::CreateBranch, &[PermissionType::BranchCreate].into()).await?;
         Ok(user)
     }
 }
@@ -44,7 +44,7 @@ impl<'a> RenameBranch<RenameBranchIsAuthenticated<'a>> {
 impl<'a> RenameBranch<RenameBranchHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: RenameBranchHasPermissionTo { auth, user, created_by } } = self;
-        auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::BranchEdit, PermissionType::BranchEditOwn).await?;
+        auth.check_permission_to_any_or_own(&user.id, Operation::RenameBranch, created_by.as_ref(), PermissionType::BranchEdit, PermissionType::BranchEditOwn).await?;
         Ok(user)
     }
 }
@@ -67,7 +67,7 @@ impl<'a> DeleteBranch<DeleteBranchIsAuthenticated<'a>> {
 impl<'a> DeleteBranch<DeleteBranchHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: DeleteBranchHasPermissionTo { auth, user, created_by } } = self;
-        auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::BranchDelete, PermissionType::BranchDeleteOwn).await?;
+        auth.check_permission_to_any_or_own(&user.id, Operation::DeleteBranch, created_by.as_ref(), PermissionType::BranchDelete, PermissionType::BranchDeleteOwn).await?;
         Ok(user)
     }
 }

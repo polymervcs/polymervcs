@@ -34,7 +34,7 @@ use url::{Host, Url};
 
 use crate::{
     auth::SelfManaged,
-    events::{details::userdeleted::UserDeleted, event::Event, eventdetails::EventDetails, events::Events},
+    events::{accessdenials::AccessDenials, details::userdeleted::UserDeleted, event::Event, eventdetails::EventDetails, events::Events},
     mailer::build_mailer,
     serverconfig::smtpconfig::SMTP,
 };
@@ -95,6 +95,7 @@ impl SelfManaged {
             base_url: base_url.clone(),
             webhook_private_addresses,
             events: events.clone(),
+            access_denials: AccessDenials::new(events),
         })
     }
     fn has_domain(base_url: &Url) -> bool {

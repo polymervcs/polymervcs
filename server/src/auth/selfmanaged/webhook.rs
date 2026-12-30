@@ -3,7 +3,7 @@ use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude
 use itertools::Itertools;
 use jiff::Timestamp;
 
-use crate::{auth::SelfManaged, db::op::lockrule::trim_lines, webhooks::privateaddress::has_private_host};
+use crate::{auth::SelfManaged, db::op::lockrule::trim_lines, events::operation::Operation, webhooks::privateaddress::has_private_host};
 
 struct GetAllWebhooks<S> { state: S }
 struct GetAllWebhooksIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -24,7 +24,7 @@ impl<'a> GetAllWebhooks<GetAllWebhooksIsAuthenticated<'a>> {
 impl<'a> GetAllWebhooks<GetAllWebhooksHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetAllWebhooks<GetAllWebhooksReady<'a>>, anyhow::Error> {
         let Self { state: GetAllWebhooksHasPermission { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::WebhookList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetAllWebhooks, &[PermissionType::WebhookList].into()).await?;
         Ok(GetAllWebhooks { state: GetAllWebhooksReady { auth } })
     }
 }
@@ -68,7 +68,7 @@ impl<'a> CreateWebhook<CreateWebhookIsAuthenticated<'a>> {
 impl<'a> CreateWebhook<CreateWebhookHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<CreateWebhook<CreateWebhookSettingsAreValid<'a>>, anyhow::Error> {
         let Self { state: CreateWebhookHasPermission { auth, settings, created_by } } = self;
-        auth.check_permission_to(&created_by.id, &[PermissionType::WebhookEdit].into()).await?;
+        auth.check_permission_to(&created_by.id, Operation::CreateWebhook, &[PermissionType::WebhookEdit].into()).await?;
         Ok(CreateWebhook { state: CreateWebhookSettingsAreValid { auth, settings, created_by } })
     }
 }
@@ -131,7 +131,7 @@ impl<'a> UpdateWebhook<UpdateWebhookIsAuthenticated<'a>> {
 impl<'a> UpdateWebhook<UpdateWebhookHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<UpdateWebhook<UpdateWebhookWebhookExists<'a>>, anyhow::Error> {
         let Self { state: UpdateWebhookHasPermission { auth, webhook_id, settings, updated_by } } = self;
-        auth.check_permission_to(&updated_by.id, &[PermissionType::WebhookEdit].into()).await?;
+        auth.check_permission_to(&updated_by.id, Operation::UpdateWebhook, &[PermissionType::WebhookEdit].into()).await?;
         Ok(UpdateWebhook { state: UpdateWebhookWebhookExists { auth, webhook_id, settings, updated_by } })
     }
 }
@@ -204,7 +204,7 @@ impl<'a> DeleteWebhook<DeleteWebhookIsAuthenticated<'a>> {
 impl<'a> DeleteWebhook<DeleteWebhookHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<DeleteWebhook<DeleteWebhookWebhookExists<'a>>, anyhow::Error> {
         let Self { state: DeleteWebhookHasPermission { auth, webhook_id, deleted_by } } = self;
-        auth.check_permission_to(&deleted_by.id, &[PermissionType::WebhookEdit].into()).await?;
+        auth.check_permission_to(&deleted_by.id, Operation::DeleteWebhook, &[PermissionType::WebhookEdit].into()).await?;
         Ok(DeleteWebhook { state: DeleteWebhookWebhookExists { auth, webhook_id, deleted_by } })
     }
 }
@@ -249,7 +249,7 @@ impl<'a> TestWebhook<TestWebhookIsAuthenticated<'a>> {
 impl<'a> TestWebhook<TestWebhookHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<TestWebhook<TestWebhookWebhookExists<'a>>, anyhow::Error> {
         let Self { state: TestWebhookHasPermission { auth, webhook_id, tested_by } } = self;
-        auth.check_permission_to(&tested_by.id, &[PermissionType::WebhookEdit].into()).await?;
+        auth.check_permission_to(&tested_by.id, Operation::TestWebhook, &[PermissionType::WebhookEdit].into()).await?;
         Ok(TestWebhook { state: TestWebhookWebhookExists { auth, webhook_id, tested_by } })
     }
 }

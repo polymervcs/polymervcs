@@ -5,7 +5,7 @@ use common::{auth::{permission::PermissionType, role::RoleId}, db::{commit::Comm
 use serde_json::{Value, json};
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, testdetails::TestDetails, userpasswordresetcause::UserPasswordResetCause};
+use crate::events::{details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, operation::Operation, testdetails::TestDetails, userpasswordresetcause::UserPasswordResetCause};
 
 const USER: &str = "01900000-0000-7000-8000-000000000001";
 const AUTHOR: &str = "01900000-0000-7000-8000-000000000002";
@@ -345,6 +345,16 @@ fn role_permissions_changed_json() {
 #[test]
 fn role_deleted_json() {
     assert_json(EventDetails::RoleDeleted(RoleDeleted { role: developer_role() }), "RoleDeleted", json!({ "role": developer_json() }));
+}
+
+#[test]
+fn access_denied_json() {
+    let details = EventDetails::AccessDenied(AccessDenied {
+        operation: Operation::GetAllRoles,
+        permission_types: vec![PermissionType::PermissionList, PermissionType::RoleList],
+        count: 3,
+    });
+    assert_json(details, "AccessDenied", json!({ "operation": "GetAllRoles", "permission_types": ["PermissionList", "RoleList"], "count": 3 }));
 }
 
 /// An event outside the repository, done by no one known, keeps the fields, as null.

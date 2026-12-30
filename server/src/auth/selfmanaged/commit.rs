@@ -1,7 +1,7 @@
 use common::{auth::{permission::PermissionType, user::User}, db::user::UserId};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
-use crate::auth::SelfManaged;
+use crate::{auth::SelfManaged, events::operation::Operation};
 
 struct CreateCommit<S> { state: S }
 struct CreateCommitIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -21,7 +21,7 @@ impl<'a> CreateCommit<CreateCommitIsAuthenticated<'a>> {
 impl<'a> CreateCommit<CreateCommitHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: CreateCommitHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::CommitCreate].into()).await?;
+        auth.check_permission_to(&user.id, Operation::CreateCommit, &[PermissionType::CommitCreate].into()).await?;
         Ok(user)
     }
 }
@@ -44,7 +44,7 @@ impl<'a> EditCommitMessage<EditCommitMessageIsAuthenticated<'a>> {
 impl<'a> EditCommitMessage<EditCommitMessageHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: EditCommitMessageHasPermissionTo { auth, user, created_by } } = self;
-        auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::CommitEdit, PermissionType::CommitEditOwn).await?;
+        auth.check_permission_to_any_or_own(&user.id, Operation::EditCommitMessage, created_by.as_ref(), PermissionType::CommitEdit, PermissionType::CommitEditOwn).await?;
         Ok(user)
     }
 }
@@ -67,7 +67,7 @@ impl<'a> DeleteCommit<DeleteCommitIsAuthenticated<'a>> {
 impl<'a> DeleteCommit<DeleteCommitHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: DeleteCommitHasPermissionTo { auth, user, created_by } } = self;
-        auth.check_permission_to_any_or_own(&user.id, created_by.as_ref(), PermissionType::CommitDelete, PermissionType::CommitDeleteOwn).await?;
+        auth.check_permission_to_any_or_own(&user.id, Operation::DeleteCommit, created_by.as_ref(), PermissionType::CommitDelete, PermissionType::CommitDeleteOwn).await?;
         Ok(user)
     }
 }

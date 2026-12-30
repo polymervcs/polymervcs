@@ -6,7 +6,7 @@ use jiff::Timestamp;
 
 use crate::{
     auth::SelfManaged,
-    events::{details::userpasswordreset::UserPasswordReset, event::Event, eventdetails::EventDetails, userpasswordresetcause::UserPasswordResetCause},
+    events::{details::userpasswordreset::UserPasswordReset, event::Event, eventdetails::EventDetails, operation::Operation, userpasswordresetcause::UserPasswordResetCause},
 };
 
 struct ResetPassword<S> { state: S }
@@ -108,7 +108,7 @@ impl<'a> SendPasswordReset<SendPasswordResetIsAuthenticated<'a>> {
 impl<'a> SendPasswordReset<SendPasswordResetHasPermission<'a>> {
     pub async fn check_has_permission(self) -> Result<SendPasswordReset<SendPasswordResetUserExists<'a>>, anyhow::Error> {
         let Self { state: SendPasswordResetHasPermission { auth, resetter } } = self;
-        auth.check_permission_to(&resetter.id, &[PermissionType::UserResetPassword].into()).await?;
+        auth.check_permission_to(&resetter.id, Operation::SendPasswordReset, &[PermissionType::UserResetPassword].into()).await?;
         Ok(SendPasswordReset { state: SendPasswordResetUserExists { auth, resetter } })
     }
 }
@@ -141,7 +141,7 @@ impl<'a> SendPasswordReset<SendPasswordResetIsConfirmed<'a>> {
 impl<'a> SendPasswordReset<SendPasswordResetOutranksUser<'a>> {
     pub async fn check_outranks_user(self) -> Result<SendPasswordReset<SendPasswordResetReady<'a>>, anyhow::Error> {
         let Self { state: SendPasswordResetOutranksUser { auth, resetter, user } } = self;
-        auth.check_resetter_outranks(&resetter, &user).await?;
+        auth.check_resetter_outranks(&resetter, Operation::SendPasswordReset, &user).await?;
         Ok(SendPasswordReset { state: SendPasswordResetReady { auth, resetter, user } })
     }
 }
@@ -198,7 +198,7 @@ impl<'a> ForcePasswordReset<ForcePasswordResetIsAuthenticated<'a>> {
 impl<'a> ForcePasswordReset<ForcePasswordResetHasPermission<'a>> {
     pub async fn check_has_permission(self) -> Result<ForcePasswordReset<ForcePasswordResetIsNotSelf<'a>>, anyhow::Error> {
         let Self { state: ForcePasswordResetHasPermission { auth, resetter } } = self;
-        auth.check_permission_to(&resetter.id, &[PermissionType::UserResetPassword].into()).await?;
+        auth.check_permission_to(&resetter.id, Operation::ForcePasswordReset, &[PermissionType::UserResetPassword].into()).await?;
         Ok(ForcePasswordReset { state: ForcePasswordResetIsNotSelf { auth, resetter } })
     }
 }
@@ -243,7 +243,7 @@ impl<'a> ForcePasswordReset<ForcePasswordResetIsConfirmed<'a>> {
 impl<'a> ForcePasswordReset<ForcePasswordResetOutranksUser<'a>> {
     pub async fn check_outranks_user(self) -> Result<ForcePasswordReset<ForcePasswordResetReady<'a>>, anyhow::Error> {
         let Self { state: ForcePasswordResetOutranksUser { auth, resetter, user } } = self;
-        auth.check_resetter_outranks(&resetter, &user).await?;
+        auth.check_resetter_outranks(&resetter, Operation::ForcePasswordReset, &user).await?;
         Ok(ForcePasswordReset { state: ForcePasswordResetReady { auth, resetter, user } })
     }
 }
@@ -306,7 +306,7 @@ impl<'a> ForcePasswordReset<ForcePasswordResetReady<'a>> {
 impl SelfManaged {
     // Whoever resets a password may be handed the link, so they could take over the account.
     // Only allow it for users who can't do anything the resetter can't already do.
-    async fn check_resetter_outranks(&self, resetter: &User, user: &User) -> Result<(), anyhow::Error> {
+    async fn check_resetter_outranks(&self, resetter: &User, operation: Operation, user: &User) -> Result<(), anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
 
         let user_permission_types: HashSet<PermissionType> = User::filter_by_id(user.id).role().permissions()
@@ -314,11 +314,7 @@ impl SelfManaged {
             .exec(&mut auth_db).await?
             .into_iter().collect();
 
-        if !user_permission_types.is_empty() && self.check_permission_to(&resetter.id, &user_permission_types).await.is_err() {
-            return Err(HttpError::new(StatusCode::FORBIDDEN, "You cannot reset the password of a user with permissions you do not have").into());
-        }
-
-        Ok(())
+        self.check_permission_with_message(&resetter.id, operation, &user_permission_types, "You cannot reset the password of a user with permissions you do not have").await
     }
 
     pub(crate) async fn force_password_reset(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<Invite, anyhow::Error> {

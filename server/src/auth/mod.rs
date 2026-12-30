@@ -10,7 +10,7 @@ use semver::Version;
 use spire_enum::prelude::*;
 use url::Url;
 
-use crate::{events::events::Events, mailer::Mailer, serverstate::ServerAuth, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
+use crate::{events::{accessdenials::AccessDenials, events::Events}, mailer::Mailer, serverstate::ServerAuth, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
 #[delegated_enum(extract_variants)]
 pub(crate) enum Auth {
@@ -23,6 +23,7 @@ pub(crate) enum Auth {
         base_url: Url,
         webhook_private_addresses: bool,
         events: Events,
+        access_denials: AccessDenials,
     },
     //PolymerVCS(PolymerVCSAuth)
 }

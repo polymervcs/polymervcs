@@ -204,44 +204,32 @@ async fn each_role_change_publishes_what_the_role_was() -> Result<(), anyhow::Er
 async fn a_refused_user_or_role_change_publishes_nothing() -> Result<(), anyhow::Error> {
     let server = TestServer::start().await?;
     let admin = admin_id(&server).await?.to_string();
-    let dev = server.add_developer("dev@example.com").await?;
-    let dev_id = dev.user_id.to_string();
+    server.add_developer("dev@example.com").await?;
     let developer = RoleId::DEVELOPER.to_string();
     let admin_role = RoleId::ADMIN.to_string();
     let new_user = |email: &str| Some(json!({ "email": email, "role_id": RoleId::DEVELOPER }));
 
     let to_developer = format!("user_id={admin}&role_id={developer}");
-    let to_admin = format!("user_id={dev_id}&role_id={admin_role}");
     let force_admin = format!("user_id={admin}");
     let rename_developer = format!("role_id={developer}&name=admin");
     let rename_admin = format!("role_id={admin_role}&name=owner");
-    let grant = format!("role_id={developer}&permission_types[0]=RoleEdit");
     let grant_admin = format!("role_id={admin_role}&permission_types[0]=RoleEdit");
-    for (url, method, path, query, body, expected) in [
-        // By someone who can't
-        (&dev.url, Method::PUT, vec!["users"], "", new_user("new@example.com"), StatusCode::FORBIDDEN),
-        (&dev.url, Method::DELETE, vec!["users", &admin], "", None, StatusCode::FORBIDDEN),
-        (&dev.url, Method::PATCH, vec!["users", "role"], &to_admin, None, StatusCode::FORBIDDEN),
-        (&dev.url, Method::POST, vec!["passwordreset", "force"], &force_admin, None, StatusCode::FORBIDDEN),
-        (&dev.url, Method::PUT, vec!["roles", ""], "name=Artist", None, StatusCode::FORBIDDEN),
-        (&dev.url, Method::PATCH, vec!["roles", ""], &grant, None, StatusCode::FORBIDDEN),
-        (&dev.url, Method::PATCH, vec!["roles", "name"], &rename_developer, None, StatusCode::FORBIDDEN),
-        (&dev.url, Method::DELETE, vec!["roles", &developer], "", None, StatusCode::FORBIDDEN),
+    for (method, path, query, body, expected) in [
         // To themself
-        (&server.url, Method::DELETE, vec!["users", &admin], "", None, StatusCode::BAD_REQUEST),
-        (&server.url, Method::PATCH, vec!["users", "role"], &to_developer, None, StatusCode::BAD_REQUEST),
-        (&server.url, Method::POST, vec!["passwordreset", "force"], &force_admin, None, StatusCode::BAD_REQUEST),
+        (Method::DELETE, vec!["users", &admin], "", None, StatusCode::BAD_REQUEST),
+        (Method::PATCH, vec!["users", "role"], &to_developer, None, StatusCode::BAD_REQUEST),
+        (Method::POST, vec!["passwordreset", "force"], &force_admin, None, StatusCode::BAD_REQUEST),
         // Someone who's already a user, and a name that's taken
-        (&server.url, Method::PUT, vec!["users"], "", new_user(ADMIN_EMAIL), StatusCode::CONFLICT),
-        (&server.url, Method::PUT, vec!["roles", ""], "name=developer", None, StatusCode::CONFLICT),
-        (&server.url, Method::PATCH, vec!["roles", "name"], &rename_developer, None, StatusCode::CONFLICT),
+        (Method::PUT, vec!["users"], "", new_user(ADMIN_EMAIL), StatusCode::CONFLICT),
+        (Method::PUT, vec!["roles", ""], "name=developer", None, StatusCode::CONFLICT),
+        (Method::PATCH, vec!["roles", "name"], &rename_developer, None, StatusCode::CONFLICT),
         // The admin role, and one that someone has
-        (&server.url, Method::PATCH, vec!["roles", "name"], &rename_admin, None, StatusCode::BAD_REQUEST),
-        (&server.url, Method::PATCH, vec!["roles", ""], &grant_admin, None, StatusCode::BAD_REQUEST),
-        (&server.url, Method::DELETE, vec!["roles", &admin_role], "", None, StatusCode::BAD_REQUEST),
-        (&server.url, Method::DELETE, vec!["roles", &developer], "", None, StatusCode::CONFLICT),
+        (Method::PATCH, vec!["roles", "name"], &rename_admin, None, StatusCode::BAD_REQUEST),
+        (Method::PATCH, vec!["roles", ""], &grant_admin, None, StatusCode::BAD_REQUEST),
+        (Method::DELETE, vec!["roles", &admin_role], "", None, StatusCode::BAD_REQUEST),
+        (Method::DELETE, vec!["roles", &developer], "", None, StatusCode::CONFLICT),
     ] {
-        let (response, events) = listening(&server, server.send_query(url, method.clone(), &path, query, body)).await;
+        let (response, events) = listening(&server, server.send_query(&server.url, method.clone(), &path, query, body)).await;
         let (status, text) = response?;
         assert_eq!(status, expected, "{method} {path:?} {query}: {text}");
         assert_none(&events);

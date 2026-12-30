@@ -25,4 +25,5 @@ pub enum EventType {
     RoleRenamed,
     RolePermissionsChanged,
     RoleDeleted,
+    AccessDenied,
 }

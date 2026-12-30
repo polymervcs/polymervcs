@@ -1,7 +1,7 @@
 use common::auth::{permission::PermissionType, user::User};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
-use crate::auth::SelfManaged;
+use crate::{auth::SelfManaged, events::operation::Operation};
 
 struct DownloadBlobs<S> { state: S }
 struct DownloadBlobsIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -21,7 +21,7 @@ impl<'a> DownloadBlobs<DownloadBlobsIsAuthenticated<'a>> {
 impl<'a> DownloadBlobs<DownloadBlobsHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
         let Self { state: DownloadBlobsHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::BlobDownload].into()).await?;
+        auth.check_permission_to(&user.id, Operation::DownloadBlobs, &[PermissionType::BlobDownload].into()).await?;
         Ok(())
     }
 }

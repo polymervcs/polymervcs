@@ -1,7 +1,7 @@
 use common::auth::{permission::PermissionType, user::User};
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
-use crate::auth::SelfManaged;
+use crate::{auth::SelfManaged, events::operation::Operation};
 
 struct ListLockRules<S> { state: S }
 struct ListLockRulesIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -21,7 +21,7 @@ impl<'a> ListLockRules<ListLockRulesIsAuthenticated<'a>> {
 impl<'a> ListLockRules<ListLockRulesHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
         let Self { state: ListLockRulesHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::LockRuleList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::ListLockRules, &[PermissionType::LockRuleList].into()).await?;
         Ok(())
     }
 }
@@ -44,7 +44,7 @@ impl<'a> EditLockRules<EditLockRulesIsAuthenticated<'a>> {
 impl<'a> EditLockRules<EditLockRulesHasPermissionTo<'a>> {
     pub async fn check_has_permission_to(self) -> Result<User, anyhow::Error> {
         let Self { state: EditLockRulesHasPermissionTo { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::LockRuleEdit].into()).await?;
+        auth.check_permission_to(&user.id, Operation::EditLockRules, &[PermissionType::LockRuleEdit].into()).await?;
         Ok(user)
     }
 }

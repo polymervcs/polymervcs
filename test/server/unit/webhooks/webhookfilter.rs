@@ -4,7 +4,7 @@ use common::{auth::{role::RoleId, validation::webhookurl::WebhookUrl, webhook::W
 use jiff::Timestamp;
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, userpasswordresetcause::UserPasswordResetCause};
+use crate::events::{details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, operation::Operation, userpasswordresetcause::UserPasswordResetCause};
 
 fn filter(event_types: &[EventType], branch_patterns: &[&str]) -> Result<WebhookFilter, globset::Error> {
     WebhookFilter::new(&Webhook {
@@ -70,7 +70,7 @@ fn lock_rule_events(destination: &str) -> Vec<EventDetails> {
     ]
 }
 
-/// One of each type of event about a user or a role.
+/// One of each type of event about a user or a role, or what they let someone do.
 fn user_and_role_events() -> Vec<EventDetails> {
     let target_user_id = UserId::new(&Timestamp::now());
     let role = EventRole { id: RoleId::DEVELOPER, name: "developer".to_owned() };
@@ -84,6 +84,7 @@ fn user_and_role_events() -> Vec<EventDetails> {
         EventDetails::RoleRenamed(RoleRenamed { role: role.clone(), old_name: "dev".to_owned() }),
         EventDetails::RolePermissionsChanged(RolePermissionsChanged { role: role.clone(), permission_types: vec![], old_permission_types: vec![] }),
         EventDetails::RoleDeleted(RoleDeleted { role }),
+        EventDetails::AccessDenied(AccessDenied { operation: Operation::DeleteBranch, permission_types: vec![], count: 1 }),
     ]
 }
 

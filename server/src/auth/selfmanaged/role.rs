@@ -12,6 +12,7 @@ use crate::{
         details::{rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed},
         event::Event,
         eventdetails::EventDetails,
+        operation::Operation,
     },
 };
 
@@ -34,7 +35,7 @@ impl<'a> GetAllRoles<GetAllRolesIsAuthenticated<'a>> {
 impl<'a> GetAllRoles<GetAllRolesHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetAllRoles<GetAllRolesReady<'a>>, anyhow::Error> {
         let Self { state: GetAllRolesHasPermission { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::RoleList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetAllRoles, &[PermissionType::RoleList].into()).await?;
         Ok(GetAllRoles { state: GetAllRolesReady { auth } })
     }
 }
@@ -68,7 +69,7 @@ impl<'a> GetRolesForAllUsers<GetRolesForAllUsersIsAuthenticated<'a>> {
 impl<'a> GetRolesForAllUsers<GetRolesForAllUsersHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetRolesForAllUsers<GetRolesForAllUsersReady<'a>>, anyhow::Error> {
         let Self { state: GetRolesForAllUsersHasPermission { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::UserList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetRolesForAllUsers, &[PermissionType::PermissionList, PermissionType::UserList].into()).await?;
         Ok(GetRolesForAllUsers { state: GetRolesForAllUsersReady { auth } })
     }
 }
@@ -103,7 +104,7 @@ impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesIsAuthenticated<'a
 impl<'a> GetRolesForPermissionTypes<GetRolesForPermissionTypesHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetRolesForPermissionTypes<GetRolesForPermissionTypesReady<'a>>, anyhow::Error> {
         let Self { state: GetRolesForPermissionTypesHasPermission { auth, permission_types, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::RoleList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetRolesForPermissionTypes, &[PermissionType::PermissionList, PermissionType::RoleList].into()).await?;
         Ok(GetRolesForPermissionTypes { state: GetRolesForPermissionTypesReady { auth, permission_types } })
     }
 }
@@ -140,7 +141,7 @@ impl<'a> SetRolePermissions<SetRolePermissionsIsAuthenticated<'a>> {
 impl<'a> SetRolePermissions<SetRolePermissionsHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<SetRolePermissions<SetRolePermissionsRoleExists<'a>>, anyhow::Error> {
         let Self { state: SetRolePermissionsHasPermission { auth, role_id, permission_types, edited_by } } = self;
-        auth.check_permission_to(&edited_by.id, &[PermissionType::RoleEdit].into()).await?;
+        auth.check_permission_to(&edited_by.id, Operation::SetRolePermissions, &[PermissionType::RoleEdit].into()).await?;
         Ok(SetRolePermissions { state: SetRolePermissionsRoleExists { auth, role_id, permission_types, edited_by } })
     }
 }
@@ -228,7 +229,7 @@ impl<'a> CreateRole<CreateRoleIsAuthenticated<'a>> {
 impl<'a> CreateRole<CreateRoleHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<CreateRole<CreateRoleIsValid<'a>>, anyhow::Error> {
         let Self { state: CreateRoleHasPermission { auth, new_role, created_by } } = self;
-        auth.check_permission_to(&created_by.id, &[PermissionType::RoleEdit].into()).await?;
+        auth.check_permission_to(&created_by.id, Operation::CreateRole, &[PermissionType::RoleEdit].into()).await?;
         Ok(CreateRole { state: CreateRoleIsValid { auth, new_role, created_by } })
     }
 }
@@ -298,7 +299,7 @@ impl<'a> RenameRole<RenameRoleIsAuthenticated<'a>> {
 impl<'a> RenameRole<RenameRoleHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<RenameRole<RenameRoleRoleExists<'a>>, anyhow::Error> {
         let Self { state: RenameRoleHasPermission { auth, role_id, name, renamed_by } } = self;
-        auth.check_permission_to(&renamed_by.id, &[PermissionType::RoleEdit].into()).await?;
+        auth.check_permission_to(&renamed_by.id, Operation::RenameRole, &[PermissionType::RoleEdit].into()).await?;
         Ok(RenameRole { state: RenameRoleRoleExists { auth, role_id, name, renamed_by } })
     }
 }
@@ -395,7 +396,7 @@ impl<'a> DeleteRole<DeleteRoleIsAuthenticated<'a>> {
 impl<'a> DeleteRole<DeleteRoleHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<DeleteRole<DeleteRoleRoleExists<'a>>, anyhow::Error> {
         let Self { state: DeleteRoleHasPermission { auth, role_id, deleted_by } } = self;
-        auth.check_permission_to(&deleted_by.id, &[PermissionType::RoleEdit].into()).await?;
+        auth.check_permission_to(&deleted_by.id, Operation::DeleteRole, &[PermissionType::RoleEdit].into()).await?;
         Ok(DeleteRole { state: DeleteRoleRoleExists { auth, role_id, deleted_by } })
     }
 }
@@ -458,7 +459,8 @@ impl<'a> DeleteRole<DeleteRoleReady<'a>> {
     }
 }
 
-fn in_order(permission_types: &HashSet<PermissionType>) -> Vec<PermissionType> {
+/// In the order permissions are listed in.
+pub(super) fn in_order(permission_types: &HashSet<PermissionType>) -> Vec<PermissionType> {
     all::<PermissionType>().filter(|permission_type| permission_types.contains(permission_type)).collect()
 }
 

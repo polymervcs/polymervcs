@@ -4,7 +4,9 @@ use common::{auth::{permission::{Permission, PermissionType}, role::{Role, RoleI
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
 use itertools::Itertools;
 
-use crate::auth::SelfManaged;
+use crate::{auth::{SelfManaged, selfmanaged::role::in_order}, events::{accessdenial::AccessDenial, operation::Operation}};
+
+const FORBIDDEN_MESSAGE: &str = "You do not have permission to do that";
 
 struct GetPermissions<S> { state: S }
 struct GetPermissionsIsAuthenticated<'a> { auth: &'a SelfManaged, permission_types: Vec<PermissionType> }
@@ -25,7 +27,7 @@ impl<'a> GetPermissions<GetPermissionsIsAuthenticated<'a>> {
 impl<'a> GetPermissions<GetPermissionsHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetPermissions<GetPermissionsReady<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsHasPermission { auth, permission_types, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::PermissionList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetPermissions, &[PermissionType::PermissionList].into()).await?;
         Ok(GetPermissions { state: GetPermissionsReady { auth, permission_types } })
     }
 }
@@ -61,7 +63,7 @@ impl<'a> GetAllPermissions<GetAllPermissionsIsAuthenticated<'a>> {
 impl<'a> GetAllPermissions<GetAllPermissionsHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetAllPermissions<GetAllPermissionsReady<'a>>, anyhow::Error> {
         let Self { state: GetAllPermissionsHasPermission { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::PermissionList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetAllPermissions, &[PermissionType::PermissionList].into()).await?;
         Ok(GetAllPermissions { state: GetAllPermissionsReady { auth } })
     }
 }
@@ -93,7 +95,7 @@ impl<'a> GetPermissionsForUser<GetPermissionsForUserIsAuthenticated<'a>> {
 impl<'a> GetPermissionsForUser<GetPermissionsForUserHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetPermissionsForUser<GetPermissionsForUserReady<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForUserHasPermission { auth, user_id, checking_user } } = self;
-        auth.check_permission_to(&checking_user.id, &[PermissionType::PermissionList].into()).await?;
+        auth.check_permission_to(&checking_user.id, Operation::GetPermissionsForUser, &[PermissionType::PermissionList].into()).await?;
         Ok(GetPermissionsForUser { state: GetPermissionsForUserReady { auth, user_id } })
     }
 }
@@ -128,7 +130,7 @@ impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersIsAuthenticated<'a>>
 impl<'a> GetPermissionsForAllUsers<GetPermissionsForAllUsersHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetPermissionsForAllUsers<GetPermissionsForAllUsersReady<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllUsersHasPermission { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::UserList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetPermissionsForAllUsers, &[PermissionType::PermissionList, PermissionType::UserList].into()).await?;
         Ok(GetPermissionsForAllUsers { state: GetPermissionsForAllUsersReady { auth } })
     }
 }
@@ -170,7 +172,7 @@ impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesIsAuthenticated<'a>>
 impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetPermissionsForAllRoles<GetPermissionsForAllRolesReady<'a>>, anyhow::Error> {
         let Self { state: GetPermissionsForAllRolesHasPermission { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::PermissionList, PermissionType::RoleList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetPermissionsForAllRoles, &[PermissionType::PermissionList, PermissionType::RoleList].into()).await?;
         Ok(GetPermissionsForAllRoles { state: GetPermissionsForAllRolesReady { auth } })
     }
 }
@@ -197,23 +199,13 @@ impl<'a> GetPermissionsForAllRoles<GetPermissionsForAllRolesReady<'a>> {
 }
 
 impl SelfManaged {
-    pub(crate) async fn check_permission_to(&self, user_id: &UserId, permissions: &HashSet<PermissionType>) -> Result<(), anyhow::Error> {
-        let mut auth_db = self.auth_db.clone();
-
-        let user_permissions = User::filter_by_id(user_id).role().permissions()
-            .filter(Permission::fields().permission_type().in_list(Vec::from_iter(permissions)))
-            .exec(&mut auth_db).await?;
-        let user_permission_types: HashSet<PermissionType> = user_permissions.into_iter()
-            .map(|permssion| permssion.permission_type)
-            .collect();
-
-        match &user_permission_types == permissions {
-            true => Ok(()),
-            false => Err(HttpError::new(StatusCode::FORBIDDEN, "You do not have permission to do that").into())
-        }
+    /// Refuses `operation` unless the user has all of `permissions`, and publishes the refusal.
+    pub(crate) async fn check_permission_to(&self, user_id: &UserId, operation: Operation, permissions: &HashSet<PermissionType>) -> Result<(), anyhow::Error> {
+        self.check_permission_with_message(user_id, operation, permissions, FORBIDDEN_MESSAGE).await
     }
 
-    pub(crate) async fn has_permissions_of_role(&self, user: &User, role_id: &RoleId) -> Result<bool, anyhow::Error> {
+    /// As [`check_permission_to`](Self::check_permission_to), for every permission of the role `role_id`, refusing with `message`.
+    pub(crate) async fn check_has_permissions_of_role(&self, user: &User, operation: Operation, role_id: &RoleId, message: &str) -> Result<(), anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
 
         let role_permission_types: HashSet<PermissionType> = Role::filter_by_id(role_id).permissions()
@@ -221,10 +213,20 @@ impl SelfManaged {
             .exec(&mut auth_db).await?
             .into_iter().collect();
 
-        Ok(role_permission_types.is_empty() || self.check_permission_to(&user.id, &role_permission_types).await.is_ok())
+        self.check_permission_with_message(&user.id, operation, &role_permission_types, message).await
     }
 
-    pub(crate) async fn check_permission_to_any_or_own(&self, user_id: &UserId, created_by: Option<&UserId>, any: PermissionType, own: PermissionType) -> Result<(), anyhow::Error> {
+    /// As [`check_permission_to`](Self::check_permission_to), refusing with `message`.
+    pub(crate) async fn check_permission_with_message(&self, user_id: &UserId, operation: Operation, permissions: &HashSet<PermissionType>, message: &str) -> Result<(), anyhow::Error> {
+        match self.has_permissions(user_id, permissions).await? {
+            true => Ok(()),
+            false => Err(self.refuse(user_id, operation, permissions, message)),
+        }
+    }
+
+    /// Refuses `operation` unless the user has the permission `any`, or it's their own and they have `own`, and publishes the
+    /// refusal.
+    pub(crate) async fn check_permission_to_any_or_own(&self, user_id: &UserId, operation: Operation, created_by: Option<&UserId>, any: PermissionType, own: PermissionType) -> Result<(), anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
 
         let user_permission_types: HashSet<PermissionType> = User::filter_by_id(user_id).role().permissions()
@@ -233,10 +235,32 @@ impl SelfManaged {
             .exec(&mut auth_db).await?
             .into_iter().collect();
 
-        match user_permission_types.contains(&any) || (created_by == Some(user_id) && user_permission_types.contains(&own)) {
+        let is_own = created_by == Some(user_id);
+        match user_permission_types.contains(&any) || (is_own && user_permission_types.contains(&own)) {
             true => Ok(()),
-            false => Err(HttpError::new(StatusCode::FORBIDDEN, "You do not have permission to do that").into())
+            // Either would do for their own, so it's the lesser one they needed
+            false => Err(self.refuse(user_id, operation, &[if is_own { own } else { any }].into(), FORBIDDEN_MESSAGE)),
         }
+    }
+
+    async fn has_permissions(&self, user_id: &UserId, permissions: &HashSet<PermissionType>) -> Result<bool, anyhow::Error> {
+        if permissions.is_empty() {
+            return Ok(true);
+        }
+        let mut auth_db = self.auth_db.clone();
+
+        let user_permission_types: HashSet<PermissionType> = User::filter_by_id(user_id).role().permissions()
+            .filter(Permission::fields().permission_type().in_list(Vec::from_iter(permissions)))
+            .select(Permission::fields().permission_type())
+            .exec(&mut auth_db).await?
+            .into_iter().collect();
+
+        Ok(&user_permission_types == permissions)
+    }
+
+    fn refuse(&self, user_id: &UserId, operation: Operation, permissions: &HashSet<PermissionType>, message: &str) -> anyhow::Error {
+        self.access_denials.publish(AccessDenial { user_id: *user_id, operation, permission_types: in_order(permissions) });
+        HttpError::new(StatusCode::FORBIDDEN, message).into()
     }
 
     pub(crate) async fn get_permissions(&self, bearer: &Authorization<Bearer>, permission_types: Vec<PermissionType>) -> Result<HashMap<PermissionType, Permission>, anyhow::Error> {

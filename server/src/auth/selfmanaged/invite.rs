@@ -9,6 +9,7 @@ use crate::{
         event::Event,
         eventdetails::EventDetails,
         events::Events,
+        operation::Operation,
         userpasswordresetcause::UserPasswordResetCause,
     },
 };
@@ -124,7 +125,7 @@ impl<'a> ResendInvite<ResendInviteIsAuthenticated<'a>> {
 impl<'a> ResendInvite<ResendInviteHasPermission<'a>> {
     pub async fn check_has_permission(self) -> Result<ResendInvite<ResendInviteUserExists<'a>>, anyhow::Error> {
         let Self { state: ResendInviteHasPermission { auth, resender, } } = self;
-        auth.check_permission_to(&resender.id, &[PermissionType::UserCreate].into()).await?;
+        auth.check_permission_to(&resender.id, Operation::ResendInvite, &[PermissionType::UserCreate].into()).await?;
         Ok(ResendInvite { state: ResendInviteUserExists { auth, resender } })
     }
 }

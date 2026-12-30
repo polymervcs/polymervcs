@@ -38,6 +38,7 @@ pub fn event_type_name(event_type: EventType) -> &'static str {
         EventType::RoleRenamed => "Role renamed",
         EventType::RolePermissionsChanged => "Role permissions changed",
         EventType::RoleDeleted => "Role deleted",
+        EventType::AccessDenied => "Access denied",
     }
 }
 

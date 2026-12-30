@@ -4,7 +4,7 @@ use jiff::Timestamp;
 
 use crate::{
     auth::SelfManaged,
-    events::{details::{userinvited::UserInvited, userrolechanged::UserRoleChanged}, event::Event, eventdetails::EventDetails},
+    events::{details::{userinvited::UserInvited, userrolechanged::UserRoleChanged}, event::Event, eventdetails::EventDetails, operation::Operation},
 };
 
 struct GetAllUsers<S> { state: S }
@@ -26,7 +26,7 @@ impl<'a> GetAllUsers<GetAllUsersIsAuthenticated<'a>> {
 impl<'a> GetAllUsers<GetAllUsersHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<GetAllUsers<GetAllUsersReady<'a>>, anyhow::Error> {
         let Self { state: GetAllUsersHasPermission { auth, user } } = self;
-        auth.check_permission_to(&user.id, &[PermissionType::UserList].into()).await?;
+        auth.check_permission_to(&user.id, Operation::GetAllUsers, &[PermissionType::UserList].into()).await?;
         Ok(GetAllUsers { state: GetAllUsersReady { auth } })
     }
 }
@@ -61,7 +61,7 @@ impl<'a> CreateUser<CreateUserIsAuthenticated<'a>> {
 impl<'a> CreateUser<CreateUserHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<CreateUser<CreateUserEmailIsValid<'a>>, anyhow::Error> {
         let Self { state: CreateUserHasPermission { auth, invited_by } } = self;
-        auth.check_permission_to(&invited_by.id, &[PermissionType::UserCreate].into()).await?;
+        auth.check_permission_to(&invited_by.id, Operation::CreateUser, &[PermissionType::UserCreate].into()).await?;
         Ok(CreateUser { state: CreateUserEmailIsValid { auth, invited_by } })
     }
 }
@@ -166,7 +166,7 @@ impl<'a> DeleteUser<DeleteUserIsAuthenticated<'a>> {
 impl<'a> DeleteUser<DeleteUserHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<DeleteUser<DeleteUserIsNotSelf<'a>>, anyhow::Error> {
         let Self { state: DeleteUserHasPermission { auth, user_id, deleted_by } } = self;
-        auth.check_permission_to(&deleted_by.id, &[PermissionType::UserDelete].into()).await?;
+        auth.check_permission_to(&deleted_by.id, Operation::DeleteUser, &[PermissionType::UserDelete].into()).await?;
         Ok(DeleteUser { state: DeleteUserIsNotSelf { auth, user_id, deleted_by } })
     }
 }
@@ -232,7 +232,7 @@ impl<'a> SetUserRole<SetUserRoleIsAuthenticated<'a>> {
 impl<'a> SetUserRole<SetUserRoleHasPermission<'a>> {
     pub async fn check_has_permission_to(self) -> Result<SetUserRole<SetUserRoleIsNotSelf<'a>>, anyhow::Error> {
         let Self { state: SetUserRoleHasPermission { auth, user_id, role_id, edited_by } } = self;
-        auth.check_permission_to(&edited_by.id, &[PermissionType::UserEditRole].into()).await?;
+        auth.check_permission_to(&edited_by.id, Operation::SetUserRole, &[PermissionType::UserEditRole].into()).await?;
         Ok(SetUserRole { state: SetUserRoleIsNotSelf { auth, user_id, role_id, edited_by } })
     }
 }
@@ -283,12 +283,8 @@ impl<'a> SetUserRole<SetUserRoleOutranks<'a>> {
     pub async fn check_outranks_roles(self) -> Result<SetUserRole<SetUserRoleKeepsAnAdmin<'a>>, anyhow::Error> {
         let Self { state: SetUserRoleOutranks { auth, edited_by, user, old_role, new_role } } = self;
 
-        if !auth.has_permissions_of_role(&edited_by, &old_role.id).await? {
-            return Err(HttpError::new(StatusCode::FORBIDDEN, "You cannot change the role of a user with permissions you do not have").into());
-        }
-        if !auth.has_permissions_of_role(&edited_by, &new_role.id).await? {
-            return Err(HttpError::new(StatusCode::FORBIDDEN, "You cannot give a user a role with permissions you do not have").into());
-        }
+        auth.check_has_permissions_of_role(&edited_by, Operation::SetUserRole, &old_role.id, "You cannot change the role of a user with permissions you do not have").await?;
+        auth.check_has_permissions_of_role(&edited_by, Operation::SetUserRole, &new_role.id, "You cannot give a user a role with permissions you do not have").await?;
 
         Ok(SetUserRole { state: SetUserRoleKeepsAnAdmin { auth, edited_by, user, old_role, new_role } })
     }
