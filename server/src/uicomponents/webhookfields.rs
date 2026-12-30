@@ -29,6 +29,15 @@ pub fn event_type_name(event_type: EventType) -> &'static str {
         EventType::LockRuleCreated => "Lock rule created",
         EventType::LockRuleUpdated => "Lock rule updated",
         EventType::LockRuleDeleted => "Lock rule deleted",
+        EventType::UserInvited => "User invited",
+        EventType::UserJoined => "User joined",
+        EventType::UserDeleted => "User deleted",
+        EventType::UserRoleChanged => "User role changed",
+        EventType::UserPasswordReset => "User password reset",
+        EventType::RoleCreated => "Role created",
+        EventType::RoleRenamed => "Role renamed",
+        EventType::RolePermissionsChanged => "Role permissions changed",
+        EventType::RoleDeleted => "Role deleted",
     }
 }
 

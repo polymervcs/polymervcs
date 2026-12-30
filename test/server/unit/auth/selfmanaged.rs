@@ -30,12 +30,12 @@ async fn a_server_started_again_opens_its_auth_database() -> Result<(), anyhow::
     let server_dir = server_dir.path().to_path_buf();
     let base_url = Url::parse("http://127.0.0.1")?;
 
-    let first = SelfManaged::new(&server_dir, &None, &base_url, false).await?;
+    let first = SelfManaged::new(&server_dir, &None, &base_url, false, &Events::new()).await?;
     let made = roles(&first).await?;
     assert_eq!(made.len(), 2, "the admin and developer roles");
     drop(first);
 
-    let again = SelfManaged::new(&server_dir, &None, &base_url, false).await?;
+    let again = SelfManaged::new(&server_dir, &None, &base_url, false, &Events::new()).await?;
     assert_eq!(roles(&again).await?, made);
     Ok(())
 }

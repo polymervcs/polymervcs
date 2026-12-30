@@ -1,11 +1,11 @@
 //! The JSON receivers get for each event. Receivers are other people's programs, so a change here that isn't only a new
 //! field or event type breaks them.
 
-use common::db::{commit::CommitId, lock::LockId};
+use common::{auth::{permission::PermissionType, role::RoleId}, db::{commit::CommitId, lock::LockId}};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, testdetails::TestDetails};
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, testdetails::TestDetails, userpasswordresetcause::UserPasswordResetCause};
 
 const USER: &str = "01900000-0000-7000-8000-000000000001";
 const AUTHOR: &str = "01900000-0000-7000-8000-000000000002";
@@ -15,6 +15,7 @@ const EVENT: &str = "01900000-0000-7000-8000-000000000005";
 const WORKSPACE: &str = "01900000-0000-7000-8000-000000000006";
 const LOCKS: [&str; 2] = ["01900000-0000-7000-8000-000000000007", "01900000-0000-7000-8000-000000000008"];
 const LOCK_RULE: &str = "01900000-0000-7000-8000-000000000009";
+const TARGET: &str = "01900000-0000-7000-8000-00000000000a";
 const TIME: &str = "2026-12-28T12:00:00Z";
 
 fn main_branch() -> EventBranch {
@@ -266,6 +267,84 @@ fn lock_rule_deleted_json() {
         "destinations": [main_json()],
         "excluded_branches": [],
     }));
+}
+
+fn admin_role() -> EventRole {
+    EventRole { id: RoleId::ADMIN, name: "admin".to_owned() }
+}
+
+fn developer_role() -> EventRole {
+    EventRole { id: RoleId::DEVELOPER, name: "developer".to_owned() }
+}
+
+fn admin_json() -> Value {
+    json!({ "id": "00000000-0000-0000-0000-000000000000", "name": "admin" })
+}
+
+fn developer_json() -> Value {
+    json!({ "id": "00000000-0000-0000-0000-000000000001", "name": "developer" })
+}
+
+#[test]
+fn user_invited_json() {
+    let details = EventDetails::UserInvited(UserInvited { target_user_id: TARGET.parse().unwrap(), role: developer_role() });
+    assert_json(details, "UserInvited", json!({ "target_user_id": TARGET, "role": developer_json() }));
+}
+
+#[test]
+fn user_joined_json() {
+    let details = EventDetails::UserJoined(UserJoined { target_user_id: TARGET.parse().unwrap() });
+    assert_json(details, "UserJoined", json!({ "target_user_id": TARGET }));
+}
+
+#[test]
+fn user_deleted_json() {
+    let details = EventDetails::UserDeleted(UserDeleted { target_user_id: TARGET.parse().unwrap(), role: developer_role() });
+    assert_json(details, "UserDeleted", json!({ "target_user_id": TARGET, "role": developer_json() }));
+}
+
+#[test]
+fn user_role_changed_json() {
+    let details = EventDetails::UserRoleChanged(UserRoleChanged { target_user_id: TARGET.parse().unwrap(), role: admin_role(), old_role: developer_role() });
+    assert_json(details, "UserRoleChanged", json!({ "target_user_id": TARGET, "role": admin_json(), "old_role": developer_json() }));
+}
+
+#[test]
+fn user_password_reset_json() {
+    for (cause, cause_json) in [(UserPasswordResetCause::Forced, "Forced"), (UserPasswordResetCause::LinkUsed, "LinkUsed")] {
+        let details = EventDetails::UserPasswordReset(UserPasswordReset { cause, target_user_id: TARGET.parse().unwrap() });
+        assert_json(details, "UserPasswordReset", json!({ "cause": cause_json, "target_user_id": TARGET }));
+    }
+}
+
+#[test]
+fn role_created_json() {
+    assert_json(EventDetails::RoleCreated(RoleCreated { role: developer_role() }), "RoleCreated", json!({ "role": developer_json() }));
+}
+
+#[test]
+fn role_renamed_json() {
+    let details = EventDetails::RoleRenamed(RoleRenamed { role: developer_role(), old_name: "dev".to_owned() });
+    assert_json(details, "RoleRenamed", json!({ "role": developer_json(), "old_name": "dev" }));
+}
+
+#[test]
+fn role_permissions_changed_json() {
+    let details = EventDetails::RolePermissionsChanged(RolePermissionsChanged {
+        role: developer_role(),
+        permission_types: vec![PermissionType::BranchList, PermissionType::CommitCreate],
+        old_permission_types: vec![],
+    });
+    assert_json(details, "RolePermissionsChanged", json!({
+        "role": developer_json(),
+        "permission_types": ["BranchList", "CommitCreate"],
+        "old_permission_types": [],
+    }));
+}
+
+#[test]
+fn role_deleted_json() {
+    assert_json(EventDetails::RoleDeleted(RoleDeleted { role: developer_role() }), "RoleDeleted", json!({ "role": developer_json() }));
 }
 
 /// An event outside the repository, done by no one known, keeps the fields, as null.

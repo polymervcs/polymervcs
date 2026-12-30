@@ -4,7 +4,10 @@ use common::{auth::{INVITE_TOKEN_TTL, PASSWORD_RESET_TOKEN_TTL, validate_passwor
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 
-use crate::auth::SelfManaged;
+use crate::{
+    auth::SelfManaged,
+    events::{details::userpasswordreset::UserPasswordReset, event::Event, eventdetails::EventDetails, userpasswordresetcause::UserPasswordResetCause},
+};
 
 struct ResetPassword<S> { state: S }
 struct ResetPasswordTokenExists<'a> { auth: &'a SelfManaged }
@@ -72,6 +75,10 @@ impl ResetPassword<ResetPasswordUpdateUser> {
         let Self { state: ResetPasswordUpdateUser { user, password } } = self;
 
         auth.set_password_and_sign_out_everywhere(user.id, &password).await?;
+        auth.events.publish(Event::new(None, Some(user.id), EventDetails::UserPasswordReset(UserPasswordReset {
+            cause: UserPasswordResetCause::LinkUsed,
+            target_user_id: user.id,
+        })));
 
         info!("{} reset their password", user.email);
 
@@ -277,7 +284,12 @@ impl<'a> ForcePasswordReset<ForcePasswordResetReady<'a>> {
                 expires_at: now + INVITE_TOKEN_TTL,
             }).exec(&mut tx).await?;
         }
+        let event = Event::new(None, Some(resetter.id), EventDetails::UserPasswordReset(UserPasswordReset {
+            cause: UserPasswordResetCause::Forced,
+            target_user_id: user.id,
+        }));
         tx.commit().await?;
+        auth.events.publish(event);
 
         let Some(user) = User::filter_by_id(user.id).first().exec(&mut auth_db).await? else {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That user no longer exists").into());

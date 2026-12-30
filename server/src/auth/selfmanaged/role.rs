@@ -2,10 +2,18 @@ use std::collections::{HashMap, HashSet};
 
 use common::{auth::{permission::{Permission, PermissionType}, role::{Role, RoleId}, rolepermission::RolePermission, user::User, userrole::UserRole}, db::user::UserId};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
+use enum_iterator::all;
 use itertools::Itertools;
 use jiff::Timestamp;
 
-use crate::auth::SelfManaged;
+use crate::{
+    auth::SelfManaged,
+    events::{
+        details::{rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed},
+        event::Event,
+        eventdetails::EventDetails,
+    },
+};
 
 struct GetAllRoles<S> { state: S }
 struct GetAllRolesIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -167,20 +175,31 @@ impl<'a> SetRolePermissions<SetRolePermissionsReady<'a>> {
         let Self { state: SetRolePermissionsReady { auth, permission_types, edited_by, role } } = self;
         let mut auth_db = auth.auth_db.clone();
 
-        let permissions = Permission::filter(Permission::fields().permission_type().in_list(Vec::from_iter(&permission_types)))
-            .exec(&mut auth_db).await?;
+        let new_permission_types: HashSet<PermissionType> = Permission::filter(Permission::fields().permission_type().in_list(Vec::from_iter(&permission_types)))
+            .exec(&mut auth_db).await?
+            .into_iter().map(|permission| permission.permission_type).collect();
 
         let mut tx = auth_db.transaction().await?;
-        {
+        let event = {
+            let old_permission_types: HashSet<PermissionType> = role.role_permissions().exec(&mut tx).await?
+                .into_iter().map(|role_permission| role_permission.permission_type).collect();
+
             role.role_permissions().delete().exec(&mut tx).await?;
-            for permission in permissions {
+            for permission_type in &new_permission_types {
                 toasty::create!(RolePermission {
                     role_id: role.id,
-                    permission_type: permission.permission_type,
+                    permission_type: permission_type.clone(),
                 }).exec(&mut tx).await?;
             }
-        }
+
+            Event::new(None, Some(edited_by.id), EventDetails::RolePermissionsChanged(RolePermissionsChanged {
+                role: role.clone().into(),
+                permission_types: in_order(&new_permission_types),
+                old_permission_types: in_order(&old_permission_types),
+            }))
+        };
         tx.commit().await?;
+        auth.events.publish(event);
 
         info!("{} changed what the {} role can do", edited_by.email, role.name);
 
@@ -248,6 +267,7 @@ impl<'a> CreateRole<CreateRoleReady<'a>> {
             id: RoleId::new(&Timestamp::now()),
             name: name,
         }).exec(&mut auth_db).await?;
+        auth.events.publish(Event::new(None, Some(created_by.id), EventDetails::RoleCreated(RoleCreated { role: role.clone().into() })));
 
         info!("{} created the {} role", created_by.email, role.name);
 
@@ -342,6 +362,10 @@ impl<'a> RenameRole<RenameRoleReady<'a>> {
 
         let old_name = role.name.clone();
         toasty::update!(role { name: &name }).exec(&mut auth_db).await?;
+        auth.events.publish(Event::new(None, Some(renamed_by.id), EventDetails::RoleRenamed(RoleRenamed {
+            role: role.clone().into(),
+            old_name: old_name.clone(),
+        })));
 
         info!("{} renamed the {} role to {}", renamed_by.email, old_name, role.name);
 
@@ -424,12 +448,18 @@ impl<'a> DeleteRole<DeleteRoleReady<'a>> {
             role.role_permissions().delete().exec(&mut tx).await?;
             Role::filter_by_id(&role.id).delete().exec(&mut tx).await?;
         }
+        let event = Event::new(None, Some(deleted_by.id), EventDetails::RoleDeleted(RoleDeleted { role: role.clone().into() }));
         tx.commit().await?;
+        auth.events.publish(event);
 
         info!("{} deleted the {} role", deleted_by.email, role.name);
 
         Ok(())
     }
+}
+
+fn in_order(permission_types: &HashSet<PermissionType>) -> Vec<PermissionType> {
+    all::<PermissionType>().filter(|permission_type| permission_types.contains(permission_type)).collect()
 }
 
 impl SelfManaged {

@@ -76,8 +76,8 @@ impl Services {
             Some(domain) => Some(manage_cert(server_dir, domain, config.tls_port, config.tls_type, config.cert_warden.as_ref()).await?),
             None => None,
         };
-        let auth = Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), config.webhook_private_addresses).await?;
         let events = Events::new();
+        let auth = Auth::new(server_dir, &config.login_type, &config.smtp, &config.public_url(), config.webhook_private_addresses, &events).await?;
         // It fails if the system has no CA certificates, which a server without webhooks can do without
         let webhook_sender = match WebhookSender::new(config.webhook_private_addresses) {
             Ok(sender) => Some(Arc::new(sender)),

@@ -207,8 +207,13 @@ impl TestServer {
     /// Sends `method` to `/api/v1/<path>` with the JSON `body` if there is one, as whoever's session is kept for `url`,
     /// and gives back the status and what the server answered.
     pub(crate) async fn send_json(&self, url: &ServerUrl, method: Method, path: &[&str], body: Option<serde_json::Value>) -> Result<(StatusCode, String), anyhow::Error> {
+        self.send_query(url, method, path, "", body).await
+    }
+
+    /// Sends `method` as [`send_json`](Self::send_json) does, to `/api/v1/<path>?<query>`.
+    pub(crate) async fn send_query(&self, url: &ServerUrl, method: Method, path: &[&str], query: &str, body: Option<serde_json::Value>) -> Result<(StatusCode, String), anyhow::Error> {
         let session = load_session(url).await?.with_context(|| format!("No one is signed in at {url:?}"))?;
-        send(url, Some(&session.access_token), method, path, "", body).await
+        send(url, Some(&session.access_token), method, path, query, body).await
     }
 
     /// The server's latest commit on `branch`, from its own database.

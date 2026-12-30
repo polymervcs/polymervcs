@@ -2,7 +2,10 @@ use common::{auth::{INVITE_TOKEN_TTL, invite::Invite, invitetoken::InviteToken, 
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 
-use crate::auth::SelfManaged;
+use crate::{
+    auth::SelfManaged,
+    events::{details::{userinvited::UserInvited, userrolechanged::UserRoleChanged}, event::Event, eventdetails::EventDetails},
+};
 
 struct GetAllUsers<S> { state: S }
 struct GetAllUsersIsAuthenticated<'a> { auth: &'a SelfManaged }
@@ -130,7 +133,9 @@ impl<'a> CreateUser<CreateUserReady<'a>> {
             }).exec(&mut tx).await?;
             user
         };
+        let event = Event::new(None, Some(invited_by.id), EventDetails::UserInvited(UserInvited { target_user_id: user.id, role: role.into() }));
         tx.commit().await?;
+        auth.events.publish(event);
 
         let delivery = auth.deliver_invite(&user, &token).await?;
 
@@ -195,7 +200,7 @@ impl<'a> DeleteUser<DeleteUserReady<'a>> {
     pub async fn delete_user(self) -> Result<(), anyhow::Error> {
         let Self { state: DeleteUserReady { auth, deleted_by, user } } = self;
 
-        auth.purge_user(user.id).await?;
+        auth.purge_user(user.id, deleted_by.id).await?;
 
         info!("{} removed user {}", deleted_by.email, user.email);
 
@@ -324,6 +329,11 @@ impl<'a> SetUserRole<SetUserRoleReady<'a>> {
         // Updated in place, since deleting the UserRole would cascade to the user it belongs to
         toasty::update!(UserRole::filter_by_user_id(user.id) { role_id: new_role.id })
             .exec(&mut auth_db).await?;
+        auth.events.publish(Event::new(None, Some(edited_by.id), EventDetails::UserRoleChanged(UserRoleChanged {
+            target_user_id: user.id,
+            role: new_role.clone().into(),
+            old_role: old_role.clone().into(),
+        })));
 
         info!("{} moved {} from the {} role to {}", edited_by.email, user.email, old_role.name, new_role.name);
 

@@ -2,7 +2,16 @@ use common::{auth::{validate_password, INVITE_TOKEN_TTL, invite::Invite, invitet
 use dioxus::{fullstack::{HttpError, headers::{Authorization, authorization::Bearer}}, prelude::*};
 use jiff::Timestamp;
 
-use crate::auth::SelfManaged;
+use crate::{
+    auth::SelfManaged,
+    events::{
+        details::{userjoined::UserJoined, userpasswordreset::UserPasswordReset},
+        event::Event,
+        eventdetails::EventDetails,
+        events::Events,
+        userpasswordresetcause::UserPasswordResetCause,
+    },
+};
 
 struct AcceptInvite<S> { state: S }
 struct AcceptInviteTokenExists<'a> { auth: &'a SelfManaged }
@@ -65,7 +74,7 @@ impl AcceptInvite<AcceptInviteIsPasswordValid> {
 }
 
 impl AcceptInvite<AcceptInviteUpdateUser> {
-    pub async fn accept_invite(self) -> Result<User, anyhow::Error> {
+    pub async fn accept_invite(self, events: &Events) -> Result<User, anyhow::Error> {
         let Self { state: AcceptInviteUpdateUser { mut auth_db, invite, user, password } } = self;
 
         let now = Timestamp::now();
@@ -80,7 +89,13 @@ impl AcceptInvite<AcceptInviteUpdateUser> {
                 .delete()
                 .exec(&mut tx).await?;
         }
+        let details = match user.last_sign_in_at {
+            None => EventDetails::UserJoined(UserJoined { target_user_id: user.id }),
+            Some(_) => EventDetails::UserPasswordReset(UserPasswordReset { cause: UserPasswordResetCause::LinkUsed, target_user_id: user.id }),
+        };
+        let event = Event::new(None, Some(user.id), details);
         tx.commit().await?;
+        events.publish(event);
 
         info!("{} accepted their invite", user.email);
 
@@ -175,7 +190,7 @@ impl SelfManaged {
             .check_invite_not_expired().await?
             .check_invite_user_exists().await?
             .check_password_valid(&password).await?
-            .accept_invite().await?;
+            .accept_invite(&self.events).await?;
 
         self.signin(user.email, password).await
     }

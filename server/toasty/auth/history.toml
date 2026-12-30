@@ -19,3 +19,8 @@ snapshot_name = "0002_snapshot.toml"
 id = 1865548186014547012
 name = "0003_lock_rule_event_types.sql"
 snapshot_name = "0003_snapshot.toml"
+
+[[migrations]]
+id = 1413733600188598204
+name = "0004_user_and_role_event_types.sql"
+snapshot_name = "0004_snapshot.toml"

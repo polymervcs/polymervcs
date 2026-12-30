@@ -1,7 +1,7 @@
 use common::auth::eventtype::EventType;
 use serde::Serialize;
 
-use crate::events::details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated};
+use crate::events::details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", content = "data")]
@@ -18,6 +18,15 @@ pub(crate) enum EventDetails {
     LockRuleCreated(LockRuleCreated),
     LockRuleUpdated(LockRuleUpdated),
     LockRuleDeleted(LockRuleDeleted),
+    UserInvited(UserInvited),
+    UserJoined(UserJoined),
+    UserDeleted(UserDeleted),
+    UserRoleChanged(UserRoleChanged),
+    UserPasswordReset(UserPasswordReset),
+    RoleCreated(RoleCreated),
+    RoleRenamed(RoleRenamed),
+    RolePermissionsChanged(RolePermissionsChanged),
+    RoleDeleted(RoleDeleted),
 }
 
 impl EventDetails {
@@ -35,6 +44,15 @@ impl EventDetails {
             Self::LockRuleCreated(_) => EventType::LockRuleCreated,
             Self::LockRuleUpdated(_) => EventType::LockRuleUpdated,
             Self::LockRuleDeleted(_) => EventType::LockRuleDeleted,
+            Self::UserInvited(_) => EventType::UserInvited,
+            Self::UserJoined(_) => EventType::UserJoined,
+            Self::UserDeleted(_) => EventType::UserDeleted,
+            Self::UserRoleChanged(_) => EventType::UserRoleChanged,
+            Self::UserPasswordReset(_) => EventType::UserPasswordReset,
+            Self::RoleCreated(_) => EventType::RoleCreated,
+            Self::RoleRenamed(_) => EventType::RoleRenamed,
+            Self::RolePermissionsChanged(_) => EventType::RolePermissionsChanged,
+            Self::RoleDeleted(_) => EventType::RoleDeleted,
         }
     }
 
@@ -52,7 +70,9 @@ impl EventDetails {
             Self::LockAcquired(LockAcquired { holder_branch, .. }) => vec![&holder_branch.full_name],
             Self::LockRetained(LockRetained { holder_branches, .. })
             | Self::LockReleased(LockReleased { holder_branches, .. }) => holder_branches.iter().map(|branch| branch.full_name.as_str()).collect(),
-            Self::LockRuleCreated(_) | Self::LockRuleUpdated(_) | Self::LockRuleDeleted(_) => vec![],
+            Self::LockRuleCreated(_) | Self::LockRuleUpdated(_) | Self::LockRuleDeleted(_)
+            | Self::UserInvited(_) | Self::UserJoined(_) | Self::UserDeleted(_) | Self::UserRoleChanged(_) | Self::UserPasswordReset(_)
+            | Self::RoleCreated(_) | Self::RoleRenamed(_) | Self::RolePermissionsChanged(_) | Self::RoleDeleted(_) => vec![],
         }
     }
 }

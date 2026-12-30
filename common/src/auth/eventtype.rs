@@ -16,4 +16,13 @@ pub enum EventType {
     LockRuleCreated,
     LockRuleUpdated,
     LockRuleDeleted,
+    UserInvited,
+    UserJoined,
+    UserDeleted,
+    UserRoleChanged,
+    UserPasswordReset,
+    RoleCreated,
+    RoleRenamed,
+    RolePermissionsChanged,
+    RoleDeleted,
 }

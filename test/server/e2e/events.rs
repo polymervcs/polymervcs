@@ -51,7 +51,7 @@ fn base_tree() -> Tree {
 
 /// What `operation` gives, and the events the server published during it. Each is published before the server answers, so
 /// none can come later.
-async fn listening<T>(server: &TestServer, operation: impl Future<Output = T>) -> (T, Vec<Arc<Event>>) {
+pub(super) async fn listening<T>(server: &TestServer, operation: impl Future<Output = T>) -> (T, Vec<Arc<Event>>) {
     let mut listener = server.events.subscribe();
     let result = operation.await;
     let mut events = Vec::new();
@@ -71,11 +71,11 @@ fn assert_only(events: &[Arc<Event>], user_id: UserId, revision: u64, details: E
 }
 
 #[track_caller]
-fn assert_none(events: &[Arc<Event>]) {
+pub(super) fn assert_none(events: &[Arc<Event>]) {
     assert!(events.is_empty(), "Expected no events, got {events:?}");
 }
 
-async fn admin_id(server: &TestServer) -> Result<UserId, anyhow::Error> {
+pub(super) async fn admin_id(server: &TestServer) -> Result<UserId, anyhow::Error> {
     Ok(load_session(&server.url).await?.expect("the admin is signed in").user.id)
 }
 

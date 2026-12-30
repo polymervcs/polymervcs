@@ -1,10 +1,10 @@
 //! Which events a webhook is sent: the types it chose, on the branches its patterns match.
 
-use common::{auth::{validation::webhookurl::WebhookUrl, webhook::WebhookId}, db::{commit::CommitId, lockrule::LockRuleId}};
+use common::{auth::{role::RoleId, validation::webhookurl::WebhookUrl, webhook::WebhookId}, db::{commit::CommitId, lockrule::LockRuleId, user::UserId}};
 use jiff::Timestamp;
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause};
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, userpasswordresetcause::UserPasswordResetCause};
 
 fn filter(event_types: &[EventType], branch_patterns: &[&str]) -> Result<WebhookFilter, globset::Error> {
     WebhookFilter::new(&Webhook {
@@ -70,13 +70,30 @@ fn lock_rule_events(destination: &str) -> Vec<EventDetails> {
     ]
 }
 
+/// One of each type of event about a user or a role.
+fn user_and_role_events() -> Vec<EventDetails> {
+    let target_user_id = UserId::new(&Timestamp::now());
+    let role = EventRole { id: RoleId::DEVELOPER, name: "developer".to_owned() };
+    vec![
+        EventDetails::UserInvited(UserInvited { target_user_id, role: role.clone() }),
+        EventDetails::UserJoined(UserJoined { target_user_id }),
+        EventDetails::UserDeleted(UserDeleted { target_user_id, role: role.clone() }),
+        EventDetails::UserRoleChanged(UserRoleChanged { target_user_id, role: role.clone(), old_role: role.clone() }),
+        EventDetails::UserPasswordReset(UserPasswordReset { cause: UserPasswordResetCause::Forced, target_user_id }),
+        EventDetails::RoleCreated(RoleCreated { role: role.clone() }),
+        EventDetails::RoleRenamed(RoleRenamed { role: role.clone(), old_name: "dev".to_owned() }),
+        EventDetails::RolePermissionsChanged(RolePermissionsChanged { role: role.clone(), permission_types: vec![], old_permission_types: vec![] }),
+        EventDetails::RoleDeleted(RoleDeleted { role }),
+    ]
+}
+
 fn renamed(old: &str, new: &str) -> EventDetails {
     EventDetails::BranchRenamed(BranchRenamed { branch: branch(new), old_full_name: old.to_owned() })
 }
 
 #[test]
 fn only_the_chosen_types_are_sent() {
-    let events = [events_on("main"), lock_rule_events("main")].concat();
+    let events = [events_on("main"), lock_rule_events("main"), user_and_role_events()].concat();
     let types = events.iter().map(EventDetails::event_type).collect::<Vec<_>>();
     assert_eq!(types, enum_iterator::all::<EventType>().collect::<Vec<_>>(), "one of each type");
 
@@ -158,6 +175,7 @@ fn branch_patterns_do_not_hold_back_events_without_a_branch() {
     // A lock rule isn't about its destinations, so they aren't matched
     let filter = on_branches(&["main"]);
     assert!(lock_rule_events("main/other").iter().all(|event| filter.matches(event)));
+    assert!(user_and_role_events().iter().all(|event| filter.matches(event)));
 }
 
 /// The server checks patterns before saving them, so one like this was written to the database some other way.

@@ -32,7 +32,12 @@ use toasty_driver_turso::Turso;
 use tokio::spawn;
 use url::{Host, Url};
 
-use crate::{auth::SelfManaged, mailer::build_mailer, serverconfig::smtpconfig::SMTP};
+use crate::{
+    auth::SelfManaged,
+    events::{details::userdeleted::UserDeleted, event::Event, eventdetails::EventDetails, events::Events},
+    mailer::build_mailer,
+    serverconfig::smtpconfig::SMTP,
+};
 
 pub fn auth_models() -> toasty::ModelSet {
     toasty::models!(
@@ -58,7 +63,7 @@ const REFRESH_TOKEN_LENGTH: usize = 128;
 const LINK_TOKEN_LENGTH: usize = 32;
 
 impl SelfManaged {
-    pub(crate) async fn new(server_dir: &Path, smtp: &Option<SMTP>, base_url: &Url, webhook_private_addresses: bool) -> Result<Self, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &Path, smtp: &Option<SMTP>, base_url: &Url, webhook_private_addresses: bool, events: &Events) -> Result<Self, anyhow::Error> {
         info!("SelfManaged Auth initializing");
         let mut auth_db = Self::open_auth_db(server_dir).await?;
         Self::init_default_roles_and_permissions(&mut auth_db).await?;
@@ -89,6 +94,7 @@ impl SelfManaged {
             mailer,
             base_url: base_url.clone(),
             webhook_private_addresses,
+            events: events.clone(),
         })
     }
     fn has_domain(base_url: &Url) -> bool {
@@ -253,10 +259,13 @@ impl SelfManaged {
         Ok(tx.commit().await?)
     }
 
-    async fn purge_user(&self, user_id: UserId) -> Result<(), anyhow::Error> {
+    async fn purge_user(&self, user_id: UserId, deleted_by: UserId) -> Result<(), anyhow::Error> {
         let mut auth_db = self.auth_db.clone();
         let mut tx = auth_db.transaction().await?;
-        {
+        let event = {
+            let Some(role) = User::filter_by_id(user_id).role().first().exec(&mut tx).await? else {
+                return Err(HttpError::new(StatusCode::NOT_FOUND, "That user no longer exists").into());
+            };
             InviteToken::filter_by_user_id(user_id)
                 .delete()
                 .exec(&mut tx).await?;
@@ -275,8 +284,13 @@ impl SelfManaged {
             User::filter_by_id(user_id)
                 .delete()
                 .exec(&mut tx).await?;
-        }
-        Ok(tx.commit().await?)
+
+            Event::new(None, Some(deleted_by), EventDetails::UserDeleted(UserDeleted { target_user_id: user_id, role: role.into() }))
+        };
+        tx.commit().await?;
+        self.events.publish(event);
+
+        Ok(())
     }
 
     async fn open_auth_db(server_dir: &Path) -> Result<toasty::Db, anyhow::Error> {    

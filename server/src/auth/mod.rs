@@ -10,7 +10,7 @@ use semver::Version;
 use spire_enum::prelude::*;
 use url::Url;
 
-use crate::{mailer::Mailer, serverstate::ServerAuth, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
+use crate::{events::events::Events, mailer::Mailer, serverstate::ServerAuth, serverconfig::{logintype::LoginType, smtpconfig::SMTP}};
 
 #[delegated_enum(extract_variants)]
 pub(crate) enum Auth {
@@ -22,12 +22,13 @@ pub(crate) enum Auth {
         mailer: Option<Arc<Mailer>>,
         base_url: Url,
         webhook_private_addresses: bool,
+        events: Events,
     },
     //PolymerVCS(PolymerVCSAuth)
 }
 
 impl Auth {
-    pub(crate) async fn new(server_dir: &Path, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url, webhook_private_addresses: bool) -> Result<ServerAuth, anyhow::Error> {
+    pub(crate) async fn new(server_dir: &Path, login_type: &LoginType, smtp: &Option<SMTP>, base_url: &Url, webhook_private_addresses: bool, events: &Events) -> Result<ServerAuth, anyhow::Error> {
         Ok(match login_type {
             // LoginType::PolymerVCS => {
             //     info!("PolymerVCS Auth initialized");  
@@ -35,7 +36,7 @@ impl Auth {
             //         client: reqwest::Client::new()
             //     } 
             // },
-            LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(server_dir, smtp, base_url, webhook_private_addresses).await?)),
+            LoginType::SelfManaged => Arc::new(Auth::SelfManaged(SelfManaged::new(server_dir, smtp, base_url, webhook_private_addresses, events).await?)),
         })
     }
 
