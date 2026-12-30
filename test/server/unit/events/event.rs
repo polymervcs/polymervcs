@@ -5,7 +5,7 @@ use common::db::{commit::CommitId, lock::LockId};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, testdetails::TestDetails};
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, testdetails::TestDetails};
 
 const USER: &str = "01900000-0000-7000-8000-000000000001";
 const AUTHOR: &str = "01900000-0000-7000-8000-000000000002";
@@ -14,6 +14,7 @@ const FEATURE: &str = "01900000-0000-7000-8000-000000000004";
 const EVENT: &str = "01900000-0000-7000-8000-000000000005";
 const WORKSPACE: &str = "01900000-0000-7000-8000-000000000006";
 const LOCKS: [&str; 2] = ["01900000-0000-7000-8000-000000000007", "01900000-0000-7000-8000-000000000008"];
+const LOCK_RULE: &str = "01900000-0000-7000-8000-000000000009";
 const TIME: &str = "2026-12-28T12:00:00Z";
 
 fn main_branch() -> EventBranch {
@@ -211,6 +212,60 @@ fn lock_released_json() {
         let details = EventDetails::LockReleased(LockReleased { cause, lock_ids: lock_ids(), holder_branches: vec![main_branch(), feature_branch()] });
         assert_json(details, "LockReleased", json!({ "cause": cause_json, "lock_ids": LOCKS, "holder_branches": [main_json(), feature_json()] }));
     }
+}
+
+#[test]
+fn lock_rule_created_json() {
+    let details = EventDetails::LockRuleCreated(LockRuleCreated {
+        lock_rule_id: LOCK_RULE.parse().unwrap(),
+        pattern: "*.png".to_owned(),
+        destinations: vec![main_branch(), feature_branch()],
+        excluded_branches: vec!["main/experiments/*".to_owned()],
+    });
+    assert_json(details, "LockRuleCreated", json!({
+        "lock_rule_id": LOCK_RULE,
+        "pattern": "*.png",
+        "destinations": [main_json(), feature_json()],
+        "excluded_branches": ["main/experiments/*"],
+    }));
+}
+
+#[test]
+fn lock_rule_updated_json() {
+    let details = EventDetails::LockRuleUpdated(LockRuleUpdated {
+        lock_rule_id: LOCK_RULE.parse().unwrap(),
+        pattern: "*.psd".to_owned(),
+        old_pattern: "*.png".to_owned(),
+        destinations: vec![feature_branch()],
+        old_destinations: vec![main_branch()],
+        excluded_branches: vec![],
+        old_excluded_branches: vec!["main/experiments/*".to_owned()],
+    });
+    assert_json(details, "LockRuleUpdated", json!({
+        "lock_rule_id": LOCK_RULE,
+        "pattern": "*.psd",
+        "old_pattern": "*.png",
+        "destinations": [feature_json()],
+        "old_destinations": [main_json()],
+        "excluded_branches": [],
+        "old_excluded_branches": ["main/experiments/*"],
+    }));
+}
+
+#[test]
+fn lock_rule_deleted_json() {
+    let details = EventDetails::LockRuleDeleted(LockRuleDeleted {
+        lock_rule_id: LOCK_RULE.parse().unwrap(),
+        pattern: "*.png".to_owned(),
+        destinations: vec![main_branch()],
+        excluded_branches: vec![],
+    });
+    assert_json(details, "LockRuleDeleted", json!({
+        "lock_rule_id": LOCK_RULE,
+        "pattern": "*.png",
+        "destinations": [main_json()],
+        "excluded_branches": [],
+    }));
 }
 
 /// An event outside the repository, done by no one known, keeps the fields, as null.

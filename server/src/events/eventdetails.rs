@@ -1,7 +1,7 @@
 use common::auth::eventtype::EventType;
 use serde::Serialize;
 
-use crate::events::details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained};
+use crate::events::details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", content = "data")]
@@ -15,6 +15,9 @@ pub(crate) enum EventDetails {
     LockAcquired(LockAcquired),
     LockRetained(LockRetained),
     LockReleased(LockReleased),
+    LockRuleCreated(LockRuleCreated),
+    LockRuleUpdated(LockRuleUpdated),
+    LockRuleDeleted(LockRuleDeleted),
 }
 
 impl EventDetails {
@@ -29,11 +32,15 @@ impl EventDetails {
             Self::LockAcquired(_) => EventType::LockAcquired,
             Self::LockRetained(_) => EventType::LockRetained,
             Self::LockReleased(_) => EventType::LockReleased,
+            Self::LockRuleCreated(_) => EventType::LockRuleCreated,
+            Self::LockRuleUpdated(_) => EventType::LockRuleUpdated,
+            Self::LockRuleDeleted(_) => EventType::LockRuleDeleted,
         }
     }
 
     /// The full names of the branch it happened to: both of them if it was renamed, and none if it isn't about a branch. For
-    /// locks, it's the branches that hold them, or held them if they're released.
+    /// locks, it's the branches that hold them, or held them if they're released. A lock rule isn't about a branch, though it names
+    /// some.
     pub(crate) fn full_branch_names(&self) -> Vec<&str> {
         match self {
             Self::CommitCreated(CommitCreated { branch, .. })
@@ -45,6 +52,7 @@ impl EventDetails {
             Self::LockAcquired(LockAcquired { holder_branch, .. }) => vec![&holder_branch.full_name],
             Self::LockRetained(LockRetained { holder_branches, .. })
             | Self::LockReleased(LockReleased { holder_branches, .. }) => holder_branches.iter().map(|branch| branch.full_name.as_str()).collect(),
+            Self::LockRuleCreated(_) | Self::LockRuleUpdated(_) | Self::LockRuleDeleted(_) => vec![],
         }
     }
 }

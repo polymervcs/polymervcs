@@ -1,9 +1,11 @@
-//! What the server tells whoever's listening about commits and branches made, changed and deleted through it, and locks
-//! taken, retained and released: one event for each, with who did it and what changed, and none for one it refuses.
+//! What the server tells whoever's listening about commits, branches and lock rules made, changed and deleted through it,
+//! and locks taken, retained and released: one event for each, with who did it and what changed, and none for one it
+//! refuses.
 
 use std::{path::Path, sync::Arc};
 
 use common::{
+    auth::permission::PermissionType,
     client::{
         branch::{branch, delete_branch, rename_branch},
         commit::{delete_commit, edit_commit_message},
@@ -12,7 +14,7 @@ use common::{
         sessionstore::load_session,
         switch::{switch, switch_to_branch_name},
     },
-    db::{branch::{Branch, BranchId, DeletedBranch}, commit::{CommitId, DeletedCommit}, lock::LockId, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId},
+    db::{branch::{Branch, BranchId, DeletedBranch}, commit::{CommitId, DeletedCommit}, lock::LockId, lockrule::LockRuleId, onetomany::branchparents::Parent, user::UserId, workspaceid::WorkspaceId},
     get_workspace,
     open_workspace_db,
     testing::{Tree, rp},
@@ -32,6 +34,9 @@ use crate::events::{
         lockacquired::LockAcquired,
         lockreleased::LockReleased,
         lockretained::LockRetained,
+        lockrulecreated::LockRuleCreated,
+        lockruledeleted::LockRuleDeleted,
+        lockruleupdated::LockRuleUpdated,
     },
     event::Event,
     eventbranch::EventBranch,
@@ -641,5 +646,110 @@ async fn a_commit_publishes_the_locks_it_retains_and_releases_after_itself() -> 
     let (refused, events) = listening(&server, commit_all(&ws, "Again")).await;
     refused.expect_err("Committed a file someone else has locked");
     assert_none(&events);
+    Ok(())
+}
+
+#[tokio::test]
+async fn each_new_lock_rule_publishes_its_own_event() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admin = admin_id(&server).await?;
+    let ws = server.workspace("ws").await?;
+    let main = main_branch(&ws).await?;
+    let feature = branch(&Parent::Branch(main), "feature", &ws).await?;
+
+    // As they're stored, which isn't quite as they were sent
+    let body = json!({
+        "patterns": [" *.png ", "", "!icons/*.png"],
+        "destinations": [feature, main, feature],
+        "excluded_branches": ["main/experiments/*", " main/experiments/* ", "*/art/*"],
+    });
+    let (created, events) = listening(&server, server.call::<Vec<LockRuleId>>(&server.url, Method::POST, &["lockrules"], "", Some(body))).await;
+    let created = created?;
+    assert_eq!(created.len(), 2);
+    let expected = |lock_rule_id, pattern: &str| EventDetails::LockRuleCreated(LockRuleCreated {
+        lock_rule_id,
+        pattern: pattern.to_owned(),
+        destinations: vec![main_event_branch(main), event_branch(feature, "main/feature")],
+        excluded_branches: vec!["main/experiments/*".to_owned(), "*/art/*".to_owned()],
+    });
+    assert_eq!(details_by(&server, admin, &events).await?, [expected(created[0], "*.png"), expected(created[1], "!icons/*.png")]);
+    Ok(())
+}
+
+/// Someone other than the admin changes and deletes the admin's rule, so who did it isn't who made it.
+#[tokio::test]
+async fn a_changed_and_deleted_lock_rule_publishes_who_did_it_and_what_it_was() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let ws = server.workspace("ws").await?;
+    let main = main_branch(&ws).await?;
+    let feature = branch(&Parent::Branch(main), "feature", &ws).await?;
+    let role = server.add_role("Keeper", &[PermissionType::LockRuleEdit]).await?;
+    let keeper = server.add_user("keeper@example.com", role).await?;
+    let body = json!({ "patterns": ["*.png"], "destinations": [main], "excluded_branches": ["main/experiments/*"] });
+    let created = server.call::<Vec<LockRuleId>>(&server.url, Method::POST, &["lockrules"], "", Some(body)).await?;
+    let lock_rule_id = created[0];
+
+    let body = json!({ "lock_rule_id": lock_rule_id, "pattern": " *.psd ", "destinations": [feature], "excluded_branches": ["*/art/*"] });
+    let (updated, events) = listening(&server, server.call::<serde_json::Value>(&keeper.url, Method::PATCH, &["lockrules"], "", Some(body))).await;
+    updated?;
+    assert_eq!(details_by(&server, keeper.user_id, &events).await?, [EventDetails::LockRuleUpdated(LockRuleUpdated {
+        lock_rule_id,
+        pattern: "*.psd".to_owned(),
+        old_pattern: "*.png".to_owned(),
+        destinations: vec![event_branch(feature, "main/feature")],
+        old_destinations: vec![main_event_branch(main)],
+        excluded_branches: vec!["*/art/*".to_owned()],
+        old_excluded_branches: vec!["main/experiments/*".to_owned()],
+    })]);
+
+    let path = ["lockrules", &lock_rule_id.to_string()];
+    let (deleted, events) = listening(&server, server.call::<serde_json::Value>(&keeper.url, Method::DELETE, &path, "", None)).await;
+    deleted?;
+    assert_eq!(details_by(&server, keeper.user_id, &events).await?, [EventDetails::LockRuleDeleted(LockRuleDeleted {
+        lock_rule_id,
+        pattern: "*.psd".to_owned(),
+        destinations: vec![event_branch(feature, "main/feature")],
+        excluded_branches: vec!["*/art/*".to_owned()],
+    })]);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_refused_lock_rule_change_publishes_nothing() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let ws = server.workspace("ws").await?;
+    let main = main_branch(&ws).await?;
+    let gone = branch(&Parent::Branch(main), "gone", &ws).await?;
+    delete_branch(&gone, &ws).await?;
+    let dev = server.add_developer("dev@example.com").await?;
+    let kept = server.add_lock_rule("*.png", &[main]).await?;
+    let deleted = server.add_lock_rule("*.psd", &[main]).await?;
+    server.call::<serde_json::Value>(&server.url, Method::DELETE, &["lockrules", &deleted.to_string()], "", None).await?;
+    let revision = latest_revision(&server).await?;
+
+    let new = |patterns: &[&str], destination| json!({ "patterns": patterns, "destinations": [destination], "excluded_branches": [] });
+    let change = |lock_rule_id: LockRuleId, destination| json!({ "lock_rule_id": lock_rule_id, "pattern": "*.jpg", "destinations": [destination], "excluded_branches": [] });
+    let kept_path = kept.to_string();
+    let deleted_path = deleted.to_string();
+    for (url, method, path, body, expected) in [
+        // By someone who can't edit lock rules
+        (&dev.url, Method::POST, vec!["lockrules"], Some(new(&["*.jpg"], main)), StatusCode::FORBIDDEN),
+        (&dev.url, Method::PATCH, vec!["lockrules"], Some(change(kept, main)), StatusCode::FORBIDDEN),
+        (&dev.url, Method::DELETE, vec!["lockrules", &kept_path], None, StatusCode::FORBIDDEN),
+        // With one pattern that's fine and one that isn't
+        (&server.url, Method::POST, vec!["lockrules"], Some(new(&["*.jpg", "["], main)), StatusCode::BAD_REQUEST),
+        // Toward a branch that's been deleted
+        (&server.url, Method::POST, vec!["lockrules"], Some(new(&["*.jpg"], gone)), StatusCode::BAD_REQUEST),
+        (&server.url, Method::PATCH, vec!["lockrules"], Some(change(kept, gone)), StatusCode::BAD_REQUEST),
+        // To a rule that's been deleted
+        (&server.url, Method::PATCH, vec!["lockrules"], Some(change(deleted, main)), StatusCode::NOT_FOUND),
+        (&server.url, Method::DELETE, vec!["lockrules", &deleted_path], None, StatusCode::NOT_FOUND),
+    ] {
+        let (response, events) = listening(&server, server.send_json(url, method.clone(), &path, body.clone())).await;
+        let (status, text) = response?;
+        assert_eq!(status, expected, "{method} {body:?}: {text}");
+        assert_none(&events);
+    }
+    assert_eq!(latest_revision(&server).await?, revision);
     Ok(())
 }

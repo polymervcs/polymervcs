@@ -1,10 +1,10 @@
 //! Which events a webhook is sent: the types it chose, on the branches its patterns match.
 
-use common::{auth::{validation::webhookurl::WebhookUrl, webhook::WebhookId}, db::commit::CommitId};
+use common::{auth::{validation::webhookurl::WebhookUrl, webhook::WebhookId}, db::{commit::CommitId, lockrule::LockRuleId}};
 use jiff::Timestamp;
 
 use super::*;
-use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause};
+use crate::events::{details::{branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated}, eventbranch::EventBranch, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause};
 
 fn filter(event_types: &[EventType], branch_patterns: &[&str]) -> Result<WebhookFilter, globset::Error> {
     WebhookFilter::new(&Webhook {
@@ -27,7 +27,7 @@ fn branch(full_name: &str) -> EventBranch {
     EventBranch { id: Default::default(), name, full_name: full_name.to_owned() }
 }
 
-/// One of each type of event, all on the branch `full_name`. The new branch was made from one named `parent`.
+/// One of each type of event that's about a branch, all on the branch `full_name`. The new branch was made from one named `parent`.
 fn events_on(full_name: &str) -> Vec<EventDetails> {
     let branch = branch(full_name);
     let commit_id = CommitId::new(7);
@@ -51,13 +51,32 @@ fn events_on(full_name: &str) -> Vec<EventDetails> {
     ]
 }
 
+/// One of each type of lock rule event, all for a rule toward the branch `destination`.
+fn lock_rule_events(destination: &str) -> Vec<EventDetails> {
+    let lock_rule_id = LockRuleId::new(&Timestamp::now());
+    let destinations = vec![branch(destination)];
+    vec![
+        EventDetails::LockRuleCreated(LockRuleCreated { lock_rule_id, pattern: "*.png".to_owned(), destinations: destinations.clone(), excluded_branches: vec![] }),
+        EventDetails::LockRuleUpdated(LockRuleUpdated {
+            lock_rule_id,
+            pattern: "*.png".to_owned(),
+            old_pattern: "*.psd".to_owned(),
+            destinations: destinations.clone(),
+            old_destinations: destinations.clone(),
+            excluded_branches: vec![],
+            old_excluded_branches: vec![],
+        }),
+        EventDetails::LockRuleDeleted(LockRuleDeleted { lock_rule_id, pattern: "*.png".to_owned(), destinations, excluded_branches: vec![] }),
+    ]
+}
+
 fn renamed(old: &str, new: &str) -> EventDetails {
     EventDetails::BranchRenamed(BranchRenamed { branch: branch(new), old_full_name: old.to_owned() })
 }
 
 #[test]
 fn only_the_chosen_types_are_sent() {
-    let events = events_on("main");
+    let events = [events_on("main"), lock_rule_events("main")].concat();
     let types = events.iter().map(EventDetails::event_type).collect::<Vec<_>>();
     assert_eq!(types, enum_iterator::all::<EventType>().collect::<Vec<_>>(), "one of each type");
 
@@ -135,6 +154,10 @@ fn a_new_branchs_parent_is_not_matched() {
 fn branch_patterns_do_not_hold_back_events_without_a_branch() {
     assert!(on_branches(&["main"]).matches_branch(&[]));
     assert!(on_branches(&[]).matches_branch(&[]));
+
+    // A lock rule isn't about its destinations, so they aren't matched
+    let filter = on_branches(&["main"]);
+    assert!(lock_rule_events("main/other").iter().all(|event| filter.matches(event)));
 }
 
 /// The server checks patterns before saving them, so one like this was written to the database some other way.

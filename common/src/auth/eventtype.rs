@@ -13,4 +13,7 @@ pub enum EventType {
     LockAcquired,
     LockRetained,
     LockReleased,
+    LockRuleCreated,
+    LockRuleUpdated,
+    LockRuleDeleted,
 }

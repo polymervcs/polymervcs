@@ -26,6 +26,9 @@ pub fn event_type_name(event_type: EventType) -> &'static str {
         EventType::LockAcquired => "Files locked",
         EventType::LockRetained => "Locks retained",
         EventType::LockReleased => "Locks released",
+        EventType::LockRuleCreated => "Lock rule created",
+        EventType::LockRuleUpdated => "Lock rule updated",
+        EventType::LockRuleDeleted => "Lock rule deleted",
     }
 }
 

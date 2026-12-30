@@ -7,3 +7,6 @@ pub(crate) mod commitmessageedited;
 pub(crate) mod lockacquired;
 pub(crate) mod lockreleased;
 pub(crate) mod lockretained;
+pub(crate) mod lockrulecreated;
+pub(crate) mod lockruledeleted;
+pub(crate) mod lockruleupdated;

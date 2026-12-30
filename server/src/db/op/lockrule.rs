@@ -2,8 +2,17 @@ use std::collections::HashSet;
 
 use dioxus::prelude::*;
 
-use common::db::{branch::{Branch, BranchId}, lockrule::{LockRule, LockRuleDestination, LockRuleDetails, LockRuleId}, lockrulematcher::LockRuleMatcher, manytomany::lockruledestinations::LockRuleDestinations};
-use crate::db::op::revision::bump_revision;
+use common::db::{branch::{Branch, BranchId}, lockrule::{LockRule, LockRuleDestination, LockRuleDetails, LockRuleId}, lockrulematcher::LockRuleMatcher, manytomany::lockruledestinations::LockRuleDestinations, user::UserId};
+use crate::{
+    db::op::revision::bump_revision,
+    events::{
+        details::{lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated},
+        event::Event,
+        eventbranch::EventBranch,
+        eventdetails::EventDetails,
+        events::Events,
+    },
+};
 
 pub async fn get_lock_rules(db: &mut dyn toasty::Executor) -> Result<Vec<LockRuleDetails>, anyhow::Error> {
     LockRuleDetails::get_all(db).await
@@ -22,7 +31,7 @@ pub async fn get_lock_rule_branches(db: &mut dyn toasty::Executor) -> Result<Vec
     Ok(branches)
 }
 
-pub async fn create_lock_rules(db: &mut dyn toasty::Executor, patterns: Vec<String>, destinations: Vec<BranchId>, excluded_branches: Vec<String>) -> Result<Vec<LockRuleId>, anyhow::Error> {
+pub async fn create_lock_rules(db: &mut dyn toasty::Executor, events: &Events, user_id: UserId, patterns: Vec<String>, destinations: Vec<BranchId>, excluded_branches: Vec<String>) -> Result<Vec<LockRuleId>, anyhow::Error> {
     let patterns = trim_lines(patterns);
     if patterns.is_empty() {
         return Err(HttpError::new(StatusCode::BAD_REQUEST, "Add at least one file or folder pattern").into());
@@ -38,11 +47,13 @@ pub async fn create_lock_rules(db: &mut dyn toasty::Executor, patterns: Vec<Stri
 
     let now = jiff::Timestamp::now();
     let mut lock_rule_ids = vec![];
+    let mut new_events = vec![];
     let mut tx = db.transaction().await?;
     {
         // Clients sync lock rules, to know which files need locks
-        bump_revision(&mut tx).await?;
+        let revision = bump_revision(&mut tx).await?.revision;
         check_destinations_exist(&mut tx, &destinations).await?;
+        let event_destinations = EventBranch::load_all(&mut tx, destinations.clone()).await?;
 
         for (index, pattern) in patterns.into_iter().enumerate() {
             let lock_rule_id = LockRuleId::new(&(now + jiff::SignedDuration::from_millis(index as i64)));
@@ -50,7 +61,7 @@ pub async fn create_lock_rules(db: &mut dyn toasty::Executor, patterns: Vec<Stri
             toasty::create!(LockRule {
                 lock_rule_id: lock_rule_id,
                 excluded_branches: excluded_branches.clone(),
-                pattern,
+                pattern: pattern.clone(),
             }).exec(&mut tx).await?;
 
             for branch_id in &destinations {
@@ -61,60 +72,97 @@ pub async fn create_lock_rules(db: &mut dyn toasty::Executor, patterns: Vec<Stri
             }
 
             lock_rule_ids.push(lock_rule_id);
+            new_events.push(Event::new(Some(revision), Some(user_id), EventDetails::LockRuleCreated(LockRuleCreated {
+                lock_rule_id,
+                pattern,
+                destinations: event_destinations.clone(),
+                excluded_branches: excluded_branches.clone(),
+            })));
         }
     }
     tx.commit().await?;
+    for event in new_events {
+        events.publish(event);
+    }
 
     Ok(lock_rule_ids)
 }
 
-pub async fn update_lock_rule(db: &mut dyn toasty::Executor, lock_rule_id: LockRuleId, pattern: String, destinations: Vec<BranchId>, excluded_branches: Vec<String>) -> Result<(), anyhow::Error> {
+pub async fn update_lock_rule(db: &mut dyn toasty::Executor, events: &Events, user_id: UserId, lock_rule_id: LockRuleId, pattern: String, destinations: Vec<BranchId>, excluded_branches: Vec<String>) -> Result<(), anyhow::Error> {
     let pattern = pattern.trim().to_owned();
     validate_pattern(&pattern)?;
     let (destinations, excluded_branches) = validate_branches(destinations, excluded_branches)?;
 
     let mut tx = db.transaction().await?;
-    {
-        bump_revision(&mut tx).await?;
+    let event = {
+        let revision = bump_revision(&mut tx).await?.revision;
 
-        if LockRule::filter_by_lock_rule_id(&lock_rule_id).first().exec(&mut tx).await?.is_none() {
+        let Some(old_lock_rule) = LockRule::filter_by_lock_rule_id(&lock_rule_id).first().exec(&mut tx).await? else {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That lock rule no longer exists").into());
-        }
+        };
         check_destinations_exist(&mut tx, &destinations).await?;
+        let old_destinations = get_event_destinations(&mut tx, &lock_rule_id).await?;
 
         LockRule::update_by_lock_rule_id(&lock_rule_id)
-            .excluded_branches(excluded_branches)
-            .pattern(pattern)
+            .excluded_branches(excluded_branches.clone())
+            .pattern(pattern.clone())
             .exec(&mut tx).await?;
 
         LockRuleDestinations::filter_by_lock_rule_id(&lock_rule_id).delete().exec(&mut tx).await?;
-        for branch_id in destinations {
+        for branch_id in &destinations {
             toasty::create!(LockRuleDestinations {
                 lock_rule_id: lock_rule_id,
-                branch_id,
+                branch_id: *branch_id,
             }).exec(&mut tx).await?;
         }
-    }
+
+        Event::new(Some(revision), Some(user_id), EventDetails::LockRuleUpdated(LockRuleUpdated {
+            lock_rule_id,
+            pattern,
+            old_pattern: old_lock_rule.pattern,
+            destinations: EventBranch::load_all(&mut tx, destinations).await?,
+            old_destinations,
+            excluded_branches,
+            old_excluded_branches: old_lock_rule.excluded_branches,
+        }))
+    };
     tx.commit().await?;
+    events.publish(event);
 
     Ok(())
 }
 
-pub async fn delete_lock_rule(db: &mut dyn toasty::Executor, lock_rule_id: LockRuleId) -> Result<(), anyhow::Error> {
+pub async fn delete_lock_rule(db: &mut dyn toasty::Executor, events: &Events, user_id: UserId, lock_rule_id: LockRuleId) -> Result<(), anyhow::Error> {
     let mut tx = db.transaction().await?;
-    {
-        bump_revision(&mut tx).await?;
+    let event = {
+        let revision = bump_revision(&mut tx).await?.revision;
 
-        if LockRule::filter_by_lock_rule_id(&lock_rule_id).first().exec(&mut tx).await?.is_none() {
+        let Some(lock_rule) = LockRule::filter_by_lock_rule_id(&lock_rule_id).first().exec(&mut tx).await? else {
             return Err(HttpError::new(StatusCode::NOT_FOUND, "That lock rule no longer exists").into());
-        }
+        };
+        let destinations = get_event_destinations(&mut tx, &lock_rule_id).await?;
 
         LockRuleDestinations::filter_by_lock_rule_id(&lock_rule_id).delete().exec(&mut tx).await?;
         LockRule::filter_by_lock_rule_id(&lock_rule_id).delete().exec(&mut tx).await?;
-    }
+
+        Event::new(Some(revision), Some(user_id), EventDetails::LockRuleDeleted(LockRuleDeleted {
+            lock_rule_id,
+            pattern: lock_rule.pattern,
+            destinations,
+            excluded_branches: lock_rule.excluded_branches,
+        }))
+    };
     tx.commit().await?;
+    events.publish(event);
 
     Ok(())
+}
+
+async fn get_event_destinations(db: &mut dyn toasty::Executor, lock_rule_id: &LockRuleId) -> Result<Vec<EventBranch>, anyhow::Error> {
+    let branch_ids = LockRuleDestinations::filter_by_lock_rule_id(lock_rule_id).exec(db).await?.into_iter()
+        .map(|destination| destination.branch_id)
+        .collect();
+    EventBranch::load_all(db, branch_ids).await
 }
 
 fn validate_pattern(pattern: &str) -> Result<(), anyhow::Error> {
