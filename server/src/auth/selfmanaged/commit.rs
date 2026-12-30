@@ -3,6 +3,29 @@ use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
 
 use crate::{auth::SelfManaged, events::operation::Operation};
 
+struct ListCommits<S> { state: S }
+struct ListCommitsIsAuthenticated<'a> { auth: &'a SelfManaged }
+struct ListCommitsHasPermissionTo<'a> { auth: &'a SelfManaged, user: User, }
+
+impl<'a> ListCommits<ListCommitsIsAuthenticated<'a>> {
+    pub fn new(auth: &'a SelfManaged) -> Self {
+        Self { state: ListCommitsIsAuthenticated { auth } }
+    }
+    pub async fn check_is_authenticated(self, bearer: &Authorization<Bearer>) -> Result<ListCommits<ListCommitsHasPermissionTo<'a>>, anyhow::Error> {
+        let Self { state: ListCommitsIsAuthenticated { auth } } = self;
+        let (user, _) = auth.authenticate(bearer).await?;
+        Ok(ListCommits { state: ListCommitsHasPermissionTo { auth, user } })
+    }
+}
+
+impl<'a> ListCommits<ListCommitsHasPermissionTo<'a>> {
+    pub async fn check_has_permission_to(self) -> Result<(), anyhow::Error> {
+        let Self { state: ListCommitsHasPermissionTo { auth, user } } = self;
+        auth.check_permission_to(&user.id, Operation::ListCommits, &[PermissionType::CommitList].into()).await?;
+        Ok(())
+    }
+}
+
 struct CreateCommit<S> { state: S }
 struct CreateCommitIsAuthenticated<'a> { auth: &'a SelfManaged }
 struct CreateCommitHasPermissionTo<'a> { auth: &'a SelfManaged, user: User, }
@@ -73,6 +96,12 @@ impl<'a> DeleteCommit<DeleteCommitHasPermissionTo<'a>> {
 }
 
 impl SelfManaged {
+    pub async fn authorize_list_commits(&self, bearer: &Authorization<Bearer>) -> Result<(), anyhow::Error> {
+        ListCommits::new(self)
+            .check_is_authenticated(bearer).await?
+            .check_has_permission_to().await
+    }
+
     pub async fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> Result<User, anyhow::Error> {
         CreateCommit::new(&self)
             .check_is_authenticated(bearer).await?

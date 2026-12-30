@@ -22,6 +22,7 @@ mod accessdenied;
 mod authevents;
 mod branches;
 mod edits;
+mod commitfiles;
 mod events;
 mod harness;
 mod locks;

@@ -5,13 +5,33 @@ use std::path::{Path, PathBuf};
 use common::auth::IAuth;
 #[cfg(feature = "server")]
 use common::db::blob::BlobId;
-use common::db::commit::CommitId;
+use common::{clientargs::CommitEntry, db::{commit::CommitId, commitchange::CommitChange}};
 #[cfg(feature = "server")]
 use dioxus::{fullstack::{extract::Extension, TypedHeader, headers::{Authorization, authorization::Bearer}}};
 use dioxus::{fullstack::ChunkedByteStream, prelude::*};
 
 #[cfg(feature = "server")]
-use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_commit, edit_commit_message, from_stream, get_commit_creator, read_meta}, events::events::Events, serverstate::{ServerAuth, ServerBlobStorage}};
+use crate::{blobstorage::BlobStorage, db::op::commit::{create_commit, delete_commit, edit_commit_message, from_stream, get_commit_changes, get_commit_creator, get_commit_files, read_meta}, events::events::Events, serverstate::{ServerAuth, ServerBlobStorage}};
+
+#[get("/api/v1/commit/{commit_id}/files",
+    Extension(auth): Extension<ServerAuth>,
+    Extension(mut db): Extension<toasty::Db>,
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
+)]
+pub(crate) async fn get_files_of_commit(commit_id: CommitId) -> Result<Vec<CommitEntry>, anyhow::Error> {
+    auth.authorize_list_commits(&bearer).await?;
+    get_commit_files(&mut db, commit_id).await
+}
+
+#[get("/api/v1/commit/{commit_id}/changes",
+    Extension(auth): Extension<ServerAuth>,
+    Extension(mut db): Extension<toasty::Db>,
+    TypedHeader(bearer): TypedHeader<Authorization<Bearer>>
+)]
+pub(crate) async fn get_changes_of_commit(commit_id: CommitId) -> Result<Vec<CommitChange>, anyhow::Error> {
+    auth.authorize_list_commits(&bearer).await?;
+    get_commit_changes(&mut db, commit_id).await
+}
 
 #[post("/api/v1/commit",
     Extension(auth): Extension<ServerAuth>,

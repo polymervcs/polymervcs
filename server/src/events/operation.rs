@@ -2,6 +2,7 @@ use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 pub(crate) enum Operation {
+    ListCommits,
     CreateCommit,
     EditCommitMessage,
     DeleteCommit,

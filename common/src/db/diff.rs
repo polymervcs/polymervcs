@@ -138,6 +138,14 @@ pub async fn find_entries(db: &mut dyn toasty::Executor, root_dir_id: Option<Fil
     Ok(found)
 }
 
+/// Every file and folder in the tree, at any depth, by its path. The root folder itself isn't one of them.
+pub async fn find_all_entries(db: &mut dyn toasty::Executor, root_dir_id: FileId) -> Result<BTreeMap<RepoPath, FileEntry>, anyhow::Error> {
+    // Next to an empty tree, everything is added
+    let mut found = FoundChanges::default();
+    collect_changes(db, &mut found, None, Some(root_dir_id)).await?;
+    Ok(found.added)
+}
+
 // Works through a list of directories rather than recursing, since the server runs this on every commit and a deeply
 // nested tree would otherwise overflow the stack
 async fn collect_changes(db: &mut dyn toasty::Executor, found: &mut FoundChanges, from_dir_id: Option<FileId>, to_dir_id: Option<FileId>) -> Result<(), anyhow::Error> {

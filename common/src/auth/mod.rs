@@ -50,6 +50,7 @@ pub fn get_password_strength(password: &str) -> Score {
 
 pub trait IAuth {
     fn authenticate(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(User, Session), anyhow::Error>> + Send;
+    fn authorize_list_commits(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn authorize_create_commit(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
     fn authorize_edit_commit_message(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;
     fn authorize_delete_commit(&self, bearer: &Authorization<Bearer>, created_by: Option<UserId>) -> impl Future<Output = Result<User, anyhow::Error>> + Send;

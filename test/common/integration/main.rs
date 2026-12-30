@@ -62,6 +62,8 @@ mod fileentries;
 #[cfg(feature = "non-wasm")]
 mod finddiffs;
 #[cfg(feature = "non-wasm")]
+mod findallentries;
+#[cfg(feature = "non-wasm")]
 mod findentries;
 mod ids;
 #[cfg(feature = "non-wasm")]

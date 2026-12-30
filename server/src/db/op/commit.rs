@@ -1,5 +1,5 @@
 use anyhow::anyhow;
-use common::clientargs::{CommitArgs, CommitFrame, CommitMeta};
+use common::clientargs::{CommitArgs, CommitEntry, CommitFrame, CommitMeta};
 use dioxus::{fullstack::{CborEncoding, ChunkedByteStream, Encoding}, prelude::*};
 
 use common::{
@@ -13,7 +13,7 @@ use common::{
         },
         commitchange::CommitChange,
         committedfile::CommittedFile,
-        diff::{find_changes, find_name_collisions},
+        diff::{find_all_entries, find_changes, find_name_collisions},
         manytomany::ancestry::Ancestry,
         onetomany::branchcommits::BranchCommits,
         user::UserId,
@@ -33,6 +33,32 @@ use crate::{
 
 pub async fn get_commit_creator(db: &mut dyn toasty::Executor, commit_id: &CommitId) -> Result<Option<UserId>, anyhow::Error> {
     Ok(Commit::filter_by_commit_id(commit_id).first().exec(db).await?.map(|commit| commit.user_id))
+}
+
+pub async fn get_commit_files(db: &mut dyn toasty::Executor, commit_id: CommitId) -> Result<Vec<CommitEntry>, anyhow::Error> {
+    // With no transaction, as a commit's tree never changes, and stays even if the commit is deleted meanwhile
+    let root_file_id = get_existing_commit(db, commit_id).await?.root_file_id;
+    Ok(find_all_entries(db, root_file_id).await?
+        .into_iter()
+        .map(|(path, entry)| CommitEntry { path, entry })
+        .collect())
+}
+
+pub async fn get_commit_changes(db: &mut dyn toasty::Executor, commit_id: CommitId) -> Result<Vec<CommitChange>, anyhow::Error> {
+    // Read from one snapshot, so that a commit deleted meanwhile can't seem to have changed nothing
+    let mut tx = db.transaction().await?;
+    get_existing_commit(&mut tx, commit_id).await?;
+    let mut changes = CommitChange::filter_by_commit_id(commit_id).exec(&mut tx).await?;
+    tx.commit().await?;
+    changes.sort_by(|a, b| a.path.cmp(&b.path));
+    Ok(changes)
+}
+
+async fn get_existing_commit(db: &mut dyn toasty::Executor, commit_id: CommitId) -> Result<Commit, anyhow::Error> {
+    match Commit::filter_by_commit_id(commit_id).first().exec(db).await? {
+        Some(commit) => Ok(commit),
+        None => Err(HttpError::new(StatusCode::NOT_FOUND, "That commit doesn't exist").into()),
+    }
 }
 
 pub async fn edit_commit_message(db: &mut dyn toasty::Executor, events: &Events, user_id: UserId, commit_id: CommitId, message: String) -> Result<(), anyhow::Error> {

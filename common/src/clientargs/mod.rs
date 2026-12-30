@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Deserialize};
 
-use crate::db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitId}, commitchange::CommitChange, committedfile::CommittedFile, diff::Rename, file::FileId, lock::{Lock, LockId}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository, workspaceid::WorkspaceId};
+use crate::{db::{blob::Blob, branch::{Branch, BranchId}, commit::{Commit, CommitId}, commitchange::CommitChange, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, lock::{Lock, LockId}, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::{BranchParents, Parent}}, repository::Repository, workspaceid::WorkspaceId}, paths::RepoPath};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct SyncResponse {
@@ -21,6 +21,12 @@ pub struct SyncResponse {
     pub deleted_branches: Vec<BranchId>,
     pub deleted_commits: Vec<CommitId>,
     pub deleted_locks: Vec<LockId>,
+}
+
+#[derive(Debug, PartialEq, Serialize, Deserialize, Clone)]
+pub struct CommitEntry {
+    pub path: RepoPath,
+    pub entry: FileEntry,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone)]
