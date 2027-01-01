@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::{Path, PathBuf}};
 
 use tempfile::TempDir;
 
-use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, refresh::ensure_fresh_session, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}, workspaceid::WorkspaceId}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, create_parent_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
+use crate::{REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, bearertoken::bearer_token, syncdb::download_blobs, transport::{SendToServer, client}}, db::{self, blob::BlobId, branch::Branch, commit::CommitId, committedfile::CommittedFile, diff::add_writes, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, op::merge::{ConflictKind, ConflictResolution, MergeFileType}, repository::{Repository, RepositoryId}, workspaceid::WorkspaceId}, get_working_parent_branch_and_commit, get_workspace, localconfig::{localconfig::LocalConfig, mergetool::MergeToolFiles}, open_db, open_workspace_db, paths::{RepoPath, blobs_dir, create_parent_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{activemerge::ActiveMerge, ignore::Ignore, manytomany::pendingfile::{PendingFile, PendingFileType}, mergedfile::{is_folder_change, MergedFile, MergedFileType, PreMergeFile}, op::{pending::{exists, snapshot_entry}, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
 
 pub async fn merge_from_branch(from_branch_name: &String, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let (mut workspace_db, mut db, workspace_id, to_commit_id) = open_for_merge(workspace_dir).await?;
@@ -33,9 +33,9 @@ async fn open_for_merge(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db,
     if PendingFile::has_any(&mut workspace_db).await? {
         return Err(anyhow::anyhow!("Cannot start a merge while the workspace has pending changes"));
     }
-    let login_session = ensure_fresh_session(&workspace.server_url).await?;
-    authorize_start_merge(&workspace.server_url, &login_session.access_token).await?;
-    let db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
+    authorize_start_merge(&workspace.server_url, &bearer_token).await?;
+    let db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     let Parent::Commit(latest_workspace_commit_id) = &workspace.working_parent else {
         return Err(anyhow::anyhow!("Branch does not exist"));
@@ -248,8 +248,8 @@ pub(super) async fn download_missing_blobs(server_url: &ServerUrl, workspace_dir
     }
     if missing_blob_ids.is_empty() { return Ok(()); }
 
-    let login_session = ensure_fresh_session(server_url).await?;
-    download_blobs(server_url, &login_session.access_token, workspace_dir, missing_blob_ids).await
+    let bearer_token = bearer_token(server_url).await?;
+    download_blobs(server_url, &bearer_token, workspace_dir, missing_blob_ids).await
 }
 
 pub(super) async fn get_committed_entry(db: &mut dyn toasty::Executor, file_id: &FileId) -> Result<FileEntry, anyhow::Error> {

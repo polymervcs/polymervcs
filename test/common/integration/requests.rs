@@ -167,11 +167,11 @@ mod revision {
     }
 
     #[rstest]
-    #[case::unauthorized(401, "client error (401 Unauthorized)")]
-    #[case::forbidden(403, "client error (403 Forbidden)")]
-    #[case::not_found(404, "client error (404 Not Found)")]
-    #[case::internal_server_error(500, "server error (500 Internal Server Error)")]
-    #[case::service_unavailable(503, "server error (503 Service Unavailable)")]
+    #[case::unauthorized(401, "401 Unauthorized")]
+    #[case::forbidden(403, "403 Forbidden")]
+    #[case::not_found(404, "404 Not Found")]
+    #[case::internal_server_error(500, "500 Internal Server Error")]
+    #[case::service_unavailable(503, "503 Service Unavailable")]
     #[tokio::test]
     async fn an_error_status_is_an_error(#[case] status: u16, #[case] reason: &str) -> Result<(), anyhow::Error> {
         common::install_crypto_provider();
@@ -180,6 +180,17 @@ mod revision {
 
         let err = revision_from(&server).await.unwrap_err();
         assert_eq!(err.to_string(), status_error(&server, reason, "revision"));
+        server.verify().await;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_refusal_gives_the_servers_reason() -> Result<(), anyhow::Error> {
+        common::install_crypto_provider();
+        let server = revision_server(refused(401, "This service token has expired")).await;
+
+        let err = revision_from(&server).await.unwrap_err();
+        assert_eq!(err.to_string(), "This service token has expired");
         server.verify().await;
         Ok(())
     }

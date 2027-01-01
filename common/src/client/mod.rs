@@ -1,3 +1,4 @@
+pub mod bearertoken;
 pub mod branch;
 pub mod commit;
 pub mod diff;

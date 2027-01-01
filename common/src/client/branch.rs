@@ -2,7 +2,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchDeleteBlocker, BranchId}, onetomany::branchparents::Parent, user::UserId}, get_workspace, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
+use crate::{client::{ServerErrorMessage, bearertoken::bearer_token, transport::{SendToServer, client}}, db::{branch::{Branch, BranchDeleteBlocker, BranchId}, onetomany::branchparents::Parent, user::UserId}, get_workspace, open_workspace_db, workspace::op::{downloaddb::download_db, shouldupdatedb::open_and_update_db}, REQUEST_TIMEOUT};
 
 pub async fn branch(parent: &Parent, name: &str, workspace_dir: &Path) -> Result<BranchId, anyhow::Error> {
     #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -14,7 +14,7 @@ pub async fn branch(parent: &Parent, name: &str, workspace_dir: &Path) -> Result
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
     let _ = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     let extended_server_url = workspace.server_url.extend(&["api", "v1", "branch"])?.extended_server_url;
     
@@ -45,7 +45,7 @@ pub async fn branch_from_working_parent(name: &str, workspace_dir: &Path) -> Res
 
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
     let _ = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     let extended_server_url = workspace.server_url.extend(&["api", "v1", "branch"])?.extended_server_url;
     
@@ -74,7 +74,7 @@ pub async fn rename_branch(branch_id: &BranchId, name: &str, workspace_dir: &Pat
     
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
 
     client()
         .patch(workspace.server_url.extend(&["api", "v1", "branch", "name"])?.extended_server_url)
@@ -111,7 +111,7 @@ pub async fn get_branch_delete_blocker(db: &mut dyn toasty::Executor, working_pa
 pub async fn delete_branch(branch_id: &BranchId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     // Deleted elsewhere since the caller found it. The blockers would take it for the root, as it has no parent.
@@ -148,7 +148,7 @@ pub async fn delete_branch_name(full_branch_name: &str, workspace_dir: &Path) ->
 async fn find_branch_id(full_branch_name: &str, workspace_dir: &Path) -> Result<BranchId, anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     match Branch::get_from_full_branch_name(&mut db, full_branch_name).await? {

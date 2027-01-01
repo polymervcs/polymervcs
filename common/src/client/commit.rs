@@ -5,7 +5,7 @@ use fastcdc::v2020::StreamCDC;
 use dioxus::{fullstack::{encode_stream_frame, CborEncoding, Encoding}, prelude::*};
 use serde::Serialize;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{ServerErrorMessage, heartbeat::heartbeat, refresh::ensure_fresh_session, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}, workspaceid::WorkspaceId}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, full_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
+use crate::{auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, bearertoken::bearer_token, heartbeat::heartbeat, switch::move_working_parent, transport::{SendToServer, client}}, clientargs::{CommitFrame, CommitMeta}, db::{blob::{Blob, BlobId}, blobsize::BlobSize, commit::CommitId, committedfile::CommittedFile, diff::Rename, file::{FileEntry, FileId}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, repository::{Repository, RepositoryId}, workspaceid::WorkspaceId}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, full_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, refreshignored::refresh_ignored_folders, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
 
 pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, anyhow::Error> {
     fn build_new_content(
@@ -78,7 +78,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
     }
 
     async fn post_stream(
-        login_session: &LoginSession,
+        bearer_token: &str,
         server_url: &ServerUrl,
         message: &str,
         workspace_id: WorkspaceId,
@@ -137,7 +137,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
 
         Ok(match client()
             .post(commit_url.extended_server_url)
-            .bearer_auth(&login_session.access_token)
+            .bearer_auth(bearer_token)
             .header(reqwest::header::CONTENT_TYPE, CborEncoding::stream_content_type())
             .body(reqwest::Body::wrap_stream(body))
             .send_to_server().await?
@@ -155,7 +155,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
 
-    let login_session = ensure_fresh_session(&workspace.server_url).await?;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
 
     info!("opening workspace");
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
@@ -178,7 +178,6 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
     if pending_files.is_empty() && workspace.active_merge.is_none() {
         return Err(anyhow::anyhow!("Nothing to commit"));
     }
-    let bearer_token = login_session.access_token.clone();
     info!("opening db");
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
@@ -268,7 +267,7 @@ pub async fn commit(message: &str, workspace_dir: &Path) -> Result<CommitId, any
 
         // Send new commit
         post_stream(
-            &login_session,
+            &bearer_token,
             &workspace.server_url,
             message,
             workspace.workspace_id,
@@ -491,7 +490,7 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &str, workspace_
     
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
 
     client()
         .patch(workspace.server_url.extend(&["api", "v1", "commit", "message"])?.extended_server_url)
@@ -508,7 +507,7 @@ pub async fn edit_commit_message(commit_id: &CommitId, message: &str, workspace_
 pub async fn delete_commit(commit_id: &CommitId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let workspace = get_workspace(&mut workspace_db).await?;
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
     let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     if let Err(blocker) = commit_id.get_delete_blocker(&mut db).await? {

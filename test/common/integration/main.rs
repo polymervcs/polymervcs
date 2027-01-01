@@ -25,6 +25,7 @@ mod ancestry;
 mod cancelmerge;
 mod auth;
 #[cfg(feature = "non-wasm")]
+mod bearertoken;
 mod blob;
 #[cfg(feature = "non-wasm")]
 mod branch;

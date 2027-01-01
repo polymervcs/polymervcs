@@ -261,7 +261,7 @@ mod parents {
 
         let result = move_working_parent(&mut open_db(&ws.dir).await?, &mut open_workspace_db(&ws.dir).await?, TEST_WORKSPACE_ID, &from, to, &ws.dir).await;
 
-        assert_eq!(result.unwrap_err().to_string(), "Commit CommitId(9999) not found");
+        assert_eq!(result.unwrap_err().to_string(), "Commit 9999 not found");
         assert_eq!(ws.disk_tree()?, tree);
         assert_eq!(ws.workspace().await?.working_parent, working_parent);
         Ok(())

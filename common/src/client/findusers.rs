@@ -2,7 +2,7 @@ use std::{collections::HashMap, path::Path};
 
 use serde::de::DeserializeOwned;
 
-use crate::{auth::{serviceuser::ServiceUser, user::User, validation::serverurl::ServerUrl}, client::{refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::user::UserId, get_workspace, open_workspace_db, REQUEST_TIMEOUT};
+use crate::{auth::{serviceuser::ServiceUser, user::User, validation::serverurl::ServerUrl}, client::{bearertoken::bearer_token, transport::{SendToServer, client}}, db::user::UserId, get_workspace, open_workspace_db, REQUEST_TIMEOUT};
 
 pub async fn find_users(workspace_dir: &Path) -> Result<Vec<User>, anyhow::Error> {
     let (server_url, bearer_token) = server_and_token(workspace_dir).await?;
@@ -24,7 +24,7 @@ pub async fn find_user_names(workspace_dir: &Path) -> Result<HashMap<UserId, Str
 async fn server_and_token(workspace_dir: &Path) -> Result<(ServerUrl, String), anyhow::Error> {
     let mut workspace_db = open_workspace_db(workspace_dir).await?;
     let server_url = get_workspace(&mut workspace_db).await?.server_url;
-    let bearer_token = ensure_fresh_session(&server_url).await?.access_token;
+    let bearer_token = bearer_token(&server_url).await?;
     Ok((server_url, bearer_token))
 }
 

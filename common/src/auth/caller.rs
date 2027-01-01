@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
+
 use crate::{auth::{serviceuser::ServiceUser, user::User}, db::user::UserId};
 
 /// Who's making a request: a `User` or a `ServiceUser`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Caller {
     pub id: UserId,
     pub name: String,

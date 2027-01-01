@@ -6,10 +6,13 @@ mod signininput;
 
 use std::path::{Component, Path, PathBuf};
 
+use anyhow::Context;
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_user_names, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, paths::{RepoPath, current_dir}, workspace::op::{pending::refresh_pending, renameworkspace::rename_workspace, status::status}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{bearertoken::use_service_token, branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_user_names, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::{switch, switch_to_branch_name}, workspace::create_workspace}, db::{commit::CommitId, lock::{LockDisplayData, LockType}, onetomany::branchparents::Parent}, get_workspace, open_workspace_db, paths::{RepoPath, current_dir}, workspace::op::{pending::refresh_pending, renameworkspace::rename_workspace, status::status}};
 use find::FindCommands;
+
+const TOKEN_ENV: &str = "PVCS_TOKEN";
 
 #[tokio::main]
 async fn main() -> Result<(), anyhow::Error> {
@@ -23,6 +26,10 @@ async fn main() -> Result<(), anyhow::Error> {
     let Some(command) = cli.command else {
         return Err(anyhow::anyhow!("No commands specified"));
     };
+    // An empty variable is usually a CI secret that didn't expand, so it counts as unset
+    if let Some(token) = std::env::var(TOKEN_ENV).ok().filter(|token| !token.trim().is_empty()) {
+        use_service_token(&token).with_context(|| format!("Couldn't use {TOKEN_ENV}"))?;
+    }
     match run_command(command, current_dir).await {
         // Only the request to unlock, without the error's usual "Error:" and debug formatting
         Err(err) if KeyringLocked::caused(&err) => {
@@ -146,9 +153,13 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
 
             Ok(())            
         },
-        Command::Switch { branch_name } => {
+        Command::Switch { branch_name, commit } => {
             refresh_pending(&current_dir).await?;
-            switch_to_branch_name(&branch_name, &current_dir).await
+            match (branch_name, commit) {
+                (_, Some(commit_id)) => switch(&Parent::Commit(CommitId(commit_id)), &current_dir).await,
+                (Some(branch_name), None) => switch_to_branch_name(&branch_name, &current_dir).await,
+                (None, None) => Err(anyhow::anyhow!("Name a branch or a commit to switch to")),
+            }
         },
         Command::Unlock { paths, remove } => {
             let paths = workspace_paths(&current_dir, paths)?;

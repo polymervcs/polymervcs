@@ -5,6 +5,7 @@
 // pub mod user;
 pub mod blobs;
 pub mod branch;
+pub mod caller;
 pub mod changepassword;
 pub mod commit;
 pub mod events;

@@ -2,7 +2,7 @@ use std::{collections::{HashMap, HashSet}, path::{Path, PathBuf}};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{auth::loginsession::LoginSession, client::{ServerErrorMessage, refresh::ensure_fresh_session, transport::{SendToServer, client}}, db::{branch::{Branch, BranchId}, commit::CommitId, committedfile::CommittedFile, lock::{Lock, LockDisplayData, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent, workspaceid::WorkspaceId}, get_workspace, open_db, open_workspace_db, paths::RepoPath, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
+use crate::{client::{ServerErrorMessage, bearertoken::bearer_token, transport::{SendToServer, client}}, db::{branch::{Branch, BranchId}, commit::CommitId, committedfile::CommittedFile, lock::{Lock, LockDisplayData, LockId, LockType}, lockrule::{LockRuleDestination, LockRuleDetails}, lockrulematcher::LockRuleMatcher, onetomany::branchparents::Parent, workspaceid::WorkspaceId}, get_workspace, open_db, open_workspace_db, paths::RepoPath, workspace::{manytomany::pendingfile::{PendingFile, PendingFileType}, op::{downloaddb::download_db, shouldupdatedb::open_and_update_db, undo::undo}, workspace::Workspace}, REQUEST_TIMEOUT};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FileLock {
@@ -46,10 +46,10 @@ pub async fn find_file_locks(db: &mut dyn toasty::Executor, working_parent: &Par
 
 pub async fn lock_files(workspace_dir: &Path, paths: Vec<RepoPath>) -> Result<Vec<LockId>, anyhow::Error> {
     let workspace = get_workspace(&mut open_workspace_db(workspace_dir).await?).await?;
-    let login_session = ensure_fresh_session(&workspace.server_url).await?;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
 
-    let lock_ids = post_lock(&login_session, &workspace, paths).await?;
-    download_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    let lock_ids = post_lock(&bearer_token, &workspace, paths).await?;
+    download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     Ok(lock_ids)
 }
@@ -63,25 +63,25 @@ pub async fn release_locks(workspace_dir: &Path, lock_ids: Vec<LockId>, remove: 
     if lock_ids.is_empty() { return Ok(()); }
 
     let workspace = get_workspace(&mut open_workspace_db(workspace_dir).await?).await?;
-    let login_session = ensure_fresh_session(&workspace.server_url).await?;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
 
     client()
         .post(workspace.server_url.extend(&["api", "v1", "locks", if remove { "remove" } else { "release" }])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
-        .bearer_auth(&login_session.access_token)
+        .bearer_auth(&bearer_token)
         .json(&ReleaseLocksArgs { lock_ids })
         .send_to_server().await?
         .error_for_status_with_message().await?;
 
-    download_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     Ok(())
 }
 
 pub async fn find_locks_for_paths(workspace_dir: &Path, paths: Vec<RepoPath>) -> Result<Vec<Lock>, anyhow::Error> {
     let workspace = get_workspace(&mut open_workspace_db(workspace_dir).await?).await?;
-    let login_session = ensure_fresh_session(&workspace.server_url).await?;
-    let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     let file_locks = find_file_locks(&mut db, &workspace.working_parent, paths.clone()).await?;
     let mut locks = vec![];
@@ -117,18 +117,18 @@ pub async fn auto_lock(workspace_dir: &Path, paths: Vec<RepoPath>) -> Result<Vec
     if needs_lock(find_file_locks(&mut db, &workspace.working_parent, pending_paths.clone()).await?).is_empty() { return Ok(vec![]); }
 
     // Synced, every path is checked again: a lock rule or a lock may have changed since for any of them
-    let login_session = ensure_fresh_session(&workspace.server_url).await?;
-    let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     let paths = needs_lock(find_file_locks(&mut db, &workspace.working_parent, pending_paths).await?);
     if paths.is_empty() { return Ok(vec![]); }
 
     let mut failed = vec![];
     for path in paths {
-        if let Err(err) = post_lock(&login_session, &workspace, vec![path.clone()]).await {
+        if let Err(err) = post_lock(&bearer_token, &workspace, vec![path.clone()]).await {
             failed.push((path, err.to_string()));
         }
     }
-    download_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    download_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     Ok(failed)
 }
@@ -172,7 +172,7 @@ async fn changed_paths(workspace_dir: &Path) -> Result<HashSet<RepoPath>, anyhow
     Ok(paths)
 }
 
-async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: Vec<RepoPath>) -> Result<Vec<LockId>, anyhow::Error> {
+async fn post_lock(bearer_token: &str, workspace: &Workspace, paths: Vec<RepoPath>) -> Result<Vec<LockId>, anyhow::Error> {
     #[derive(Serialize)]
     struct LockArgs {
         paths: Vec<RepoPath>,
@@ -184,7 +184,7 @@ async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: V
     Ok(client()
         .post(workspace.server_url.extend(&["api", "v1", "locks"])?.extended_server_url)
         .timeout(REQUEST_TIMEOUT)
-        .bearer_auth(&login_session.access_token)
+        .bearer_auth(bearer_token)
         .json(&LockArgs {
             paths,
             working_parent: workspace.working_parent.clone(),
@@ -198,7 +198,7 @@ async fn post_lock(login_session: &LoginSession, workspace: &Workspace, paths: V
 
 pub async fn find_locks(workspace_dir: &Path) -> Result<Vec<LockDisplayData>, anyhow::Error> {
     let workspace = get_workspace(&mut open_workspace_db(workspace_dir).await?).await?;
-    let login_session = ensure_fresh_session(&workspace.server_url).await?;
-    let mut db = open_and_update_db(&workspace.server_url, &login_session.access_token, workspace_dir).await?;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
+    let mut db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
     LockDisplayData::get_all(&mut db).await
 }

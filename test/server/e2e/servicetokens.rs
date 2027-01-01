@@ -2,15 +2,23 @@
 //! can't do what's only for people who sign in.
 
 use common::{
-    auth::{createdservicetoken::CreatedServiceToken, permission::PermissionType, role::{Role, RoleId}, servicetoken::ServiceToken, serviceuser::ServiceUser},
-    client::{findusers::find_user_names, sessionstore::load_session},
-    testing::Tree,
+    auth::{caller::Caller, createdservicetoken::CreatedServiceToken, permission::PermissionType, role::{Role, RoleId}, servicetoken::ServiceToken, serviceuser::ServiceUser},
+    client::{
+        bearertoken::use_service_token,
+        findusers::find_user_names,
+        sessionstore::{delete_session, load_session},
+        switch::{switch, switch_to_branch_name},
+        workspace::create_workspace,
+    },
+    db::{commit::CommitId, onetomany::branchparents::Parent},
+    get_workspace, open_workspace_db,
+    testing::{Tree, workspace::disk_tree},
 };
 use futures_util::future::try_join_all;
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use super::{accessdenied::assert_denied, authevents::assert_only, events::{admin_id, assert_none, listening}, harness::{ADMIN_EMAIL, TestServer, commit_all, send, write_tree}};
+use super::{accessdenied::assert_denied, authevents::assert_only, events::{admin_id, assert_none, listening}, harness::{ADMIN_EMAIL, TestServer, commit_all, send, working_parent, write_tree}};
 use crate::events::{
     details::{
         rolecreated::RoleCreated,
@@ -178,5 +186,90 @@ async fn clients_find_the_names_of_service_users() -> Result<(), anyhow::Error> 
 
     let expected = [(admin, ADMIN_EMAIL), (dev.user_id, "dev@example.com"), (jenkins.id, "jenkins")];
     assert_eq!(find_user_names(&theirs).await?, expected.map(|(id, name)| (id, name.to_owned())).into());
+    Ok(())
+}
+
+#[tokio::test]
+async fn anyone_can_ask_who_their_token_is_for() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let role_id = server.add_role("CI", &[PermissionType::CommitList]).await?;
+    let (jenkins, token) = jenkins(&server, role_id).await?;
+
+    let admin: Caller = server.call(&server.url, Method::GET, &["caller"], "", None).await?;
+    assert_eq!(admin, Caller { id: admin_id(&server).await?, name: ADMIN_EMAIL.to_owned() });
+    let (status, caller) = send_with(&server, &token, Method::GET, &["caller"], "", None).await?;
+    assert_eq!(status, StatusCode::OK, "{caller}");
+    assert_eq!(serde_json::from_str::<Caller>(&caller)?, Caller { id: jenkins.id, name: "jenkins".to_owned() });
+    Ok(())
+}
+
+/// As a CI job does: no one is signed in, and it's told which commit to build.
+#[tokio::test]
+async fn a_client_with_a_token_makes_a_workspace_and_switches_to_a_commit() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let ws = server.workspace("ws").await?;
+    let (first, second) = (Tree::new().file("a.txt", "one"), Tree::new().file("a.txt", "two").file("b.txt", "b"));
+    write_tree(&ws, &first)?;
+    let first_commit = commit_all(&ws, "First").await?;
+    write_tree(&ws, &second)?;
+    let second_commit = commit_all(&ws, "Second").await?;
+    let role_id = server.add_role("CI", &[PermissionType::DbSync, PermissionType::BlobDownload]).await?;
+    let (jenkins, token) = jenkins(&server, role_id).await?;
+
+    delete_session(&server.url).await?;
+    use_service_token(&format!("{}\n", token.expose_secret()))?;
+
+    let job = server.workspace("job").await?;
+    assert_eq!(get_workspace(&mut open_workspace_db(&job).await?).await?.user_id, jenkins.id);
+    assert_eq!(disk_tree(&job)?, second);
+
+    switch(&Parent::Commit(first_commit), &job).await?;
+    assert_eq!(disk_tree(&job)?, first);
+    assert_eq!(working_parent(&job).await?, Parent::Commit(first_commit));
+
+    let err = switch(&Parent::Commit(CommitId(99)), &job).await.unwrap_err();
+    assert_eq!(err.to_string(), "Commit 99 not found");
+    assert_eq!(disk_tree(&job)?, first);
+
+    switch_to_branch_name("main", &job).await?;
+    assert_eq!(disk_tree(&job)?, second);
+    assert_eq!(working_parent(&job).await?, Parent::Commit(second_commit));
+
+    // Its role can't commit
+    write_tree(&job, &Tree::new().file("c.txt", "c"))?;
+    commit_all(&job, "Third").await.unwrap_err();
+    Ok(())
+}
+
+#[tokio::test]
+async fn what_a_client_with_a_token_commits_is_its_service_users() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let (jenkins, token) = jenkins(&server, RoleId::DEVELOPER).await?;
+    delete_session(&server.url).await?;
+    use_service_token(token.expose_secret())?;
+
+    let job = server.workspace("job").await?;
+    write_tree(&job, &Tree::new().file("a.txt", "a"))?;
+    let commit_id = commit_all(&job, "Bump the version").await?;
+    assert_eq!(server.commit(commit_id).await?.user_id, jenkins.id);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_client_whose_token_is_revoked_is_told_so() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let (_, token) = jenkins(&server, RoleId::DEVELOPER).await?;
+    use_service_token(token.expose_secret())?;
+    let job = server.workspace("job").await?;
+    server.call::<Value>(&server.url, Method::DELETE, &["servicetokens", &token.service_token.id.to_string()], "", None).await?;
+
+    let err = switch_to_branch_name("main", &job).await.unwrap_err();
+    assert_eq!(err.to_string(), "This service token is not valid");
+
+    // Nothing is left of a workspace that couldn't be made
+    let folder = tempfile::tempdir()?;
+    let err = create_workspace(&server.url, &"job".to_owned(), folder.path()).await.unwrap_err();
+    assert_eq!(err.to_string(), "This service token is not valid");
+    assert!(!folder.path().join("job").exists());
     Ok(())
 }

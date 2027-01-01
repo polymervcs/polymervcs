@@ -2399,7 +2399,7 @@ mod open_and_update_db {
 
         let err = open_and_update(&server, &client).await.expect_err("refused");
         let status = reqwest::StatusCode::from_u16(status)?;
-        assert!(err.to_string().ends_with(&format!("({status}) for url (http://{}/api/v1/revision)", server.address())), "{err}");
+        assert_eq!(err.to_string(), format!("HTTP status {status} for url (http://{}/api/v1/revision)", server.address()));
         assert_eq!(rows(&mut client.db().await?).await?, before);
         server.verify().await;
         Ok(())

@@ -4,10 +4,10 @@ use anyhow::Context;
 use dioxus::prelude::*;
 use tokio::task::JoinSet;
 
-use crate::{auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{refresh::ensure_fresh_session, syncdb::sync_db}, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent}, get_workspace, new_workspace, open_db, open_workspace_db, paths::{blobs_dir, db_dir, db_path, hide_root_dir, workspace_absolute_path, workspace_db_path, write_file_entry}};
+use crate::{auth::validation::serverurl::ServerUrl, client::{bearertoken::bearer_token_and_user_id, syncdb::sync_db}, db::{commit::Commit, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, user::UserId}, get_workspace, new_workspace, open_db, open_workspace_db, paths::{blobs_dir, db_dir, db_path, hide_root_dir, workspace_absolute_path, workspace_db_path, write_file_entry}};
 
 pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Path,) -> Result<(), anyhow::Error> {
-    let login_session = ensure_fresh_session(server_url).await?;
+    let (bearer_token, user_id) = bearer_token_and_user_id(server_url).await?;
 
     let workspace_dir = root_.join(name);
     if db_path(&workspace_dir).try_exists()? {
@@ -25,7 +25,7 @@ pub async fn create_workspace(server_url: &ServerUrl, name: &String, root_: &Pat
 
     // Everything made from here on is deleted if something fails, leaving the folder as it was, so trying again isn't
     // refused as a workspace already there
-    let result = make_workspace(server_url, &login_session, &workspace_dir).await;
+    let result = make_workspace(server_url, &bearer_token, &user_id, &workspace_dir).await;
     if result.is_err() {
         let cleanup = match workspace_dir_existed {
             true => remove_contents(&workspace_dir),
@@ -50,18 +50,18 @@ fn remove_contents(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-async fn make_workspace(server_url: &ServerUrl, login_session: &LoginSession, workspace_dir: &Path) -> Result<(), anyhow::Error> {
+async fn make_workspace(server_url: &ServerUrl, bearer_token: &str, user_id: &UserId, workspace_dir: &Path) -> Result<(), anyhow::Error> {
     tokio::fs::create_dir_all(db_dir(workspace_dir)).await?;
     hide_root_dir(workspace_dir);
 
     info!("Syncing Db");
-    sync_db(server_url, &login_session.access_token, workspace_dir).await?;
+    sync_db(server_url, bearer_token, workspace_dir).await?;
     info!("Sync Db Complete");
 
     info!("Creating Workspace");
     // Its folder's name, until it's renamed
     let name = workspace_dir.file_name().map_or_else(|| workspace_dir.display().to_string(), |name| name.to_string_lossy().into_owned());
-    new_workspace(workspace_dir, &name, &login_session.user.id, server_url).await?;
+    new_workspace(workspace_dir, &name, user_id, server_url).await?;
     info!("Creating Workspace Complete");
 
     info!("Building Workspace");

@@ -2,7 +2,7 @@ use std::{collections::HashSet, path::Path};
 
 use tokio::task::JoinSet;
 
-use crate::{client::refresh::ensure_fresh_session, db::{branch::Branch, commit::Commit, diff::{decendent_paths, find_diffs}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, workspaceid::WorkspaceId}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
+use crate::{client::bearertoken::bearer_token, db::{branch::Branch, commit::Commit, diff::{decendent_paths, find_diffs}, manytomany::ancestry::Ancestry, onetomany::branchparents::Parent, workspaceid::WorkspaceId}, get_workspace, open_workspace_db, paths::{RepoPath, blobs_dir, delete_file_entry, delete_file_entry_except_ignored, workspace_absolute_path, write_file_entry}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{refreshignored::{ignore_rules_folder, refresh_ignored_folders}, shouldupdatedb::open_and_update_db}, workspace::Workspace}};
 
 // Callers (e.g. the GUI) downcast on this to show a specific message instead of a generic error.
 #[derive(Debug)]
@@ -56,7 +56,7 @@ async fn open_for_switch(workspace_dir: &Path) -> Result<(toasty::Db, toasty::Db
         return Err(anyhow::anyhow!("Cannot switch while a merge is in progress"));
     }
 
-    let bearer_token = ensure_fresh_session(&workspace.server_url).await?.access_token;
+    let bearer_token = bearer_token(&workspace.server_url).await?;
     let db = open_and_update_db(&workspace.server_url, &bearer_token, workspace_dir).await?;
 
     Ok((workspace_db, db, workspace))
@@ -152,7 +152,7 @@ async fn get_working_commit(db: &mut dyn toasty::Executor, working_parent: &Pare
         Parent::Branch(branch_id) => branch_id.get_parent_commit(db).await?,
         Parent::Commit(commit_id) => {
             let Some(commit) = Commit::filter_by_commit_id(commit_id).first().exec(db).await? else {
-                return Err(anyhow::anyhow!("Commit {:?} not found", commit_id));
+                return Err(anyhow::anyhow!("Commit {commit_id} not found"));
             };
             Some(commit)
         },

@@ -1,9 +1,13 @@
-use clap::{Parser, Subcommand};
+use clap::{ArgGroup, Parser, Subcommand};
 
 use crate::find::FindArgs;
 
+const AFTER_HELP: &str = "\
+Environment variables:
+  PVCS_TOKEN  A service token to use instead of signing in, such as in CI";
+
 #[derive(Parser)]
-#[command(name = "pvcs", version, about, long_about = None)]
+#[command(name = "pvcs", version, about, long_about = None, after_help = AFTER_HELP)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -84,10 +88,14 @@ pub enum Command {
     Signout,
     /// Show the workspace's name, current branch and changes
     Status,
-    /// Switch the workspace to another branch
+    /// Switch the workspace to another branch or commit
+    #[command(group = ArgGroup::new("to").args(["branch_name", "commit"]).required(true))]
     Switch {
-        /// Full name of the branch to switch to
-        branch_name: String,
+        /// Full name of the branch to switch to, at its latest commit
+        branch_name: Option<String>,
+        /// ID of the commit to switch to, instead of a branch
+        #[arg(long, value_name = "COMMIT_ID")]
+        commit: Option<u64>,
     },
     /// Release your locks on files
     ///
