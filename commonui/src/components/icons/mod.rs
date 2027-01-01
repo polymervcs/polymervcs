@@ -9,5 +9,6 @@ pub mod mail;
 pub mod pencil;
 pub mod plus;
 pub mod settingscog;
+pub mod sidebar;
 pub mod trash;
 pub mod users;

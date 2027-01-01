@@ -6,17 +6,18 @@ use dioxus::prelude::*;
 use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
 use crate::api::protected::update::get_update;
-use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, link::Link as LinkIcon, lockclosed::LockClosed, users::Users as UsersIcon};
+use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, link::Link as LinkIcon, lockclosed::LockClosed, sidebar::Sidebar as SidebarIcon, users::Users as UsersIcon};
 
-use crate::uicomponents::{hooks::{uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
+use crate::uicomponents::{hooks::{uselocalstorage::use_local_storage, uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Shared navbar component.
+/// Shared navigation sidebar, with the current page next to it.
 #[component]
 pub fn Navbar() -> Element {
     let navigator = use_navigator();
     let mut login_session = use_local_storage_login_session();
+    let mut sidebar_open = use_local_storage("sidebar_open".to_string(), Some(true));
 
     let current_user_permissions_resource = use_resource(move || async move {
         dioxus::Ok(match login_session.get() {
@@ -70,99 +71,124 @@ pub fn Navbar() -> Element {
         navigator.replace(Router::Signin {});
     };
 
+    let is_open = sidebar_open.get().unwrap_or(true);
+
     rsx! {
         div {
-            class: "min-h-screen flex flex-col",
-            div {
-                id: "navbar",
-                class: "navbar bg-base-200 gap-2 flex-wrap",
-                Link {
-                    class: "btn btn-ghost",
-                    to: Router::Home {},
-                    "Home"
-                }
-                if *can_manage_users.read() {
-                    Link {
-                        class: "btn btn-ghost",
-                        to: Router::Users {},
-                        UsersIcon {
-                            class: "h-[1.25em]",
-                        }
-                        "Users"
+            class: "min-h-screen flex",
+            aside {
+                class: "sticky top-0 h-screen shrink-0 flex flex-col bg-base-200 overflow-y-auto",
+                class: if is_open { "w-60" },
+                button {
+                    class: "btn btn-ghost btn-square",
+                    r#type: "button",
+                    title: if is_open { "Hide sidebar" } else { "Show sidebar" },
+                    aria_label: "Sidebar",
+                    aria_expanded: is_open,
+                    onclick: move |_| sidebar_open.set(Some(!is_open)),
+                    SidebarIcon {
+                        class: "h-[1.25em]",
                     }
                 }
-                if *can_view_role_permissions.read() {
-                    Link {
-                        class: "btn btn-ghost",
-                        to: Router::RolePermissions {},
-                        Key {
-                            class: "h-[1.25em]",
-                        }
-                        "Roles & Permissions"
-                    }
-                }
-                if *can_view_lock_rules.read() {
-                    Link {
-                        class: "btn btn-ghost",
-                        to: Router::LockRules {},
-                        LockClosed {
-                            class: "h-[1.25em]",
-                        }
-                        "Lock Rules"
-                    }
-                }
-                if *can_view_locks.read() {
-                    Link {
-                        class: "btn btn-ghost",
-                        to: Router::Locks {},
-                        LockClosed {
-                            class: "h-[1.25em]",
-                        }
-                        "File Locks"
-                    }
-                }
-                if *can_view_webhooks.read() {
-                    Link {
-                        class: "btn btn-ghost",
-                        to: Router::Webhooks {},
-                        LinkIcon {
-                            class: "h-[1.25em]",
-                        }
-                        "Webhooks"
-                    }
-                }
-                if let Some(email) = &*signed_in_as.read() {
-                    div {
-                        class: "ml-auto flex items-center gap-2",
+                if is_open {
+                    nav {
+                        class: "flex flex-col",
                         Link {
-                            class: "btn btn-ghost",
-                            to: Router::User {},
-                            "{email}"
+                            class: "btn btn-ghost justify-start",
+                            to: Router::Home {},
+                            "Home"
                         }
-                        span {
-                            class: "hidden sm:inline text-sm opacity-70",
-                            "v{VERSION}"
-                        }
-                        if let Some(Some(latest)) = &*available_update.read() {
-                            span {
-                                class: "hidden sm:inline text-sm text-success",
-                                "v{latest} is available"
+                        if *can_manage_users.read() {
+                            Link {
+                                class: "btn btn-ghost justify-start",
+                                to: Router::Users {},
+                                UsersIcon {
+                                    class: "h-[1.25em]",
+                                }
+                                "Users"
                             }
                         }
-                        button {
-                            class: "btn btn-ghost",
-                            r#type: "button",
-                            onclick: onsignout,
-                            ArrowRightOnRectangle {
-                                class: "h-[1.25em]",
+                        if *can_view_role_permissions.read() {
+                            Link {
+                                class: "btn btn-ghost justify-start",
+                                to: Router::RolePermissions {},
+                                Key {
+                                    class: "h-[1.25em]",
+                                }
+                                "Roles & Permissions"
                             }
-                            "Sign out"
+                        }
+                        if *can_view_lock_rules.read() {
+                            Link {
+                                class: "btn btn-ghost justify-start",
+                                to: Router::LockRules {},
+                                LockClosed {
+                                    class: "h-[1.25em]",
+                                }
+                                "Lock Rules"
+                            }
+                        }
+                        if *can_view_locks.read() {
+                            Link {
+                                class: "btn btn-ghost justify-start",
+                                to: Router::Locks {},
+                                LockClosed {
+                                    class: "h-[1.25em]",
+                                }
+                                "File Locks"
+                            }
+                        }
+                        if *can_view_webhooks.read() {
+                            Link {
+                                class: "btn btn-ghost justify-start",
+                                to: Router::Webhooks {},
+                                LinkIcon {
+                                    class: "h-[1.25em]",
+                                }
+                                "Webhooks"
+                            }
+                        }
+                    }
+                    if let Some(email) = &*signed_in_as.read() {
+                        div {
+                            class: "mt-auto flex flex-col",
+                            Link {
+                                class: "btn btn-ghost justify-start",
+                                to: Router::User {},
+                                span {
+                                    class: "truncate",
+                                    title: "{email}",
+                                    "{email}"
+                                }
+                            }
+                            button {
+                                class: "btn btn-ghost justify-start",
+                                r#type: "button",
+                                onclick: onsignout,
+                                ArrowRightOnRectangle {
+                                    class: "h-[1.25em]",
+                                }
+                                "Sign out"
+                            }
+                            div {
+                                class: "flex flex-col px-4 py-2 text-sm",
+                                span {
+                                    class: "opacity-70",
+                                    "v{VERSION}"
+                                }
+                                if let Some(Some(latest)) = &*available_update.read() {
+                                    span {
+                                        class: "text-success",
+                                        "v{latest} is available"
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
             div {
-                class: "flex-1 flex flex-col",
+                class: "flex-1 min-w-0 flex flex-col",
                 SuspenseBoundary {
                     fallback: |_| rsx! {
                         div {
