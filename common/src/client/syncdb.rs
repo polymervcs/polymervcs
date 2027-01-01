@@ -5,10 +5,16 @@ use dioxus::{fullstack::{decode_stream_frame, CborEncoding}, prelude::*};
 use futures_util::StreamExt;
 use serde::Serialize;
 use toasty::Db;
+use tokio::sync::Mutex;
 
 use crate::{MAX_BLOBS_PER_REQUEST, REQUEST_TIMEOUT, auth::validation::serverurl::ServerUrl, client::{ServerErrorMessage, transport::{SendToServer, client}}, clientargs::SyncResponse, db::{blob::{Blob, BlobId}, branch::Branch, commit::Commit, commitchange::{CommitChange, CommitChangeType}, committedfile::CommittedFile, file::FileEntry, lock::Lock, lockrule::LockRule, manytomany::{ancestry::Ancestry, lockruledestinations::LockRuleDestinations}, onetomany::{branchcommits::BranchCommits, branchparents::BranchParents}, repository::{Repository, RepositoryId}}, get_workspace, open_db, open_workspace_db, paths::{blobs_dir, check_path, db_dir, workspace_db_path}, workspace::{ignore::Ignore, manytomany::pendingfile::PendingFile, op::{pending::rebuild_pending, refreshignored::remove_ignored_pending}, workspace::Workspace}};
 
+// One sync at a time: the database doesn't wait for another write, so the second would fail, and a sync that started
+// earlier but finished later would put back what the other had moved on from.
+static SYNCING: Mutex<()> = Mutex::const_new(());
+
 pub async fn sync_db(server_url: &ServerUrl, bearer_token: &str, workspace_dir: &Path) -> Result<(), anyhow::Error> {
+    let _syncing = SYNCING.lock().await;
     let mut db = open_or_create_db(workspace_dir).await?;
 
     let since_revision = match Repository::filter_by_repository_id(RepositoryId::ONLY).first().exec(&mut db).await? {

@@ -113,6 +113,21 @@ async fn ensure_fresh_session_refreshes_a_session_that_expired_by_the_real_clock
     Ok(())
 }
 
+/// The server ends a session whose refresh token is used twice.
+#[tokio::test]
+async fn calls_at_the_same_time_refresh_it_once() -> Result<(), anyhow::Error> {
+    let _home = TestHome::install()?;
+    let expires_at = Timestamp::now();
+    let server = refresh_server(expires_at, 1).await;
+    let url = server_url(&server);
+    save_session(&url, &saved_session(expires_at)).await?;
+
+    let sessions = tokio::try_join!(ensure_fresh_session(&url), ensure_fresh_session(&url), ensure_fresh_session(&url))?;
+    assert_eq!(sessions, (refreshed_session(expires_at), refreshed_session(expires_at), refreshed_session(expires_at)));
+    server.verify().await;
+    Ok(())
+}
+
 /// An error the server sends for a refresh it refuses, with its message as the server's `ErrorPayload` has it.
 fn refused(status: u16) -> ResponseTemplate {
     ResponseTemplate::new(status).set_body_json(json!({ "message": "Refresh refused", "code": status }))

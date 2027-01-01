@@ -1,6 +1,11 @@
 use serde::Serialize;
+use tokio::sync::Mutex;
 
 use crate::{auth::{CLIENT_REFRESH_CHECK_INTERVAL, loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{sessionstore::{delete_session, load_session, save_session}, transport::{SendToServer, client}}, localconfig::localconfig::{GuiState, LocalConfig}, REQUEST_TIMEOUT};
+
+// One refresh at a time: the server ends a session whose refresh token is used twice, so whoever comes second has to wait
+// for the new one.
+static REFRESHING: Mutex<()> = Mutex::const_new(());
 
 /// Exchanges a refresh token (plus the access token it was issued alongside, which the
 /// server matches it against) for a new `LoginSession`. Mirrors the request `post_refresh`
@@ -34,6 +39,7 @@ pub async fn ensure_fresh_session(server_url: &ServerUrl) -> Result<LoginSession
 
 /// [`ensure_fresh_session`] as if the time were `now`, so tests can choose how close to expiry the session is.
 pub async fn ensure_fresh_session_at(server_url: &ServerUrl, now: jiff::Timestamp) -> Result<LoginSession, anyhow::Error> {
+    let _refreshing = REFRESHING.lock().await;
     let Some(session) = load_session(server_url).await? else {
         return Err(anyhow::anyhow!("You are not signed in to {}", server_url));
     };

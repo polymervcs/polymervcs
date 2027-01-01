@@ -1925,6 +1925,21 @@ mod sync_db {
         Ok(())
     }
 
+    /// The second waits for the first, so it only asks for what changed since.
+    #[tokio::test]
+    async fn two_at_once_take_turns() -> Result<(), anyhow::Error> {
+        let Server { mut repo, .. } = server().await?;
+        let client = Client::new()?;
+        let revision = client_revision(&mut repo.db).await?;
+        let server = sync_server(0, server_sync(&mut repo.db, 0).await?, &repo.blobs()).await;
+        answer_sync(&server, revision, frame(server_sync(&mut repo.db, revision).await?)).await;
+
+        tokio::try_join!(sync(&server, &client.dir), sync(&server, &client.dir))?;
+        server.verify().await;
+        check_in_sync(&mut client.db().await?, &mut repo).await?;
+        Ok(())
+    }
+
     #[tokio::test]
     async fn a_sync_with_nothing_new_changes_nothing_and_fetches_no_blobs() -> Result<(), anyhow::Error> {
         let Server { mut repo, .. } = server().await?;
