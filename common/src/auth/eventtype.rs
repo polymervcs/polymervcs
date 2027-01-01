@@ -26,4 +26,9 @@ pub enum EventType {
     RolePermissionsChanged,
     RoleDeleted,
     AccessDenied,
+    ServiceUserCreated,
+    ServiceUserRoleChanged,
+    ServiceUserDeleted,
+    ServiceTokenCreated,
+    ServiceTokenRevoked,
 }

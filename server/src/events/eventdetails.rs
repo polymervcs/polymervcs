@@ -1,7 +1,7 @@
 use common::auth::eventtype::EventType;
 use serde::Serialize;
 
-use crate::events::details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged};
+use crate::events::details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, servicetokencreated::ServiceTokenCreated, servicetokenrevoked::ServiceTokenRevoked, serviceusercreated::ServiceUserCreated, serviceuserdeleted::ServiceUserDeleted, serviceuserrolechanged::ServiceUserRoleChanged, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type", content = "data")]
@@ -28,6 +28,11 @@ pub(crate) enum EventDetails {
     RolePermissionsChanged(RolePermissionsChanged),
     RoleDeleted(RoleDeleted),
     AccessDenied(AccessDenied),
+    ServiceUserCreated(ServiceUserCreated),
+    ServiceUserRoleChanged(ServiceUserRoleChanged),
+    ServiceUserDeleted(ServiceUserDeleted),
+    ServiceTokenCreated(ServiceTokenCreated),
+    ServiceTokenRevoked(ServiceTokenRevoked),
 }
 
 impl EventDetails {
@@ -55,6 +60,11 @@ impl EventDetails {
             Self::RolePermissionsChanged(_) => EventType::RolePermissionsChanged,
             Self::RoleDeleted(_) => EventType::RoleDeleted,
             Self::AccessDenied(_) => EventType::AccessDenied,
+            Self::ServiceUserCreated(_) => EventType::ServiceUserCreated,
+            Self::ServiceUserRoleChanged(_) => EventType::ServiceUserRoleChanged,
+            Self::ServiceUserDeleted(_) => EventType::ServiceUserDeleted,
+            Self::ServiceTokenCreated(_) => EventType::ServiceTokenCreated,
+            Self::ServiceTokenRevoked(_) => EventType::ServiceTokenRevoked,
         }
     }
 
@@ -74,6 +84,8 @@ impl EventDetails {
             | Self::LockReleased(LockReleased { holder_branches, .. }) => holder_branches.iter().map(|branch| branch.full_name.as_str()).collect(),
             Self::LockRuleCreated(_) | Self::LockRuleUpdated(_) | Self::LockRuleDeleted(_)
             | Self::UserInvited(_) | Self::UserJoined(_) | Self::UserDeleted(_) | Self::UserRoleChanged(_) | Self::UserPasswordReset(_)
+            | Self::ServiceUserCreated(_) | Self::ServiceUserRoleChanged(_) | Self::ServiceUserDeleted(_)
+            | Self::ServiceTokenCreated(_) | Self::ServiceTokenRevoked(_)
             | Self::RoleCreated(_) | Self::RoleRenamed(_) | Self::RolePermissionsChanged(_) | Self::RoleDeleted(_)
             | Self::AccessDenied(_) => vec![],
         }

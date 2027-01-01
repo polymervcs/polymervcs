@@ -8,12 +8,16 @@ use common::{
         commit::{delete_commit, edit_commit_message},
         lock::lock_files,
         merge::merge_from_branch,
+        sessionstore::load_session,
         switch::{switch, switch_to_branch_name},
+        syncdb::sync_db,
     },
-    db::onetomany::branchparents::Parent,
+    db::{commit::Commit, onetomany::branchparents::Parent},
+    open_db,
     testing::{Tree, rp, workspace::disk_tree as files},
     workspace::op::undo::undo,
 };
+use reqwest::Method;
 
 use super::harness::{TestServer, active_merge, commit_all, main_branch, pending_paths, working_parent, write_tree};
 
@@ -99,8 +103,8 @@ async fn a_user_whose_role_lacks_a_permission_is_refused_it() -> Result<(), anyh
     std::fs::write(admins.join("feature.txt"), "On feature")?;
     let on_feature = commit_all(&admins, "On feature").await?;
 
-    // Downloading blobs is all they may do, which is enough to make a workspace
-    let role = server.add_role("Viewer", &[PermissionType::BlobDownload]).await?;
+    // What making a workspace needs is all they may do
+    let role = server.add_role("Viewer", &[PermissionType::DbSync, PermissionType::BlobDownload]).await?;
     let viewer = server.add_user("viewer@example.com", role).await?;
     let theirs = server.workspace_at(&viewer.url, "theirs").await?;
     assert_eq!(files(&theirs)?, base_tree());
@@ -131,5 +135,32 @@ async fn a_user_whose_role_lacks_a_permission_is_refused_it() -> Result<(), anyh
     assert_eq!(server.commit(on_feature).await?.message, "On feature");
     assert_eq!(server.branch_names().await?, ["main", "main/feature"]);
     assert!(server.locks().await?.is_empty(), "The server took a lock");
+    Ok(())
+}
+
+/// Someone who loses the permission keeps only what they already have.
+#[tokio::test]
+async fn syncing_needs_its_own_permission() -> Result<(), anyhow::Error> {
+    let server = TestServer::start().await?;
+    let admins = server.workspace("admins").await?;
+    write_tree(&admins, &base_tree())?;
+    commit_all(&admins, "Base").await?;
+    let role = server.add_role("Viewer", &[PermissionType::DbSync, PermissionType::BlobDownload]).await?;
+    let viewer = server.add_user("viewer@example.com", role).await?;
+    let theirs = server.workspace_at(&viewer.url, "theirs").await?;
+    let before = Commit::all().exec(&mut open_db(&theirs).await?).await?.len();
+    std::fs::write(admins.join("later.txt"), "Later")?;
+    commit_all(&admins, "Later").await?;
+
+    // Listing branches and commits isn't enough
+    let query = format!("role_id={role}&permission_types[0]=BranchList&permission_types[1]=CommitList&permission_types[2]=BlobDownload");
+    server.call::<serde_json::Value>(&server.url, Method::PATCH, &["roles", ""], &query, None).await?;
+
+    let err = server.workspace_at(&viewer.url, "refused").await.expect_err("Made a workspace without the permission");
+    assert!(format!("{err:#}").contains(FORBIDDEN), "{err:#}");
+    let session = load_session(&viewer.url).await?.expect("the viewer is signed in");
+    let err = sync_db(&viewer.url, &session.access_token, &theirs).await.expect_err("Synced without the permission").to_string();
+    assert_eq!(err, FORBIDDEN);
+    assert_eq!(Commit::all().exec(&mut open_db(&theirs).await?).await?.len(), before);
     Ok(())
 }

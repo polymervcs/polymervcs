@@ -39,6 +39,11 @@ pub fn event_type_name(event_type: EventType) -> &'static str {
         EventType::RolePermissionsChanged => "Role permissions changed",
         EventType::RoleDeleted => "Role deleted",
         EventType::AccessDenied => "Access denied",
+        EventType::ServiceUserCreated => "Service user created",
+        EventType::ServiceUserRoleChanged => "Service user role changed",
+        EventType::ServiceUserDeleted => "Service user deleted",
+        EventType::ServiceTokenCreated => "Service token created",
+        EventType::ServiceTokenRevoked => "Service token revoked",
     }
 }
 

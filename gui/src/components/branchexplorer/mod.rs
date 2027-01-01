@@ -93,7 +93,7 @@ pub fn BranchExplorer(
     pending_files: ReadStore<Vec<PendingFile>>,
     merge_from_commit_id: Option<CommitId>,
     find_commits_and_display_data: ReadStore<FindCommitsAndDisplayData>,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let display_data = find_commits_and_display_data.cloned();
 
@@ -305,7 +305,7 @@ pub fn BranchExplorer(
                             let (commit, branch) = *commit_stores.get(commit_id).expect("commit store not found");
                             let branch = branch.read();
                             let branch_name = get_branch_label(&branch_full_names, &branch.branch_id, &branch.name);
-                            rsx! { CommitDetails { send_workspace_msg, workspace_dir, commit, branch_name, user_emails_by_id } }
+                            rsx! { CommitDetails { send_workspace_msg, workspace_dir, commit, branch_name, user_names_by_id } }
                         },
                         _ => rsx! { p { class: "text-sm opacity-70", "{selected_commit_ids.len()} commits selected" } },
                     }

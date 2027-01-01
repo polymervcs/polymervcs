@@ -11,7 +11,7 @@ pub fn Commits(
     send_workspace_msg: SendWorkspaceMsg,
     parent_commit: ReadSignal<Option<Commit>>,
     find_commits_and_display_data: ReadStore<FindCommitsAndDisplayData>,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let parent_commit_id = (&*parent_commit.read()).as_ref().and_then(|p| Some(p.commit_id));
     let commit_ids = use_memo(move || find_commits_and_display_data.commits().read().iter().map(|cdd| cdd.commit.commit_id).collect::<Vec<_>>());
@@ -44,7 +44,7 @@ pub fn Commits(
                                     commit: commit_display_data.commit(),
                                     branch: commit_display_data.branch(),
                                     branch_full_names: find_commits_and_display_data.branch_full_names(),
-                                    user_emails_by_id,
+                                    user_names_by_id,
                                     keys: commit_ids,
                                     selection,
                                 }
@@ -65,7 +65,7 @@ fn commit_row(
     commit: ReadSignal<Commit>,
     branch: ReadSignal<Branch>,
     branch_full_names: ReadSignal<HashMap<BranchId, String>>,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
     keys: ReadSignal<Vec<CommitId>>,
     selection: Signal<Selection<CommitId>>,
 ) -> Element {
@@ -89,8 +89,8 @@ fn commit_row(
             },
             td { class: "truncate p-1",
                 commit_context_menu { send_workspace_msg, commit, branch, is_working_parent, can_delete,
-                    if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
-                        "{creator_email}"
+                    if let Some(creator_name) = user_names_by_id.read().get(&user_id) {
+                        "{creator_name}"
                     } else {
                         "{user_id}"
                     }

@@ -6,6 +6,7 @@ pub mod lockrules;
 pub mod locks;
 pub mod resetpassword;
 pub mod rolepermissions;
+pub mod serviceusers;
 pub mod signin;
 pub mod user;
 pub mod users;

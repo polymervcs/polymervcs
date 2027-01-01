@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use crate::api::protected::permissions::get_permissions_for_user;
 use crate::api::protected::signout::post_signout;
 use crate::api::protected::update::get_update;
-use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, link::Link as LinkIcon, lockclosed::LockClosed, sidebar::Sidebar as SidebarIcon, users::Users as UsersIcon};
+use commonui::components::icons::{arrowrightonrectangle::ArrowRightOnRectangle, key::Key, link::Link as LinkIcon, lockclosed::LockClosed, settingscog::SettingsCog, sidebar::Sidebar as SidebarIcon, users::Users as UsersIcon};
 
 use crate::uicomponents::{hooks::{uselocalstorage::use_local_storage, uselocalstorageloginsession::use_local_storage_login_session}, router::Router};
 
@@ -28,6 +28,11 @@ pub fn Navbar() -> Element {
 
     let can_manage_users = use_memo(move || match &*current_user_permissions_resource.read() {
         Some(Ok(permissions)) => permissions.contains(&PermissionType::UserList),
+        _ => false,
+    });
+
+    let can_edit_service_users = use_memo(move || match &*current_user_permissions_resource.read() {
+        Some(Ok(permissions)) => permissions.contains(&PermissionType::ServiceUserEdit),
         _ => false,
     });
 
@@ -106,6 +111,16 @@ pub fn Navbar() -> Element {
                                     class: "h-[1.25em]",
                                 }
                                 "Users"
+                            }
+                        }
+                        if *can_edit_service_users.read() {
+                            Link {
+                                class: "btn btn-ghost justify-start",
+                                to: Router::ServiceUsers {},
+                                SettingsCog {
+                                    class: "h-[1.25em]",
+                                }
+                                "Service Users"
                             }
                         }
                         if *can_view_role_permissions.read() {

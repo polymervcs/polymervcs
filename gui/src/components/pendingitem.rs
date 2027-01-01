@@ -16,7 +16,7 @@ pub fn PendingItem(
     selected_merged_paths: ReadSignal<Vec<RepoPath>>,
     file_locks: ReadSignal<HashMap<RepoPath, FileLock>>,
     workspace: ReadSignal<Workspace>,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     // The row itself is rendered here rather than by the group, so it can be made selectable
     let select_attributes = use_select_attributes((&*pending_item.read()).path.clone(), keys, selection);
@@ -49,7 +49,7 @@ pub fn PendingItem(
     let release_index = lock_index + (!to_lock.is_empty()) as usize;
 
     let lock_badge = file_locks.read().get(&(&*pending_item.read()).path)
-        .map(|file_lock| LockBadge::new(file_lock, &workspace.read(), &user_emails_by_id.read()));
+        .map(|file_lock| LockBadge::new(file_lock, &workspace.read(), &user_names_by_id.read()));
 
     rsx! {
         li { class: "list-row py-0.5 pl-13 aria-selected:bg-primary/25 aria-selected:rounded-none", ..select_attributes,
@@ -135,7 +135,7 @@ struct LockBadge {
 }
 
 impl LockBadge {
-    fn new(file_lock: &FileLock, workspace: &Workspace, user_emails_by_id: &HashMap<UserId, String>) -> Self {
+    fn new(file_lock: &FileLock, workspace: &Workspace, user_names_by_id: &HashMap<UserId, String>) -> Self {
         let destination = &file_lock.destination.full_branch_name;
         match &file_lock.lock {
             None => Self {
@@ -160,7 +160,7 @@ impl LockBadge {
                 is_locked: true,
             },
             Some(lock) => {
-                let user = user_emails_by_id.get(&lock.user_id).cloned().unwrap_or_else(|| "someone else".to_string());
+                let user = user_names_by_id.get(&lock.user_id).cloned().unwrap_or_else(|| "someone else".to_string());
                 Self {
                     class: "badge-error",
                     label: format!("Locked by {user}"),

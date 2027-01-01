@@ -1,6 +1,6 @@
 use std::{collections::HashMap, path::{Path, PathBuf}};
 
-use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{WorkspaceBranchDeleteBlocker, branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_users, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{KeepSide, apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}, renameworkspace::rename_workspace}, workspace::Workspace}};
+use common::{PVCS_ROOT_DIR, auth::{loginsession::LoginSession, validation::serverurl::ServerUrl}, client::{BranchDisplayData, FindCommitsAndDisplayData, branch::{WorkspaceBranchDeleteBlocker, branch, delete_branch, rename_branch}, commit::{commit, delete_commit, edit_commit_message}, findbranches::{find_branch_delete_blockers, find_branches_and_display_data}, findcommits::find_commits_and_display_data, diff::{DiffBase, open_commit_diff_tool, open_diff_tool, open_merged_diff_tool}, findusers::find_user_names, lock::{FileLock, auto_lock, find_file_locks, lock_files, release_locks, undo_releasing_locks}, merge::{KeepSide, apply_merge, cancel_merge, merge_from_commit, resolve_conflict_with_merge_tool_output, resolve_conflicts, run_merge_tool, unresolve_conflict}, switch::switch}, db::{branch::{Branch, BranchId}, commit::{Commit, CommitId}, onetomany::branchparents::Parent, user::UserId}, get_working_parent_branch_and_commit, get_workspace, localconfig::localconfig::*, open_db, open_workspace_db, paths::{RepoPath, workspace_exists, workspace_relative_path, workspace_repo_path}, workspace::{activemerge::ActiveMerge, manytomany::pendingfile::{PendingFile, PendingFileType}, op::{addfile::add_file, changefile::change_file, deletefile::delete_file, pending::{refresh_pending, update_pending_files_to_be_committed}, refreshignored::{ignore_rules_folder, refresh_ignored}, renameworkspace::rename_workspace}, workspace::Workspace}};
 use commonui::components::icons::arrowrightonrectangle::ArrowRightOnRectangle;
 use dioxus::{CapturedError, core::Task, fullstack::{Loader, serde::{Deserialize, Serialize}}, prelude::*};
 
@@ -188,15 +188,15 @@ pub fn workspace(
         })
     })?;
 
-    let user_emails_by_id = use_loader(move || async move {
-        let user_emails_by_id = match find_users(&*workspace_dir.read()).await {
-            Ok(users) => users.into_iter().map(|user| (user.id, user.email)).collect(),
+    let user_names_by_id = use_loader(move || async move {
+        let user_names_by_id = match find_user_names(&*workspace_dir.read()).await {
+            Ok(user_names_by_id) => user_names_by_id,
             Err(err) => {
-                debug!("Error getting users for creator emails: {:?}", err);
+                debug!("Error getting the names of users: {:?}", err);
                 HashMap::<UserId, String>::new()
             }
         };
-        Ok::<_, CapturedError>(user_emails_by_id)
+        Ok::<_, CapturedError>(user_names_by_id)
     })?;
 
     let mut workspace_store = use_store(|| workspace_resource.cloned());
@@ -876,7 +876,7 @@ pub fn workspace(
                             merge_from_branch_full_name: workspace_store.merge_from_branch_full_name(),
                             file_locks: workspace_store.file_locks(),
                             lock_warnings,
-                            user_emails_by_id,
+                            user_names_by_id,
                         }
                     },
                     input {
@@ -896,7 +896,7 @@ pub fn workspace(
                             pending_files: workspace_store.pending_files_result().all_files(),
                             merge_from_commit_id,
                             find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
-                            user_emails_by_id,
+                            user_names_by_id,
                         }
                     },
                     input {
@@ -912,7 +912,7 @@ pub fn workspace(
                             send_workspace_msg,
                             parent_branch: workspace_store.parent_branch(),
                             branches_display_data: workspace_store.branches_display_data(),
-                            user_emails_by_id,
+                            user_names_by_id,
                         }
                     },
                     input {
@@ -928,7 +928,7 @@ pub fn workspace(
                             send_workspace_msg,
                             parent_commit: workspace_store.parent_commit(),
                             find_commits_and_display_data: workspace_store.find_commits_and_display_data(),
-                            user_emails_by_id,
+                            user_names_by_id,
                         }
                     },
                     if is_resolving_merge {

@@ -14,7 +14,7 @@ pub fn pending_item_group(
     selected_merged_paths: ReadSignal<Vec<RepoPath>>,
     file_locks: ReadSignal<HashMap<RepoPath, FileLock>>,
     workspace: ReadSignal<Workspace>,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
     group_name: String, 
     badge_class: String, 
     badge_letter: String,
@@ -66,7 +66,7 @@ pub fn pending_item_group(
                                 selected_merged_paths,
                                 file_locks,
                                 workspace,
-                                user_emails_by_id,
+                                user_names_by_id,
                             },
                         }
                     }

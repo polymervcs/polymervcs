@@ -1,10 +1,10 @@
 //! Which events a webhook is sent: the types it chose, on the branches its patterns match.
 
-use common::{auth::{role::RoleId, validation::webhookurl::WebhookUrl, webhook::WebhookId}, db::{commit::CommitId, lockrule::LockRuleId, user::UserId}};
+use common::{auth::{role::RoleId, servicetoken::ServiceTokenId, validation::{servicename::ServiceName, webhookurl::WebhookUrl}, webhook::WebhookId}, db::{commit::CommitId, lockrule::LockRuleId, user::UserId}};
 use jiff::Timestamp;
 
 use super::*;
-use crate::events::{details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, operation::Operation, userpasswordresetcause::UserPasswordResetCause};
+use crate::events::{details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, servicetokencreated::ServiceTokenCreated, servicetokenrevoked::ServiceTokenRevoked, serviceusercreated::ServiceUserCreated, serviceuserdeleted::ServiceUserDeleted, serviceuserrolechanged::ServiceUserRoleChanged, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, eventservicetoken::EventServiceToken, eventserviceuser::EventServiceUser, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, operation::Operation, userpasswordresetcause::UserPasswordResetCause};
 
 fn filter(event_types: &[EventType], branch_patterns: &[&str]) -> Result<WebhookFilter, globset::Error> {
     WebhookFilter::new(&Webhook {
@@ -88,13 +88,27 @@ fn user_and_role_events() -> Vec<EventDetails> {
     ]
 }
 
+/// One of each type of event about a service user or its tokens.
+fn service_user_events() -> Vec<EventDetails> {
+    let service_user = EventServiceUser { id: UserId::new(&Timestamp::now()), name: ServiceName::try_new("jenkins").unwrap() };
+    let service_token = EventServiceToken { id: ServiceTokenId::new(&Timestamp::now()), name: ServiceName::try_new("nightly").unwrap() };
+    let role = EventRole { id: RoleId::DEVELOPER, name: "developer".to_owned() };
+    vec![
+        EventDetails::ServiceUserCreated(ServiceUserCreated { service_user: service_user.clone(), role: role.clone() }),
+        EventDetails::ServiceUserRoleChanged(ServiceUserRoleChanged { service_user: service_user.clone(), role: role.clone(), old_role: role.clone() }),
+        EventDetails::ServiceUserDeleted(ServiceUserDeleted { service_user: service_user.clone(), role: role.clone() }),
+        EventDetails::ServiceTokenCreated(ServiceTokenCreated { service_token: service_token.clone(), service_user: service_user.clone(), expires_at: None }),
+        EventDetails::ServiceTokenRevoked(ServiceTokenRevoked { service_token, service_user }),
+    ]
+}
+
 fn renamed(old: &str, new: &str) -> EventDetails {
     EventDetails::BranchRenamed(BranchRenamed { branch: branch(new), old_full_name: old.to_owned() })
 }
 
 #[test]
 fn only_the_chosen_types_are_sent() {
-    let events = [events_on("main"), lock_rule_events("main"), user_and_role_events()].concat();
+    let events = [events_on("main"), lock_rule_events("main"), user_and_role_events(), service_user_events()].concat();
     let types = events.iter().map(EventDetails::event_type).collect::<Vec<_>>();
     assert_eq!(types, enum_iterator::all::<EventType>().collect::<Vec<_>>(), "one of each type");
 
@@ -177,6 +191,7 @@ fn branch_patterns_do_not_hold_back_events_without_a_branch() {
     let filter = on_branches(&["main"]);
     assert!(lock_rule_events("main/other").iter().all(|event| filter.matches(event)));
     assert!(user_and_role_events().iter().all(|event| filter.matches(event)));
+    assert!(service_user_events().iter().all(|event| filter.matches(event)));
 }
 
 /// The server checks patterns before saving them, so one like this was written to the database some other way.

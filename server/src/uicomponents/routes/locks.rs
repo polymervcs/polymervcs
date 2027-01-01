@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use common::{auth::permission::PermissionType, db::lock::{LockId, LockType}, paths::RepoPath};
 use dioxus::prelude::*;
 
-use crate::{api::protected::{locks::{get_all_lock_details, post_release_locks, post_remove_locks}, permissions::get_permissions_for_user, users::get_all_users}, uicomponents::hooks::uselocalstorageloginsession::use_local_storage_login_session};
+use crate::{api::protected::{locks::{get_all_lock_details, post_release_locks, post_remove_locks}, permissions::get_permissions_for_user, serviceusers::get_all_service_users, users::get_all_users}, uicomponents::hooks::uselocalstorageloginsession::use_local_storage_login_session};
 
 #[derive(Debug, PartialEq)]
 enum ComponentState {
@@ -48,15 +48,17 @@ pub fn Locks() -> Element {
     let permissions_resource = use_resource(move || async move {
         dioxus::Ok(get_permissions_for_user(user_id).await?)
     });
-    let user_emails_resource = use_resource(move || async move {
-        get_all_users().await
-            .map(|users| users.into_iter().map(|user| (user.id, user.email)).collect::<HashMap<_, _>>())
-            .unwrap_or_default()
+    let user_names_resource = use_resource(move || async move {
+        let users = get_all_users().await.unwrap_or_default();
+        let service_users = get_all_service_users().await.unwrap_or_default();
+        users.into_iter().map(|user| (user.id, user.email))
+            .chain(service_users.into_iter().map(|service_user| (service_user.id, service_user.name.into())))
+            .collect::<HashMap<_, _>>()
     });
 
     let locks = locks_resource.suspend()?;
     let permissions = permissions_resource.suspend()?;
-    let user_emails = user_emails_resource.suspend()?;
+    let user_names = user_names_resource.suspend()?;
 
     let load_error = use_memo(move || {
         match (locks.read().as_ref(), permissions.read().as_ref()) {
@@ -84,7 +86,7 @@ pub fn Locks() -> Element {
                 is_committed: lock.holder_commit_id.is_some(),
                 destination: details.destination_full_branch_name.clone(),
                 holder: details.holder_full_branch_name.clone(),
-                user: user_emails.read().get(&lock.user_id).cloned().unwrap_or_else(|| lock.user_id.to_string()),
+                user: user_names.read().get(&lock.user_id).cloned().unwrap_or_else(|| lock.user_id.to_string()),
                 since_date: lock.creation_time.strftime("%Y-%m-%d").to_string(),
                 since: lock.creation_time.strftime("%Y-%m-%d %H:%M UTC").to_string(),
                 can_release: can_release_any || (can_release_own && lock.user_id == user_id),

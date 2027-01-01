@@ -3,8 +3,9 @@ pub(crate) mod selfmanaged;
 
 use std::{collections::{HashMap, HashSet}, path::Path, sync::Arc};
 
-use common::{auth::{ IAuth, caller::Caller, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings, }, db::user::UserId,};
+use common::{auth::{ IAuth, caller::Caller, createdservicetoken::CreatedServiceToken, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, servicetoken::{ServiceToken, ServiceTokenId}, serviceuser::ServiceUser, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings, }, db::user::UserId,};
 use dioxus::{fullstack::headers::{Authorization, authorization::Bearer}, prelude::*};
+use jiff::Timestamp;
 use jsonwebtoken::{DecodingKey, EncodingKey};
 use semver::Version;
 use spire_enum::prelude::*;
@@ -110,6 +111,13 @@ impl IAuth for Auth {
     async fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> Result<Invite, anyhow::Error>;
     async fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> Result<(), anyhow::Error>;
     async fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> Result<Role, anyhow::Error>;
+    async fn get_all_service_users(&self, bearer: &Authorization<Bearer>) -> Result<Vec<ServiceUser>, anyhow::Error>;
+    async fn create_service_user(&self, bearer: &Authorization<Bearer>, name: String, role_id: RoleId) -> Result<ServiceUser, anyhow::Error>;
+    async fn set_service_user_role(&self, bearer: &Authorization<Bearer>, service_user_id: UserId, role_id: RoleId) -> Result<ServiceUser, anyhow::Error>;
+    async fn delete_service_user(&self, bearer: &Authorization<Bearer>, service_user_id: UserId) -> Result<(), anyhow::Error>;
+    async fn get_all_service_tokens(&self, bearer: &Authorization<Bearer>) -> Result<Vec<ServiceToken>, anyhow::Error>;
+    async fn create_service_token(&self, bearer: &Authorization<Bearer>, service_user_id: UserId, name: String, expires_at: Option<Timestamp>) -> Result<CreatedServiceToken, anyhow::Error>;
+    async fn revoke_service_token(&self, bearer: &Authorization<Bearer>, service_token_id: ServiceTokenId) -> Result<(), anyhow::Error>;
     async fn get_all_webhooks(&self, bearer: &Authorization<Bearer>) -> Result<Vec<Webhook>, anyhow::Error>;
     async fn create_webhook(&self, bearer: &Authorization<Bearer>, settings: WebhookSettings) -> Result<Webhook, anyhow::Error>;
     async fn update_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId, settings: WebhookSettings) -> Result<Webhook, anyhow::Error>;

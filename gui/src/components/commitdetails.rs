@@ -13,11 +13,11 @@ pub fn CommitDetails(
     workspace_dir: ReadSignal<PathBuf>,
     commit: ReadSignal<Commit>,
     branch_name: String,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let user_id = (&*commit.read()).user_id;
-    let user = match user_emails_by_id.read().get(&user_id) {
-        Some(email) => email.clone(),
+    let user = match user_names_by_id.read().get(&user_id) {
+        Some(name) => name.clone(),
         None => user_id.to_string(),
     };
     let creation_time = (&*commit.read()).creation_time.to_zoned_datetime(TimeZone::system()).strftime("%Y-%m-%d %-I:%M:%S%P").to_string();

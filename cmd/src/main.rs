@@ -4,11 +4,11 @@ mod command;
 mod find;
 mod signininput;
 
-use std::{collections::HashMap, path::{Component, Path, PathBuf}};
+use std::path::{Component, Path, PathBuf};
 
 use clap::Parser;
 use command::Command;
-use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_users, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, paths::{RepoPath, current_dir}, workspace::op::{pending::refresh_pending, renameworkspace::rename_workspace, status::status}};
+use common::{auth::validation::{email::Email, password::Password, serverurl::ServerUrl}, check_for_update, client::{branch::{branch_from_working_parent, delete_branch_name, rename_branch_name}, commit::commit, findbranches::find_branches, findcommits::find_commits, findusers::find_user_names, lock::{find_locks, find_locks_for_paths, lock_files, release_locks}, merge::merge_from_branch, mergeresolve::merge_resolve, sessionstore::{KeyringLocked, save_session}, signin::signin, signout::signout_from_workspace, switch::switch_to_branch_name, workspace::create_workspace}, db::lock::{LockDisplayData, LockType}, get_workspace, open_workspace_db, paths::{RepoPath, current_dir}, workspace::op::{pending::refresh_pending, renameworkspace::rename_workspace, status::status}};
 use find::FindCommands;
 
 #[tokio::main]
@@ -72,9 +72,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
         Command::Locks { all, mine } => {
             let workspace = get_workspace(&mut open_workspace_db(&current_dir).await?).await?;
             let locks = find_locks(&current_dir).await?;
-            let user_emails = find_users(&current_dir).await
-                .map(|users| users.into_iter().map(|user| (user.id, user.email)).collect::<HashMap<_, _>>())
-                .unwrap_or_default();
+            let user_names = find_user_names(&current_dir).await.unwrap_or_default();
 
             let mut shown = 0;
             for LockDisplayData { lock, destination_full_branch_name, holder_full_branch_name } in locks {
@@ -84,7 +82,7 @@ async fn run_command(command: Command, current_dir: PathBuf) -> Result<(), anyho
                     LockType::Locked => "Locked",
                     LockType::Retained => "Retained",
                 };
-                let user = user_emails.get(&lock.user_id).cloned().unwrap_or_else(|| lock.user_id.0.to_string());
+                let user = user_names.get(&lock.user_id).cloned().unwrap_or_else(|| lock.user_id.0.to_string());
                 // Which of your own workspaces has it. Other people's mean nothing here
                 let workspace_note = match (lock.workspace_id == workspace.workspace_id, lock.user_id == workspace.user_id) {
                     (true, _) => " (this workspace)",

@@ -86,5 +86,7 @@ pub fn get_permission_name(permission_type: &PermissionType) -> &'static str {
         PermissionType::LockRuleEdit => "Edit lock rules",
         PermissionType::WebhookList => "List webhooks",
         PermissionType::WebhookEdit => "Edit webhooks",
+        PermissionType::ServiceUserEdit => "Edit service users and their tokens",
+        PermissionType::DbSync => "Sync the database",
     }
 }

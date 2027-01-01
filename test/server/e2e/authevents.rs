@@ -35,7 +35,7 @@ const NEW_PASSWORD: &str = "Amber-Glacier-Violin-6142";
 
 /// Checks `events` is one event, by `user_id`, with no revision and with `details`.
 #[track_caller]
-fn assert_only(events: &[Arc<Event>], user_id: UserId, details: EventDetails) {
+pub(super) fn assert_only(events: &[Arc<Event>], user_id: UserId, details: EventDetails) {
     let [event] = events else { panic!("Expected one event, got {events:?}") };
     assert_eq!(event.details, details);
     assert_eq!(event.user_id, Some(user_id));

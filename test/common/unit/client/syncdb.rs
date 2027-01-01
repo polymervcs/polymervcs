@@ -2000,7 +2000,7 @@ mod sync_db {
         Ok(())
     }
 
-    /// A sync the server refuses writes nothing and asks for no blobs.
+    /// A sync the server refuses gives the server's reason, writes nothing and asks for no blobs.
     #[rstest]
     #[tokio::test]
     async fn an_error_status_changes_nothing(#[values(400, 401, 403, 404, 500, 503)] status: u16) -> Result<(), anyhow::Error> {
@@ -2015,8 +2015,7 @@ mod sync_db {
         answer_sync(&server, revision, ResponseTemplate::new(status).set_body_json(json!({ "message": "Not now" }))).await;
         blobs_request().respond_with(ResponseTemplate::new(500)).expect(0).mount(&server).await;
         let err = sync(&server, &client.dir).await.expect_err("refused");
-        let expected = format!("error ({status} {}) for url (http://{}/api/v1/sync)", reqwest::StatusCode::from_u16(status)?.canonical_reason().unwrap(), server.address());
-        assert!(err.to_string().ends_with(&expected), "{err}");
+        assert_eq!(err.to_string(), "Not now");
         server.verify().await;
         assert_eq!(rows(&mut client.db().await?).await?, before);
         Ok(())
@@ -2420,7 +2419,7 @@ mod open_and_update_db {
         blobs_request().respond_with(ResponseTemplate::new(500)).expect(0).mount(&server).await;
 
         let err = open_and_update(&server, &client).await.expect_err("the sync failed");
-        assert!(err.to_string().ends_with(&format!("(500 Internal Server Error) for url (http://{}/api/v1/sync)", server.address())), "{err}");
+        assert_eq!(err.to_string(), format!("HTTP status 500 Internal Server Error for url (http://{}/api/v1/sync)", server.address()));
         assert_eq!(rows(&mut client.db().await?).await?, before);
         server.verify().await;
         Ok(())

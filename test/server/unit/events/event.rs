@@ -1,11 +1,11 @@
 //! The JSON receivers get for each event. Receivers are other people's programs, so a change here that isn't only a new
 //! field or event type breaks them.
 
-use common::{auth::{permission::PermissionType, role::RoleId}, db::{commit::CommitId, lock::LockId}};
+use common::{auth::{permission::PermissionType, role::RoleId, validation::servicename::ServiceName}, db::{commit::CommitId, lock::LockId}};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::events::{details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, operation::Operation, testdetails::TestDetails, userpasswordresetcause::UserPasswordResetCause};
+use crate::events::{details::{accessdenied::AccessDenied, branchcreated::BranchCreated, branchdeleted::BranchDeleted, branchrenamed::BranchRenamed, commitcreated::CommitCreated, commitdeleted::CommitDeleted, commitmessageedited::CommitMessageEdited, lockacquired::LockAcquired, lockreleased::LockReleased, lockretained::LockRetained, lockrulecreated::LockRuleCreated, lockruledeleted::LockRuleDeleted, lockruleupdated::LockRuleUpdated, rolecreated::RoleCreated, roledeleted::RoleDeleted, rolepermissionschanged::RolePermissionsChanged, rolerenamed::RoleRenamed, servicetokencreated::ServiceTokenCreated, servicetokenrevoked::ServiceTokenRevoked, serviceusercreated::ServiceUserCreated, serviceuserdeleted::ServiceUserDeleted, serviceuserrolechanged::ServiceUserRoleChanged, userdeleted::UserDeleted, userinvited::UserInvited, userjoined::UserJoined, userpasswordreset::UserPasswordReset, userrolechanged::UserRoleChanged}, eventbranch::EventBranch, eventrole::EventRole, eventservicetoken::EventServiceToken, eventserviceuser::EventServiceUser, lockreleasedcause::LockReleasedCause, lockretainedcause::LockRetainedCause, operation::Operation, testdetails::TestDetails, userpasswordresetcause::UserPasswordResetCause};
 
 const USER: &str = "01900000-0000-7000-8000-000000000001";
 const AUTHOR: &str = "01900000-0000-7000-8000-000000000002";
@@ -16,6 +16,7 @@ const WORKSPACE: &str = "01900000-0000-7000-8000-000000000006";
 const LOCKS: [&str; 2] = ["01900000-0000-7000-8000-000000000007", "01900000-0000-7000-8000-000000000008"];
 const LOCK_RULE: &str = "01900000-0000-7000-8000-000000000009";
 const TARGET: &str = "01900000-0000-7000-8000-00000000000a";
+const SERVICE_TOKEN: &str = "01900000-0000-7000-8000-00000000000b";
 const TIME: &str = "2026-12-28T12:00:00Z";
 
 fn main_branch() -> EventBranch {
@@ -315,6 +316,54 @@ fn user_password_reset_json() {
         let details = EventDetails::UserPasswordReset(UserPasswordReset { cause, target_user_id: TARGET.parse().unwrap() });
         assert_json(details, "UserPasswordReset", json!({ "cause": cause_json, "target_user_id": TARGET }));
     }
+}
+
+fn jenkins() -> EventServiceUser {
+    EventServiceUser { id: TARGET.parse().unwrap(), name: ServiceName::try_new("jenkins").unwrap() }
+}
+
+fn jenkins_json() -> Value {
+    json!({ "id": TARGET, "name": "jenkins" })
+}
+
+fn nightly() -> EventServiceToken {
+    EventServiceToken { id: SERVICE_TOKEN.parse().unwrap(), name: ServiceName::try_new("nightly").unwrap() }
+}
+
+fn nightly_json() -> Value {
+    json!({ "id": SERVICE_TOKEN, "name": "nightly" })
+}
+
+#[test]
+fn service_user_created_json() {
+    let details = EventDetails::ServiceUserCreated(ServiceUserCreated { service_user: jenkins(), role: developer_role() });
+    assert_json(details, "ServiceUserCreated", json!({ "service_user": jenkins_json(), "role": developer_json() }));
+}
+
+#[test]
+fn service_user_role_changed_json() {
+    let details = EventDetails::ServiceUserRoleChanged(ServiceUserRoleChanged { service_user: jenkins(), role: admin_role(), old_role: developer_role() });
+    assert_json(details, "ServiceUserRoleChanged", json!({ "service_user": jenkins_json(), "role": admin_json(), "old_role": developer_json() }));
+}
+
+#[test]
+fn service_user_deleted_json() {
+    let details = EventDetails::ServiceUserDeleted(ServiceUserDeleted { service_user: jenkins(), role: developer_role() });
+    assert_json(details, "ServiceUserDeleted", json!({ "service_user": jenkins_json(), "role": developer_json() }));
+}
+
+#[test]
+fn service_token_created_json() {
+    for (expires_at, expires_at_json) in [(Some(TIME.parse().unwrap()), json!(TIME)), (None, Value::Null)] {
+        let details = EventDetails::ServiceTokenCreated(ServiceTokenCreated { service_token: nightly(), service_user: jenkins(), expires_at });
+        assert_json(details, "ServiceTokenCreated", json!({ "service_token": nightly_json(), "service_user": jenkins_json(), "expires_at": expires_at_json }));
+    }
+}
+
+#[test]
+fn service_token_revoked_json() {
+    let details = EventDetails::ServiceTokenRevoked(ServiceTokenRevoked { service_token: nightly(), service_user: jenkins() });
+    assert_json(details, "ServiceTokenRevoked", json!({ "service_token": nightly_json(), "service_user": jenkins_json() }));
 }
 
 #[test]

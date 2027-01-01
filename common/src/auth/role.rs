@@ -26,6 +26,7 @@ pub const ROLE_DEVELOPER_DEFAULT_PERMISSIONS: &[PermissionType] = &[
     PermissionType::UserList,
     PermissionType::PermissionList,
     PermissionType::RoleList,
+    PermissionType::DbSync,
 ];
 
 uuid_id! {

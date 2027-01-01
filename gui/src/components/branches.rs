@@ -11,7 +11,7 @@ pub fn Branches(
     send_workspace_msg: SendWorkspaceMsg,
     parent_branch: ReadSignal<Branch>,
     branches_display_data: ReadStore<Vec<BranchDisplayData>>,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
 ) -> Element {
     let branch_ids = use_memo(move || branches_display_data.read().iter().map(|bdd| bdd.branch.branch_id).collect::<Vec<_>>());
     let selection = use_selection();
@@ -37,7 +37,7 @@ pub fn Branches(
                                     send_workspace_msg,
                                     parent_branch,
                                     branch: branch_display_data.branch(),
-                                    user_emails_by_id,
+                                    user_names_by_id,
                                     keys: branch_ids,
                                     selection,
                                 }
@@ -55,7 +55,7 @@ fn branch_row(
     send_workspace_msg: SendWorkspaceMsg,
     parent_branch: ReadSignal<Branch>,
     branch: ReadSignal<Branch>,
-    user_emails_by_id: Loader<HashMap<UserId, String>>,
+    user_names_by_id: Loader<HashMap<UserId, String>>,
     keys: ReadSignal<Vec<BranchId>>,
     selection: Signal<Selection<BranchId>>,
 ) -> Element {
@@ -76,8 +76,8 @@ fn branch_row(
             }
             td { class: "truncate p-0",
                 branch_context_menu { send_workspace_msg, branch,
-                    if let Some(creator_email) = user_emails_by_id.read().get(&user_id) {
-                        "{creator_email}"
+                    if let Some(creator_name) = user_names_by_id.read().get(&user_id) {
+                        "{creator_name}"
                     } else if user_id != UserId::NONE {
                         "{user_id}"
                     }

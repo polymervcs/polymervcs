@@ -34,3 +34,8 @@ snapshot_name = "0005_snapshot.toml"
 id = 4383112881791798037
 name = "0006_service_users.sql"
 snapshot_name = "0006_snapshot.toml"
+
+[[migrations]]
+id = 2772054944986270873
+name = "0007_service_user_permissions_and_event_types.sql"
+snapshot_name = "0007_snapshot.toml"

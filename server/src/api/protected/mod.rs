@@ -16,6 +16,8 @@ pub mod permissions;
 pub mod refresh;
 pub mod revision;
 pub mod roles;
+pub mod servicetokens;
+pub mod serviceusers;
 pub mod signout;
 pub mod sync;
 pub mod update;

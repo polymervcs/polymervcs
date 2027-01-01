@@ -1,6 +1,7 @@
 pub mod validation;
 
 pub mod caller;
+pub mod createdservicetoken;
 pub mod eventtype;
 pub mod invite;
 pub mod invitetoken;
@@ -26,11 +27,12 @@ pub mod webhooktestresult;
 use std::{collections::{HashMap, HashSet}, future::Future, time::Duration};
 
 use dioxus::fullstack::headers::{Authorization, authorization::Bearer};
+use jiff::Timestamp;
 use validator::ValidationError;
 pub use zxcvbn::Score;
 use zxcvbn::zxcvbn;
 
-use crate::{auth::{caller::Caller, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings}, db::user::UserId};
+use crate::{auth::{caller::Caller, createdservicetoken::CreatedServiceToken, invite::Invite, loginsession::LoginSession, passwordreset::PasswordReset, permission::{Permission, PermissionType}, role::{Role, RoleId}, servicetoken::{ServiceToken, ServiceTokenId}, serviceuser::ServiceUser, user::User, userprofile::UserProfile, webhook::{Webhook, WebhookId}, webhooksettings::WebhookSettings}, db::user::UserId};
 
 pub const REFRESH_TOKEN_TTL: Duration = Duration::from_hours(24);
 pub const AUTH_TOKEN_TTL: Duration = Duration::from_hours(1);
@@ -100,6 +102,13 @@ pub trait IAuth {
     fn create_user(&self, bearer: &Authorization<Bearer>, email: String, role_id: RoleId) -> impl Future<Output = Result<Invite, anyhow::Error>> + Send;
     fn delete_user(&self, bearer: &Authorization<Bearer>, user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn set_user_role(&self, bearer: &Authorization<Bearer>, user_id: UserId, role_id: RoleId) -> impl Future<Output = Result<Role, anyhow::Error>> + Send;
+    fn get_all_service_users(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<ServiceUser>, anyhow::Error>> + Send;
+    fn create_service_user(&self, bearer: &Authorization<Bearer>, name: String, role_id: RoleId) -> impl Future<Output = Result<ServiceUser, anyhow::Error>> + Send;
+    fn set_service_user_role(&self, bearer: &Authorization<Bearer>, service_user_id: UserId, role_id: RoleId) -> impl Future<Output = Result<ServiceUser, anyhow::Error>> + Send;
+    fn delete_service_user(&self, bearer: &Authorization<Bearer>, service_user_id: UserId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
+    fn get_all_service_tokens(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<ServiceToken>, anyhow::Error>> + Send;
+    fn create_service_token(&self, bearer: &Authorization<Bearer>, service_user_id: UserId, name: String, expires_at: Option<Timestamp>) -> impl Future<Output = Result<CreatedServiceToken, anyhow::Error>> + Send;
+    fn revoke_service_token(&self, bearer: &Authorization<Bearer>, service_token_id: ServiceTokenId) -> impl Future<Output = Result<(), anyhow::Error>> + Send;
     fn get_all_webhooks(&self, bearer: &Authorization<Bearer>) -> impl Future<Output = Result<Vec<Webhook>, anyhow::Error>> + Send;
     fn create_webhook(&self, bearer: &Authorization<Bearer>, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;
     fn update_webhook(&self, bearer: &Authorization<Bearer>, webhook_id: WebhookId, settings: WebhookSettings) -> impl Future<Output = Result<Webhook, anyhow::Error>> + Send;

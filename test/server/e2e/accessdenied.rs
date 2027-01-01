@@ -50,6 +50,14 @@ async fn a_request_without_the_permission_publishes_who_was_refused_and_what_it_
         (Method::PATCH, vec!["roles", ""], &grant, None, Operation::SetRolePermissions, &[PermissionType::RoleEdit]),
         (Method::PATCH, vec!["roles", "name"], &rename, None, Operation::RenameRole, &[PermissionType::RoleEdit]),
         (Method::DELETE, vec!["roles", &role], "", None, Operation::DeleteRole, &[PermissionType::RoleEdit]),
+        (Method::GET, vec!["serviceusers"], "", None, Operation::GetAllServiceUsers, &[PermissionType::UserList]),
+        (Method::POST, vec!["serviceusers"], "", Some(json!({ "name": "jenkins", "role_id": role })), Operation::CreateServiceUser, &[PermissionType::ServiceUserEdit]),
+        (Method::PATCH, vec!["serviceusers", "role"], "", Some(json!({ "service_user_id": admin, "role_id": role })), Operation::SetServiceUserRole, &[PermissionType::ServiceUserEdit]),
+        (Method::DELETE, vec!["serviceusers", &admin], "", None, Operation::DeleteServiceUser, &[PermissionType::ServiceUserEdit]),
+        (Method::GET, vec!["servicetokens"], "", None, Operation::GetAllServiceTokens, &[PermissionType::ServiceUserEdit]),
+        (Method::POST, vec!["servicetokens"], "", Some(json!({ "service_user_id": admin, "name": "nightly", "expires_at": null })), Operation::CreateServiceToken, &[PermissionType::ServiceUserEdit]),
+        (Method::DELETE, vec!["servicetokens", &admin], "", None, Operation::RevokeServiceToken, &[PermissionType::ServiceUserEdit]),
+        (Method::POST, vec!["sync"], "", Some(json!({ "since_revision": 0 })), Operation::SyncDb, &[PermissionType::DbSync]),
         (Method::GET, vec!["webhooks"], "", None, Operation::GetAllWebhooks, &[PermissionType::WebhookList]),
         (Method::GET, vec!["lockrules"], "", None, Operation::ListLockRules, &[PermissionType::LockRuleList]),
     ] {
@@ -97,7 +105,7 @@ async fn whose_it_is_decides_the_permission_it_needs() -> Result<(), anyhow::Err
     write_tree(&admins, &Tree::new().file("readme.txt", "Read me"))?;
     let base = commit_all(&admins, "Base").await?;
     let fix = branch(&Parent::Branch(main), "fix", &admins).await?;
-    let role = server.add_role("Brancher", &[PermissionType::BlobDownload, PermissionType::BranchCreate, PermissionType::BranchEditOwn]).await?;
+    let role = server.add_role("Brancher", &[PermissionType::DbSync, PermissionType::BlobDownload, PermissionType::BranchCreate, PermissionType::BranchEditOwn]).await?;
     let brancher = server.add_user("brancher@example.com", role).await?;
     let theirs = server.workspace_at(&brancher.url, "theirs").await?;
     let own = branch(&Parent::Branch(main), "own", &theirs).await?;
