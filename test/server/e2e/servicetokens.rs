@@ -26,7 +26,7 @@ use crate::events::{
 };
 
 /// Makes a service user named jenkins with the role `role_id`, and a token for it, as the admin does on the server's web page.
-async fn jenkins(server: &TestServer, role_id: RoleId) -> Result<(ServiceUser, CreatedServiceToken), anyhow::Error> {
+pub(super) async fn jenkins(server: &TestServer, role_id: RoleId) -> Result<(ServiceUser, CreatedServiceToken), anyhow::Error> {
     let service_user: ServiceUser = server.call(&server.url, Method::POST, &["serviceusers"], "", Some(json!({ "name": "jenkins", "role_id": role_id }))).await?;
     let created = make_token(server, &service_user).await?;
     Ok((service_user, created))

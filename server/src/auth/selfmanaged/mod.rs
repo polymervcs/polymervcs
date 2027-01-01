@@ -3,6 +3,7 @@ pub(crate) mod blobs;
 pub(crate) mod branch;
 pub(crate) mod changepassword;
 pub(crate) mod commit;
+pub(crate) mod events;
 pub(crate) mod init;
 pub(crate) mod invite;
 pub(crate) mod lastupdated;

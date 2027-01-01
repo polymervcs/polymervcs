@@ -7,6 +7,7 @@ pub(crate) mod eventdetails;
 pub(crate) mod eventrole;
 pub(crate) mod eventservicetoken;
 pub(crate) mod eventserviceuser;
+pub(crate) mod eventstream;
 #[allow(clippy::module_inception)]
 pub(crate) mod events;
 pub(crate) mod lockreleasedcause;

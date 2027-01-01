@@ -24,6 +24,7 @@ mod branches;
 mod edits;
 mod commitfiles;
 mod events;
+mod eventstream;
 mod harness;
 mod locks;
 mod merges;

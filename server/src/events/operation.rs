@@ -10,6 +10,7 @@ pub(crate) enum Operation {
     RenameBranch,
     DeleteBranch,
     SyncDb,
+    StreamEvents,
     DownloadBlobs,
     StartMerge,
     CommitMerge,

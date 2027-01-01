@@ -39,6 +39,7 @@ pub enum PermissionType {
     WebhookEdit,
     ServiceUserEdit,
     DbSync,
+    EventStream,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, toasty::Model)]

@@ -58,6 +58,7 @@ async fn a_request_without_the_permission_publishes_who_was_refused_and_what_it_
         (Method::POST, vec!["servicetokens"], "", Some(json!({ "service_user_id": admin, "name": "nightly", "expires_at": null })), Operation::CreateServiceToken, &[PermissionType::ServiceUserEdit]),
         (Method::DELETE, vec!["servicetokens", &admin], "", None, Operation::RevokeServiceToken, &[PermissionType::ServiceUserEdit]),
         (Method::POST, vec!["sync"], "", Some(json!({ "since_revision": 0 })), Operation::SyncDb, &[PermissionType::DbSync]),
+        (Method::GET, vec!["events"], "", None, Operation::StreamEvents, &[PermissionType::EventStream]),
         (Method::GET, vec!["webhooks"], "", None, Operation::GetAllWebhooks, &[PermissionType::WebhookList]),
         (Method::GET, vec!["lockrules"], "", None, Operation::ListLockRules, &[PermissionType::LockRuleList]),
     ] {
