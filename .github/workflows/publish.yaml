@@ -1,0 +1,154 @@
+name: Publish Packages
+
+# Runs when a release is published, unless it's a pre-release. It can also be run by hand for a release's tag, such as to
+# retry: whatever was already published is skipped.
+# gemfury adds the release's .deb and .rpm files to the apt and dnf repositories at packages.polymervcs.com, which Gemfury
+# hosts. Gemfury signs the repositories with the key uploaded to it. That has to be release.yaml's GPG_PRIVATE_KEY, as
+# dnf and zypper get the key from the repository, and check the packages with it too.
+# winget opens pull requests on microsoft/winget-pkgs for the release's Windows installers, from the manifests in
+# packaging/winget. Microsoft's checks and moderators then decide when they're merged.
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release's tag, such as v0.1.0"
+        type: string
+        required: true
+
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+  FURY_CLI_VERSION: '1.0.1'
+  # Of the Linux x86_64 .tar.gz, from the release's checksums file.
+  FURY_CLI_SHA256: '5cbbae876c547982d809d066b28bf11d00d9602e4122e89b060c0969b22b001c'
+  KOMAC_VERSION: '2.17.2'
+  # Of the Linux x86_64 .tar.gz, from the release's SHA256SUMS file.
+  KOMAC_SHA256: 'b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966'
+
+jobs:
+  gemfury:
+    runs-on: [self-hosted, Linux]
+    permissions:
+      contents: 'read'
+    concurrency:
+      group: publish-gemfury
+    steps:
+      # The runner empties its temporary folder at the start of each job.
+      - name: Download Packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/packages" \
+            --pattern '*.deb' --pattern '*.rpm'
+          ls -l "$RUNNER_TEMP/packages"
+
+      # dnf and zypper would refuse to install these, and a version can't be uploaded again without deleting it first.
+      - name: Check Packages Are Signed (.rpm)
+        shell: bash
+        run: |-
+          for file in "$RUNNER_TEMP"/packages/*.rpm; do
+            signature=$(docker run --rm -i fedora:latest rpm -qp --nosignature --qf '%{RSAHEADER:pgpsig}' - < "$file")
+            echo "${file##*/}: $signature"
+            if [[ "$signature" != *"Key ID"* ]]; then
+              echo "::error::${file##*/} isn't signed"
+              exit 1
+            fi
+          done
+
+      - name: Install Gemfury CLI
+        shell: bash
+        run: |-
+          archive="$RUNNER_TEMP/fury-cli.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors --max-time 120 -o "$archive" \
+            "https://github.com/gemfury/cli/releases/download/v$FURY_CLI_VERSION/fury-cli_${FURY_CLI_VERSION}_Linux_x86_64.tar.gz"
+          echo "$FURY_CLI_SHA256  $archive" | sha256sum --check
+          tar -xzf "$archive" -C "$RUNNER_TEMP" fury
+
+      # Every file is tried, even after one fails.
+      - name: Upload Packages
+        shell: bash
+        env:
+          FURY_TOKEN: ${{ secrets.GEMFURY_PUSH_TOKEN }}
+          GEMFURY_ACCOUNT: ${{ vars.GEMFURY_ACCOUNT }}
+        run: |-
+          if [ -z "$FURY_TOKEN" ] || [ -z "$GEMFURY_ACCOUNT" ]; then
+            echo "::error::The GEMFURY_PUSH_TOKEN secret or the GEMFURY_ACCOUNT variable isn't set"
+            exit 1
+          fi
+          failed=0
+          for file in "$RUNNER_TEMP"/packages/*; do
+            status=0
+            "$RUNNER_TEMP/fury" push --public --account "$GEMFURY_ACCOUNT" "$file" || status=$?
+            case "$status" in
+            0) ;;
+            # The CLI's exit status for a version that already exists.
+            5) echo "::notice::${file##*/} is already in the repository" ;;
+            *)
+              echo "::error::Couldn't upload ${file##*/}"
+              failed=1
+              ;;
+            esac
+          done
+          exit "$failed"
+
+  winget:
+    runs-on: [self-hosted, Linux]
+    permissions:
+      contents: 'read'
+    concurrency:
+      group: publish-winget
+    steps:
+      # The manifests are the ones on the branch or tag this runs on, not always the release's.
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Make Manifests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/installers" \
+            --pattern '*-setup.exe'
+          packaging/winget/manifests.sh "${TAG#v}" "$RUNNER_TEMP/installers" "$RUNNER_TEMP/manifests"
+
+      - name: Install Komac
+        shell: bash
+        run: |-
+          archive="$RUNNER_TEMP/komac.tar.gz"
+          curl -sSfL --retry 5 --retry-all-errors --max-time 120 -o "$archive" \
+            "https://github.com/russellbanks/Komac/releases/download/v$KOMAC_VERSION/komac-$KOMAC_VERSION-x86_64-unknown-linux-gnu.tar.gz"
+          echo "$KOMAC_SHA256  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/komac"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/komac"
+
+      # Komac pushes to a fork of winget-pkgs in the token's account, which has to exist already. Only classic tokens with
+      # the public_repo scope can open the pull requests.
+      - name: Submit Manifests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |-
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::error::The WINGET_TOKEN secret isn't set"
+            exit 1
+          fi
+          export VERSION=${TAG#v}
+          failed=0
+          for folder in "$RUNNER_TEMP"/manifests/*/; do
+            PACKAGE=$(basename "$folder")
+            export PACKAGE
+            # Komac doesn't look for a pull request that's already open or merged.
+            url=$(gh pr list --repo microsoft/winget-pkgs --state all --search "in:title $PACKAGE $VERSION" \
+              --json title,state,url --jq 'map(select(.state != "CLOSED")
+                | select(.title | split(" ") | contains([env.PACKAGE]) and contains([env.VERSION])))[0].url // ""')
+            if [ -n "$url" ]; then
+              echo "::notice::$PACKAGE $VERSION was already submitted: $url"
+            elif ! GITHUB_TOKEN="$WINGET_TOKEN" "$RUNNER_TEMP/komac/komac" submit "$folder" --yes; then
+              echo "::error::Couldn't submit $PACKAGE"
+              failed=1
+            fi
+          done
+          exit "$failed"

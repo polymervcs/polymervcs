@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+
+PackageIdentifier: PolymerVCS.PolymerVCS
+PackageVersion: "@VERSION@"
+PackageLocale: en-US
+Publisher: PolymerVCS
+PublisherUrl: https://polymervcs.com
+PublisherSupportUrl: https://github.com/polymervcs/polymervcs/issues
+PackageName: PolymerVCS
+PackageUrl: https://polymervcs.com
+License: Sustainable Use License 1.0
+LicenseUrl: https://github.com/polymervcs/polymervcs/blob/v@VERSION@/LICENSE.md
+Copyright: Copyright (c) 2026 PolymerVCS Software Corporation
+ShortDescription: Desktop and command-line clients for the PolymerVCS version control system.
+Description: >-
+  PolymerVCS is a version control system for game development, and other projects with text and binary files. This
+  installs its desktop client, and pvcs, its command-line client. They connect to a PolymerVCS server, which is the
+  PolymerVCS.Server package.
+
+  PolymerVCS is in alpha. Expect bugs, feature changes, and irrecoverable data loss.
+Moniker: polymervcs
+Tags:
+- game-development
+- vcs
+- version-control
+ReleaseNotesUrl: https://github.com/polymervcs/polymervcs/releases/tag/v@VERSION@
+Documentations:
+- DocumentLabel: Documentation
+  DocumentUrl: https://polymervcs.com/docs/user/install.html
+ManifestType: defaultLocale
+ManifestVersion: 1.28.0

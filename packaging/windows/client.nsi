@@ -70,7 +70,29 @@ Function InstallWebView2
     ${Loop}
 FunctionEnd
 
+; Windows won't replace a program that's running, and a silent setup, such as WinGet's, would skip the file and carry on.
+; So this stops setup while it can still leave the installed version as it was. WinGet knows the exit code as
+; packageInUse, from the manifest in packaging/winget.
+!macro CheckNotRunning FILE
+    ${If} ${FileExists} "${FILE}"
+        ${Do}
+            ClearErrors
+            FileOpen $0 "${FILE}" a
+            ${IfNot} ${Errors}
+                FileClose $0
+                ${ExitDo}
+            ${EndIf}
+            ${IfNot} ${Cmd} `MessageBox MB_ICONEXCLAMATION|MB_RETRYCANCEL "${FILE} is in use. Close it, then retry." /SD IDCANCEL IDRETRY`
+                SetErrorLevel 32 ; ERROR_SHARING_VIOLATION
+                Abort
+            ${EndIf}
+        ${Loop}
+    ${EndIf}
+!macroend
+
 Section
+    !insertmacro CheckNotRunning "$INSTDIR\pvcsgui.exe"
+    !insertmacro CheckNotRunning "$INSTDIR\bin\pvcs.exe"
     ; Before any files are copied, so cancelling leaves nothing behind.
     Call InstallWebView2
 

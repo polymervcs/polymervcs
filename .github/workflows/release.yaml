@@ -7,6 +7,8 @@ name: Release
 # number, such as polymervcs-gui_0.1.0_amd64.deb. The packages' own versions still have the run number as their build
 # number. With draft_release, it then makes a draft GitHub release tagged v<version> with the files, to check and
 # publish, as the page links to releases/download/v<version>/<name>.
+# Publishing the release runs publish.yaml, which adds its .deb and .rpm files to the apt and dnf repositories, and
+# submits its Windows installers to WinGet.
 # Every job runs on the self-hosted runners. The version and release jobs use the GitHub CLI (gh), so the Linux
 # runner needs it installed.
 on:
@@ -215,6 +217,25 @@ jobs:
             done
           done
           ls -l dist/release
+
+      # dnf and zypper check these against the key at packages.polymervcs.com. A .deb isn't signed itself: apt checks the
+      # repository's signature.
+      - name: Sign Packages - Linux (.rpm)
+        if: matrix.os == 'linux'
+        shell: bash
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |-
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::The GPG_PRIVATE_KEY secret isn't set"
+            exit 1
+          fi
+          docker build -f ./docker/rpm-sign/Dockerfile \
+            --pull --build-arg REFRESH=${{ github.run_id }}-${{ github.run_attempt }} \
+            --secret id=gpg_private_key,env=GPG_PRIVATE_KEY \
+            --progress=plain \
+            --output type=local,dest=./dist/release \
+            ./dist/release
 
       - name: Upload Server - Linux (.deb)
         if: matrix.os == 'linux'
@@ -428,8 +449,11 @@ jobs:
     if: inputs.draft_release
     needs: [version, build]
     runs-on: [self-hosted, Linux]
+    # Attest Files needs id-token to get its signing certificate, and attestations to save what it signs.
     permissions:
       contents: 'write'
+      id-token: 'write'
+      attestations: 'write'
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
@@ -440,6 +464,13 @@ jobs:
         with:
           path: ${{ runner.temp }}/release
           merge-multiple: true
+
+      # Records on GitHub that this workflow built each file, from this commit. Anyone can check a download with
+      # `gh attestation verify <file> --repo polymervcs/polymervcs`.
+      - name: Attest Files
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/release/*
 
       - name: Make Draft Release
         shell: bash
